@@ -37,11 +37,14 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K03C0SubjectMemoryLimitMib = 4096;
     private const int K03C1SubjectMemoryLimitMib = 192;
     private const int K04WindowMs = 480000;
+    private const int K04PauseCount = 5;
+    private const int K04PauseEveryMs = 60000;
+    private const int K04PauseDurationMs = 20000;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
@@ -101,6 +104,7 @@ internal static class ConsumerProcessingDefinitionReader
         var subjectCpuLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var subjectMemoryLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var recordsConnections = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
+        var idlePauses = ImmutableDictionary.CreateBuilder<string, ConsumerIdlePauseDeclaration>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -141,7 +145,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isConnectionItem)
             {
-                ReadConnectionEntry(validation, id, entry, path, recordsConnections);
+                ReadConnectionEntry(validation, id, entry, path, recordsConnections, idlePauses);
                 continue;
             }
             if (isStaticItem)
@@ -185,7 +189,8 @@ internal static class ConsumerProcessingDefinitionReader
             ResourceIntervalsMs = resourceIntervals.ToImmutable(),
             SubjectCpuLimitsMillicores = subjectCpuLimits.ToImmutable(),
             SubjectMemoryLimitsMib = subjectMemoryLimits.ToImmutable(),
-            RecordsConnections = recordsConnections.ToImmutable()
+            RecordsConnections = recordsConnections.ToImmutable(),
+            IdlePauses = idlePauses.ToImmutable()
         };
     }
 
@@ -205,10 +210,12 @@ internal static class ConsumerProcessingDefinitionReader
         return definition.Measures.SequenceEqual(expected);
     }
 
-    // Each configuration's replacements must be exactly the item's row, in the form <role>:<key>=<value>.
+    // Each configuration's replacements must be exactly the item's row, in the form <role>:<key>=<value>, listed here in ordinal order.
     private static bool OverridesAreFixed(ScenarioDefinition definition) =>
         definition.Configurations.All(pair => pair.Value.Overrides
             .SelectMany(role => role.Value.Select(setting => $"{role.Key}:{setting.Key}={setting.Value.Value}"))
+            // The maps have no fixed order, so two replacements are compared sorted.
+            .Order(StringComparer.Ordinal)
             .SequenceEqual(ExpectedOverrides(definition.Id, pair.Key), StringComparer.Ordinal));
 
     private static string[] ExpectedOverrides(string item, string configuration) => (item, configuration) switch
@@ -221,6 +228,8 @@ internal static class ConsumerProcessingDefinitionReader
         ("C02", "C1") => ["EnrichmentConsumer:heartbeat.interval.ms=10000"],
         ("C07", "C1") => ["EnrichmentConsumer:partition.assignment.strategy=cooperative-sticky"],
         ("C14", "C1") => ["EnrichmentConsumer:session.timeout.ms=120000"],
+        ("K04", "C0") => ["EnrichmentConsumer:connections.max.idle.ms=10000"],
+        ("K04", "C1") => ["EnrichmentConsumer:broker.address.ttl=0", "EnrichmentConsumer:connections.max.idle.ms=10000"],
         _ => []
     };
 
@@ -332,18 +341,40 @@ internal static class ConsumerProcessingDefinitionReader
         subjectMemoryLimits[id] = expectedLimit;
     }
 
-    // K04: an entry holds exactly record_connections, the plain boolean true (plan k04-dns-smoke 3A.2). A value that is not a plain boolean is the wrong type.
-    private static void ReadConnectionEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableHashSet<string>.Builder recordsConnections)
+    // K04: an entry holds exactly record_connections, the plain boolean true, and idle_pauses, a mapping with exactly the plain integers count, every_ms and duration_ms (plan k04-run 3A.2). A value that is not a plain boolean or integer is the wrong type.
+    private static void ReadConnectionEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableHashSet<string>.Builder recordsConnections,
+        ImmutableDictionary<string, ConsumerIdlePauseDeclaration>.Builder idlePauses)
     {
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 || !entryMap.Fields.TryGetValue("record_connections", out var recordNode) ||
-            recordNode is not ScalarNode { IsPlain: true, Value: "true" or "True" or "TRUE" or "false" or "False" or "FALSE" } record)
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 2 || !entryMap.Fields.TryGetValue("record_connections", out var recordNode) ||
+            recordNode is not ScalarNode { IsPlain: true, Value: "true" or "True" or "TRUE" or "false" or "False" or "FALSE" } record ||
+            !entryMap.Fields.TryGetValue("idle_pauses", out var pausesNode) || pausesNode is not MapNode pausesMap || pausesMap.Fields.Count != 3 ||
+            !TryPlainInteger(pausesMap, "count", out var count) || !TryPlainInteger(pausesMap, "every_ms", out var every) ||
+            !TryPlainInteger(pausesMap, "duration_ms", out var duration))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the record_connections field, a boolean.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the record_connections field, a boolean, and idle_pauses with the count, every_ms and duration_ms fields, integers.");
             return;
         }
         if (record.Value != "true")
             validation.Error(recordNode, path + ".record_connections", "consumer_processing_literal", "The record_connections declaration must be true.");
+        // The expected values are constants of the reader, not read from the entry they judge.
+        CheckPause(count, "count", K04PauseCount);
+        CheckPause(every, "every_ms", K04PauseEveryMs);
+        CheckPause(duration, "duration_ms", K04PauseDurationMs);
         recordsConnections.Add(id);
+        idlePauses[id] = new ConsumerIdlePauseDeclaration(K04PauseCount, K04PauseEveryMs, K04PauseDurationMs);
+
+        void CheckPause(ScalarNode node, string key, int expected)
+        {
+            if (node.Value != expected.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                validation.Error(node, path + ".idle_pauses." + key, "consumer_processing_literal", $"The idle pause {key} must be {expected}.");
+        }
+    }
+
+    private static bool TryPlainInteger(MapNode map, string key, out ScalarNode scalar)
+    {
+        scalar = map.Fields.TryGetValue(key, out var node) && node is ScalarNode { IsPlain: true } found &&
+            System.Text.RegularExpressions.Regex.IsMatch(found.Value, @"\A-?[0-9]+\z") ? found : null!;
+        return scalar is not null;
     }
 
     // A plain scalar that YAML reads as a null, a boolean or a number is not a string, so it is the wrong type, not the wrong value.

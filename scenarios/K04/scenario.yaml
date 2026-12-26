@@ -8,8 +8,13 @@ roles:
 profile: profiles/c01-consumer.yaml
 
 configurations:
-  C0: {}
-  C1: {}
+  C0:
+    EnrichmentConsumer:
+      connections.max.idle.ms: 10000
+  C1:
+    EnrichmentConsumer:
+      broker.address.ttl: 0
+      connections.max.idle.ms: 10000
 
 fault:
   live: {kind: none}
@@ -35,5 +40,7 @@ consumer_processing:
   configurations:
     C0:
       record_connections: true
+      idle_pauses: {count: 5, every_ms: 60000, duration_ms: 20000}
     C1:
       record_connections: true
+      idle_pauses: {count: 5, every_ms: 60000, duration_ms: 20000}

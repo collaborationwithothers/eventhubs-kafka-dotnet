@@ -13,7 +13,7 @@ namespace Parchwell.Enrichment.ConsumerProcessing;
 /// and the witness each get their own group.instance.id, as in C14's C1; there the subject also ends as a fenced instance on a fatal error. C14's C0 adds a zombie member, which runs the baseline with no group.instance.id.
 /// C06 and C04 also give every member the debug contexts of their declarations. In K02 both members record consumer errors and resource rows, and the subject computes on the CPU for each message's processing time instead of waiting
 /// (ADR-022 Amendment 3, "CPU-bound processing" and "Resource rows"). In K03 both members record consumer errors and memory resource rows, and both process by waiting, as every item but K02 does
-/// (plan k03-memory-smoke 3A.4). In K04 both members record consumer errors and broker connections, and both process by waiting (plan k04-dns-smoke 3A.3).
+/// (plan k03-memory-smoke 3A.4). In K04 both members record consumer errors and broker connections, and both process by waiting (plan k04-dns-smoke 3A.3); only the subject gets the configuration's replaced settings and idle pauses (plan k04-run 3A.3).
 /// </summary>
 internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProcessingOptions> options, string root) : IConsumerProcessingPlanSource
 {
@@ -51,6 +51,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
                 ShutdownMode = stop?.ShutdownMode,
                 RecordsConsumerErrors = scenarioId is "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02" or "K03" or "K04",
                 RecordsConnections = processing.RecordsConnections.Contains(configurationId),
+                IdlePauses = subject ? processing.IdlePauses.GetValueOrDefault(configurationId) : null,
                 Zombie = identity.Role == "zombie" && processing.Zombies.Contains(configurationId),
                 FencedEnding = scenarioId == "C14" && subject && processing.StaticMemberships.ContainsKey(configurationId),
                 // The zombie never holds a group.instance.id, whatever the scenario declares (ADR-022 Amendment 2, "Zombie").

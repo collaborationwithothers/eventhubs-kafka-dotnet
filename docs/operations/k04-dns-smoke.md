@@ -56,6 +56,8 @@ kubectl -n kube-system rollout status deployment/coredns --timeout=180s
 
 `k04-dns-smoke/k04-dns-smoke.json` is strict JSON with sorted keys. It holds no DNS name and no IP address.
 
+From pull request `k04-run-member` of plan k04-run, a member closes only after one statistics report that follows its window's end, or 20 s.
+
 | Key | Meaning |
 |---|---|
 | `dialect`, `schema_version`, `run_id`, `source_commit`, `scenario`, `configuration` | `k04_dns_smoke`, 1, and the run's own values |

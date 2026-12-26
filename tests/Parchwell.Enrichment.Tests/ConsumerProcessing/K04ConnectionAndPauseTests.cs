@@ -2,11 +2,13 @@
 using System.Globalization;
 using System.Text.Json;
 using Parchwell.Enrichment.ConsumerProcessing;
+using Parchwell.Scenarios;
 using Xunit;
 
 namespace Parchwell.Enrichment.Tests.ConsumerProcessing;
 
 // Plan k04-dns-smoke, tests M3 to M6: K04's trial settings, pause schedule, registration fields and connections rows.
+// Plan k04-run, tests M2 to M5: the declared settings and pauses, and the wait for the last statistics report.
 public sealed class K04ConnectionAndPauseTests
 {
     private static readonly string[] RegistrationFields = ["schema_version", "kind", "run_id", "scenario_id", "configuration_id", "phase", "repeat_number", "role", "instance_id",
@@ -258,7 +260,167 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Null(plan.ResourceIntervalMs);
         Assert.False(plan.CpuBound);
         Assert.Equal(480000, plan.WindowMs);
-        Assert.Empty(plan.ConsumerSettings);
+        // Only the subject gets the replaced setting and the pauses (plan k04-run 3A.1 and 3A.3).
+        Assert.Equal(role == "subject" ? ["connections.max.idle.ms"] : [], plan.ConsumerSettings.Keys);
+        Assert.Equal(role == "subject" ? new ConsumerIdlePauseDeclaration(5, 60000, 20000) : null, plan.IdlePauses);
+    }
+
+    [Theory]
+    [InlineData("C0", "subject", "1000", "10000", 5)]
+    [InlineData("C1", "subject", "0", "10000", 5)]
+    [InlineData("C0", "witness", "1000", "0", 0)]
+    [InlineData("C1", "witness", "1000", "0", 0)]
+    public async Task Given_the_packaged_scenario_When_a_member_runs_Then_it_shows_its_settings_and_only_the_subject_pauses(
+        string phase, string role, string ttl, string idle, int pauses)
+    {
+        using var harness = PackagedHarness(phase, role);
+        Assert.Equal(0, await Run(harness));
+        JsonElement settings = harness.Store.Registration!.Value.GetProperty("effective_settings");
+        Assert.Equal(ttl, settings.GetProperty("broker.address.ttl").GetString());
+        Assert.Equal(idle, settings.GetProperty("connections.max.idle.ms").GetString());
+        Assert.Equal(pauses, harness.Recorded.Pauses.Count);
+        Assert.Equal(pauses, harness.Recorded.Resumes.Count);
+        List<JsonElement> rows = Rows(harness, "pause");
+        for (int index = 0; index < pauses; index++)
+        {
+            AssertPause(rows[index * 2], "started", index + 1, (index + 1) * 60000);
+            AssertPause(rows[index * 2 + 1], "ended", index + 1, (index + 1) * 60000 + 20000);
+        }
+    }
+
+    [Fact]
+    public async Task Given_a_declared_pause_1_ms_away_When_the_loop_passes_Then_it_pauses_only_on_the_next_pass()
+    {
+        using var harness = DeclaredHarness(70000, count: 1);
+        int pausedBefore = -1;
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(59899); return null; });
+        harness.Recorded.Polls.Enqueue(() => { pausedBefore = harness.Recorded.Pauses.Count; return null; });
+        Assert.Equal(0, await Run(harness));
+        Assert.Equal(0, pausedBefore);
+        AssertPause(Rows(harness, "pause")[0], "started", 1, 60099);
+    }
+
+    [Fact]
+    public async Task Given_the_smoke_options_When_the_subject_has_declared_settings_Then_the_options_win()
+    {
+        using var harness = PackagedHarness("C0", "subject");
+        Trial(harness, 1000, 0, 0, 0);
+        Assert.Equal(0, await Run(harness));
+        Assert.Equal("0", harness.Store.Registration!.Value.GetProperty("effective_settings").GetProperty("connections.max.idle.ms").GetString());
+        Assert.Empty(harness.Recorded.Pauses);
+    }
+
+    [Fact]
+    public async Task Given_a_report_after_the_window_When_it_arrives_Then_its_row_follows_window_ended_and_Close_follows()
+    {
+        using var harness = K04Harness(480000, "subject");
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(479900); return null; });
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(400); harness.Handlers.StatisticsReported!(harness.Consumer, "{}"); return null; });
+        Assert.Equal(0, await Run(harness));
+        Assert.Equal(["window_ended", "connections"], Kinds(harness).Where(kind => kind is "window_ended" or "connections"));
+        Assert.Equal(480000, harness.Recorded.PollTimes[^1]);
+        Assert.Equal(1, harness.Recorded.CloseCalls);
+        JsonElement ended = Assert.Single(Rows(harness, "window_ended"));
+        Assert.Equal(["schema_version", "kind", "instance_id", "row_sequence", "event_utc"], ended.EnumerateObject().Select(property => property.Name));
+    }
+
+    [Theory]
+    [InlineData(499999, 499999)]
+    [InlineData(500000, 480000)]
+    public async Task Given_no_report_after_the_window_When_20000_ms_pass_Then_the_member_closes_and_not_before(long then, long lastPoll)
+    {
+        using var harness = K04Harness(480000, "subject");
+        // A report before the window ends does not end the wait.
+        harness.Recorded.Polls.Enqueue(() => { harness.Handlers.StatisticsReported!(harness.Consumer, "{}"); harness.Clock.Advance(479900); return null; });
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(then - harness.Clock.GetTimestamp()); return null; });
+        Assert.Equal(0, await Run(harness));
+        Assert.Equal(lastPoll, harness.Recorded.PollTimes[^1]);
+        Assert.Equal(1, harness.Recorded.CloseCalls);
+        Assert.Equal(["connections", "window_ended"], Kinds(harness).Where(kind => kind is "window_ended" or "connections"));
+    }
+
+    [Fact]
+    public async Task Given_a_message_returned_after_the_window_When_the_member_waits_Then_it_is_processed()
+    {
+        using var harness = K04Harness(480000, "subject");
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(479900); return null; });
+        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(485000 - harness.Clock.GetTimestamp()); return ConsumerTestHarness.Message(5); });
+        Assert.Equal(0, await Run(harness));
+        Assert.Single(harness.Store.Processed);
+    }
+
+    [Fact]
+    public async Task Given_a_pause_due_after_the_window_When_the_member_waits_Then_it_does_not_start()
+    {
+        using var harness = DeclaredHarness(110000, count: 2);
+        Assert.Equal(0, await Run(harness));
+        Assert.Single(harness.Recorded.Pauses);
+        Assert.True(harness.Recorded.PollTimes[^1] >= 120000);
+    }
+
+    [Fact]
+    public async Task Given_a_member_that_records_no_connections_When_its_window_elapses_Then_it_closes_at_once_without_a_new_row()
+    {
+        using var harness = K04Harness(1000, "subject");
+        harness.Plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = 1000 };
+        Assert.Equal(0, await Run(harness));
+        Assert.Empty(Rows(harness, "window_ended"));
+        Assert.Equal(900, harness.Recorded.PollTimes[^1]);
+    }
+
+    [Theory]
+    [InlineData("witness", 5, 60000, 20000)]
+    [InlineData("subject", 0, 60000, 20000)]
+    [InlineData("subject", 5, 0, 20000)]
+    [InlineData("subject", 5, 60000, 0)]
+    public void Given_idle_pauses_on_another_role_or_below_1_When_applied_Then_the_plan_is_invalid(string role, int count, int everyMs, int durationMs)
+    {
+        var plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = 480000, IdlePauses = new ConsumerIdlePauseDeclaration(count, everyMs, durationMs) };
+        var error = Assert.Throws<InvalidOperationException>(() => plan.ApplyAndValidate(ScenarioPlanSourceTests.Options("K04", "C0", role), new Confluent.Kafka.ConsumerConfig()));
+        Assert.Equal("consumer_plan_invalid", error.Message);
+    }
+
+    [Theory]
+    [InlineData("broker.address.ttl", "0", true)]
+    [InlineData("broker.address.ttl", "86400000", true)]
+    [InlineData("broker.address.ttl", "86400001", false)]
+    [InlineData("broker.address.ttl", "-1", false)]
+    [InlineData("connections.max.idle.ms", "0", true)]
+    [InlineData("connections.max.idle.ms", "2147483647", true)]
+    [InlineData("connections.max.idle.ms", "2147483648", false)]
+    [InlineData("connections.max.idle.ms", "-1", false)]
+    public void Given_a_declared_connection_setting_at_its_bounds_When_applied_Then_only_the_range_is_accepted(string key, string value, bool accepted)
+    {
+        var plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = 480000, ConsumerSettings = new Dictionary<string, string> { [key] = value } };
+        var configuration = new Confluent.Kafka.ConsumerConfig();
+        Exception? error = Record.Exception(() => plan.ApplyAndValidate(ScenarioPlanSourceTests.Options("K04", "C0", "subject"), configuration));
+        if (!accepted)
+        {
+            Assert.Equal("consumer_plan_invalid", Assert.IsType<InvalidOperationException>(error).Message);
+            return;
+        }
+        Assert.Null(error);
+        Assert.Equal(value, configuration.Get(key));
+    }
+
+    private static IEnumerable<string?> Kinds(ConsumerTestHarness harness) => harness.Store.Rows.Select(row => row.GetProperty("kind").GetString());
+
+    private static ConsumerTestHarness DeclaredHarness(int windowMs, int count)
+    {
+        ConsumerTestHarness harness = K04Harness(windowMs, "subject");
+        harness.Plan = harness.Plan! with { IdlePauses = new ConsumerIdlePauseDeclaration(count, 60000, 20000) };
+        return harness;
+    }
+
+    private static ConsumerTestHarness PackagedHarness(string phase, string role)
+    {
+        ConsumerTestHarness harness = K04Harness(1000, role);
+        harness.Options.Phase = phase;
+        harness.Options.JobName = $"run1-{phase.ToLowerInvariant()}-r2-consumer-{role}";
+        harness.Options.PodName = harness.Options.JobName + "-abcde";
+        var source = new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(harness.Options), AppContext.BaseDirectory);
+        harness.Plan = source.GetPlan("K04", phase)!;
+        return harness;
     }
 
     private static void EnqueueUntilFirstPause(ConsumerTestHarness harness)
