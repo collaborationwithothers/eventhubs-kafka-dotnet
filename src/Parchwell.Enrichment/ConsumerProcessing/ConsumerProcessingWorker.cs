@@ -11,8 +11,10 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
     ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null,
     ICgroupMemoryReader? memoryReader = null, IGcMemoryRuntime? gcRuntime = null, IResolvConfReader? resolvReader = null)
 {
-    // K04's pause k starts 60000 ms after the window starts plus 60000 ms for each earlier pause (plan k04-dns-smoke 3A.4).
-    private const int PauseSpacingMs = 60000;
+    // A K04 smoke trial's pause k starts k times 60000 ms after the window starts (plan k04-dns-smoke 3A.4).
+    private const int TrialPauseSpacingMs = 60000;
+    // How long a K04 member waits for a statistics report after its window has elapsed; a policy value (plan k04-run 3A.4).
+    private const int FinalReportWaitMs = 20000;
 
     public async Task<int> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -37,6 +39,9 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         int resourceTicking = 0;
         // Set once Close has returned: a statistics callback after that appends no row (plan k02-run of issue 922, 3A.3).
         bool closeReturned = false;
+        // K04 only: the window_ended row is written, and a connections row has followed it (plan k04-run 3A.4).
+        bool windowEnded = false;
+        bool reportedAfterWindow = false;
         ICgroupReader cgroup = cgroupReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IProcessRuntime runtime = processRuntime ?? new ProcessRuntime();
         // The memory reads follow an injected cgroup reader that has them, so a caller that points the cgroup reader at another directory points the memory reads there too (decision 7884381404).
@@ -130,17 +135,34 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 watchdogFired = true;
                 exitProcess(124);
             }, null, TimeSpan.FromMilliseconds(plan.WindowMs + 120000), Timeout.InfiniteTimeSpan);
+            // The smoke's trial options, when present, replace the declared pauses (plan k04-run 3A.3).
+            (int Count, int EveryMs, int DurationMs) pauses = identity.PauseCount is { } trialPauses
+                ? (trialPauses, TrialPauseSpacingMs, identity.PauseMs!.Value)
+                : plan.IdlePauses is { } declared ? (declared.Count, declared.EveryMs, declared.DurationMs) : default;
             int pauseNumber = 1;
-            while (clock.GetElapsedTime(windowStart) < TimeSpan.FromMilliseconds(plan.WindowMs))
+            while (true)
             {
+                TimeSpan elapsed = clock.GetElapsedTime(windowStart);
+                if (elapsed >= TimeSpan.FromMilliseconds(plan.WindowMs))
+                {
+                    // Only K04 stays past its window: until a statistics report follows window_ended, or the wait ends.
+                    if (!plan.RecordsConnections) break;
+                    if (!windowEnded)
+                    {
+                        Append(() => ConsumerRecordCodec.WindowEnded(identity.PodName, rows, clock.GetUtcNow()));
+                        ThrowIfAppendFailed();
+                        windowEnded = true;
+                    }
+                    if (reportedAfterWindow || elapsed >= TimeSpan.FromMilliseconds(plan.WindowMs + FinalReportWaitMs)) break;
+                }
                 if (stopArmed)
                 {
                     if (stop.Observed is not null) break;
                 }
                 else cancellationToken.ThrowIfCancellationRequested();
-                if (pauseNumber <= (identity.PauseCount ?? 0) && clock.GetElapsedTime(windowStart) >= TimeSpan.FromMilliseconds((double)pauseNumber * PauseSpacingMs))
+                if (!windowEnded && pauseNumber <= pauses.Count && clock.GetElapsedTime(windowStart) >= TimeSpan.FromMilliseconds((double)pauseNumber * pauses.EveryMs))
                 {
-                    await PauseScheduledAsync(pauseNumber++, identity.PauseMs!.Value).ConfigureAwait(false);
+                    await PauseScheduledAsync(pauseNumber++, pauses.DurationMs).ConfigureAwait(false);
                     continue;
                 }
                 ConsumeResult<byte[], byte[]>? message = Poll();
@@ -344,7 +366,11 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         void RecordConnections(string raw)
         {
             if (Volatile.Read(ref closeReturned)) return;
-            try { Append(() => ConsumerRecordCodec.Connections(identity!.PodName, rows, raw, clock.GetUtcNow())); }
+            try
+            {
+                Append(() => ConsumerRecordCodec.Connections(identity!.PodName, rows, raw, clock.GetUtcNow()));
+                if (windowEnded) reportedAfterWindow = true;
+            }
             catch (Exception) { }
         }
 

@@ -198,6 +198,9 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     /// <summary>The IDs of the configurations whose members record their broker connections from librdkafka's statistics (plan k04-dns-smoke 3A.2). Holds K04's C0 and C1 and is empty for every other item.</summary>
     public ImmutableHashSet<string> RecordsConnections { get; init; } = ImmutableHashSet<string>.Empty;
 
+    /// <summary>The pauses the subject of each configuration makes so that its broker connections go idle (plan k04-run 3A.2). Holds K04's C0 and C1 and is empty for every other item. The witness never pauses.</summary>
+    public ImmutableDictionary<string, ConsumerIdlePauseDeclaration> IdlePauses { get; init; } = ImmutableDictionary<string, ConsumerIdlePauseDeclaration>.Empty;
+
     /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }
 
@@ -210,6 +213,9 @@ public sealed record ConsumerOverlapDeclaration(int AfterStartLineMs);
 
 /// <summary>The pauses of C04's C1: how long after the start line the workflow stops the subject's process with SIGSTOP, one entry per pause, and how long each stop lasts before SIGCONT (ADR-022 Amendment 1, "Pause").</summary>
 public sealed record ConsumerPauseDeclaration(ImmutableArray<int> AfterStartLineMs, int DurationMs);
+
+/// <summary>K04's idle pauses of a configuration: how many there are, how far apart their starts are from the window start, and how long each lasts.</summary>
+public sealed record ConsumerIdlePauseDeclaration(int Count, int EveryMs, int DurationMs);
 
 /// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>
 public sealed record ConsumerStaticMembershipDeclaration(string SubjectInstanceId, string WitnessInstanceId);

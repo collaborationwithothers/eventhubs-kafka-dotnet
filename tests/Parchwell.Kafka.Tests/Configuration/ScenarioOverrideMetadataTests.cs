@@ -15,7 +15,7 @@ public sealed class ScenarioOverrideMetadataTests
     {
         var settings = KafkaScenarioOverridePolicy.Settings;
 
-        Assert.Equal(23, settings.Length);
+        Assert.Equal(24, settings.Length);
         Assert.Collection(settings,
             setting => { AssertPolicyEntry(setting, "request.timeout.ms", 1, 900_000, "A01"); Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind); },
             setting => { AssertPolicyEntry(setting, "socket.timeout.ms", 10, 300_000, "A01"); Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind); },
@@ -66,12 +66,17 @@ public sealed class ScenarioOverrideMetadataTests
             setting => AssertNewEntry(setting, "topic.metadata.refresh.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "A03", -1, 3_600_000, inventories: ["A02", "A03", "A04"]),
             setting =>
             {
-                AssertNewEntry(setting, "connections.max.idle.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "A04", 0, int.MaxValue);
+                Assert.Equal("connections.max.idle.ms", setting.Key);
+                Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind);
+                Assert.Equal((0, int.MaxValue), (setting.Minimum, setting.Maximum));
+                Assert.Equal([KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer], setting.SupportedRoles);
+                Assert.Equal(["A04", "K04"], setting.InventoryIds);
                 Assert.Equal(["A04"], setting.OmissionInventoryIds);
                 Assert.Equal(2, setting.Sources.Length);
             },
             setting => AssertNewEntry(setting, "acks", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B06", -1, 1000),
-            setting => AssertNewEntry(setting, "linger.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B07", 0, 900_000));
+            setting => AssertNewEntry(setting, "linger.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B07", 0, 900_000),
+            setting => AssertNewEntry(setting, "broker.address.ttl", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "K04", 0, 86_400_000));
         Assert.All(settings.Where(setting => setting.Key is not ("connections.max.idle.ms" or "session.timeout.ms" or "heartbeat.interval.ms" or "partition.assignment.strategy")), setting => Assert.Empty(setting.OmissionInventoryIds));
     }
 

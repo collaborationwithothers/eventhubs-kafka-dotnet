@@ -217,6 +217,12 @@ internal static class ConsumerRecordCodec
         @event = eventName, pause_number = pauseNumber, event_utc = Time(time)
     });
 
+    // The K04 member's window has elapsed; it then waits for one more statistics report (plan k04-run 3A.4).
+    public static byte[] WindowEnded(string instanceId, long rowSequence, DateTimeOffset time) => Line(new
+    {
+        schema_version = 1, kind = "window_ended", instance_id = instanceId, row_sequence = rowSequence, event_utc = Time(time)
+    });
+
     // Keeps the row inside the line limit. A cut that falls inside a surrogate pair leaves a lone surrogate,
     // which the JSON serializer writes as U+FFFD, so the row stays valid and the reason keeps the maximum number of UTF-16 units (1024 for an error reason, 256 for a rebalance reason).
     private static string CutReason(string? reason, int maximum = MaximumReasonLength) =>

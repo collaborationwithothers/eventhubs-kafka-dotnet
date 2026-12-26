@@ -1,0 +1,176 @@
+schema_version: 1
+id: K04
+subject: >-
+  Kubernetes gives a pod the resolver option ndots:5. The Event Hubs name has
+  fewer than five dots, so the resolver tries the pod's search domains before
+  the name itself. librdkafka caches a resolved broker address for
+  broker.address.ttl, 1000 ms by default. K04 asks how many DNS queries one
+  resolution of the Event Hubs name costs, and whether a consumer that
+  reconnects resolves the name again, with broker.address.ttl at 1000 and
+  at 0.
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts and k04
+    (docs/operations/verifier-contract.md). For the subject and the witness,
+    k04 holds the resolver values the member read at start (resolv_ndots,
+    resolv_search_count, resolv_nameserver_count), its pauses, its consumer
+    errors, its connections and its DNS query counts.
+  dns_counts: >-
+    CoreDNS logs every query while the run lasts. A query belongs to a member
+    when its client address is the member's pod address. absolute is the
+    Event Hubs name itself, search is that name followed by a search domain,
+    and other is any other name. resolutions is the number of absolute A
+    queries. A repeat whose logs or pod addresses could not be read
+    completely has no verifier result, reason consumer_dns_not_counted.
+  reconnect: >-
+    A reconnect is counted on one broker handle when a statistics report in
+    state UP shows a higher disconnects counter than the UP report before it.
+    A disconnection alone is never counted. Several reconnects between two
+    reports count once, so the number is a lower bound.
+  accounting: >-
+    connects is the number of connection attempts the member's last reports
+    show, and handles the number of broker handles with at least one. Both
+    leave out the client's bootstrap handle, for which it resolves the name
+    once more. So resolutions equals connects plus 1 when every attempt
+    resolved the name. It is at most handles plus 1 when only first
+    connections did and no reconnect resolved the name again.
+  reconnect_cause: >-
+    The subject pauses its own partitions five times for 20 s. It has
+    connections.max.idle.ms 10000 in both configurations, so librdkafka
+    closes its idle connections, and it reconnects after each pause. The
+    baseline value is 0. The witness keeps the baseline and never pauses.
+  window_policy: >-
+    The 480000 ms member window, the wait of at most 20000 ms for a last
+    statistics report and the 30000 ms completion deadline are policy values,
+    not measurements.
+
+configurations:
+  both:
+    H1_search_domains_first:
+      question: >-
+        Does each resolution of the Event Hubs name ask every search domain
+        first?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and in each, for the subject
+        and the witness: resolv_ndots is 5, dns.unparsed is 0,
+        dns.resolutions is at least 1, dns.absolute_aaaa equals
+        dns.absolute_a, dns.distinct_search_names equals resolv_search_count,
+        and dns.search_a and dns.search_aaaa each equal resolv_search_count
+        times dns.absolute_a.
+      contradicted_when: >-
+        In at least one counted repeat, for the subject or the witness,
+        resolv_ndots is 5, dns.unparsed is 0, dns.resolutions is at least 1
+        and dns.distinct_search_names is lower than resolv_search_count.
+      otherwise: inconclusive
+      value: >-
+        dns.event_hubs divided by dns.resolutions, the DNS queries per
+        resolution, per repeat and member.
+    queries_per_reconnect:
+      mode: recorded_only
+      value: >-
+        Per repeat, for the subject: connections.reconnects, dns.event_hubs,
+        and dns.event_hubs divided by dns.resolutions, times
+        (dns.resolutions minus connections.handles minus 1), divided by
+        connections.reconnects; null when connections.connects does not equal
+        connections.handles plus connections.reconnects.
+    witness_accounting:
+      mode: recorded_only
+      value: >-
+        Per repeat, for the witness: connections, dns.resolutions, and
+        dns.resolutions minus connections.connects minus 1.
+    other_queries:
+      mode: recorded_only
+      value: Per repeat and member, dns.other.
+    consumer_errors:
+      mode: recorded_only
+      value: Per repeat and member, consumer_errors.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat.
+  C0:
+    H2_reconnect_resolves_again_ttl_1000:
+      question: >-
+        Does a subject that reconnects more than 1000 ms after its last
+        resolution resolve the name again?
+      holds_when: >-
+        All 5 repeats of the configuration counted, and in each, for the
+        subject: pauses.started and pauses.ended are 5,
+        connections.final_report is true, connections.reconnects is at least
+        5, dns.unparsed is 0, and dns.resolutions equals connections.connects
+        plus 1.
+      contradicted_when: >-
+        In at least one counted repeat of the configuration, for the subject:
+        connections.final_report is true, connections.reconnects is at least
+        5, dns.unparsed is 0, and dns.resolutions is at most
+        connections.handles plus 1.
+      otherwise: inconclusive
+  C1:
+    H2_reconnect_resolves_again_ttl_0:
+      question: >-
+        Does a subject that reconnects more than 1000 ms after its last
+        resolution resolve the name again?
+      holds_when: >-
+        All 5 repeats of the configuration counted, and in each, for the
+        subject: pauses.started and pauses.ended are 5,
+        connections.final_report is true, connections.reconnects is at least
+        5, dns.unparsed is 0, and dns.resolutions equals connections.connects
+        plus 1.
+      contradicted_when: >-
+        In at least one counted repeat of the configuration, for the subject:
+        connections.final_report is true, connections.reconnects is at least
+        5, dns.unparsed is 0, and dns.resolutions is at most
+        connections.handles plus 1.
+      otherwise: inconclusive
+
+verdict:
+  confirmed_when: H1 holds, and H2 holds in C0 and in C1.
+  contradicted_when: >-
+    All 5 repeats of C0 and of C1 counted, and H1 is contradicted, or H2 is
+    contradicted in C0 or in C1.
+  no_verdict_when: >-
+    Neither applies, or fewer than 5 repeats of either configuration are
+    counted; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    The queries per reconnect, the witness's accounting, the other queries,
+    the consumer errors, the committed_never_processed finding and
+    processed_again are published on their own lines and do not change the
+    verdict.
+  text_must_state:
+    - How a reconnect is counted, that the count is a lower bound, and that a disconnection alone is not one.
+    - >-
+      What caused the reconnects, and that the subject's
+      connections.max.idle.ms was 10000 in both configurations, not the
+      baseline 0.
+    - >-
+      Every planned reconnect came more than 1000 ms after the last
+      resolution. An attempt within 1000 ms, where the cache could be used,
+      is not tested, so equal counts at 1000 and 0 do not show that the
+      setting has no effect.
+    - >-
+      Not tested: a reduced ndots or a trailing-dot name, and an address
+      change behind the Event Hubs name during a run (docs/blueprint.md
+      section 12, K04 note).
+    - >-
+      The number of queries per resolution depends on the pod's number of
+      search domains, which the result gives.
+    - The workload is synthetic.
+
+sources:
+  - https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_metadata.c

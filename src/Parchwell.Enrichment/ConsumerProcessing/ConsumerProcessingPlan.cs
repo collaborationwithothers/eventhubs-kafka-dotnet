@@ -1,5 +1,6 @@
 using System.Globalization;
 using Confluent.Kafka;
+using Parchwell.Scenarios;
 
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
@@ -36,6 +37,8 @@ internal sealed record ConsumerProcessingPlan
     public int? ResourceIntervalMs { get; init; }
     // The member appends one connections row per statistics callback (plan k04-dns-smoke 3A.5). True only for K04, for both members.
     public bool RecordsConnections { get; init; }
+    // The pauses that leave the subject's connections idle (plan k04-run 3A.3). Set only for K04's subject.
+    public ConsumerIdlePauseDeclaration? IdlePauses { get; init; }
     public IReadOnlyDictionary<string, string> ConsumerSettings { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public void ApplyAndValidate(ConsumerProcessingOptions options, ConsumerConfig configuration)
@@ -48,6 +51,7 @@ internal sealed record ConsumerProcessingPlan
             StopConfigured && (options.Role != "subject" || KillCount is not null || SlowMessage is not null ||
                 ShutdownMode is not ("close" or "dispose")) ||
             !StopConfigured && ShutdownMode is not null ||
+            IdlePauses is { } idle && (options.Role != "subject" || idle.Count < 1 || idle.EveryMs < 1 || idle.DurationMs < 1) ||
             CpuBound && options.Role != "subject" || ResourceIntervalMs is < 1 or > 3600000 ||
             Zombie != (options.Role == "zombie") || FencedEnding && options.Role != "subject" ||
             Zombie && (!RecordsConsumerErrors || GroupInstanceId is not null || DebugContexts is not null || KillCount is not null || SlowMessage is not null || StopConfigured || FencedEnding))
@@ -61,6 +65,8 @@ internal sealed record ConsumerProcessingPlan
                 "max.poll.interval.ms" => IntegerInRange(value, 1, 86400000),
                 "enable.auto.offset.store" => value is "true" or "false",
                 "partition.assignment.strategy" => value is "cooperative-sticky",
+                "broker.address.ttl" => IntegerInRange(value, 0, 86400000),
+                "connections.max.idle.ms" => IntegerInRange(value, 0, int.MaxValue),
                 _ => throw new InvalidOperationException("consumer_setting_not_supported")
             };
             if (!valid) throw new InvalidOperationException("consumer_plan_invalid");
@@ -79,7 +85,7 @@ internal sealed record ConsumerProcessingPlan
             if (!StringComparer.Ordinal.Equals(DebugContexts, "cgrp")) throw new InvalidOperationException("consumer_plan_invalid");
             configuration.Set("debug", DebugContexts);
         }
-        // The K04 trial settings replace the baseline before the registration marker is written, so effective_settings shows them (plan k04-dns-smoke 3A.3).
+        // The K04 trial settings replace the baseline and the declared settings before the registration marker is written, so effective_settings shows them (plan k04-dns-smoke 3A.3).
         if (options.BrokerAddressTtlMs is { } addressTtl) configuration.Set("broker.address.ttl", addressTtl.ToString(CultureInfo.InvariantCulture));
         if (options.ConnectionsMaxIdleMs is { } maxIdle) configuration.Set("connections.max.idle.ms", maxIdle.ToString(CultureInfo.InvariantCulture));
         configuration.GroupId = options.GroupId;
