@@ -1,0 +1,172 @@
+schema_version: 1
+id: K03-heap-limit
+subject: >-
+  A .NET container with a memory limit gets a garbage collector (GC) heap
+  hard limit of 75 percent of that limit by default. librdkafka keeps its
+  own copy of each queued message outside that heap. So a producer whose
+  queue is small enough to fit in its pod can still pass the pod's limit,
+  when garbage grows the heap beside a full queue. K03-heap-limit asks
+  whether that gets the pod killed for memory while delivery to Event Hubs
+  is stalled, and whether a lower heap hard limit prevents it.
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The phase candidate's repeats (docs/operations/verifier-contract.md,
+    "Producer-subject judgement"): status, reasons, ending, produce, memory,
+    registration, client_errors and broker_count.
+  heap_limit: >-
+    C0 runs the runtime's default heap hard limit, 75 percent of the
+    container's limit. C1 sets DOTNET_GCHeapHardLimitPercent to 0x2F, 47
+    percent. Nothing else differs.
+  fixed_limits: >-
+    In both configurations the producer container's memory limit is 512 MiB
+    and queue.buffering.max.kbytes is 217088, which is 212 MiB.
+  endings: >-
+    The first that holds. oom_killed: the producer container ended
+    OOMKilled. managed_oom: it exited with code 70, after a managed
+    out-of-memory error. survived: the journal holds a Local_QueueFull
+    rejection and the producer finished its window. queue_not_full: the
+    producer finished its window with no such rejection.
+  load: >-
+    One producer offers 200 messages of 65536 bytes per second for 120 s, to
+    a topic of its own, with a new payload array for each message. 3392
+    messages reach the queue limit, after 16.96 s. The producer keeps
+    offering messages after that, and builds each payload before the client
+    refuses it.
+  stall: >-
+    A network policy blocks the producer pod's traffic to the Event Hubs
+    private endpoint after one warm-up message is delivered and before the
+    load starts. A repeat in which any message of the load is delivered is
+    invalid.
+  bounds_policy: >-
+    The limits were chosen from cluster trial run 51916273839, and the rate,
+    payload, window and delays from smoke run 51425270495. They are policy
+    values, not measurements.
+
+configurations:
+  both:
+    H1_default_is_killed:
+      question: >-
+        With a queue limit that fits the pod, is the producer with the
+        default heap limit killed for memory?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 are counted, and at least one C0 ending
+        is oom_killed.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 are counted, and every C0 ending is
+        survived.
+      otherwise: inconclusive
+    H2_lowered_limit_survives:
+      question: >-
+        Does the same producer survive with a heap limit of 47 percent?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 are counted, every C0 ending is
+        oom_killed, and every C1 ending is survived.
+      contradicted_when: >-
+        H1 holds, and at least one C1 ending is oom_killed or managed_oom.
+      not_decided_when: >-
+        H1 is contradicted, because there is then no kill to prevent.
+      otherwise: inconclusive
+    memory:
+      mode: recorded_only
+      value: >-
+        Per repeat, the last and largest sampled memory values and the
+        accepted message count.
+    gc_heap:
+      mode: recorded_only
+      value: >-
+        Per repeat, the heap limit the runtime reports, gc_total_memory_bytes,
+        the three collection counts, and the heap size and committed bytes of
+        the last collection.
+    queue_full:
+      mode: recorded_only
+      value: >-
+        Per repeat, the time of the first Local_QueueFull rejection and the
+        number of rejections.
+    client_errors:
+      mode: recorded_only
+      value: Per repeat, the count of client_error records by error code.
+    broker_count:
+      mode: recorded_only
+      value: Per repeat, broker_count.maximum.
+
+readings:
+  mixed_c0: >-
+    The default heap limit still lets the pod be killed, but not in every
+    repeat. If every C1 repeat survived, the run does not show that the
+    lowered limit was the reason, so H2 is inconclusive.
+  killed_and_survived: >-
+    Capping the queue was not enough for this load, and the lowered heap
+    limit prevented the kill.
+  survived_and_survived: Capping the queue was enough for this load.
+  killed_and_killed: The lowered heap limit did not protect the pod.
+  managed_oom_in_c1: >-
+    The lowered heap limit was too low for this load. The kernel did not kill
+    the container, but the producer still ended.
+
+verdict:
+  confirmed_when: H1 and H2 hold.
+  contradicted_when: H1 is contradicted, or H2 is contradicted.
+  untestable_when: never
+  no_verdict_when: >-
+    Neither of the two rules above holds: fewer than 5 repeats of a
+    configuration are counted, or C0 was killed in some repeats only while no
+    C1 repeat was killed or ended managed_oom, or an ending leaves a
+    hypothesis inconclusive. The run is investigated, and Hari decides what
+    is published.
+  trial_runs: never published as a result; they give no verdict.
+  separate_lines: >-
+    Each hypothesis has its own line with the count of each ending in C0 and
+    C1. The recorded_only values are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The limits, the endings, the load, the stall and the bounds policy in assessment_rules.
+    - >-
+      The hypotheses were written after cluster trial run 51916273839 had
+      shown these endings with these numbers.
+    - >-
+      The finding holds for these numbers only and is not a rule for sizing a
+      heap limit. In that trial, one pair at a queue limit of 208 MiB survived
+      with the default and with a limit of 46 percent, and one pair at 216 MiB
+      ended in a kill with the default and a managed out-of-memory error with
+      47 percent.
+    - >-
+      A managed out-of-memory error is a different ending from a kill by the
+      kernel, and is counted apart.
+    - >-
+      An OOMKilled ending shows that the kernel killed the producer's
+      container, not which allocation caused it. That garbage beside the full
+      queue caused it is inference.
+    - >-
+      The producer kept offering messages after its queue was full, and each
+      refused message had its own payload. A producer that slows down or stops
+      on a full queue was not tested.
+    - >-
+      Each queued message is held twice, once by librdkafka and once by the
+      .NET client, because dotnet.producer.delivery.report.fields is at its
+      baseline.
+    - >-
+      Sampled memory maxima are lower bounds, because the producer samples
+      once per second.
+    - >-
+      The two configurations ran in separate jobs, one after the other, each
+      with its own ephemeral environment.
+    - >-
+      Not tested: workstation against server GC; heap limits other than the
+      default and 47 percent; the absolute DOTNET_GCHeapHardLimit form; other
+      pod memory limits, queue limits, payload sizes and rates; a producer
+      that reuses its payload; a stall caused by broker throttling instead of
+      a network block; and which thread's allocation caused a kill.
+    - The workload is synthetic.
+
+sources:
+  - https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Producer.cs
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Impl/SafeKafkaHandle.cs
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  - https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/51916273839

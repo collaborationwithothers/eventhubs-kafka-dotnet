@@ -70,7 +70,7 @@
     "src/Parchwell.Kafka/Configuration/KafkaConfigurationFactory.cs": "3a075caeb23a21cd84cc57632e7dd35ceae9952121f0e5fcd02482040c07a0e3",
     "src/Parchwell.Kafka/Configuration/KafkaRequiredInput.cs": "0cf52b4ba6e6947583b2f4786b01ce2cd1baaa457210a3f8597d05f964d65ddb",
     "src/Parchwell.Kafka/Configuration/KafkaRoleRegistration.cs": "0c484f79729d905350feceb54fa5225f7e63b8783d18957d546417fd5a34e846",
-    "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": "f3b409f1ea423d36edbc42cf3c2782b3ea71d9f2f1dd12ce276378c2d580695e",
+    "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": "3026b004338c01b2d7fd5a255401af9963b718939a3e0c8b4e5cf990a6ef02e0",
     "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideValueKind.cs": "7a4bc90b98d2a0e7defae8650f3ebe283e4f630d6891346525cc34f5a799df4f",
     "src/Parchwell.Kafka/Configuration/KafkaServiceCollectionExtensions.cs": "221e5d692b5bf1e0e820b405a797bf1f30337fc8c9465645f6cc27db6bb37072",
     "src/Parchwell.Kafka/Configuration/KafkaSettingDefinition.cs": "055c11dbab67403e2a06fbeb4f71e8840b8690bf7b5226596a9752a06d78bc6d",
@@ -110,7 +110,7 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "75b58a412dc311217057ae05e288cc78ba4da2459ec33e635db84055082c6a90",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "51c5b5626cae6286174e52911746342df505f2c1d90c2b73cce016ae76ef2af2",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
@@ -119,9 +119,9 @@
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
     "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "1ca197c92283c960c0dc30084caec8cb96d33993468140315028f5ffa9ab2ed6",
-    "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "ebd32e728f0194a0fab6a536d73a9c31642ba2c80b892f85e73a5c33bcef5aef",
+    "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "6d64f24a6e063d98531b7d819521e2be5250bb2c2e4c46ef5ecd5fc536525a49",
-    "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779",
+    "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b",
     "src/Parchwell.Scenarios/Loading/SingleActionDefinitionReader.cs": "6398490b00cb855877de3a53437d348468327e0d66c5a85d6400c492dc8f0958",
     "src/Parchwell.Scenarios/Loading/YamlInput.cs": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998",
     "src/Parchwell.Scenarios/Parchwell.Scenarios.csproj": "2430b704445cd856081232b12b34bdd40edca0c8d4602ba130497a8bcc522f8e",
@@ -2878,9 +2878,10 @@
           },
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "f3b409f1ea423d36edbc42cf3c2782b3ea71d9f2f1dd12ce276378c2d580695e"
+            "current_sha256": "3026b004338c01b2d7fd5a255401af9963b718939a3e0c8b4e5cf990a6ef02e0"
           },
           "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
             "basis": [
@@ -2903,9 +2904,10 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes.",
               "K03-producer scenario (issue 982): shared inputs only; no target changes.",
               "K04 member (issue 1023, items/1023/plan-k04-dns-smoke.md): shared inputs only; no consumer target changes.",
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "75b58a412dc311217057ae05e288cc78ba4da2459ec33e635db84055082c6a90"
+            "current_sha256": "51c5b5626cae6286174e52911746342df505f2c1d90c2b73cce016ae76ef2af2"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -2927,15 +2929,17 @@
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
-              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+              "K03-producer scenario (issue 982): shared inputs only; no target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "ebd32e728f0194a0fab6a536d73a9c31642ba2c80b892f85e73a5c33bcef5aef"
+            "current_sha256": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b"
           },
           "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
             "basis": [
-              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+              "K03-producer scenario (issue 982): shared inputs only; no target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779"
+            "current_sha256": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b"
           },
           "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
             "basis": [
@@ -3780,9 +3784,10 @@
           },
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "f3b409f1ea423d36edbc42cf3c2782b3ea71d9f2f1dd12ce276378c2d580695e"
+            "current_sha256": "3026b004338c01b2d7fd5a255401af9963b718939a3e0c8b4e5cf990a6ef02e0"
           },
           "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
             "basis": [
@@ -3805,9 +3810,10 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes.",
               "K03-producer scenario (issue 982): shared inputs only; no target changes.",
               "K04 member (issue 1023, items/1023/plan-k04-dns-smoke.md): shared inputs only; no consumer target changes.",
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "75b58a412dc311217057ae05e288cc78ba4da2459ec33e635db84055082c6a90"
+            "current_sha256": "51c5b5626cae6286174e52911746342df505f2c1d90c2b73cce016ae76ef2af2"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -3829,15 +3835,17 @@
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
-              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+              "K03-producer scenario (issue 982): shared inputs only; no target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "ebd32e728f0194a0fab6a536d73a9c31642ba2c80b892f85e73a5c33bcef5aef"
+            "current_sha256": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b"
           },
           "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
             "basis": [
-              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+              "K03-producer scenario (issue 982): shared inputs only; no target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779"
+            "current_sha256": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b"
           },
           "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
             "basis": [
@@ -4621,9 +4629,10 @@
         "shared_inputs": {
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "f3b409f1ea423d36edbc42cf3c2782b3ea71d9f2f1dd12ce276378c2d580695e"
+            "current_sha256": "3026b004338c01b2d7fd5a255401af9963b718939a3e0c8b4e5cf990a6ef02e0"
           },
           "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
             "basis": [
@@ -4634,9 +4643,10 @@
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
               "K04 member (issue 1023, items/1023/plan-k04-dns-smoke.md): shared inputs only; no consumer target changes.",
-              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
+              "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes.",
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
             ],
-            "current_sha256": "75b58a412dc311217057ae05e288cc78ba4da2459ec33e635db84055082c6a90"
+            "current_sha256": "51c5b5626cae6286174e52911746342df505f2c1d90c2b73cce016ae76ef2af2"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -4644,6 +4654,18 @@
               "K04 scenario definition (issue 1023, items/1023/plan-k04-run.md): shared inputs only; no verifier target changes."
             ],
             "current_sha256": "ca1513b2595177a0ce1693fd9c0fcce52c782e070d048cf108682d970972eed2"
+          },
+          "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
+            "basis": [
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
+            ],
+            "current_sha256": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b"
+          },
+          "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
+            "basis": [
+              "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes."
+            ],
+            "current_sha256": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b"
           }
         },
         "target_sources": {}
