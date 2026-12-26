@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and

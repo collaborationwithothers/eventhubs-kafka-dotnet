@@ -161,20 +161,23 @@ class K04PhaseTests(unittest.TestCase):
         self.assertEqual(['complete'] * 5, [r['outcome'] for r in self.records() if r['mode'] == 'verify'])
 
     def test_the_phase_budget_starts_after_logging_is_confirmed(self):
-        def slow(args):
-            if args[:4] == ['az', 'storage', 'blob', 'list'] and self.now < consumer.START + 3000:
-                self.now += 3000
-        consumer_fake = self.fake
-        self.fake = lambda instance, args, *rest, **kw: (slow(list(map(str, args))) if 'storage-check' in str(args) else None,
-                                                   consumer_fake(instance, args, *rest, **kw))[1]
-        original = self.kube.run
+        # The storage check and the confirmation each take 3000 s, more than the 2400 s after which no repeat would start.
+        slowed = []
+        original = self.fake
 
-        def run(args, seconds, output=None, maximum=4 * 1024 * 1024):
-            if args[1:3] == ['rollout', 'restart']:
-                self.now += 3000  # more than the 2400 s after which no repeat would start
-            return original(args, seconds, output, maximum)
-        self.kube.run = run
+        def run(instance, args, *rest, **kw):
+            args = list(map(str, args))
+            code = original(instance, args, *rest, **kw)
+            checked = ('render', 'consumer-storage-check') in self.trace
+            step = ('storage check' if args[0] == 'helm' and self.trace[-1] == ('render', 'consumer-storage-check')
+                    else 'confirmation' if checked and args[:2] == ['kubectl', 'logs'] and args[-3:] == kube.TAIL else None)
+            if step is not None and step not in slowed:
+                slowed.append(step)
+                self.now += 3000
+            return code
+        self.fake = run
         self.assertEqual(0, self.run_phase())
+        self.assertEqual(['storage check', 'confirmation'], slowed)
         self.assertNotIn('orchestration_deadline', [record.get('reason') for record in self.records()])
 
     def test_a_failed_start_read_leaves_the_repeat_uncounted_and_the_members_still_run(self):
@@ -239,7 +242,8 @@ class K04PhaseTests(unittest.TestCase):
             return original(instance, args, *rest, **kw)
         self.fake = run
 
-    def test_an_evicted_member_keeps_its_reason_when_the_logs_were_not_counted(self):
+    def test_an_evicted_member_keeps_its_reason_when_the_logs_were_truncated(self):
+        self.kube_logs_rotate()
         original = self.fake
         subject = self.name('consumer-subject', 1)
 
@@ -252,10 +256,24 @@ class K04PhaseTests(unittest.TestCase):
                 (directory / 'pods.json').write_text(json.dumps({'items': [{'status': {'phase': 'Failed', 'reason': 'Evicted'}}]}))
             return code
         self.fake = run
-        self.addresses['loadgen'] = None
         self.assertEqual(1, self.run_phase())
         self.assertEqual('consumer_pod_evicted', self.verify()['reason'])
-        self.assertEqual('pod_ip_missing', self.evidence()['outcome'])
+        self.assertEqual('coredns_log_truncated', self.evidence()['outcome'])
+
+    def test_an_exhausted_wait_keeps_its_reason_when_the_logs_were_truncated(self):
+        self.kube_logs_rotate()
+        original = self.fake
+        subject = self.name('consumer-subject', 1)
+
+        def run(instance, args, *rest, **kw):
+            args = list(map(str, args))
+            code = original(instance, args, *rest, **kw)
+            exhausted = args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job'] and args[3] == subject
+            return 124 if exhausted else code
+        self.fake = run
+        self.assertEqual(1, self.run_phase())
+        self.assertEqual('consumer_wait_exhausted', self.verify()['reason'])
+        self.assertEqual('coredns_log_truncated', self.evidence()['outcome'])
 
     # W7
     def test_no_dns_name_or_address_reaches_a_file_the_state_or_the_output(self):
