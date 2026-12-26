@@ -34,8 +34,8 @@ No member of a smoke trial, or of a scenario repeat, is counted when the outcome
 | `coredns_pods_changed` | the CoreDNS pods are not the ones recorded at enable time, or one is ending |
 | `coredns_log_truncated` | a log has no `CoreDNS-` version line, or the end read does not begin with the start read |
 | `coredns_log_unreadable` | listing the pods or reading a log failed |
-| `pod_ip_missing` | the address of a member or of the load generator pod could not be read |
-| `pod_ip_shared` | two of those three pods had the same address |
+| `pod_ip_missing` | the address of a member or of the load generator pod could not be read; in a scenario repeat, the start-line pod's too |
+| `pod_ip_shared` | a member had the same address as another of those pods |
 
 ## Turning logging off
 

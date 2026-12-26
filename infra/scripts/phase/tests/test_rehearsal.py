@@ -536,6 +536,9 @@ class RehearsalTests(unittest.TestCase):
                          [(item['configuration'], item['outcome'], item['reasons']) for item in report['configurations']])
         self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
         self.assertEqual([None, None], [emulator.coredns.configmap for emulator in runner.emulators])
+        for configuration in ('C0', 'C1'):
+            status = json.loads((self.output / configuration / 'artifacts' / 'phase-status.json').read_text())
+            self.assertIs(True, status['k04_dns']['confirmed'])
         # After the storage check and before any member host starts, the log holds exactly one query line.
         self.assertEqual(1, logs_before_members[0].count(' IN '))
         self.assertIn(f' IN {rehearsal.BLOB_HOST}. ', logs_before_members[0])
@@ -546,10 +549,11 @@ class RehearsalTests(unittest.TestCase):
                              [sum(row['count'] for row in evidence['members'][role]['rows']) for role in ('subject', 'witness')])
 
     def test_h1_k04_without_five_pauses_reconnects_and_a_final_report_is_not_counted(self):
-        cases = {'reconnects_below_five': self.k04_verdict(reconnects=4), 'no_final_report': self.k04_verdict(final_report=False),
-                 'pauses_not_five': self.k04_verdict(ended=4)}
-        for reason, verdict in cases.items():
-            with self.subTest(reason):
+        cases = (('reconnects_below_five', self.k04_verdict(reconnects=4)), ('reconnects_below_five', self.k04_verdict(reconnects=None)),
+                 ('no_final_report', self.k04_verdict(final_report=False)), ('pauses_not_five', self.k04_verdict(ended=4)),
+                 ('pauses_not_five', self.k04_verdict(started=4)))
+        for reason, verdict in cases:
+            with self.subTest(reason=reason, verdict=verdict['k04']['subject']):
                 shutil_rmtree(self.output)
                 code, report, _ = self.rehearse(self.k04_runner(verdict_c1=verdict))
                 self.assertEqual((1, 'fail'), (code, report['result']))
@@ -569,6 +573,27 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual([('not_counted', ['query_logging_not_off'])] * 2,
                          [(item['outcome'], item['reasons']) for item in report['configurations']])
 
+    def test_h1_k04_with_a_failed_logging_cleanup_is_not_counted(self):
+        # The restart that follows the removal fails: the ConfigMap is gone, and only the exit status of the cleanup says so.
+        class NoRestart(rehearsal.EmulatedCoreDns):
+            def command(self, args):
+                if args[1:4] == ['rollout', 'status', 'deployment/coredns'] and self.configmap is None:
+                    return 1, b''
+                return super().command(args)
+
+        # The cleanup reports success and leaves the ConfigMap: only the check of the ConfigMap says so.
+        def reports_success(instance):
+            return 0
+
+        for name, patcher in (('exit_status', patch.object(rehearsal, 'EmulatedCoreDns', NoRestart)),
+                              ('configmap', patch.object(FastPhase, 'disable_dns_logging', reports_success))):
+            with self.subTest(name), patcher:
+                shutil_rmtree(self.output)
+                code, report, _ = self.rehearse(self.k04_runner())
+                self.assertEqual((1, 'fail'), (code, report['result']))
+                self.assertEqual([('not_counted', ['query_logging_not_off'])] * 2,
+                                 [(item['outcome'], item['reasons']) for item in report['configurations']])
+
     def test_h1_a_k04_member_gets_the_cgroup_files_of_its_limits_and_the_storage_check_none(self):
         runner = self.k04_runner()
         seen = []
@@ -576,16 +601,17 @@ class RehearsalTests(unittest.TestCase):
         class Recording(runner.emulator_class):
             def start_host(self, host, container, label, extra, cgroup_files):
                 super().start_host(host, container, label, extra, cgroup_files)
-                directory = self.directory / 'private' / 'cgroup' / f'{label}.0'
-                seen.append((container.get('args'), cgroup_files, directory))
+                seen.append((container.get('args'), cgroup_files))
 
         emulator = Recording(REPO, self.root / 'emulator', None, '127.0.0.1:1', self.root / 'ca.pem', runner.host_command)
+        os.environ['PARCHWELL_SCENARIO'] = 'K04'
         written = emulator.write_cgroup('member.0', {'resources': {'limits': {'cpu': '1500m', 'memory': '4Gi'}}})
         self.assertEqual(('150000 100000\n', '4294967296\n'), ((written / 'cpu.max').read_text(), (written / 'memory.max').read_text()))
+        self.assertEqual(['cgroup.controllers', 'cpu.max', 'cpu.stat', 'memory.max'], sorted(item.name for item in written.iterdir()))
         runner.emulator_class = Recording
         self.assertEqual(0, self.rehearse(runner)[0])
-        self.assertEqual({True}, {flag for args, flag, _ in seen if args == ['--consumer-processing']})
-        self.assertEqual({False}, {flag for args, flag, _ in seen if args == ['--consumer-storage-check']})
+        self.assertEqual({True}, {flag for args, flag in seen if args == ['--consumer-processing']})
+        self.assertEqual({False}, {flag for args, flag in seen if args == ['--consumer-storage-check']})
 
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
         invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
@@ -1620,6 +1646,10 @@ class RehearsalTests(unittest.TestCase):
                             self.assertIsNotNone(found, image)
                             self.assertEqual(roles[mode], found.group(1))
                             self.assertIn(found.group(1), rehearsal.HOSTS)
+                            if scenario == 'K04' and mode in ('consumer-subject', 'consumer-witness'):
+                                written = emulator.write_cgroup(mode, parsed['spec']['template']['spec']['containers'][0])
+                                self.assertEqual(('150000 100000\n', '4294967296\n'),
+                                                 ((written / 'cpu.max').read_text(), (written / 'memory.max').read_text()))
 
 
 STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')

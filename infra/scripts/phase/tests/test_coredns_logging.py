@@ -353,5 +353,23 @@ class CountTests(unittest.TestCase):
         self.assertIsNone(dns.image_tag(pod('a', image='registry.example:5000/coredns')))
 
 
+class OutcomeTests(unittest.TestCase):
+    ADDRESSES = {'subject': '10.244.0.1', 'witness': '10.244.0.2', 'loadgen': '10.244.0.3', 'start_line': '10.244.0.4'}
+
+    def test_the_log_causes_come_first_and_in_the_plans_order(self):
+        self.assertEqual('coredns_pods_changed', dns.dns_outcome(
+            {'coredns_log_unreadable', 'coredns_pods_changed', 'coredns_log_truncated'}, {}, {}, {}))
+        self.assertEqual('coredns_log_truncated', dns.dns_outcome(
+            {'coredns_log_unreadable'}, {'a': b'one\ntwo'}, {'a': b'two\n'}, {}))
+        # Only the start read's complete lines must lead the end read, and a log cause is named before a missing address.
+        self.assertEqual('pod_ip_missing', dns.dns_outcome(set(), {'a': b'one\npart'}, {'a': b'one\n'}, {}))
+
+    def test_two_pods_with_one_address_are_shared(self):
+        self.assertEqual('counted', dns.dns_outcome(set(), {}, {}, self.ADDRESSES))
+        for role, other in (('witness', 'subject'), ('loadgen', 'subject'), ('loadgen', 'witness'), ('start_line', 'subject')):
+            with self.subTest(role=role, other=other):
+                self.assertEqual('pod_ip_shared', dns.dns_outcome(set(), {}, {}, dict(self.ADDRESSES, **{role: self.ADDRESSES[other]})))
+
+
 if __name__ == '__main__':
     unittest.main()

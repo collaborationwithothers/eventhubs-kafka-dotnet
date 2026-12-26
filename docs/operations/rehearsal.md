@@ -90,7 +90,7 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
  "result": "fail", "failure": null}
 ```
 
-`outcome` is `counted` when the repeat's `verify` record has `wait` 0 and the verifier's `result.json` has root and consumer status `complete_valid`. It is `not_counted` when either condition fails, and `not_run` when the configuration never reached its `verify` record. `root_status`, `consumer_status` and `reasons` are null when the verifier wrote no `result.json`. A repeat where the two conditions disagree is `not_counted` with the failure `rehearsal_status_disagreement`. The report is for the people who read it. No file under `results/` cites it.
+`outcome` is `counted` when the repeat's `verify` record has `wait` 0 and the verifier's `result.json` has root and consumer status `complete_valid`. It is `not_counted` when either condition fails. A K04 configuration that meets both is still `not_counted`, with the `failure` null, when it has one of these `reasons`: `pauses_not_five`, `no_final_report`, `reconnects_below_five` or `query_logging_not_off`. It is `not_run` when the configuration never reached its `verify` record. `root_status`, `consumer_status` and `reasons` are null when the verifier wrote no `result.json`. A repeat where the two conditions disagree is `not_counted` with the failure `rehearsal_status_disagreement`. The report is for the people who read it. No file under `results/` cites it.
 
 | Failure | When | Exit |
 |---|---|---|
