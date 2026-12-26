@@ -17,6 +17,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 /// K02 alone sets <paramref name="SubjectCpuLimitMillicores"/>, the subject's CPU limit from the definition, together with <paramref name="WindowMs"/> and no slow message: it has one subject instance, no kill count, no stop and no rebalance window.
 /// K03 alone sets <paramref name="SubjectMemoryLimitMib"/>, the subject's memory limit from the definition, together with <paramref name="WindowMs"/>, and the two OOM values of its consumer-verify run (<paramref name="SubjectOomKilled"/>
 /// and <paramref name="WitnessOomKilled"/>: whether the workflow read the member's container as OOM killed): it has one subject instance and the same absences as K02.
+/// K04 alone sets <paramref name="DnsEvidence"/>, the DNS query counts the workflow gave its consumer-verify run, together with <paramref name="WindowMs"/>: it has one subject instance and the same absences as K02.
 /// </summary>
 internal sealed record ConsumerVerificationPlan(int? KillCount, int CompletionDeadlineMs,
     IReadOnlyDictionary<string, string> SubjectSettings, IReadOnlyDictionary<string, string> WitnessSettings,
@@ -24,7 +25,7 @@ internal sealed record ConsumerVerificationPlan(int? KillCount, int CompletionDe
     int SubjectInstances = 1, string? SubjectInstanceId = null, string? WitnessInstanceId = null, string? DebugContexts = null, int? MemberWindowMs = null,
     int? RebalanceWindowMs = null, bool? OverlapConfirmed = null, DateTimeOffset? OverlapStartedUtc = null,
     IReadOnlyDictionary<string, string>? ZombieSettings = null, bool FencedEnding = false, int? SubjectCpuLimitMillicores = null,
-    int? SubjectMemoryLimitMib = null, bool? SubjectOomKilled = null, bool? WitnessOomKilled = null);
+    int? SubjectMemoryLimitMib = null, bool? SubjectOomKilled = null, bool? WitnessOomKilled = null, ConsumerDnsEvidence? DnsEvidence = null);
 
 internal interface IConsumerVerificationPlanSource
 {
@@ -37,13 +38,19 @@ internal static class ConsumerPlanValidation
     {
         if (plan is null || plan.KillCount is < 1 or > 1000000 || plan.CompletionDeadlineMs is < 1000 or > 3600000 ||
             plan.SubjectSettings is null || plan.WitnessSettings is null) return false;
-        if (plan.WindowMs.HasValue != (plan.SlowMessageMode is not null || plan.SubjectCpuLimitMillicores.HasValue || plan.SubjectMemoryLimitMib.HasValue) || plan.WindowMs is < 1 ||
+        if (plan.WindowMs.HasValue != (plan.SlowMessageMode is not null || plan.SubjectCpuLimitMillicores.HasValue || plan.SubjectMemoryLimitMib.HasValue || plan.DnsEvidence is not null) || plan.WindowMs is < 1 ||
             plan.SlowMessageMode is not (null or "inline" or "pause") || plan.ShutdownMode is not (null or "close" or "dispose") ||
             plan.ShutdownMode is not null && (plan.KillCount is not null || plan.WindowMs is not null)) return false;
         // The two OOM values are set only with the memory limit, and with it both (K03).
         if (plan.SubjectMemoryLimitMib.HasValue != (plan.SubjectOomKilled.HasValue && plan.WitnessOomKilled.HasValue) ||
             (plan.SubjectOomKilled.HasValue || plan.WitnessOomKilled.HasValue) && !plan.SubjectMemoryLimitMib.HasValue) return false;
-        if (plan.SubjectMemoryLimitMib.HasValue)
+        if (plan.DnsEvidence is not null)
+        {
+            // K04: one subject, a window and its DNS evidence, and none of the kill count, slow-message, stop, rebalance, member-window, overlap, zombie, fenced, CPU-limit or memory-limit fields.
+            if (plan.SubjectCpuLimitMillicores.HasValue || plan.SubjectMemoryLimitMib.HasValue || plan.SlowMessageMode is not null || plan.ShutdownMode is not null || plan.KillCount.HasValue || plan.RebalanceWindowMs.HasValue ||
+                plan.SubjectInstances != 1 || plan.MemberWindowMs.HasValue || plan.OverlapConfirmed.HasValue || plan.OverlapStartedUtc.HasValue || plan.ZombieSettings is not null || plan.FencedEnding) return false;
+        }
+        else if (plan.SubjectMemoryLimitMib.HasValue)
         {
             // K03: one subject, a window and its memory limit, and none of the kill count, slow-message, stop, rebalance, member-window, overlap, zombie, fenced or CPU-limit fields.
             if (plan.SubjectMemoryLimitMib < 1 || plan.SubjectCpuLimitMillicores.HasValue || plan.SlowMessageMode is not null || plan.ShutdownMode is not null || plan.KillCount.HasValue || plan.RebalanceWindowMs.HasValue ||
@@ -83,7 +90,7 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C10" or "C14" or "C18" or "K02" or "K03";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C10" or "C14" or "C18" or "K02" or "K03" or "K04";
 
     /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
     internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";
@@ -93,6 +100,9 @@ internal static class ConsumerPlanValidation
 
     /// <summary>True for the scenario whose subject runs under a memory limit and whose records hold memory <c>resource</c> rows: K03.</summary>
     internal static bool IsMemoryScenario(string? scenario) => scenario == "K03";
+
+    /// <summary>True for the scenario whose members' records hold <c>pause</c>, <c>connections</c> and <c>window_ended</c> rows and whose verify run is given the DNS query counts: K04.</summary>
+    internal static bool IsDnsScenario(string? scenario) => scenario == "K04";
 
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
     internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C07" or "C02";

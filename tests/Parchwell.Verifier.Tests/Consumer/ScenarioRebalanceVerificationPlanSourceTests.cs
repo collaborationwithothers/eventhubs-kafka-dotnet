@@ -497,4 +497,68 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.Equal(cpu, ConsumerPlanValidation.IsCpuScenario(scenario));
         Assert.True(ConsumerPlanValidation.IsConsumerScenario(scenario));
     }
+
+    // k04-run of issue 1023, 3C.1 and test V1: the K04 plan, whose members' settings come from the packaged scenario file.
+    private static VerifierHostOptions K04Options(string phase)
+    {
+        VerifierHostOptions options = Options("K04", phase);
+        options.ConsumerDnsEvidence = """{"schema_version":1,"subject":{"pod_uid":"11111111-1111-1111-1111-111111111111","unparsed":0,"distinct_search_names":0,"rows":[]},"witness":{"pod_uid":"22222222-2222-2222-2222-222222222222","unparsed":0,"distinct_search_names":0,"rows":[]}}""";
+        return options;
+    }
+
+    [Theory]
+    [InlineData("C0", "1000")]
+    [InlineData("C1", "0")]
+    public void Given_K04_When_the_production_source_is_asked_Then_only_the_subject_has_the_overrides(string phase, string ttl)
+    {
+        VerifierHostOptions options = K04Options(phase);
+        Assert.True(Source(options).TryGetPlan("K04", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal((480000, 30000, 1), (plan!.WindowMs, plan.CompletionDeadlineMs, plan.SubjectInstances));
+        Assert.Equal((ttl, "10000"), (plan.SubjectSettings["broker.address.ttl"], plan.SubjectSettings["connections.max.idle.ms"]));
+        Assert.Equal(("1000", "0"), (plan.WitnessSettings["broker.address.ttl"], plan.WitnessSettings["connections.max.idle.ms"]));
+        Assert.Equal("11111111-1111-1111-1111-111111111111", plan.DnsEvidence!.Subject.PodUid);
+        Assert.Null(plan.SubjectCpuLimitMillicores);
+        Assert.Null(plan.SubjectMemoryLimitMib);
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.ShutdownMode);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    // Each fault is planted alone, so no other field of the plan can reject it first.
+    [Theory]
+    [InlineData("slow")]
+    [InlineData("instances")]
+    [InlineData("member_window")]
+    [InlineData("zombie")]
+    [InlineData("overlap")]
+    [InlineData("kill_count")]
+    [InlineData("shutdown")]
+    [InlineData("rebalance_window")]
+    [InlineData("fenced")]
+    [InlineData("cpu_limit")]
+    [InlineData("memory_limit")]
+    [InlineData("no_window")]
+    [InlineData("no_evidence")]
+    public void Given_a_K04_plan_with_one_foreign_field_When_validated_Then_it_is_rejected(string fault)
+    {
+        VerifierHostOptions options = K04Options("C1");
+        Assert.True(Source(options).TryGetPlan("K04", "C1", out ConsumerVerificationPlan? plan));
+        ConsumerVerificationPlan changed = fault switch
+        {
+            "slow" => plan! with { SlowMessageMode = "inline" },
+            "instances" => plan! with { SubjectInstances = 2 },
+            "member_window" => plan! with { MemberWindowMs = 1000 },
+            "zombie" => plan! with { ZombieSettings = plan.WitnessSettings },
+            "overlap" => plan! with { OverlapConfirmed = true, OverlapStartedUtc = DateTimeOffset.UnixEpoch },
+            "kill_count" => plan! with { KillCount = 5 },
+            "shutdown" => plan! with { ShutdownMode = "close" },
+            "rebalance_window" => plan! with { RebalanceWindowMs = 1000 },
+            "fenced" => plan! with { FencedEnding = true },
+            "cpu_limit" => plan! with { SubjectCpuLimitMillicores = 200 },
+            "memory_limit" => plan! with { SubjectMemoryLimitMib = 192, SubjectOomKilled = false, WitnessOomKilled = false },
+            "no_window" => plan! with { WindowMs = null },
+            _ => plan! with { DnsEvidence = null }
+        };
+        Assert.False(ConsumerPlanValidation.IsValid(changed, options));
+    }
 }

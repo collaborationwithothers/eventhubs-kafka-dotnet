@@ -52,7 +52,8 @@
       "VerifyRun/Consumer/Judgement/C14Judgement.cs",
       "VerifyRun/Consumer/Judgement/K02Judgement.cs",
       "VerifyRun/Consumer/Judgement/K03Judgement.cs",
-      "VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs"
+      "VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs",
+      "VerifyRun/Consumer/Judgement/K04Judgement.cs"
     ],
     "coverage-analysis": "perTest"
   }

@@ -89,6 +89,15 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static string[] K03Names => ["k03"];
 
+    /// <summary>
+    /// The one key of K04, projected after <c>k03</c>: each member's resolver values, pauses, consumer errors, connections and DNS query counts (plan k04-run of issue 1023, 3C.4).
+    /// It is a property for the reason <c>C14Names</c> gives, and is declared after <c>K03Names</c> so that every byte before it, which the typed mutation cohorts of this file pin, does not change.
+    /// </summary>
+    private static string[] K04Names => ["k04"];
+
+    /// <summary>True for the scenario whose complete blocks also carry <c>k04</c> after every other key: K04.</summary>
+    internal static bool CarriesK04(string? scenarioId) => scenarioId == "K04";
+
     /// <summary>True for the scenario whose complete blocks also carry <c>k03</c> after every other key: K03.</summary>
     internal static bool CarriesK03(string? scenarioId) => scenarioId == "K03";
 
@@ -171,6 +180,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names.Prepend("partition_events"));
         if (complete && CarriesK02(scenarioId)) expected.AddRange(K02Names);
         if (complete && CarriesK03(scenarioId)) expected.AddRange(K03Names);
+        if (complete && CarriesK04(scenarioId)) expected.AddRange(K04Names);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -200,6 +210,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesC14(scenarioId) && !ValidC14Keys(e, configurationId)) return null;
             if (CarriesK02(scenarioId) && !ValidK02Key(e.GetProperty("k02"))) return null;
             if (CarriesK03(scenarioId) && !ValidK03Key(e.GetProperty("k03"))) return null;
+            if (CarriesK04(scenarioId) && !ValidK04Key(e.GetProperty("k04"))) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
@@ -448,6 +459,39 @@ internal static partial class ConsumerEvidenceRules
         return HasExactly(events, ["max", "oom", "oom_kill"]) && NullOrNonnegativeCount(events.GetProperty("max")) && NullOrNonnegativeCount(events.GetProperty("oom")) && NullOrNonnegativeCount(events.GetProperty("oom_kill"));
     }
 
+    /// <summary>
+    /// The <c>k04</c> key (plan k04-run of issue 1023, 3C.4): exactly <c>subject</c> and <c>witness</c>, each a member object that is closed at every level, with nonnegative counts, <c>codes</c> sorted and unique,
+    /// DNS rows under the rules of the evidence document, and DNS totals that equal the sums of those rows.
+    /// </summary>
+    private static bool ValidK04Key(JsonElement e) =>
+        HasExactly(e, ["subject", "witness"]) && ValidK04Member(e.GetProperty("subject")) && ValidK04Member(e.GetProperty("witness"));
+
+    private static bool ValidK04Member(JsonElement e)
+    {
+        if (!HasExactly(e, ["resolv_ndots", "resolv_search_count", "resolv_nameserver_count", "pauses", "consumer_errors", "connections", "dns"])) return false;
+        if (!NullOrNonnegativeCount(e.GetProperty("resolv_ndots")) || !NullOrNonnegativeCount(e.GetProperty("resolv_search_count")) || !NullOrNonnegativeCount(e.GetProperty("resolv_nameserver_count"))) return false;
+        JsonElement pauses = e.GetProperty("pauses"), errors = e.GetProperty("consumer_errors"), connections = e.GetProperty("connections"), dns = e.GetProperty("dns");
+        if (!HasExactly(pauses, ["started", "ended"]) || !NonnegativeCount(pauses.GetProperty("started")) || !NonnegativeCount(pauses.GetProperty("ended"))) return false;
+        if (!HasExactly(errors, ["rows", "fatal_rows", "codes"]) || !NonnegativeCount(errors.GetProperty("rows")) || !NonnegativeCount(errors.GetProperty("fatal_rows")) || !SortedUniqueIntegers(errors.GetProperty("codes"))) return false;
+        if (!HasExactly(connections, ["reports", "final_report", "handles", "connects", "reconnects"]) || !NonnegativeCount(connections.GetProperty("reports")) ||
+            connections.GetProperty("final_report").ValueKind is not (JsonValueKind.True or JsonValueKind.False) || !NonnegativeCount(connections.GetProperty("handles")) ||
+            !NullOrNonnegativeCount(connections.GetProperty("connects")) || !NullOrNonnegativeCount(connections.GetProperty("reconnects"))) return false;
+        return ValidK04Dns(dns);
+    }
+
+    private static bool ValidK04Dns(JsonElement e)
+    {
+        string[] totals = ["resolutions", "event_hubs", "absolute_a", "absolute_aaaa", "search_a", "search_aaaa", "other"];
+        if (!HasExactly(e, [.. totals, "unparsed", "distinct_search_names", "rows"]) || totals.Any(name => !NonnegativeCount(e.GetProperty(name))) ||
+            !NonnegativeCount(e.GetProperty("unparsed")) || !NonnegativeCount(e.GetProperty("distinct_search_names"))) return false;
+        if (!Common.Consumer.ConsumerDnsEvidence.TryReadRows(e.GetProperty("rows"), out Common.Consumer.ConsumerDnsRow[]? rows)) return false;
+        long Sum(Func<Common.Consumer.ConsumerDnsRow, bool> match) => rows.Where(match).Sum(row => (long)row.Count);
+        long Total(string name) => e.GetProperty(name).GetInt64();
+        return Total("absolute_a") == Sum(row => row is { Class: "absolute", Type: "A" }) && Total("absolute_aaaa") == Sum(row => row is { Class: "absolute", Type: "AAAA" }) &&
+            Total("search_a") == Sum(row => row is { Class: "search", Type: "A" }) && Total("search_aaaa") == Sum(row => row is { Class: "search", Type: "AAAA" }) &&
+            Total("resolutions") == Total("absolute_a") && Total("event_hubs") == Sum(row => row.Class is "absolute" or "search") && Total("other") == Sum(row => row.Class == "other");
+    }
+
     private static bool NullOrString(JsonElement e) => e.ValueKind is JsonValueKind.Null or JsonValueKind.String;
 
     private static bool NullOrNonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Null || NonnegativeCount(e);
@@ -594,7 +638,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names).Concat(K03Names))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names).Concat(K03Names).Concat(K04Names))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

@@ -50,6 +50,8 @@ internal sealed class VerifierHostOptions
     public bool? ConsumerSubjectOomKilled { get; set; }
     /// <summary>K03 consumer-verify only: whether the workflow read the witness's container as OOM killed.</summary>
     public bool? ConsumerWitnessOomKilled { get; set; }
+    /// <summary>K04 consumer-verify only: the DNS query counts of the repeat's two members, as one JSON document the workflow wrote (plan k04-run 3B.5).</summary>
+    public string? ConsumerDnsEvidence { get; set; }
     public long? B10SettleIntervalMilliseconds { get; set; }
     public long? MaxOutputBytes { get; set; }
     public int? MaxDiagnosticsPerCheck { get; set; }

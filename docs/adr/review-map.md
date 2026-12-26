@@ -39,7 +39,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | 019 | `f171bf04cbcfe422cbd66ef52d7a19a53ace2482` | | no new content check is added to `Parchwell.LoadGen` |
 | 020 | `0b51bde8faa6559a313605ea10f46b15290b29df` | | No production .NET code in this repository starts a CLI tool or uses the Kubernetes API in any form. |
 | 021 | `cd03c6683a624e0e3c20175be170f939eb6fceae` | B10, abrupt, restart, self-kill, selfkill, successor | This ADR applies only to repeats of scenario B10. |
-| 022 | `7d4fceb4565854de327f076e08e50a7370bc9ab7` | C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04, consumer, enrichment | Every other scenario keeps ADR-012, ADR-013, ADR-019 and ADR-020 unchanged. |
+| 022 | `fe2c15ccf6245bb5bb734b52ade78ba0262581f4` | C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04, consumer, enrichment | Every other scenario keeps ADR-012, ADR-013, ADR-019 and ADR-020 unchanged. |
 | 023 | `f511d925cfd5679762e4cd5de1b4e91878511b27` | | the environment admits only `main` |
 | 024 | `ef0bde09892864a0e46174330703517c851fdf00` | K03, producer-subject, producersubject, producer_subject, stall | These bullets apply to repeats of K03-producer and K03-heap-limit, the producer-subject dispatches, only. |
 

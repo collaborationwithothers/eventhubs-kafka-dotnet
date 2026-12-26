@@ -12,22 +12,25 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18, C02, C06 or C07), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        // C04, K02 and K03 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2; k03-run 3D.2 R2).
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsMemoryScenario(scenarioElement.GetString()));
+        // C04, K02, K03 and K04 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2; k03-run 3D.2 R2; k04-run 3C.2).
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsMemoryScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsDnsScenario(scenarioElement.GetString()));
         // K02 adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); K03 shares only the three cgroup keys, so a registration with a key its scenario does not add fails the closed shape.
         bool cpuScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement cpuElement) && cpuElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsCpuScenario(cpuElement.GetString());
         // K03 adds the five values its member read from its cgroup and garbage collector before it built its consumer (plan k03-run of issue 946, 3D.2 R1): the three cgroup keys K02 also carries, and the two collector keys.
         bool memoryScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement memoryElement) && memoryElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsMemoryScenario(memoryElement.GetString());
+        // K04 adds the three cgroup keys and the three counts from resolv.conf (plan k04-run of issue 1023, 3C.2).
+        bool dnsScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement dnsElement) && dnsElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsDnsScenario(dnsElement.GetString());
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
-        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : "") + (cpuScenario ? " cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads" : "") + (memoryScenario ? " cgroup_v2 cpu_max memory_max server_gc gc_total_available_memory_bytes" : ""));
+        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : "") + (cpuScenario ? " cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads" : "") + (memoryScenario ? " cgroup_v2 cpu_max memory_max server_gc gc_total_available_memory_bytes" : "") + (dnsScenario ? " cgroup_v2 cpu_max memory_max resolv_ndots resolv_search_count resolv_nameserver_count" : ""));
         Version(x, "consumer_registration"); string role = Role(x, AdmitsZombie(x));
         JsonElement settings = x.GetProperty("effective_settings"); Require(settings.ValueKind == JsonValueKind.Object);
         var map = new Dictionary<string,string>(StringComparer.Ordinal); string? previous = null;
         foreach (JsonProperty p in settings.EnumerateObject()) { Require(previous is null || StringComparer.Ordinal.Compare(previous,p.Name)<0); map.Add(p.Name, String(p.Value)); previous = p.Name; }
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null,
-            cpuScenario||memoryScenario?Bool(x,"cgroup_v2"):null,cpuScenario||memoryScenario?NullableString(x,"cpu_max"):null,cpuScenario||memoryScenario?NullableString(x,"memory_max"):null,
+            cpuScenario||memoryScenario||dnsScenario?Bool(x,"cgroup_v2"):null,cpuScenario||memoryScenario||dnsScenario?NullableString(x,"cpu_max"):null,cpuScenario||memoryScenario||dnsScenario?NullableString(x,"memory_max"):null,
             cpuScenario?PositiveInt(x,"processor_count"):null,cpuScenario?PositiveInt(x,"thread_pool_min_worker_threads"):null,cpuScenario?PositiveInt(x,"thread_pool_max_worker_threads"):null,
-            memoryScenario?Bool(x,"server_gc"):null,memoryScenario?NonnegativeLong(x,"gc_total_available_memory_bytes"):null);
+            memoryScenario?Bool(x,"server_gc"):null,memoryScenario?NonnegativeLong(x,"gc_total_available_memory_bytes"):null,
+            dnsScenario?NullableNonnegativeInt(x,"resolv_ndots"):null,dnsScenario?NullableNonnegativeInt(x,"resolv_search_count"):null,dnsScenario?NullableNonnegativeInt(x,"resolv_nameserver_count"):null);
     }
     private const int MaximumReasonUnits = 1024;
     /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18, C02, C06 and C07.</summary>
@@ -60,7 +63,7 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Int(x,"error_code"),reason,Time(x,"fatal_utc"),Time(x,"receipt_written_utc"));
     }
     /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false,bool memoryRows=false)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false,bool memoryRows=false,bool dnsRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -108,8 +111,22 @@ internal static class ConsumerArtifactCodec
                 return new(kind,instance,seq,Time(x,"event_utc"),RebalanceCount:NullableLong(x,"cgrp_rebalance_cnt"),RebalanceReason:rebalanceReason);
             case "zombie_consumed" when zombieRows:
                 Shape(x,common+"partition offset event_utc");return new(kind,instance,seq,Time(x,"event_utc"),NonnegativeInt(x,"partition"),NonnegativeLong(x,"offset"));
+            case "pause" when dnsRows:
+                Shape(x,common+"event pause_number event_utc");string pause=S(x,"event");Require(pause is "started" or "ended");
+                return new(kind,instance,seq,Time(x,"event_utc"),Event:pause,PauseNumber:PositiveInt(x,"pause_number"));
+            case "connections" when dnsRows:
+                // One item per broker handle of one librdkafka statistics callback (plan k04-dns-smoke 3A.5).
+                Shape(x,common+"brokers event_utc");JsonElement brokers=x.GetProperty("brokers");Require(brokers.ValueKind==JsonValueKind.Array);
+                return new(kind,instance,seq,Time(x,"event_utc"),Brokers:brokers.EnumerateArray().Select(Broker).ToArray());
+            case "window_ended" when dnsRows:
+                Shape(x,common+"event_utc");return new(kind,instance,seq,Time(x,"event_utc"));
             default: throw new FormatException("consumer_row_kind");
         }
+    }
+    private static ConsumerBrokerStats Broker(JsonElement b)
+    {
+        Shape(b,"source node_id state connects disconnects txidle_us rxidle_us");
+        return new(NullableString(b,"source"),NullableLong(b,"node_id"),NullableString(b,"state"),NullableLong(b,"connects"),NullableLong(b,"disconnects"),NullableLong(b,"txidle_us"),NullableLong(b,"rxidle_us"));
     }
     internal static ConsumerStartSnapshot ReadSnapshot(ReadOnlyMemory<byte> bytes)
     {
@@ -142,6 +159,7 @@ internal static class ConsumerArtifactCodec
     private static int Int(JsonElement x,string key)=>IntValue(x.GetProperty(key));
     private static int IntValue(JsonElement x){Require(x.ValueKind==JsonValueKind.Number&&x.TryGetInt32(out _));return x.GetInt32();}
     private static long Long(JsonElement x,string key){JsonElement v=x.GetProperty(key);Require(v.ValueKind==JsonValueKind.Number&&v.TryGetInt64(out _));return v.GetInt64();}
+    private static int? NullableNonnegativeInt(JsonElement x,string key)=>x.GetProperty(key).ValueKind==JsonValueKind.Null?null:NonnegativeInt(x,key);
     private static int PositiveInt(JsonElement x,string key){int n=Int(x,key);Require(n>=1);return n;}
     private static long? NullableNonnegativeLong(JsonElement x,string key){long? n=NullableLong(x,key);Require(n is null||n>=0);return n;}
     private static int NonnegativeInt(JsonElement x,string key){int n=Int(x,key);Require(n>=0);return n;}
