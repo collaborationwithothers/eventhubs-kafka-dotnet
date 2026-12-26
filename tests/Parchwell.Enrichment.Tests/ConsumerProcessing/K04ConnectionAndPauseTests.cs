@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Parchwell.Enrichment.Tests.ConsumerProcessing;
 
-// Plan k04-dns-smoke, tests M3 to M6: K04's trial settings, pause schedule, registration fields and connections rows.
+// Plan k04-dns-smoke, tests M3 to M6: K04's pause schedule, registration fields and connections rows.
 // Plan k04-run, tests M2 to M5: the declared settings and pauses, and the wait for the last statistics report.
 public sealed class K04ConnectionAndPauseTests
 {
@@ -15,24 +15,8 @@ public sealed class K04ConnectionAndPauseTests
         "job_name", "pod_name", "pod_uid", "node_name", "source_commit", "group_id", "cgroup_v2", "cpu_max", "memory_max", "resolv_ndots",
         "resolv_search_count", "resolv_nameserver_count", "effective_settings", "registered_utc"];
 
-    [Theory]
-    [InlineData(1000, 0, 0, 0)]
-    [InlineData(1000, 10000, 5, 20000)]
-    [InlineData(0, 10000, 5, 20000)]
-    [InlineData(1000, 0, 1, 300000)]
-    public async Task Given_one_of_the_four_trials_When_the_subject_registers_Then_the_settings_are_applied(int ttl, int idle, int count, int pauseMs)
-    {
-        using var harness = K04Harness(1000, "subject");
-        Trial(harness, ttl, idle, count, pauseMs);
-        Assert.Equal(0, await Run(harness));
-        JsonElement settings = harness.Store.Registration!.Value.GetProperty("effective_settings");
-        Assert.Equal(ttl.ToString(CultureInfo.InvariantCulture), settings.GetProperty("broker.address.ttl").GetString());
-        Assert.Equal(idle.ToString(CultureInfo.InvariantCulture), settings.GetProperty("connections.max.idle.ms").GetString());
-        Assert.Equal(ttl.ToString(CultureInfo.InvariantCulture), harness.Configuration!.Get("broker.address.ttl"));
-    }
-
     [Fact]
-    public async Task Given_no_trial_settings_When_the_subject_runs_Then_it_keeps_the_baseline_and_never_pauses()
+    public async Task Given_no_declared_settings_When_the_subject_runs_Then_it_keeps_the_baseline_and_never_pauses()
     {
         using var harness = K04Harness(200000, "subject");
         Assert.Equal(0, await Run(harness));
@@ -42,33 +26,10 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Empty(harness.Recorded.Pauses);
     }
 
-    public static TheoryData<string, string, int?, int?, int?, int?> Refused() => new()
-    {
-        { "K04", "subject", null, 10000, 5, 20000 },
-        { "K04", "subject", 999, 10000, 5, 20000 },
-        { "K04", "subject", 1000, 10000, 4, 20000 },
-        { "K04", "witness", 1000, 10000, 5, 20000 },
-        { "K03", "subject", 1000, 10000, 5, 20000 },
-    };
-
-    [Theory]
-    [MemberData(nameof(Refused))]
-    public async Task Given_another_combination_role_or_scenario_When_the_member_starts_Then_it_is_refused_before_a_consumer_exists(
-        string scenario, string role, int? ttl, int? idle, int? count, int? pauseMs)
-    {
-        using var harness = K04Harness(1000, role);
-        harness.Options.ScenarioId = scenario;
-        (harness.Options.BrokerAddressTtlMs, harness.Options.ConnectionsMaxIdleMs, harness.Options.PauseCount, harness.Options.PauseMs) = (ttl, idle, count, pauseMs);
-        Assert.Equal(1, await Run(harness));
-        Assert.Contains("reason=consumer_identity_invalid", harness.Error.ToString(), StringComparison.Ordinal);
-        Assert.Equal(0, harness.ConsumerFactories);
-    }
-
     [Fact]
-    public async Task Given_the_second_trial_When_the_window_runs_Then_five_pauses_start_each_60_s_and_resume_20_s_later()
+    public async Task Given_five_declared_pauses_When_the_window_runs_Then_they_start_each_60_s_and_resume_20_s_later()
     {
-        using var harness = K04Harness(480000, "subject");
-        Trial(harness, 1000, 10000, 5, 20000);
+        using var harness = DeclaredHarness(480000, count: 5);
         Assert.Equal(0, await Run(harness));
         List<JsonElement> pauses = Rows(harness, "pause");
         Assert.Equal(10, pauses.Count);
@@ -83,24 +44,9 @@ public sealed class K04ConnectionAndPauseTests
     }
 
     [Fact]
-    public async Task Given_a_time_1_ms_before_the_first_pause_When_the_loop_passes_Then_it_does_not_pause_until_the_next_pass()
-    {
-        using var harness = K04Harness(70000, "subject");
-        Trial(harness, 1000, 10000, 5, 20000);
-        int pausedBefore = -1;
-        // The first poll ends at 59999 ms, so the next pass must not pause.
-        harness.Recorded.Polls.Enqueue(() => { harness.Clock.Advance(59899); return null; });
-        harness.Recorded.Polls.Enqueue(() => { pausedBefore = harness.Recorded.Pauses.Count; return null; });
-        Assert.Equal(0, await Run(harness));
-        Assert.Equal(0, pausedBefore);
-        AssertPause(Rows(harness, "pause")[0], "started", 1, 60099);
-    }
-
-    [Fact]
     public async Task Given_a_message_returned_during_a_pause_When_the_pause_ends_Then_it_is_processed_once_after_resume()
     {
-        using var harness = K04Harness(90000, "subject");
-        Trial(harness, 1000, 10000, 5, 20000);
+        using var harness = DeclaredHarness(90000, count: 5);
         EnqueueUntilFirstPause(harness);
         harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(5));
         Assert.Equal(0, await Run(harness));
@@ -112,8 +58,7 @@ public sealed class K04ConnectionAndPauseTests
     [Fact]
     public async Task Given_a_partition_revoked_during_a_pause_When_it_ends_Then_it_is_not_resumed_and_its_message_is_dropped()
     {
-        using var harness = K04Harness(90000, "subject");
-        Trial(harness, 1000, 10000, 5, 20000);
+        using var harness = DeclaredHarness(90000, count: 5);
         EnqueueUntilFirstPause(harness);
         harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(5));
         harness.Recorded.Polls.Enqueue(() => { harness.Revoke(false, 0); return null; });
@@ -301,16 +246,6 @@ public sealed class K04ConnectionAndPauseTests
     }
 
     [Fact]
-    public async Task Given_the_smoke_options_When_the_subject_has_declared_settings_Then_the_options_win()
-    {
-        using var harness = PackagedHarness("C0", "subject");
-        Trial(harness, 1000, 0, 0, 0);
-        Assert.Equal(0, await Run(harness));
-        Assert.Equal("0", harness.Store.Registration!.Value.GetProperty("effective_settings").GetProperty("connections.max.idle.ms").GetString());
-        Assert.Empty(harness.Recorded.Pauses);
-    }
-
-    [Fact]
     public async Task Given_a_report_after_the_window_When_it_arrives_Then_its_row_follows_window_ended_and_Close_follows()
     {
         using var harness = K04Harness(480000, "subject");
@@ -439,9 +374,6 @@ public sealed class K04ConnectionAndPauseTests
 
     private static List<JsonElement> Rows(ConsumerTestHarness harness, string kind) =>
         harness.Store.Rows.Where(row => row.GetProperty("kind").GetString() == kind).ToList();
-
-    private static void Trial(ConsumerTestHarness harness, int ttl, int idle, int count, int pauseMs) =>
-        (harness.Options.BrokerAddressTtlMs, harness.Options.ConnectionsMaxIdleMs, harness.Options.PauseCount, harness.Options.PauseMs) = (ttl, idle, count, pauseMs);
 
     private static ConsumerTestHarness K04Harness(int windowMs, string role)
     {

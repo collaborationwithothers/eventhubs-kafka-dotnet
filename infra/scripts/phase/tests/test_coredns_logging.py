@@ -1,4 +1,4 @@
-"""Synthetic tests of CoreDNS query logging for the K04 DNS smoke (plan k04-dns-smoke 3B.4 and 3B.5; tests S1, S2, S3 and S6).
+"""Synthetic tests of CoreDNS query logging for K04 (plan k04-dns-smoke 3B.4 and 3B.5; tests S1, S2, S3 and S6).
 
 A scripted `kube-system` answers the kubectl commands and records each one. Offline only; the clock is fake.
 """

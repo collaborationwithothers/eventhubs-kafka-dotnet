@@ -1,5 +1,5 @@
-"""CoreDNS query logging for K04: turn it on, read it, count one member's queries, and turn it off again. The DNS smoke and the K04
-scenario run both use it (plan k04-run, issue 1023, sections 3B.3 and 3B.4).
+"""CoreDNS query logging for K04: turn it on, read it, count one member's queries, and turn it off again. The K04 scenario run and its
+rehearsal use it (plan k04-run, issue 1023, sections 3B.3, 3B.4 and 3D.1).
 
 The contract is plan k04-dns-smoke (issue 1023), section 3B.4. Logging is one key, `parchwell-k04.override`, in the ConfigMap
 `kube-system/coredns-custom`, followed by a restart of the `coredns` Deployment. While it is on, CoreDNS logs the queries of every pod
