@@ -257,6 +257,13 @@ public sealed class K04JudgementTests
     [InlineData("repeated_triple")]
     [InlineData("pod_uid")]
     [InlineData("rows_object")]
+    [InlineData("rcode_out_of_order")]
+    [InlineData("type_empty")]
+    [InlineData("rcode_long")]
+    [InlineData("rcode_empty")]
+    [InlineData("search_names_negative")]
+    [InlineData("unparsed_over_int32")]
+    [InlineData("pod_uid_format_n")]
     public void Given_ADocumentOutsideTheShape_When_Parsed_Then_ItIsRefused(string fault)
     {
         JsonObject document = Document();
@@ -281,9 +288,46 @@ public sealed class K04JudgementTests
             case "rows_out_of_order": first["class"] = "search"; first["type"] = "AAAA"; break;
             case "repeated_triple": subject["rows"]![1] = first.DeepClone(); break;
             case "pod_uid": subject["pod_uid"] = "uid-subject"; break;
+            case "rcode_out_of_order": first["rcode"] = "NXDOMAIN"; subject["rows"]![1] = new JsonObject { ["class"] = "absolute", ["type"] = "A", ["rcode"] = "NOERROR", ["count"] = 1 }; break;
+            case "type_empty": first["type"] = ""; break;
+            case "rcode_long": first["rcode"] = new string('A', 17); break;
+            case "rcode_empty": first["rcode"] = ""; break;
+            case "search_names_negative": subject["distinct_search_names"] = -1; break;
+            case "unparsed_over_int32": subject["unparsed"] = 2147483648L; break;
+            case "pod_uid_format_n": subject["pod_uid"] = new string('1', 32); break;
             default: subject["rows"] = new JsonObject(); break;
         }
         Assert.False(ConsumerDnsEvidence.TryParse(document.ToJsonString(), out _));
+    }
+
+    // The accepted side of each boundary of the document.
+    [Fact]
+    public void Given_ValuesAtTheirLimits_When_Parsed_Then_TheyAreAccepted()
+    {
+        JsonObject document = Document();
+        document["subject"]!["unparsed"] = int.MaxValue;
+        document["subject"]!["distinct_search_names"] = 0;
+        document["subject"]!["rows"] = new JsonArray(
+            new JsonObject { ["class"] = "absolute", ["type"] = "A", ["rcode"] = "NOERROR", ["count"] = 1 },
+            new JsonObject { ["class"] = "absolute", ["type"] = "A", ["rcode"] = "NXDOMAIN", ["count"] = int.MaxValue },
+            new JsonObject { ["class"] = "other", ["type"] = "TYPE-65", ["rcode"] = new string('A', 16), ["count"] = 1 },
+            new JsonObject { ["class"] = "search", ["type"] = new string('A', 16), ["rcode"] = "-", ["count"] = 1 });
+        Assert.True(ConsumerDnsEvidence.TryParse(document.ToJsonString(), out ConsumerDnsEvidence? evidence));
+        Assert.Equal(4, evidence.Subject.Rows.Count);
+    }
+
+    [Theory]
+    [InlineData(63, 63)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    public void Given_DistinctErrorCodesAroundTheCap_When_Judged_Then_OnlyTheSixtyFourSmallestAreListedAscending(int distinct, int listed)
+    {
+        ConsumerRow[] rows = Enumerable.Range(1, distinct).Reverse().Append(1)
+            .Select(code => new ConsumerRow("consumer_error", "", 0, F.Time.AddSeconds(3), Source: "error_handler", ErrorCode: code, ErrorReason: "synthetic", IsFatal: code == 2))
+            .ToArray();
+        JsonElement errors = Member(Judge(Build(rows))).GetProperty("consumer_errors");
+        Assert.Equal((distinct + 1, 1), (errors.GetProperty("rows").GetInt64(), errors.GetProperty("fatal_rows").GetInt64()));
+        Assert.Equal(Enumerable.Range(1, listed).Select(c => (long)c), errors.GetProperty("codes").EnumerateArray().Select(c => c.GetInt64()));
     }
 
     [Theory]

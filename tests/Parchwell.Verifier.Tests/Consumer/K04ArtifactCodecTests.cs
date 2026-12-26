@@ -111,6 +111,27 @@ public sealed class K04ArtifactCodecTests
     }
 
     [Fact]
+    public async Task Given_ZeroResolverValuesAndTheFirstPause_When_Loaded_Then_TheyRead()
+    {
+        JsonObject registration = K04Registration("subject");
+        registration["resolv_ndots"] = 0; registration["resolv_search_count"] = 0; registration["resolv_nameserver_count"] = 0;
+        ConsumerMember subject = await Subject(Fixture("K04", registration, Pause(1, "started", 1)));
+        Assert.False(subject.RegistrationInvalid);
+        Assert.False(subject.RecordInvalid);
+        Assert.Equal((0, 0, 0, 1), (subject.Registration!.ResolvNdots, subject.Registration.ResolvSearchCount, subject.Registration.ResolvNameserverCount, subject.Rows[1].PauseNumber));
+    }
+
+    [Theory]
+    [InlineData("resolv_ndots")]
+    [InlineData("resolv_nameserver_count")]
+    public async Task Given_ANegativeValueOfEachOtherResolverKey_When_Loaded_Then_TheRegistrationIsInvalid(string key)
+    {
+        JsonObject registration = K04Registration("subject");
+        registration[key] = -1;
+        Assert.True((await Subject(Fixture("K04", registration))).RegistrationInvalid);
+    }
+
+    [Fact]
     public async Task Given_ANegativeResolverValue_When_Loaded_Then_TheRegistrationIsInvalid()
     {
         JsonObject registration = K04Registration("subject");
