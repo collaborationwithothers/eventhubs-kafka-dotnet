@@ -1904,8 +1904,8 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
-# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 3 of plan k04-dns-smoke, for the DNS smoke workflow).
-REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04")
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 3 of plan k04-dns-smoke, for the DNS smoke workflow; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow).
+REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
 

@@ -20,6 +20,7 @@ on:
           - K03
           - K03-producer
           - K04
+          - K03-heap-limit
 permissions:
   contents: read
 jobs:

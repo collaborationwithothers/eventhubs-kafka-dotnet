@@ -197,6 +197,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/operations/c18-attribution-extract.md` | 002 004 013 014 015 016 017 020 022 023 | How the consumer items run |
 | `docs/operations/c18-stop-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
 | `docs/operations/k02-cpu-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/k03-heap-cluster-trial.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
 | `docs/operations/k03-memory-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
 | `docs/operations/k03-producer-run.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
 | `docs/operations/k03-producer-smoke.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
