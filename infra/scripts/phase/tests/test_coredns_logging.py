@@ -364,6 +364,14 @@ class OutcomeTests(unittest.TestCase):
         # Only the start read's complete lines must lead the end read, and a log cause is named before a missing address.
         self.assertEqual('pod_ip_missing', dns.dns_outcome(set(), {'a': b'one\npart'}, {'a': b'one\n'}, {}))
 
+    def test_a_pod_missing_from_the_end_read_keeps_the_readers_cause(self):
+        self.assertEqual('coredns_pods_changed', dns.dns_outcome({'coredns_pods_changed'}, {'b': b'one\n'}, {}, self.ADDRESSES))
+
+    def test_a_pod_without_an_address_is_missing(self):
+        for role in ('subject', 'witness', 'loadgen', 'start_line'):
+            with self.subTest(role=role):
+                self.assertEqual('pod_ip_missing', dns.dns_outcome(set(), {}, {}, dict(self.ADDRESSES, **{role: None})))
+
     def test_two_pods_with_one_address_are_shared(self):
         self.assertEqual('counted', dns.dns_outcome(set(), {}, {}, self.ADDRESSES))
         for role, other in (('witness', 'subject'), ('loadgen', 'subject'), ('loadgen', 'witness'), ('start_line', 'subject')):
