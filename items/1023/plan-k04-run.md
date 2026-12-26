@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`b7745bfa81b24f11e762f539840034e365803f7e`), for [plan check 8086530360](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8086530360):
+- Finding 1: H2 is contradicted only when no reconnect resolved the name again; any other shortfall is inconclusive. A bootstrap handle that a report does show is left out of the counts (1b, 3A.6, 3C.4, section 6, D4).
+- Finding 2: H1 is contradicted only when a search domain was never asked, which a repeated query cannot cause. The risk that one repeated query leaves the run with no verdict is named as D5 (3A.6, section 7, Q6).
+- Finding 3: K04 joins `CGROUP_SCENARIOS`, without which its rehearsal could not pass (3D.1, H1, section 6).
+- Finding 4: D4 states how its evidence was taken.
+- The base moves to `c4c8e37a`, after pull request 1036.
+
+Findings 1 to 3 change a verdict rule and a contract, so this revision gets a new check.
 
 # Plan: K04 scenario run (k04-run)
 
@@ -6,7 +15,7 @@ This plan builds the published K04 result: how many DNS queries one resolution o
 
 **Read this first.** The smoke and the librdkafka source both point to "no difference" between the two settings, because every reconnect here comes more than 1000 ms after the last resolution (section 1b). Hari chose the full run knowing that ([decision 8086197862](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8086197862)). A reconnect within 1000 ms is not tested, and the result says so.
 
-Base commit: `main` at `1f7d6e965bf2f62570cc14ebb20e5f922bea759c`. Every repository citation is read at that commit unless another ref is named. Plan branch `claude/1023-plan`. "Smoke plan" means `items/1023/plan-k04-dns-smoke.md` at `c4c0f70204392d9d1174a4ccc95be91067c15694`. "K03 plan" means `items/946/plan-k03-run.md` at `e31f98ba2479d5fb13921a86472429ca0f617771`, whose structure this plan copies.
+Base commit: `main` at `c4c8e37a97a394bef7fabfb5f54aa3bae2e90d1c`. Every repository citation is read at that commit unless another ref is named. Plan branch `claude/1023-plan`. "Smoke plan" means `items/1023/plan-k04-dns-smoke.md` at `c4c0f70204392d9d1174a4ccc95be91067c15694`. "K03 plan" means `items/946/plan-k03-run.md` at `e31f98ba2479d5fb13921a86472429ca0f617771`, whose structure this plan copies.
 
 ## 1. Goal and authority
 
@@ -67,11 +76,11 @@ Repeat timeline. Bounds are configured caps. Times are from the subject's window
 ## 1b. What the source says about the two settings
 
 Read at tag v2.16.0, the pinned version (S1):
-- `rd_kafka_broker_connect` raises `connects`, then calls `rd_kafka_broker_resolve`, except on a handle with no address yet, where it returns first (lines 2366 to 2401).
+- `rd_kafka_broker_connect` raises `connects`, then calls `rd_kafka_broker_resolve`, except on a handle with no address yet, where it returns first (lines 2366 to 2401). Such an attempt counts as a connect without a resolution.
 - `rd_kafka_broker_resolve` drops the cached address when `last resolution + broker.address.ttl` is before now, and then calls `getaddrinfo` (lines 1185 to 1232). So a connection attempt more than 1000 ms after that handle's last resolution resolves again at 1000 and at 0. Only an attempt within 1000 ms can use the cache.
-- Once a client has learned brokers from metadata, it decommissions its `configured` bootstrap handle (`rdkafka_metadata.c` lines 477 to 532; `RD_KAFKA_LEARNED` and `RD_KAFKA_LOGICAL` handles stay). Statistics list only the handles still in `rk_brokers` (`rdkafka.c` lines 1912 to 2053). So a client resolves the name once for a handle that its later statistics never show.
+- Once a client has learned brokers from metadata, it decommissions its `configured` bootstrap handle (`rdkafka_metadata.c` lines 477 to 532; `RD_KAFKA_LEARNED` and `RD_KAFKA_LOGICAL` handles stay). Statistics list only the handles still in `rk_brokers` (`rdkafka.c` lines 1912 to 2053). So a client resolves the name at least once for a handle that its later statistics do not show. If an early report does show it, its `source` is `configured`, and this plan leaves it out of every count.
 
-That gives one accounting rule for a member whose statistics are complete: `resolutions = connects + 1`. A cached address would make resolutions lower.
+That gives one accounting rule for a member whose statistics are complete: `resolutions = connects + 1`, when the bootstrap handle connected once and every other attempt resolved. A cached address, or an attempt with no address, makes resolutions lower.
 
 ## 1c. What the smoke showed
 
@@ -102,7 +111,7 @@ The fix is to end both counts at the same point: a K04 member closes only after 
 
 ## 2. Scope
 
-Four pull requests, each built after the one before it has merged: `k04-run-member`, `k04-run-workflow`, `k04-run-verifier`, `k04-run-rehearsal`. Each merges green on its own. Issue #1024 is active at the same time (pull request 1036 was open on 2026-12-26). Where a pinned list has gained another entry, K04's entry follows it and nothing else changes.
+Four pull requests, each built after the one before it has merged: `k04-run-member`, `k04-run-workflow`, `k04-run-verifier`, `k04-run-rehearsal`. Each merges green on its own. Issue #1024 is active at the same time (its pull request 1036 merged on 2026-12-26). Where a pinned list has gained another entry, K04's entry follows it and nothing else changes.
 
 ### 2.1 Pull request 1: `k04-run-member`
 1. `scenarios/K04/scenario.yaml` (3A.1) and `scenarios/K04/expected.yaml` (new; 3A.6).
@@ -240,11 +249,11 @@ assessment_rules:
     reports count once, so the number is a lower bound.
   accounting: >-
     connects is the number of connection attempts the member's last reports
-    show, and handles the number of broker handles with at least one. Each
-    client also resolves the name once for its bootstrap handle, which it
-    drops before its later reports. So resolutions equals connects plus 1
-    when every attempt resolved the name, and is lower when an attempt used a
-    cached address.
+    show, and handles the number of broker handles with at least one. Both
+    leave out the client's bootstrap handle, for which it resolves the name
+    once more. So resolutions equals connects plus 1 when every attempt
+    resolved the name. It is at most handles plus 1 when only first
+    connections did and no reconnect resolved the name again.
   reconnect_cause: >-
     The subject pauses its own partitions five times for 20 s. It has
     connections.max.idle.ms 10000 in both configurations, so librdkafka
@@ -270,8 +279,8 @@ configurations:
         times dns.absolute_a.
       contradicted_when: >-
         In at least one counted repeat, for the subject or the witness,
-        resolv_ndots is 5, dns.unparsed is 0 and dns.search_a is lower than
-        resolv_search_count times dns.absolute_a.
+        resolv_ndots is 5, dns.unparsed is 0, dns.resolutions is at least 1
+        and dns.distinct_search_names is lower than resolv_search_count.
       otherwise: inconclusive
       value: >-
         dns.event_hubs divided by dns.resolutions, the DNS queries per
@@ -320,9 +329,8 @@ configurations:
       contradicted_when: >-
         In at least one counted repeat of the configuration, for the subject:
         connections.final_report is true, connections.reconnects is at least
-        5, dns.unparsed is 0, connections.connects equals
-        connections.handles plus connections.reconnects, and dns.resolutions
-        is lower than connections.connects plus 1.
+        5, dns.unparsed is 0, and dns.resolutions is at most
+        connections.handles plus 1.
       otherwise: inconclusive
   C1:
     H2_reconnect_resolves_again_ttl_0:
@@ -338,9 +346,8 @@ configurations:
       contradicted_when: >-
         In at least one counted repeat of the configuration, for the subject:
         connections.final_report is true, connections.reconnects is at least
-        5, dns.unparsed is 0, connections.connects equals
-        connections.handles plus connections.reconnects, and dns.resolutions
-        is lower than connections.connects plus 1.
+        5, dns.unparsed is 0, and dns.resolutions is at most
+        connections.handles plus 1.
       otherwise: inconclusive
 
 verdict:
@@ -385,9 +392,10 @@ sources:
 
 Why this shape:
 - H1 has a documented expectation, and its rule compares counts from one log, so it needs no statistics.
-- H2 compares two independent sources: DNS counts from CoreDNS and connection attempts from librdkafka. Fewer resolutions than attempts means a cached address was used.
-- A failed attempt can retry within 1000 ms and use the cache, as documented. `contradicted_when` therefore needs `connects` to equal `handles` plus `reconnects`, so such a retry gives `inconclusive`, not a wrong contradiction.
-- More resolutions than `connects` plus 1 also gives `inconclusive`, because an unexplained resolution could hide a cached one.
+- H1 is contradicted only when a search domain was never asked. The resolver repeats a query that gets no answer in time (S4), and a repeat can make the counts unequal in either direction, but it cannot remove a name. Unequal counts alone are therefore `inconclusive`.
+- H2 compares two independent sources: DNS counts from CoreDNS and connection attempts from librdkafka.
+- H2 is contradicted only when the resolutions cover no more than the first connections, although the subject reconnected at least 5 times. A smaller shortfall is `inconclusive`: a connection that drops within 1000 ms of its resolution can retry from the cache, as documented, and an attempt with no address sends no query.
+- More resolutions than `connects` plus 1 is also `inconclusive`, because an unexplained resolution could hide a cached one.
 - At least 5 reconnects means at least one for each pause. The smoke gave 40.
 
 #### 3A.7 Mutation qualification
@@ -492,6 +500,7 @@ A complete_valid K04 block carries `k04` after every existing key:
 
 - `reports` is the number of `connections` rows. `final_report` is true WHEN exactly one `window_ended` row exists and a `connections` row has a higher `row_sequence`.
 - A handle is one (`source`, `node_id`) pair. Its reports are taken in `row_sequence` order. Its reconnects follow smoke plan 3B.5: the number of `UP` reports whose `disconnects` is higher than in the `UP` report before; null WHEN a counter is null or falls, or the last `connects` is below that number plus 1.
+- A handle whose `source` is `configured` is left out of `handles`, `connects` and `reconnects` (1b).
 - `handles` counts the handles whose last `connects` is at least 1. `connects` is the sum of every handle's last `connects`, null WHEN any handle has a null or falling counter. `reconnects` is the sum over handles, null WHEN any handle's is null.
 - `dns`: `absolute_a` is the sum of rows with class `absolute` and type `A`, and so on; `resolutions` equals `absolute_a`; `event_hubs` is the sum of every `absolute` and `search` row; `other` the sum of `other` rows. `rows`, `unparsed` and `distinct_search_names` are the evidence's.
 - `consumer_errors` is as K03's.
@@ -517,6 +526,7 @@ The route is the K03 plan's 3D.5, M1 to M8, as the K03-producer pull request las
 #### 3D.1 The scenario rehearsal
 
 - `Rehearsal K04` runs phases C0 and C1. In each it enables logging, runs the storage check, confirms logging, runs repeat 1 through `ConsumerRepeats.repeat`, and then runs `disable-dns-logging`'s code. The emulated CoreDNS stays as it is.
+- K04 joins `CGROUP_SCENARIOS`, so each member host gets the cgroup files of its rendered limits, `150000 100000` and `4294967296`. Without them the fidelity check of 3C.3 fails every repeat (`write_cgroup`). A K04 directory holds the same four files as a K02 one. `docs/operations/rehearsal.md` names K04 beside K02 and K03 in both places that describe `PARCHWELL_REHEARSAL_CGROUP`.
 - A configuration is `counted` WHEN both verifier statuses are complete_valid, as for every scenario, and `k04.subject` shows `pauses` 5 and 5, `final_report` true and `reconnects` at least 5, and the emulated ConfigMap is absent at the end. The local smoke rehearsal gave 9 and 7 reconnects ([report 8071694262](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8071694262)).
 - `rehearse_dns_smoke` and the branch of 3B.7 are removed. In `test_h1_no_smoke_path_remains` the list of names that hold `smoke` is compared with `[]` again, and `phases('K04')` is `['C0', 'C1']`.
 - The local worker takes about the same time as in the smoke's rehearsal: that run, 51830735182, took 34 min for four trials. This one runs two repeats.
@@ -549,7 +559,7 @@ The files and code of 2.4 item 2 go: the workflow, the module, its commands, the
 - V3. Fidelity and identity follow 3C.3.
 - V4. The `k04` key and its checks follow 3C.4. Every other scenario is unchanged.
 - V5. The mutation route follows 3C.6, and A3 reports `qualified`.
-- H1. The rehearsal follows 3D.1. WHEN a subject shows fewer than 5 reconnects or no final report THEN the configuration is not counted.
+- H1. The rehearsal follows 3D.1. WHEN a K04 member host starts THEN its cgroup files hold the chart's limits. WHEN a subject shows fewer than 5 reconnects or no final report THEN the configuration is not counted.
 - H2. No smoke path, option or workflow remains, and every other scenario is unchanged.
 
 ## 5. Invariants and safety rules
@@ -584,12 +594,12 @@ The files and code of 2.4 item 2 go: the workflow, the module, its commands, the
 - V1: K04 C0 and C1 validate; C2 fails. Refused evidence: missing; `schema_version` 2; an extra key; `count` 0; class `name`; type `a`; rows out of order; a repeated triple; 65 rows; a `pod_uid` that is not a GUID. A K03 verify with the option set gives the second error of 3C.1. The plan source gives the subject `broker.address.ttl` `1000` in C0 and `0` in C1, and the witness `1000` in both.
 - V2: the smoke's registration values (`5`, `4`, `1`) read; a missing `resolv_ndots`, a K03 key added, or a K03 registration with `resolv_ndots`, is invalid. Each new row reads. Invalid: `pause_number` 0, `event` `paused`, a broker without `rxidle`, `connects` `"1"`, a K04 `resource` row, a K03 `window_ended` row.
 - V3: the smoke's limits pass; `cpu_max` `20000 100000`, `memory_max` `4294967295`, `cgroup_v2` false, and swapped pod UIDs each give their `Field:` detail.
-- V4, connections: reports (connects, disconnects, state) on one handle, with the values of smoke plan S5 for `reconnects`. 17 handles, 8 of them ending at `(6,5,UP)` after 5 rises and 9 at one connect, give `handles` 17, `connects` 57 and `reconnects` 40. A falling counter on one handle gives null for both sums. `window_ended` followed by a report gives `final_report` true; no report after it, no such row, or two such rows give false.
+- V4, connections: reports (connects, disconnects, state) on one handle, with the values of smoke plan S5 for `reconnects`. 17 handles, 8 of them ending at `(6,5,UP)` after 5 rises and 9 at one connect, give `handles` 17, `connects` 57 and `reconnects` 40. A further handle with source `configured` at `(1,1,INIT)` changes none of the three. A falling counter on one handle gives null for both sums. `window_ended` followed by a report gives `final_report` true; no report after it, no such row, or two such rows give false.
 - V4, DNS: rows `absolute` A NOERROR 58, `absolute` AAAA NOERROR 58, `search` A NXDOMAIN 232, `search` AAAA NXDOMAIN 232, `other` A NOERROR 9 give `resolutions` 58, `event_hubs` 580, `search_a` 232 and `other` 9. The judge refuses the block with `resolutions` 57, `event_hubs` 579, a missing `dns`, an extra key in `connections`, and `final_report` null. It refuses `k04` in a K03 block. The projection writes `k04` last.
 - V5: the K04 rule's tests mirror the K03P rule's: a receipt of 4500.0 s passes and 4500.001 s fails; one changed byte in a pinned file fails; a record naming `K03P_S` fails at a head that descends from `K04_S`.
 
 `k04-run-rehearsal`:
-- H1: scripted hosts with 5 reconnects in both configurations are `counted`; 4 reconnects, a missing final report, or a ConfigMap left behind are `not_counted`.
+- H1: `CGROUP_SCENARIOS` is `('K02', 'K03', 'K04')`; a K04 member rendered with limits `1500m` and `4Gi` gets `cpu.max` `150000 100000` and `memory.max` `4294967296`, and its storage check host gets no cgroup directory. Scripted hosts with 5 reconnects in both configurations are `counted`; 4 reconnects, a missing final report, or a ConfigMap left behind are `not_counted`.
 - H2: `test_h1_no_smoke_path_remains` as 3D.1 sets; the chart refuses `consumer_reconnect`; `WORKFLOWS` does not hold `k04-dns-smoke.yml`; `git grep -n 'consumer_reconnect\|k04_dns_smoke\|TrialSettings'` over `src`, `infra`, `charts` and `.github` finds nothing.
 
 ## 7. Deployment assumptions
@@ -604,7 +614,8 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q6):
 - D1. The query logs are not ingested into Log Analytics, so they cost nothing there. The add-on is on (`infra/cluster/aks.tf` lines 12 to 18). Microsoft's agent template states that without its ConfigMap the default excludes `kube-system` from stdout collection (smoke plan L7). The run stops if that ConfigMap exists. Ingestion itself was not measured. If the logs were ingested, the volume would be about `log_bytes` per phase; the price was not read.
 - D2. No CoreDNS log is rotated and no CoreDNS pod is replaced within a repeat, and the restarts do not break name resolution. A rotation or a changed pod leaves the repeat uncounted. A repeat 1 that is not counted skips the other four.
 - D3. If the cleanup fails or is lost in both jobs, logging stays on until someone turns it off by hand. Criterion 7 would then not hold for that run.
-- D4. The pauses give at least 5 reconnects in each of the ten subjects, every member gets its final report, and every client resolves its bootstrap handle exactly once. Evidence: two trials with this cause, one per setting, and the bootstrap count in all 8 members once section 1d is applied. If it fails in one repeat, H2 is inconclusive and the run gives no verdict.
+- D4. The pauses give at least 5 reconnects in each of the ten subjects, every member gets its final report, and every client resolves its bootstrap handle exactly once. Evidence, taken under load, on first connections and on reconnects after an idle close: two trials with this cause, one per setting, and the bootstrap count in all 8 members once section 1d is applied. If it fails in one repeat, H2 is inconclusive and the run gives no verdict.
+- D5. No DNS query is sent twice. The rules need exact counts in 20 member records for H1 and in 10 for H2. The resolver repeats a query after 5 s without an answer (S4); that CoreDNS would log both copies is inference. One such repeat leaves the run with no verdict and a rerun to decide. Evidence, taken under load: none of the smoke's 8 member records shows one.
 
 ## 8. Acceptance commands
 
@@ -620,10 +631,10 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q6):
 - (a) Effort that scales with an unknown number: the sizing shards (20, at most 2 dispatches, each receipt at most 4500 s); lost mutation shards (at most 4 re-runs); rehearsals (2); the DNS log size (64 MiB per pod, inside the read caps); fixture changes (bounded by section 2's files). Exhaustion actions are in Q7.
 - (b) Stricter or broader than the authority. Stricter: a reconnect needs a later `UP` report (criterion 4); both members' limits are checked. Different: the workflow counts the queries where ADR-022 says the verifier does (Q2). Added: `connections.max.idle.ms` in both configurations, adopted for the smoke by decision 8064895418 point 2 and put again in Q1; the final report wait, for decision 8086197862 point 3; retiring the smoke (Q9), where the smoke plan's section 11 names only its options, chart value and rehearsal method.
 - (c) Tests that depend on something neither on `main` nor in the pull requests: none. The parser, the counts and the reconnect rule ran against the cluster in the smoke. What five repeats will show is D4.
-- (d) Routes, read at `1f7d6e96`:
+- (d) Routes, read at `c4c8e37a`:
   1. `.NET verification` (`.github/workflows/dotnet-verification.yml`): the .NET and Python suites, whose pinned lists section 2 updates; the build-file gate and the verifier test gate reject pull request 3 until Hari's approving review, as for K03 (K03 plan section 10 (d)); the mutation qualification, by 3A.7 and 3C.6.
   2. `infra/scripts/lifecycle/check-offline.sh` line 87 refuses the new option until 2.2 item 1 changes it, and lines 58, 166 and 169 name the smoke workflow until 2.4 removes it.
-  3. The rehearsal gate, `phase.py` `REHEARSAL_GATED` (line 1902) and `require_rehearsal`: accepts a passing `Rehearsal K04` of the commit. `scenario.yml` line 112 runs it.
+  3. The rehearsal gate, `phase.py` `REHEARSAL_GATED` (line 1908) and `require_rehearsal`: accepts a passing `Rehearsal K04` of the commit. `scenario.yml` line 112 runs it.
   4. `scenario-rehearsal.yml` line 22 offers K04.
   5. `rehearsal.py`: today routes K04 to the smoke; changed by 3B.7 and 3D.1.
   6. The scenario run: `SCENARIOS`, the workflow expressions, the chart's verify rule, the verifier's admission and the archive, each changed by 3B and 3C.
@@ -641,6 +652,7 @@ Read on 2026-12-26 with `curl` at the pinned tag:
 - S1: librdkafka v2.16.0 [rdkafka_broker.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c), [rdkafka_metadata.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_metadata.c) and [rdkafka.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.c), at the lines given; also `rdkafka_broker.c` lines 714 to 718 (when `disconnects` rises) and 4774 to 4806 (the idle close, with up to 2000 ms of jitter).
 - S2: librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md) lines 32, 35 and 39.
 - S3: librdkafka v2.16.0 [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md) lines 85 to 111: `connects` is the "Number of connection attempts, including successful and failed, and name resolution failures."
+- S4: Linux man-pages, [resolv.conf(5)](https://github.com/mkerrisk/man-pages/blob/master/man5/resolv.conf.5) lines 169 to 191, branch `master`: `timeout` is "currently 5" seconds "before retrying the query via a different name server", and `attempts` is "currently 2". A pod with one name server asks the same one again (inference).
 - Cited through ADR-022 and the smoke plan, not read again: docs/blueprint.md sources S6, S7 and S63 to S65, and the smoke plan's L3, L4 and L7.
 - Run and job records and the smoke artifact, through `gh api`; `items/1023/k04-run-estimates.py` on this branch.
 
@@ -653,7 +665,7 @@ Read on 2026-12-26 with `curl` at the pinned tag:
 3. **The other ADR-022 changes** (3A.5, items 1 and 3 to 6): the reconnect rule, the limits rule, and the cleanup and restart wording. Recommended: approve.
 4. **What is published from the DNS logs.** Recommended: the same as for the smoke: counts, query types, response codes and the classes `absolute`, `search` and `other`, with no DNS name or address and no raw log kept. The pods' own JSON stays public as for every scenario, and it holds pod addresses.
 5. **The K04 budget.** Recommended: a reserve of 5400 s and a phase budget of 7800 s, because one repeat's worst case is 5372 s. Policy values, not measurements.
-6. **Risks D1 to D4** (section 7). Recommended: accept each by name, for this run only.
+6. **Risks D1 to D5** (section 7). Recommended: accept each by name, for this run only. D5 is the one most likely to cost a rerun of about 2.6 h; its likelihood is not measured. The alternative is a rule that tolerates a few extra queries, which could also hide a real difference.
 7. **The runs** (AGENTS.md hard safety rule 8). Recommended: approve. Each is on `main`, dispatched by the control session of #911 and recorded in a `## Control action`:
    1. `verifier-c5-sizing.yml` with `source_sha` `K04_S`, no Azure. Cap 2; the second only after a commit fixed the first's failure.
    2. After pull request 3 merges: `verifier-c5-mutation.yml`, `suite: fast`, no Azure. Cap 1, with at most 4 re-runs of failed jobs, for lost shards only.
@@ -687,7 +699,7 @@ Estimates, 2026-12-26, by comparison with the K03 and smoke pull requests; not m
 ## Reading list
 
 ```reading-list
-base 1f7d6e965bf2f62570cc14ebb20e5f922bea759c
+base c4c8e37a97a394bef7fabfb5f54aa3bae2e90d1c
 change scenarios/K04/scenario.yaml
 change scenarios/K04/expected.yaml
 change src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs
@@ -786,11 +798,12 @@ section infra/scripts/phase/k02_cpu_smoke.py lines 100-142
 section infra/scripts/phase/consumer_repeat.py lines 105-300
 section infra/scripts/phase/consumer_repeat.py lines 374-400
 section infra/scripts/phase/consumer_repeat.py lines 517-625
-section infra/scripts/phase/phase.py lines 690-830
-section infra/scripts/phase/phase.py lines 1895-1950
-section infra/scripts/phase/rehearsal.py lines 220-285
-section infra/scripts/phase/rehearsal.py lines 990-1045
-section infra/scripts/phase/rehearsal.py lines 1165-1237
+section infra/scripts/phase/phase.py lines 690-840
+section infra/scripts/phase/phase.py lines 1900-1960
+section infra/scripts/phase/rehearsal.py lines 228-292
+section infra/scripts/phase/rehearsal.py lines 419-450
+section infra/scripts/phase/rehearsal.py lines 1005-1065
+section infra/scripts/phase/rehearsal.py lines 1220-1293
 section infra/scripts/phase/archive.py lines 305-330
 section infra/scripts/phase/archive.py lines 2455-2475
 section .github/workflows/scenario.yml lines 215-300
