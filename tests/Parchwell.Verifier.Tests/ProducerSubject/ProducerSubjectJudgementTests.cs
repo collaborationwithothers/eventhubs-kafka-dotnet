@@ -8,7 +8,7 @@ using static Parchwell.Verifier.Tests.ProducerSubject.ProducerSubjectFixture;
 namespace Parchwell.Verifier.Tests.ProducerSubject;
 
 /// <summary>
-/// The rules that decide whether a K03-producer repeat counts and which ending it has (ADR-024). Each invalid case
+/// The rules that decide whether a producer-subject repeat counts and which ending it has (ADR-024). Each invalid case
 /// changes one thing in a valid repeat, so the reason it gives can come only from that change.
 /// </summary>
 public sealed class ProducerSubjectJudgementTests
@@ -548,6 +548,7 @@ public sealed class ProducerSubjectJudgementTests
     [InlineData("Local_QueueFull", "Completed", 0, "queuefull_before_oom")]
     [InlineData("Local_MsgSizeTooLarge", "OOMKilled", 137, "oom_before_queuefull")]
     [InlineData("Local_MsgSizeTooLarge", "Error", 70, "managed_oom")]
+    [InlineData("Local_MsgSizeTooLarge", "OOMKilled", 70, "oom_before_queuefull")]
     [InlineData("Local_MsgSizeTooLarge", "Completed", 0, "neither")]
     public void Given_ARejectionAndAnEnd_When_Judged_Then_TheFirstEndingThatHoldsIsGiven(string code, string reason, int exitCode, string ending)
     {
@@ -749,6 +750,7 @@ public sealed class ProducerSubjectJudgementTests
     [InlineData("C1", "{}", false)]
     [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2f\"}", false)]
     [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"2F\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2E\"}", false)]
     [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x30\"}", false)]
     [InlineData("C1", "{\"DOTNET_GCHeapHardLimit\":\"0x2F\"}", false)]
     [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2F\",\"DOTNET_gcServer\":\"1\"}", false)]
@@ -786,6 +788,11 @@ public sealed class ProducerSubjectJudgementTests
     [InlineData("Local_QueueFull", "Completed", 0, true, "survived")]
     [InlineData(null, "Completed", 0, true, "queue_not_full")]
     [InlineData("Local_MsgSizeTooLarge", "Completed", 0, true, "queue_not_full")]
+    // Evidence that satisfies more than one row takes the first: a kill, then a managed error, then a full queue.
+    [InlineData(null, "OOMKilled", 70, false, "oom_killed")]
+    [InlineData("Local_QueueFull", "OOMKilled", 70, false, "oom_killed")]
+    [InlineData("Local_QueueFull", "OOMKilled", 0, true, "oom_killed")]
+    [InlineData("Local_QueueFull", "Error", 70, true, "managed_oom")]
     public void Given_TheHeapLimitScenario_When_AProducerEnds_Then_TheFirstEndingOfItsTableIsGiven(
         string? code, string reason, int exitCode, bool producerEnd, string ending)
     {

@@ -100,7 +100,7 @@ It writes one candidate and one receipt, and proposes no verdict.
 It builds no Kafka client and changes no other judgement.
 
 The producer, its journal, the manifest and the receipt it reads are defined in [k03-producer-subject.md](k03-producer-subject.md).
-The endings and the rules for an invalid repeat are [ADR-024](../adr/ADR-024.md)'s.
+The K03-producer endings and the rules for an invalid repeat are [ADR-024](../adr/ADR-024.md)'s. The K03-heap-limit endings, listed below, come from that scenario's item plan (issue 1024), as ADR-024 leaves them to it.
 The code is `src/Parchwell.Verifier/VerifyRun/ProducerSubject/`.
 
 ### Judge settings

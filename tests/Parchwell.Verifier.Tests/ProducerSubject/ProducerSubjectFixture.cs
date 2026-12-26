@@ -8,7 +8,7 @@ using Parchwell.Verifier.VerifyRun.ProducerSubject;
 
 namespace Parchwell.Verifier.Tests.ProducerSubject;
 
-/// <summary>Synthetic K03-producer evidence. Every value is invented for the judge tests; none is a measurement.</summary>
+/// <summary>Synthetic producer-subject evidence (K03-producer and K03-heap-limit). Every value is invented for the judge tests; none is a measurement.</summary>
 internal static class ProducerSubjectFixture
 {
     internal const string Run = "k03-producer-1-1", Commit = "1111111111111111111111111111111111111111", Managed = "2.16.0.0", Native = "2.16.0";
