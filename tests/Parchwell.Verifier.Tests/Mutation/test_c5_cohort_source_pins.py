@@ -41,6 +41,9 @@ NATIVE_INVENTORIES = {
     # K03 verifier (issue 946): local bootstrap run on Stryker 5.2.0 (source byte-identical to this pair's file), 1,327 native mutants, as recorded in handoff 7907809479 of issue 946 (items/946/plan-k03-run.md 3D.5 M1a).
     '3b613a68f0f71abc1b597647de46284c43f400452903d764242e6eac6488e52e':
         '74955e28393c13d43bf487edfc2fe999b686e2502c2ff69d0583a17a2e56f97e',
+    # K04 verifier (issue 1023): local bootstrap run on Stryker 5.2.0 (source byte-identical to this pair's file), 1484 native mutants, report SHA-256 c6aba821b5a9e5c6a47352bf91bfe617c3ed10910741eda1431edcfa82fbf451 (items/1023/plan-k04-run.md 3C.6).
+    '78e0db49df6d87750cf0438c721f30b3aed4b0e2c7e4f7d55c2214902c244e35':
+        'bbc20abeee6c77b9a58b3a33e4322f3cae0274ad6a33a3aa01a9b9f8b245bfe3',
 }
 
 
