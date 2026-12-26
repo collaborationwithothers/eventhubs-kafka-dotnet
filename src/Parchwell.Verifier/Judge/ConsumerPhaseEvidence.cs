@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Parchwell.Verifier.Common.Consumer;
 
 namespace Parchwell.Verifier.Judge;
 
@@ -485,8 +484,8 @@ internal static partial class ConsumerEvidenceRules
         string[] totals = ["resolutions", "event_hubs", "absolute_a", "absolute_aaaa", "search_a", "search_aaaa", "other"];
         if (!HasExactly(e, [.. totals, "unparsed", "distinct_search_names", "rows"]) || totals.Any(name => !NonnegativeCount(e.GetProperty(name))) ||
             !NonnegativeCount(e.GetProperty("unparsed")) || !NonnegativeCount(e.GetProperty("distinct_search_names"))) return false;
-        if (!ConsumerDnsEvidence.TryReadRows(e.GetProperty("rows"), out ConsumerDnsRow[]? rows)) return false;
-        long Sum(Func<ConsumerDnsRow, bool> match) => rows.Where(match).Sum(row => (long)row.Count);
+        if (!Common.Consumer.ConsumerDnsEvidence.TryReadRows(e.GetProperty("rows"), out Common.Consumer.ConsumerDnsRow[]? rows)) return false;
+        long Sum(Func<Common.Consumer.ConsumerDnsRow, bool> match) => rows.Where(match).Sum(row => (long)row.Count);
         long Total(string name) => e.GetProperty(name).GetInt64();
         return Total("absolute_a") == Sum(row => row is { Class: "absolute", Type: "A" }) && Total("absolute_aaaa") == Sum(row => row is { Class: "absolute", Type: "AAAA" }) &&
             Total("search_a") == Sum(row => row is { Class: "search", Type: "A" }) && Total("search_aaaa") == Sum(row => row is { Class: "search", Type: "AAAA" }) &&
