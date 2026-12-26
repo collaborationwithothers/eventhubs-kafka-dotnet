@@ -3,7 +3,7 @@ using Parchwell.Kafka.Configuration;
 
 namespace Parchwell.Scenarios;
 
-/// <summary>Loads and validates one frozen-inventory scenario, or K03-producer, and its referenced workload profile.</summary>
+/// <summary>Loads and validates one frozen-inventory scenario, or a K03 producer-subject scenario, and its referenced workload profile.</summary>
 /// <remarks>
 /// It reads scenarios/&lt;ID&gt;/scenario.yaml, then the one profile that file references, and nothing
 /// else. In particular it never opens expected.yaml (ADR-014). Every document is parsed within the
@@ -31,11 +31,11 @@ public sealed class ScenarioLoader
         var options = SnapshotAndValidateOptions(scenarioPath);
         // Only ids in the frozen inventory (docs/blueprint.md section 12) are in scope. Checking before any
         // read also means a typo or a path such as "../A01" never opens a source.
-        // K03-producer is the one exception: the harness name of the producer half of inventory item K03.
-        if (!FrozenInventory.Contains(inventoryId) && !StringComparer.Ordinal.Equals(inventoryId, ProducerSubjectDefinitionReader.ScenarioId))
+        // The two exceptions are K03-producer and K03-heap-limit, harness names for producer dispatches of item K03.
+        if (!FrozenInventory.Contains(inventoryId) && !ProducerSubjectDefinitionReader.IsScenarioId(inventoryId))
         {
             throw new ScenarioValidationException([new ScenarioDiagnostic(scenarioPath, "id", "unknown_inventory_id",
-                "The requested id must be an exact id from the frozen scenario inventory, or K03-producer.")]);
+                "The requested id must be an exact id from the frozen scenario inventory, K03-producer or K03-heap-limit.")]);
         }
 
         var definitionNode = await ReadNodeAsync(scenarioPath, options, cancellationToken).ConfigureAwait(false);

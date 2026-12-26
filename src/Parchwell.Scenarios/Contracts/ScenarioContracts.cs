@@ -142,14 +142,21 @@ public sealed record ScenarioDefinition(int SchemaVersion, string Id, string Bas
     ConsumerProcessingDefinition? ConsumerProcessing = null, ProducerSubjectDefinition? ProducerSubject = null);
 
 /// <summary>
-/// The validated producer-subject declaration of K03-producer: a producer whose delivery to Event Hubs is stalled, at one
+/// The validated producer-subject declaration of K03-producer and K03-heap-limit: a producer whose delivery to Event Hubs is stalled, at one
 /// memory limit for each configuration (docs/adr/ADR-024.md); owning checks are in scenario-contract.md, "Producer subject declaration".
 /// </summary>
 /// <param name="Topic">The scenario's own topic.</param>
 /// <param name="StallMode">When the network block starts: <c>after_warmup</c>, once one warm-up message is delivered.</param>
 /// <param name="LateDeliveryMs">How long after the load starts a message may be prepared and still be delivered without making the repeat invalid (ADR-024, "Invalid repeat"). At 0, any delivered message of the load makes it invalid.</param>
 /// <param name="MemoryLimitsMib">The producer container's memory limit in MiB, by configuration ID.</param>
-public sealed record ProducerSubjectDefinition(string Topic, string StallMode, int LateDeliveryMs, ImmutableDictionary<string, int> MemoryLimitsMib);
+public sealed record ProducerSubjectDefinition(string Topic, string StallMode, int LateDeliveryMs, ImmutableDictionary<string, int> MemoryLimitsMib)
+{
+    /// <summary>How the producer fills each message: <c>new_per_message</c> gives every message its own array. Null when the declaration does not set it.</summary>
+    public string? PayloadMode { get; init; }
+
+    /// <summary>The GC heap hard limit as a percent of the container's limit, by configuration ID. A configuration with no entry runs the runtime's default.</summary>
+    public ImmutableDictionary<string, int> HeapLimitPercents { get; init; } = ImmutableDictionary<string, int>.Empty;
+}
 
 /// <summary>The validated second-batch probe rows; owning checks are in scenario-contract.md.</summary>
 public sealed record ProbeV2Definition(ImmutableDictionary<string, ProbeV2Configuration> Configurations);
