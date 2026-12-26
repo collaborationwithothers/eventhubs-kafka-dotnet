@@ -527,6 +527,11 @@ public sealed class ProducerSubjectJudgementTests
     public void Given_NoRecognisedEnd_When_EndingIsRead_Then_ThereIsNone() =>
         Assert.Null(ProducerSubjectJudgement.Ending(Pod(reason: "Error", exitCode: 1), ProducerSubjectJudgement.ReadJournal(JournalBuilder.Started().Build(), 262144), "K03-producer"));
 
+    [Fact]
+    public void Given_TheHeapLimitScenarioAndNoRecognisedEnd_When_EndingIsRead_Then_ThereIsNone() =>
+        Assert.Null(ProducerSubjectJudgement.Ending(Pod(reason: "Error", exitCode: 1),
+            ProducerSubjectJudgement.ReadJournal(JournalBuilder.Started().Rejected(0).Build(), 262144), "K03-heap-limit"));
+
     // The error Hari's question 5 is about: a client error describes the stall and never invalidates a repeat.
     [Fact]
     public void Given_AClientErrorAndACleanExit_When_Judged_Then_RepeatIsValidAndCountsIt()
