@@ -1520,6 +1520,7 @@ public sealed class ConsumerPhaseJudgeTests
     [InlineData("dns_extra")]
     [InlineData("witness_extra_key")]
     [InlineData("witness_resolutions")]
+    [InlineData("total_string")]
     public async Task Given_AK04BlockOutsideTheShape_When_Judged_Then_J3FailsForThatSlot(string fault)
     {
         (_, JsonNode candidate) = await JudgeK04("C1", block =>
@@ -1562,6 +1563,7 @@ public sealed class ConsumerPhaseJudgeTests
                 case "row_count_zero": dns["rows"]![0]!["count"] = 0; break;
                 case "rows_out_of_order": dns["rows"]![0]!["class"] = "search"; break;
                 case "witness_extra_key": k04["witness"]!["extra"] = 1; break;
+                case "total_string": dns["other"] = "9"; break;
                 case "witness_resolutions": k04["witness"]!["dns"]!["resolutions"] = 57; break;
                 default: dns["extra"] = 1; break;
             }

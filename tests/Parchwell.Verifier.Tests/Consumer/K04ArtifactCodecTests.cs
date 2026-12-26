@@ -168,6 +168,10 @@ public sealed class K04ArtifactCodecTests
     [InlineData("brokers_object")]
     [InlineData("resource")]
     [InlineData("statistics")]
+    [InlineData("pause_extra_key")]
+    [InlineData("connections_extra_key")]
+    [InlineData("window_ended_extra_key")]
+    [InlineData("broker_extra_key")]
     public async Task Given_ARowOutsideTheK04Shape_When_Loaded_Then_TheRecordIsInvalid(string fault)
     {
         JsonObject broker = Broker();
@@ -179,11 +183,16 @@ public sealed class K04ArtifactCodecTests
             "connects_string" => Connections(1, broker),
             "brokers_object" => Connections(1),
             "resource" => K03ArtifactCodecTests.Resource(1),
+            "pause_extra_key" => Pause(1),
+            "connections_extra_key" or "broker_extra_key" => Connections(1, broker),
+            "window_ended_extra_key" => Row("window_ended", 1),
             _ => K02Statistics()
         };
         if (fault == "broker_without_rxidle") row["brokers"]![0]!.AsObject().Remove("rxidle_us");
         if (fault == "connects_string") row["brokers"]![0]!["connects"] = "1";
         if (fault == "brokers_object") row["brokers"] = new JsonObject();
+        if (fault is "pause_extra_key" or "connections_extra_key" or "window_ended_extra_key") row["extra"] = 1;
+        if (fault == "broker_extra_key") row["brokers"]![0]!["extra"] = 1;
         Assert.True((await K04Subject(row)).RecordInvalid);
     }
 

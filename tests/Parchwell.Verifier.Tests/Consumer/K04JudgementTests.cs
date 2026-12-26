@@ -96,6 +96,13 @@ public sealed class K04JudgementTests
     }
 
     [Fact]
+    public void Given_RowsOnTheSubjectAlone_When_Judged_Then_TheWitnessMemberHoldsItsOwnRecord()
+    {
+        JsonElement block = Judge(Build([Pause("started", 1)]));
+        Assert.Equal((1, 0), (Member(block).GetProperty("pauses").GetProperty("started").GetInt64(), Member(block, "witness").GetProperty("pauses").GetProperty("started").GetInt64()));
+    }
+
+    [Fact]
     public void Given_TheWitnessEvidence_When_Judged_Then_ItsOwnCountsAreUsed()
     {
         JsonElement dns = Member(Judge(Build()), "witness").GetProperty("dns");
@@ -177,6 +184,8 @@ public sealed class K04JudgementTests
     [InlineData("RW", false)]
     [InlineData("R", false)]
     [InlineData("WWR", false)]
+    [InlineData("RWR", true)]
+    [InlineData("W", false)]
     public void Given_TheWindowEndedRow_When_Judged_Then_FinalReportNeedsExactlyOneFollowedByAReport(string order, bool expected)
     {
         ConsumerRow[] rows = order.Select(c => c == 'W' ? WindowEnded() : Connections(Report(1, 0))).ToArray();
