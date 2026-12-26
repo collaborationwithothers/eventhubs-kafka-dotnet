@@ -6,7 +6,7 @@ Parchwell.Scenarios loads scenario declarations and profiles and composes Kafka 
 
 The caller registers an IScenarioSource, required positive ScenarioLoadOptions budgets and the Kafka roles used by the scenario. AddParchwellScenarios registers startup validation and the concrete loader and resolver. Sources return fresh TextReaders; the loader owns and disposes each reader, including on failure or cancellation. Workers supply the image's scenario/profile source under [ADR-020](../adr/ADR-020.md).
 
-LoadAsync(id) requests only scenarios/<id>/scenario.yaml and its validated profile under scenarios/profiles/. It never requests expected.yaml. IDs must match the requested frozen inventory item. The one exception is `K03-producer`, a harness name for K03 ([Producer subject declaration](#producer-subject-declaration)). Executable scenario phases are owned by ScenarioPhases: A01 runs probe, C0 and C3; B04, B06, B07 and B10 each run C0 and C1. B10 has no committed scenario file yet. Profile references are profiles/<slug>.yaml, with no absolute paths, URLs, backslashes or parent traversal.
+LoadAsync(id) requests only scenarios/<id>/scenario.yaml and its validated profile under scenarios/profiles/. It never requests expected.yaml. IDs must match the requested frozen inventory item. The two exceptions are `K03-producer` and `K03-heap-limit`, harness names for K03 ([Producer subject declaration](#producer-subject-declaration)). Executable scenario phases are owned by ScenarioPhases: A01 runs probe, C0 and C3; B04, B06, B07 and B10 each run C0 and C1. B10 has no committed scenario file yet. Profile references are profiles/<slug>.yaml, with no absolute paths, URLs, backslashes or parent traversal.
 
 Each document is bounded by MaxDocumentCharacters (UTF-16 reader characters), MaxNestingDepth (mapping/sequence nesting), MaxScalarCharacters and MaxParserEvents (all YAML parsing events). There are no default budgets. A reader is bounded before event parsing, and limit excess is rejected rather than truncated. Cancellation applies to opening, reading and parsing. Ordinary block and flow YAML is accepted. Duplicate/unknown/case-mismatched fields, multiple documents, anchors, aliases, merge keys and explicit tags are rejected. Diagnostics include logical source, field path, stable code and YAML location when available. Code comparisons must follow the [documented migration](#diagnostic-code-migration-issue-61) when upgrading.
 
@@ -138,7 +138,7 @@ Values in this table are configuration literals, not measurements. The loader's 
 6. Configuration set: exactly the item's configurations in the table (`idle_observation_configurations`).
 7. Deltas: exactly the table's delta for each configuration (`idle_observation_deltas`).
 
-The override policy admits, for `LoadGenProducer` only, boolean `socket.keepalive.enable`, integer `metadata.max.age.ms` (1 to 86400000), integer `topic.metadata.refresh.interval.ms` (-1 to 3600000) and integer `connections.max.idle.ms` (0 to 2147483647), the [pinned native ranges](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md). Only A04 may also omit `connections.max.idle.ms` with the plain `omit`; the same value from any other item is `setting_out_of_range`. The split decision approves this omission as an exception to ADR-015's explicit-setting rule, for A04 C0 only. librdkafka applies its Azure idle heuristic only when the key is not modified ([rdkafka_conf.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c#L4682-L4687)); the namespace naming rule keeps "azure" out of the bootstrap address, so the heuristic is eligible but does not match. The override policy also admits `connections.max.idle.ms` (0 to 2147483647) and `broker.address.ttl` (0 to 86400000) for `EnrichmentConsumer`, with the pinned native ranges; only K04's fixed experiment uses them.
+The override policy admits, for `LoadGenProducer` only, boolean `socket.keepalive.enable`, integer `metadata.max.age.ms` (1 to 86400000), integer `topic.metadata.refresh.interval.ms` (-1 to 3600000) and integer `connections.max.idle.ms` (0 to 2147483647), the [pinned native ranges](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md). Only A04 may also omit `connections.max.idle.ms` with the plain `omit`; the same value from any other item is `setting_out_of_range`. The split decision approves this omission as an exception to ADR-015's explicit-setting rule, for A04 C0 only. librdkafka applies its Azure idle heuristic only when the key is not modified ([rdkafka_conf.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c#L4682-L4687)); the namespace naming rule keeps "azure" out of the bootstrap address, so the heuristic is eligible but does not match. The override policy also admits `connections.max.idle.ms` (0 to 2147483647) and `broker.address.ttl` (0 to 86400000) for `EnrichmentConsumer`, with the pinned native ranges; only K04's fixed experiment uses them. It admits integer `queue.buffering.max.kbytes` (1 to 2147483647, the pinned native range) for `LoadGenProducer`, inventory K03; only `K03-heap-limit` uses it.
 
 The baseline sets `topic.metadata.refresh.interval.ms` explicitly to the librdkafka default `300000` for every role, tagged A03. Microsoft's librdkafka configuration table does not list it, so ADR-015 selects the pinned native default, and the resolver can replace only an emitted or omitted baseline key ([Composition and output](#composition-and-output)).
 
@@ -232,9 +232,13 @@ A profile used by a scenario with `consumer_processing` must have a `consumer` m
 
 ## Producer subject declaration
 
-`K03-producer` is a harness name for K03, not a new inventory item. It names the producer half of K03, and the loader admits it by that exact name only. The frozen inventory does not contain it.
+`K03-producer` and `K03-heap-limit` are harness names for K03, not new inventory items. `K03-producer` names the producer half of K03. `K03-heap-limit` names the test of the .NET garbage collector (GC) heap hard limit on the same producer subject. The loader admits each by that exact name only. The frozen inventory contains neither.
 
-The scenario uses the closed `producer_subject` declaration, under the [k03-producer-run plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009784372) and [its approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8022289826). The experiment is one producer whose delivery to Event Hubs is stalled by a network policy, at two memory limits of its container ([ADR-024](../adr/ADR-024.md)). The [producer subject contract](k03-producer-subject.md) owns the worker.
+Both scenarios use the closed `producer_subject` declaration. `K03-producer` uses it under the [k03-producer-run plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009784372) and [its approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8022289826). Its experiment is one producer whose delivery to Event Hubs is stalled by a network policy, at two memory limits of its container ([ADR-024](../adr/ADR-024.md)). The [producer subject contract](k03-producer-subject.md) owns the worker.
+
+`K03-heap-limit` uses it under the [k03-heap-limit-run plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024#issuecomment-8090058972) and [its approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024#issuecomment-8090357179). Its two configurations have the same memory limit and queue limit, and differ only in the GC heap hard limit.
+
+The fields of `K03-producer`:
 
 | Field | Value | Meaning |
 |---|---|---|
@@ -244,10 +248,21 @@ The scenario uses the closed `producer_subject` declaration, under the [k03-prod
 | `configurations.C0.memory_limit_mib` | `4096` | The producer container's memory limit in C0 |
 | `configurations.C1.memory_limit_mib` | `512` | The producer container's memory limit in C1 |
 
+`K03-heap-limit` has the same `topic`, `stall_mode` and `late_delivery_ms`, and these fields:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `payload_mode` | `new_per_message` | The producer creates a new payload array for each message |
+| `configurations.C0.memory_limit_mib` | `512` | The producer container's memory limit in C0 |
+| `configurations.C1.memory_limit_mib` | `512` | The producer container's memory limit in C1 |
+| `configurations.C1.heap_limit_percent` | `47` | The GC heap hard limit in C1, as a percent of the container's limit. C0 has no such field and runs the runtime's default |
+
+In `K03-heap-limit` each configuration also replaces one Kafka setting, `queue.buffering.max.kbytes` with `217088`, for `LoadGenProducer`. `K03-producer` replaces none.
+
 These values are configuration literals, not measurements. The numbers are plain scalars. The reader holds each value as a constant, by configuration ID, and does not take it from the file it checks. The loader's additional checks are a closed list. Each code is raised at the path of the wrong node:
 
-1. Admission: only `K03-producer` may declare `producer_subject` (`producer_subject_unexpected`), and it must (`producer_subject_required`).
+1. Admission: only `K03-producer` and `K03-heap-limit` may declare `producer_subject` (`producer_subject_unexpected`), and it must (`producer_subject_required`).
 2. Exclusivity: `producer_subject` cannot appear with `single_action`, `probe_v2`, `idle_observation` or `consumer_processing` (`producer_subject_combined`).
 3. Shape: exactly the fields of the table, each a string or a plain integer as the table shows (`producer_subject_shape`). An unquoted value that YAML reads as null, a boolean or a number is not a string.
 4. Literals: exactly the values of the table (`producer_subject_literal`).
-5. Fixed experiment: the role `LoadGenProducer` only, five repeats, no fault, no gate, the one measure `client.fatal_error` for `LoadGenProducer`, and no Kafka replacement in any configuration (`producer_subject_experiment`). The stall is not a `fault`, because the fault kinds are throttling and Toxiproxy latency.
+5. Fixed experiment: the role `LoadGenProducer` only, five repeats, no fault, no gate, the one measure `client.fatal_error` for `LoadGenProducer`, and in every configuration exactly the Kafka replacements stated above for that scenario (`producer_subject_experiment`). The stall is not a `fault`, because the fault kinds are throttling and Toxiproxy latency.

@@ -165,7 +165,8 @@ public static class KafkaScenarioOverridePolicy
         new(KafkaSettingKeys.Acks, KafkaScenarioOverrideValueKind.Integer, -1, 1000, [KafkaClientRole.LoadGenProducer], ["B06"], [NativeConfiguration]),
         // librdkafka types linger.ms as a float from 0 to 900000; this policy admits whole milliseconds in that range only.
         new(KafkaSettingKeys.LingerMs, KafkaScenarioOverrideValueKind.Integer, 0, 900_000, [KafkaClientRole.LoadGenProducer], ["B07"], [NativeConfiguration]),
-        new(KafkaSettingKeys.BrokerAddressTtl, KafkaScenarioOverrideValueKind.Integer, 0, 86_400_000, [KafkaClientRole.EnrichmentConsumer], ["K04"], [NativeConfiguration])
+        new(KafkaSettingKeys.BrokerAddressTtl, KafkaScenarioOverrideValueKind.Integer, 0, 86_400_000, [KafkaClientRole.EnrichmentConsumer], ["K04"], [NativeConfiguration]),
+        new(KafkaSettingKeys.QueueBufferingMaxKbytes, KafkaScenarioOverrideValueKind.Integer, 1, int.MaxValue, [KafkaClientRole.LoadGenProducer], ["K03"], [NativeConfiguration])
     ];
 
     /// <summary>Gets the immutable list of exact keys accepted by the override policy.</summary>

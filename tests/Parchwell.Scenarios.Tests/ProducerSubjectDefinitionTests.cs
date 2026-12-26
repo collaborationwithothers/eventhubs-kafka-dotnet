@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
 using Parchwell.Kafka.Configuration;
 using Xunit;
 
@@ -9,7 +10,8 @@ namespace Parchwell.Scenarios.Tests;
 #pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
 
 // Protects scenario-contract.md, "Producer subject declaration" (plan k03-producer-run 3A, tests N1 to N4): the committed
-// files, the closed declaration, the one harness name the loader admits, and the load the worker and chart also fix.
+// files, the closed declaration, the harness names the loader admits, and the load the worker and chart also fix.
+// The K03-heap-limit cases protect plan k03-heap-limit-run 4.1, requirements N1 to N4.
 [Trait("Category", "Unit")]
 public sealed class ProducerSubjectDefinitionTests
 {
@@ -19,6 +21,14 @@ public sealed class ProducerSubjectDefinitionTests
     private const string C0 = "    C0: {memory_limit_mib: 4096}\n";
     private const string C1 = "    C1: {memory_limit_mib: 512}\n";
     private const string Measure = "  - {id: client.fatal_error, role: LoadGenProducer}\n";
+    private const string HeapId = "K03-heap-limit";
+    private const string HeapPath = "scenarios/K03-heap-limit/scenario.yaml";
+    private const string HeapC0 = "    C0: {memory_limit_mib: 512}\n";
+    private const string HeapC1 = "    C1: {memory_limit_mib: 512, heap_limit_percent: 47}\n";
+    private const string HeapPayload = "  payload_mode: new_per_message\n";
+    private const string Queue = "queue.buffering.max.kbytes";
+    private const string QueueOverride = "    LoadGenProducer:\n      queue.buffering.max.kbytes: 217088\n";
+    private const string HeapC1Queue = "  C1:\n" + QueueOverride;
 
     [Fact]
     public async Task Given_TheCommittedFile_When_Loading_Then_ItHoldsTheApprovedDeclarationAndExperiment()
@@ -38,7 +48,7 @@ public sealed class ProducerSubjectDefinitionTests
     public async Task Given_EveryOtherCommittedScenario_When_Loading_Then_ItHasNoProducerSubject()
     {
         var ids = Directory.EnumerateFiles(Path.Combine(Root(), "scenarios"), "scenario.yaml", SearchOption.AllDirectories)
-            .Select(file => Path.GetFileName(Path.GetDirectoryName(file)!)).Where(id => id != Id).ToArray();
+            .Select(file => Path.GetFileName(Path.GetDirectoryName(file)!)).Where(id => id != Id && id != HeapId).ToArray();
         Assert.Contains("K03", ids);
         foreach (string id in ids)
         {
@@ -49,6 +59,90 @@ public sealed class ProducerSubjectDefinitionTests
             var loaded = await ScenarioTestData.Loader(source).LoadAsync(id, TestContext.Current.CancellationToken);
             Assert.Null(loaded.Definition.ProducerSubject);
         }
+    }
+
+    [Fact]
+    public async Task Given_TheCommittedHeapLimitFile_When_Loading_Then_ItHoldsTheApprovedDeclarationAndExperiment()
+    {
+        var definition = (await LoadHeap(Text(HeapPath))).Definition;
+        var subject = definition.ProducerSubject!;
+        Assert.Equal(new Dictionary<string, int> { ["C0"] = 512, ["C1"] = 512 }, subject.MemoryLimitsMib);
+        Assert.Equal(new Dictionary<string, int> { ["C1"] = 47 }, subject.HeapLimitPercents);
+        Assert.Equal(("k03-producer", "after_warmup", 0, "new_per_message"),
+            (subject.Topic, subject.StallMode, subject.LateDeliveryMs, subject.PayloadMode));
+        Assert.Equal(["C0", "C1"], definition.Configurations.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(5, definition.Repeats);
+        Assert.Equal([KafkaClientRole.LoadGenProducer], definition.Roles);
+    }
+
+    // K03-producer's declaration is as before: no payload mode and no heap percent.
+    [Fact]
+    public async Task Given_TheCommittedFile_When_Loading_Then_ItSetsNoPayloadModeAndNoHeapPercent()
+    {
+        var subject = (await Load(Text(ScenarioPath))).Definition.ProducerSubject!;
+        Assert.Null(subject.PayloadMode);
+        Assert.Empty(subject.HeapLimitPercents);
+    }
+
+    [Fact]
+    public async Task Given_TheCommittedHeapLimitFile_When_Resolving_Then_OnlyTheQueueLimitDiffersFromTheBaseline()
+    {
+        var loaded = await LoadHeap(Text(HeapPath));
+        using var services = ScenarioTestData.Provider(KafkaClientRole.LoadGenProducer);
+        var resolved = new ScenarioResolver(services.GetRequiredService<KafkaConfigurationFactory>()).Resolve(loaded);
+        var c0 = resolved.Configurations["C0"].Roles[KafkaClientRole.LoadGenProducer].Settings;
+        var c1 = resolved.Configurations["C1"].Roles[KafkaClientRole.LoadGenProducer].Settings;
+
+        Assert.Equal(c0.ToDictionary(pair => pair.Key, pair => pair.Value.Value), c1.ToDictionary(pair => pair.Key, pair => pair.Value.Value));
+        foreach (var settings in new[] { c0, c1 })
+        {
+            var replaced = Assert.Single(settings, pair => pair.Value.Override is not null);
+            Assert.Equal((Queue, "217088", "1048576"), (replaced.Key, replaced.Value.Value, replaced.Value.Baseline.Value));
+        }
+    }
+
+    public static TheoryData<string, string, string, string> BadHeapDeclarations() => new()
+    {
+        { "producer_subject_literal", "producer_subject.configurations.C0.memory_limit_mib", HeapC0, "    C0: {memory_limit_mib: 511}\n" },
+        { "producer_subject_literal", "producer_subject.configurations.C0.memory_limit_mib", HeapC0, "    C0: {memory_limit_mib: 513}\n" },
+        { "producer_subject_literal", "producer_subject.configurations.C1.memory_limit_mib", HeapC1, "    C1: {memory_limit_mib: 511, heap_limit_percent: 47}\n" },
+        { "producer_subject_literal", "producer_subject.configurations.C1.heap_limit_percent", HeapC1, "    C1: {memory_limit_mib: 512, heap_limit_percent: 46}\n" },
+        { "producer_subject_literal", "producer_subject.configurations.C1.heap_limit_percent", HeapC1, "    C1: {memory_limit_mib: 512, heap_limit_percent: 48}\n" },
+        { "producer_subject_literal", "producer_subject.payload_mode", HeapPayload, "  payload_mode: reused\n" },
+        { "producer_subject_literal", "producer_subject.late_delivery_ms", "  late_delivery_ms: 0\n", "  late_delivery_ms: 1\n" },
+        { "producer_subject_shape", "producer_subject.configurations.C0", HeapC0, "    C0: {memory_limit_mib: 512, heap_limit_percent: 47}\n" },
+        { "producer_subject_shape", "producer_subject.configurations.C1", HeapC1, "    C1: {memory_limit_mib: 512}\n" },
+        { "producer_subject_shape", "producer_subject", HeapPayload, "" },
+        { "producer_subject_shape", "producer_subject.configurations.C1.heap_limit_percent", HeapC1, "    C1: {memory_limit_mib: 512, heap_limit_percent: \"47\"}\n" },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, HeapC1Queue.Replace("217088", "217087", StringComparison.Ordinal) },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, HeapC1Queue.Replace("217088", "217089", StringComparison.Ordinal) },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, HeapC1Queue.Replace("217088", "1048576", StringComparison.Ordinal) },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, "  C1: {}\n" },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, "  C1:\n    LoadGenProducer: {}\n" },
+        { "producer_subject_experiment", "configurations.C1", HeapC1Queue, HeapC1Queue + "      linger.ms: 6\n" },
+        { "producer_subject_experiment", "repeats", "repeats: 5\n", "repeats: 6\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadHeapDeclarations))]
+    public async Task Given_OneWrongNode_When_LoadingK03HeapLimit_Then_OnlyItsCodeIsRaisedAtItsPath(string code, string path, string from, string to)
+    {
+        Assert.Equal([(code, path)], await HeapErrors(Replace(Text(HeapPath), from, to)));
+    }
+
+    // Only the heap-limit scenario may declare a payload mode, a heap percent or a queue override.
+    public static TheoryData<string, string, string, string> OnlyHeapLimitMayDeclare() => new()
+    {
+        { "producer_subject_shape", "producer_subject", "  late_delivery_ms: 0\n", "  late_delivery_ms: 0\n" + HeapPayload },
+        { "producer_subject_shape", "producer_subject.configurations.C1", C1, "    C1: {memory_limit_mib: 512, heap_limit_percent: 47}\n" },
+        { "producer_subject_experiment", "configurations.C1", "  C1: {}\n", HeapC1Queue },
+    };
+
+    [Theory]
+    [MemberData(nameof(OnlyHeapLimitMayDeclare))]
+    public async Task Given_AHeapLimitDeclaration_When_LoadingK03Producer_Then_ItIsRefused(string code, string path, string from, string to)
+    {
+        Assert.Equal([(code, path)], await Errors(Replace(Text(ScenarioPath), from, to)));
     }
 
     public static TheoryData<string, string, string, string> BadDeclarations() => new()
@@ -192,6 +286,9 @@ public sealed class ProducerSubjectDefinitionTests
     [InlineData("k03-producer")]
     [InlineData("K03-Producer")]
     [InlineData("K03-producer ")]
+    [InlineData("k03-heap-limit")]
+    [InlineData("K03-Heap-Limit")]
+    [InlineData("K03-heap-limit ")]
     public async Task Given_ANameNearK03Producer_When_Loading_Then_NoFileIsOpened(string id)
     {
         var source = new InMemoryScenarioSource((ScenarioPath, Text(ScenarioPath)));
@@ -226,6 +323,24 @@ public sealed class ProducerSubjectDefinitionTests
         // The hash is of the section 3A.3 block of the k03-producer-run plan (revision 2, commit ad5b12c0), which approval 8022289826 names.
         var bytes = File.ReadAllBytes(Path.Combine(Root(), "scenarios", Id, "expected.yaml"));
         Assert.Equal("8b60e07899a23e420d66ab0306fec599b3628fc436614c0cef1b7ea0400bb5c1", Convert.ToHexStringLower(SHA256.HashData(bytes)));
+    }
+
+    [Fact]
+    public void Given_TheApprovedHeapLimitOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText()
+    {
+        // The hash is of the section 4.2 block of the k03-heap-limit-run plan (commit 1b452da2) with text correction 1, which
+        // approval 8090357179 adopts and whose hash it states.
+        var bytes = File.ReadAllBytes(Path.Combine(Root(), "scenarios", HeapId, "expected.yaml"));
+        Assert.Equal("f3dc95891ff10460a7cd72c28431a28d5d3b53aacb5920186848fdcbdd28de22", Convert.ToHexStringLower(SHA256.HashData(bytes)));
+    }
+
+    private static Task<(string Code, string Path)[]> HeapErrors(string yaml) =>
+        Errors(new InMemoryScenarioSource((HeapPath, yaml), (ProfilePath, Text(ProfilePath))), HeapId);
+
+    private static async Task<LoadedScenario> LoadHeap(string yaml)
+    {
+        var source = new InMemoryScenarioSource((HeapPath, yaml), (ProfilePath, Text(ProfilePath)));
+        return await ScenarioTestData.Loader(source).LoadAsync(HeapId, TestContext.Current.CancellationToken);
     }
 
     private static int Number(string text, string pattern) =>

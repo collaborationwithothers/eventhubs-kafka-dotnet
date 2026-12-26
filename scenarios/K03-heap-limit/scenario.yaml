@@ -1,0 +1,34 @@
+schema_version: 1
+id: K03-heap-limit
+baseline: Parchwell.Kafka
+roles:
+  - LoadGenProducer
+profile: profiles/k03-producer.yaml
+
+configurations:
+  C0:
+    LoadGenProducer:
+      queue.buffering.max.kbytes: 217088
+  C1:
+    LoadGenProducer:
+      queue.buffering.max.kbytes: 217088
+
+fault:
+  live: {kind: none}
+  component: {kind: none}
+
+repeats: 5
+
+gate: {kind: none}
+
+measures:
+  - {id: client.fatal_error, role: LoadGenProducer}
+
+producer_subject:
+  topic: k03-producer
+  stall_mode: after_warmup
+  late_delivery_ms: 0
+  payload_mode: new_per_message
+  configurations:
+    C0: {memory_limit_mib: 512}
+    C1: {memory_limit_mib: 512, heap_limit_percent: 47}
