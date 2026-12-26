@@ -41,7 +41,8 @@ MODE = "producer-subject"
 TOPIC = "k03-producer"
 RECORD_CONTAINER = "ledger"
 STATE_KEY = "k03_producer_smoke"
-RUN_PATTERN = r"k03(?:p|-producer)-[0-9]+-[0-9]+"  # the smoke's runs and the scenario's (k03_producer_run.py)
+# The smoke's runs, the heap-limit cluster trial's (k03_heap_cluster_trial.py) and the scenario's (k03_producer_run.py).
+RUN_PATTERN = r"k03(?:p|h|-producer)-[0-9]+-[0-9]+"
 CONTAINERS = ("producer", "publisher")
 TRIALS = (1, 2, 3, 4)
 # Stall mode and producer memory limit of each trial (plan 3C.3). Trial n is repeat n.
@@ -317,6 +318,15 @@ def journal_evidence(journal, manifest_bytes, manifest, receipt, identity, produ
 class Smoke(k02.Smoke):
     """The four trials of plan k03-producer-smoke section 3C.3, with the K02 smoke's clock, pod reads and file writes."""
 
+    # The scenario a trial's journal must name, and the journal of the last read publication. A subclass runs the same
+    # trial steps for another scenario (k03_heap_cluster_trial.py).
+    scenario_id = SCENARIO
+    journal_bytes = None
+
+    def subject(self, trial):
+        """The chart's `runtime.producer_subject` of one trial."""
+        return {"memory_limit_mib": trial["memory_limit_mib"], "stall_mode": trial["stall_mode"]}
+
     # -- commands ---------------------------------------------------------------------------------------------------
 
     def prepare(self):
@@ -467,8 +477,7 @@ class Smoke(k02.Smoke):
         """Steps 1 to 4: render, apply the Job and the policy in the order of the stall mode, and wait for the pod to end."""
         job, after_warmup = trial["job"], trial["stall_mode"] == "after_warmup"
         self.codes = codes = {"render": None, "apply": None, "wait": None, "collect": None, "deadline": None}
-        codes["deadline"] = self.p.render(MODE, number, producer_subject={"memory_limit_mib": trial["memory_limit_mib"],
-                                                                        "stall_mode": trial["stall_mode"]})
+        codes["deadline"] = self.p.render(MODE, number, producer_subject=self.subject(trial))
         codes["render"] = self.p.render_code
         if codes["deadline"] is None:
             return "render_failed"
@@ -587,7 +596,8 @@ class Smoke(k02.Smoke):
             return found if isinstance(found, dict) else None
 
         manifest, receipt = document("manifest.json"), document("completion.json")
-        identity = {"run_id": phase["run_id"], "scenario_id": SCENARIO, "configuration_id": phase["configuration"],
+        self.journal_bytes = blobs["journal.jsonl"]
+        identity = {"run_id": phase["run_id"], "scenario_id": self.scenario_id, "configuration_id": phase["configuration"],
                     "phase": phase["phase"], "repeat": number, "job_name": job, "pod_name": pod["name"], "pod_uid": pod["uid"],
                     "source_commit": phase["source_commit"]}
         evidence = journal_evidence(blobs["journal.jsonl"], blobs["manifest.json"], manifest, receipt, identity,

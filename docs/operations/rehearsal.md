@@ -49,13 +49,13 @@ PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEAR
 
 | Variable | Meaning |
 |---|---|
-| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02`, `C07`, `C14`, `K02`, `K03`, `K03-producer` or `K04` |
+| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02`, `C07`, `C14`, `K02`, `K03`, `K03-producer`, `K04` or `K03-heap-limit` |
 | `PARCHWELL_REHEARSAL_ROOT` | an empty or absent directory; the rehearsal's whole working tree |
 | `PARCHWELL_REHEARSAL_BUILD` | the build configuration of the test assemblies, `Release` or `Debug` |
 
-It supports Ubuntu and macOS, except `K03-producer`, which needs Linux. CI runs it on Ubuntu only.
+It supports Ubuntu and macOS, except `K03-producer` and `K03-heap-limit`, which need Linux. CI runs it on Ubuntu only.
 
-For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1 (`K04` runs its smoke, and `K03-producer` creates a second topic and runs the producer repeat and the judge instead). The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
+For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1 (`K04` runs its smoke, `K03-producer` creates a second topic and runs the producer repeat and the judge, and `K03-heap-limit` creates the same second topic and runs one pair of heap-limit trials instead). The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
 
 The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these seven scenarios:
 
@@ -76,7 +76,7 @@ The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRep
 
 Any other command returns exit 97, and the rehearsal ends with `rehearsal_command_unsupported`.
 
-The image references in the synthetic phase inputs are `rehearsal.invalid/parchwell/<worker>@sha256:<64 repeated digits>`: `1` for the load generator, `2` for the verifier and `3` for Enrichment. They match the chart schema, and no image is ever pulled. Environment values that are exactly `/app` become the directory of the host's test assembly, and values that start with `/work/` become a new directory under `<root>/<configuration>/work/<job>/`. Other synthetic values in the phase inputs: the Event Hubs namespace `rehearsal` with bootstrap value `rehearsal.servicebus.windows.net:9093` and topics `document-events`, `document-state` and `document-events-dlq`; the blob account URL `https://rehearsal.blob.core.windows.net` with containers `ledger`, `verifier` and `claim-check`; the private endpoint addresses `127.0.0.1`; the cluster namespace `parchwell` and the service accounts `loadgen`, `verifier` and `enrichment-consumer`, each with the client ID `rehearsal-workload-client` (the all-zero GUID for `K03-producer`, whose judge accepts only a GUID) and the subject `system:serviceaccount:parchwell:<name>`; and the Application Insights connection string `InstrumentationKey=00000000-0000-0000-0000-000000000000`, which no host uses. A host inherits only `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and a few `DOTNET_` variables from the runner, plus the rendered container environment.
+The image references in the synthetic phase inputs are `rehearsal.invalid/parchwell/<worker>@sha256:<64 repeated digits>`: `1` for the load generator, `2` for the verifier and `3` for Enrichment. They match the chart schema, and no image is ever pulled. Environment values that are exactly `/app` become the directory of the host's test assembly, and values that start with `/work/` become a new directory under `<root>/<configuration>/work/<job>/`. Other synthetic values in the phase inputs: the Event Hubs namespace `rehearsal` with bootstrap value `rehearsal.servicebus.windows.net:9093` and topics `document-events`, `document-state` and `document-events-dlq`; the blob account URL `https://rehearsal.blob.core.windows.net` with containers `ledger`, `verifier` and `claim-check`; the private endpoint addresses `127.0.0.1`; the cluster namespace `parchwell` and the service accounts `loadgen`, `verifier` and `enrichment-consumer`, each with the client ID `rehearsal-workload-client` (the all-zero GUID for `K03-producer`, whose judge accepts only a GUID, and for `K03-heap-limit`) and the subject `system:serviceaccount:parchwell:<name>`; and the Application Insights connection string `InstrumentationKey=00000000-0000-0000-0000-000000000000`, which no host uses. A host inherits only `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and a few `DOTNET_` variables from the runner, plus the rendered container environment.
 
 The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` is `pass`:
 
@@ -94,7 +94,7 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 
 | Failure | When | Exit |
 |---|---|---|
-| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02, C07, C14, K02, K03, K03-producer or K04 | 2 |
+| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02, C07, C14, K02, K03, K03-producer, K04 or K03-heap-limit | 2 |
 | `rehearsal_root_not_empty` | the root exists and is not empty (no report is written into it) | 2 |
 | `rehearsal_docker_unavailable` | `docker version` exits other than 0 | 2 |
 | `rehearsal_host_assembly_missing` | a host test assembly is absent for the build configuration | 2 |
@@ -147,6 +147,29 @@ This rehearsal cannot show:
 
 It is never evidence about K03.
 The publisher reads `/proc`, so this rehearsal needs Linux. The runner does not refuse another platform, and a result from one means nothing.
+
+## The K03 heap-limit rehearsal
+
+`K03-heap-limit` has one configuration, `C0` (plan k03-heap-cluster-trial, section 4.8).
+It runs the [cluster trial's module](k03-heap-cluster-trial.md) on the 208 MiB queue limit for one round, without trial 1, and then `collect`.
+It uses the emulation of the `K03-producer` rehearsal: the paused broker, the two-container Job, the written cgroup files and the `k03-producer` topic.
+The scripted kill reaches only a producer that has no `DOTNET_GCHeapHardLimitPercent`, so the default trial is killed and the lowered one is not.
+
+The configuration is `counted` when `collect` exits 0, trial `q208-default` is `killed` with a full queue, trial `q208-h46` survived, and neither has a reason other than `heap_limit_mismatch`.
+That reason is expected, because the local process has no memory limit for the runtime to take a percent of.
+
+This rehearsal cannot show:
+
+- a real memory limit, the kernel's kill, or the publisher's survival of it;
+- whether a lowered heap limit changes anything;
+- a managed out-of-memory error, or its exit code in a pod;
+- the heap limit that the runtime computes in the pod;
+- whether Cilium enforces the policy;
+- Microsoft Entra ID, DNS or Blob access;
+- the wait for the role grant;
+- more than one round.
+
+It is never evidence about K03. Like the `K03-producer` rehearsal, it needs Linux.
 
 ## The workflow
 

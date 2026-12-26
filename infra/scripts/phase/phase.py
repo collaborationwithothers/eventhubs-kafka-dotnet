@@ -38,7 +38,8 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "K02": {"C0": "C0", "C1": "C1"},
              "K03": {"C0": "C0", "C1": "C1"},
              "K03-producer": {"C0": "C0", "C1": "C1"},
-             "K04": {"C0": "C0"}}
+             "K04": {"C0": "C0"},
+             "K03-heap-limit": {"C0": "C0"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04")
 MODES = ("start-line", "loadgen", "verify")
@@ -740,8 +741,11 @@ class Phase:
         if subject_memory_limit_mib is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K03"):
             raise Failure("subject_memory_limit_unsupported")
         if producer_subject is not None or mode == "producer-subject":
-            wanted = mode == "producer-subject" and self.read("phase.json")["scenario"] == "K03-producer"
-            exact = isinstance(producer_subject, dict) and set(producer_subject) == {"memory_limit_mib", "stall_mode"}
+            keys = {"K03-producer": {"memory_limit_mib", "stall_mode"},
+                    "K03-heap-limit": {"memory_limit_mib", "stall_mode", "queue_limit_kbytes", "heap_limit_percent"}
+                    }.get(self.read("phase.json")["scenario"])
+            wanted = mode == "producer-subject" and keys is not None
+            exact = isinstance(producer_subject, dict) and set(producer_subject) == keys
             if (wanted or producer_subject is not None) and not (wanted and exact):
                 raise Failure("producer_subject_unsupported")
         if mode == IDLE_JUDGE_MODE:
@@ -783,7 +787,9 @@ class Phase:
         if subject_memory_limit_mib is not None:
             runtime["consumer_memory_limit_mib"] = subject_memory_limit_mib
         if producer_subject is not None:
-            runtime["producer_subject"] = dict(producer_subject)
+            # A null heap limit is the runtime's default: the chart then sets no variable.
+            runtime["producer_subject"] = {key: value for key, value in producer_subject.items()
+                                           if not (key == "heap_limit_percent" and value is None)}
         if consumer_reconnect is not None:
             runtime["consumer_reconnect"] = dict(consumer_reconnect)
         if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
@@ -1844,10 +1850,10 @@ class Phase:
 
     def delete_workload(self):
         phase = self.read("phase.json")
-        # A K03-producer repeat blocks its pod's traffic with a network policy. None may outlive the run, and the Jobs go whatever
+        # A K03-producer repeat, and a K03-heap-limit trial, blocks its pod's traffic with a network policy. None may outlive the run, and the Jobs go whatever
         # that cleanup gives.
         policies = 0
-        if phase["scenario"] == "K03-producer":
+        if phase["scenario"] in ("K03-producer", "K03-heap-limit"):
             policies = self.k03_producer_run().Run(self, Failure).cleanup(phase["run_id"])
         selector = f"app.kubernetes.io/instance={phase['run_id']}"
         if phase["scenario"] == LEDGER_MODE:
@@ -1975,6 +1981,10 @@ def main(argv):
                  "prepare-k03-producer-smoke": ("k03_producer_smoke.py", "prepare"), "run-k03-producer-smoke": ("k03_producer_smoke.py", "run"),
                  "collect-k03-producer-smoke": ("k03_producer_smoke.py", "collect"),
                  "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup"),
+                 "prepare-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "prepare"),
+                 "run-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "run"),
+                 "collect-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "collect"),
+                 "cleanup-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "cleanup"),
                  "prepare-k04-dns-smoke": ("k04_dns_smoke.py", "prepare"), "run-k04-dns-smoke": ("k04_dns_smoke.py", "run"),
                  "collect-k04-dns-smoke": ("k04_dns_smoke.py", "collect"), "cleanup-k04-dns-smoke": ("k04_dns_smoke.py", "cleanup")}
         if len(argv) == 1 and argv[0] in smoke:

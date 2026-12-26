@@ -138,7 +138,7 @@ PRODUCER_STUB = textwrap.dedent('''
     root = Path(env["PARCHWELL_REHEARSAL_OUTPUT_ROOT"])
     journal = root / "journal.jsonl"
     if env["ProducerSubject__Role"] == "producer":
-        keys = {"run_id": env["ProducerSubject__RunId"], "scenario_id": "K03-producer", "configuration_id": env["ProducerSubject__Phase"],
+        keys = {"run_id": env["ProducerSubject__RunId"], "scenario_id": env.get("ProducerSubject__ScenarioId", "K03-producer"), "configuration_id": env["ProducerSubject__Phase"],
                 "phase": env["ProducerSubject__Phase"],
                 "repeat": int(env["ProducerSubject__RepeatNumber"]), "job_name": env["ProducerSubject__JobName"],
                 "pod_name": env["ProducerSubject__PodName"], "pod_uid": env["ProducerSubject__PodUid"],
@@ -148,8 +148,26 @@ PRODUCER_STUB = textwrap.dedent('''
             lines.append(json.dumps({"kind": kind, "writer": "main", "sequence": len(lines) + 1,
                                      "written_utc": "2026-01-01T00:00:00.0000000Z", **more}, separators=(",", ":")))
             journal.write_text("".join(line + "\\n" for line in lines))
+        heap = "ProducerSubject__QueueLimitKbytes" in env  # K03-heap-limit: the fields its trial judges
+        if heap:
+            percent, how = env.get("DOTNET_GCHeapHardLimitPercent"), env.get("STUB_HEAP")
+            keys.update(cgroup_v2=True, memory_max=536870912,
+                        gc_environment={} if percent is None else {"DOTNET_GCHeapHardLimitPercent": percent},
+                        effective_settings={"queue.buffering.max.kbytes":
+                                            "1" if how == "wrong_queue" else env["ProducerSubject__QueueLimitKbytes"]})
         add("registration", **keys)
+        if heap:
+            add("terminal", index=-1, error_code="NoError")
         add("window_start")
+        if heap and percent is not None and how != "kills_lowered":
+            add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+            time.sleep(1.5)  # alive past the scripted kill delay, so only the emulator's guard keeps this producer alive
+            add("producer_end")
+            sys.exit(0)
+        if heap:
+            add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+            if percent is not None:
+                os.kill(os.getpid(), 9)  # stands for a kernel kill of a lowered trial
         if int(env["ProducerSubject__MemoryLimitMib"]) < 1024:
             time.sleep(60)  # the emulator's scripted kill ends it
         add("synchronous_rejection", index=0, error_code="Local_QueueFull")
@@ -197,13 +215,19 @@ def job_text(name, deadline, container, image, args, env, grace=None, resources=
 
 
 def producer_job_text(name, runtime):
-    """The two-container Job of K03-producer, with the environment the stand-ins read and the memory limit that drives the scripted kill."""
-    limit = runtime['producer_subject']['memory_limit_mib']
+    """The two-container Job of K03-producer or K03-heap-limit, with the environment the stand-ins read, the memory limit that drives the
+    scripted kill and, for a lowered K03-heap-limit producer, the heap limit variable that spares it."""
+    subject = runtime['producer_subject']
+    limit = subject['memory_limit_mib']
     containers = []
     for role, memory in (('publisher', '1Gi'), ('producer', f'{limit}Mi')):
         values = {'Role': role, 'RunId': runtime['run_id'], 'RepeatNumber': str(runtime['repeat']), 'JobName': name,
                   'SourceCommit': runtime['source_commit'], 'MemoryLimitMib': str(limit), 'Phase': runtime.get('phase', 'C0')}
+        if 'queue_limit_kbytes' in subject:
+            values.update(ScenarioId='K03-heap-limit', QueueLimitKbytes=str(subject['queue_limit_kbytes']))
         env = [{'name': 'ProducerSubject__' + key, 'value': value} for key, value in values.items()]
+        if role == 'producer' and 'heap_limit_percent' in subject:
+            env.append({'name': 'DOTNET_GCHeapHardLimitPercent', 'value': f"0x{subject['heap_limit_percent']:02X}"})
         env += [{'name': 'ProducerSubject__' + key, 'valueFrom': {'fieldRef': {'fieldPath': path}}}
                 for key, path in (('PodName', 'metadata.name'), ('PodUid', 'metadata.uid'))]
         containers.append({'name': role, 'image': 'rehearsal.invalid/parchwell/loadgen@sha256:' + '1' * 64, 'env': env,
@@ -299,7 +323,7 @@ class ScriptedRehearsal(rehearsal.Rehearsal):
         return self.certificate_code
 
     def host_command(self, worker, assembly):
-        if os.environ.get('PARCHWELL_SCENARIO') == 'K03-producer':
+        if os.environ.get('PARCHWELL_SCENARIO') in ('K03-producer', 'K03-heap-limit'):
             return [sys.executable, str(self.test.producer_stub)]
         return [sys.executable, str(self.test.stub), worker]
 
@@ -1379,7 +1403,7 @@ class RehearsalTests(unittest.TestCase):
         class ProducerEmulator(ScriptedEmulator):
             def __init__(self, *arguments, **options):
                 super().__init__(*arguments, **options)
-                self.inherited = (*self.inherited, 'STUB_PUBLISHES', 'STUB_ENDING')
+                self.inherited = (*self.inherited, 'STUB_PUBLISHES', 'STUB_ENDING', 'STUB_HEAP')
 
         runner.emulator_class = ProducerEmulator
         return runner
@@ -1426,6 +1450,35 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual((1, 'fail'), (code, report['result']))
         self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
         self.assertEqual(['ending_queuefull_before_oom'], report['configurations'][1]['reasons'])
+
+    # -- K03-heap-limit (plan k03-heap-cluster-trial 4.8, test S9) ---------------------------------------------------------
+
+    def heap_rehearsal(self, **environment):
+        runner = self.producer_runner()
+        os.environ['PARCHWELL_SCENARIO'] = 'K03-heap-limit'
+        os.environ.update(environment)
+        code, report, stderr = self.rehearse_producer(runner)
+        return runner, code, report, stderr
+
+    def test_s9_the_heap_limit_rehearsal_is_counted_against_stand_in_hosts(self):
+        runner, code, report, stderr = self.heap_rehearsal()
+        self.assertEqual((0, 'pass', 'K03-heap-limit', None), (code, report['result'], report['scenario'], report['failure']),
+                         (stderr, report))
+        self.assertEqual([('C0', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        self.assertEqual(['pause', 'unpause'] * 2, self.docker_pauses(runner))
+
+    def test_s9_a_lowered_trial_that_is_killed_is_not_counted(self):
+        _, code, report, _ = self.heap_rehearsal(STUB_HEAP='kills_lowered')
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        # A process that kills itself is reported as `Error`, not `OOMKilled`, so the end state is also refused.
+        self.assertEqual(['end_state_other_q208-h46', 'did_not_survive_q208-h46'], report['configurations'][0]['reasons'])
+
+    def test_s9_a_reason_other_than_the_heap_limit_is_not_counted(self):
+        _, code, report, _ = self.heap_rehearsal(STUB_HEAP='wrong_queue')
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual(['queue_limit_mismatch_q208-default', 'queue_limit_mismatch_q208-h46'],
+                         report['configurations'][0]['reasons'])
 
     def test_s7_a_two_container_job_with_one_failing_host_is_a_failed_job(self):
         runner = self.producer_runner()
@@ -1486,7 +1539,7 @@ class RehearsalTests(unittest.TestCase):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
-            if scenario == 'K03-producer':
+            if scenario in ('K03-producer', 'K03-heap-limit'):
                 continue  # its Job is not a consumer mode: its own rehearsal renders it with this helm (plan k03-producer-run 3E)
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:

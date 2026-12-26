@@ -15,6 +15,10 @@ K03-producer is different (plan k03-producer-run 3E). Each configuration runs re
 (k03_producer_run.py) and then the phase judge; repeats 2 to 5 are recorded as not attempted. Its subject Job holds two containers,
 a NetworkPolicy pauses the broker, and the producer of phase C1 is killed by a scripted signal.
 
+K03-heap-limit (plan k03-heap-cluster-trial 4.8) has no scenario run yet. Its one configuration runs the cluster trial's module
+(k03_heap_cluster_trial.py) on the 208 MiB queue limit for one round, without its first trial, and then its `collect`. It uses the
+emulation of K03-producer, and the scripted kill reaches only a producer that has no heap limit variable.
+
 K04 is different again (plan k04-dns-smoke 3B.7). It has no scenario run yet, so its one configuration runs the DNS smoke's `run`,
 `collect` and `cleanup` (k04_dns_smoke.py). The members run the real worker and librdkafka against the local broker, so their pauses,
 idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS query line is synthetic.
@@ -37,7 +41,7 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit")
 DNS_SCENARIO = "K04"
 # The synthetic namespace of write_inputs, and the two hosts the emulated CoreDNS log names.
 NAMESPACE_NAME = "rehearsal"
@@ -52,6 +56,11 @@ COREDNS_POD = {"metadata": {"name": "coredns-rehearsal", "uid": "coredns-rehears
 MEMBER_QUERY_LINES = 10
 PRODUCER_SCENARIO = "K03-producer"
 PRODUCER_TOPIC = "k03-producer"
+HEAP_SCENARIO = "K03-heap-limit"
+# The scenarios whose subject Job is the two-container producer subject, with a paused broker for the NetworkPolicy.
+PRODUCER_SCENARIOS = (PRODUCER_SCENARIO, HEAP_SCENARIO)
+HEAP_VARIABLE = "DOTNET_GCHeapHardLimitPercent"
+HEAP_QUEUE_MIB = 208  # the one queue limit the K03-heap-limit rehearsal runs
 PRODUCER_MEMORY_STAT = "anon 0\nfile 0\n"
 PRODUCER_PID_VARIABLE = "PARCHWELL_REHEARSAL_PRODUCER_PID_FILE"
 OUTPUT_ROOT_VARIABLE = "PARCHWELL_REHEARSAL_OUTPUT_ROOT"
@@ -295,7 +304,7 @@ class Emulator:
         self.processes = {}  # job name -> its latest HostProcess; `kubectl delete job` forgets it
         self.pairs = {}  # K03-producer job name -> {container name: HostProcess} of its two containers
         self.policies = {}  # K03-producer NetworkPolicy name -> the applied document; the broker is paused while any exists
-        self.broker = None  # set for K03-producer only: runs `docker <verb>` on the broker container and returns the exit code
+        self.broker = None  # set for PRODUCER_SCENARIOS only: runs `docker <verb>` on the broker container and returns the exit code
         self.coredns = None  # set for K04 only: the emulated CoreDNS that answers the kube-system commands
         self.unsupported = []
         self.abort_after_unsupported = False
@@ -427,10 +436,10 @@ class Emulator:
         (target / "cpu.max").write_text(f"{millicores * CPU_PERIOD_MICROSECONDS // 1000} {CPU_PERIOD_MICROSECONDS}\n", encoding="utf-8")
         (target / "memory.max").write_text(f"{memory}\n", encoding="utf-8")
         (target / "cpu.stat").write_text("".join(f"{key} 0\n" for key in CPU_STAT_KEYS), encoding="utf-8")
-        if os.environ.get("PARCHWELL_SCENARIO") in ("K03", PRODUCER_SCENARIO):
+        if os.environ.get("PARCHWELL_SCENARIO") in ("K03", *PRODUCER_SCENARIOS):
             for name, text in MEMORY_STATIC_FILES.items():
                 (target / name).write_text(text, encoding="utf-8")
-        if os.environ.get("PARCHWELL_SCENARIO") == PRODUCER_SCENARIO:
+        if os.environ.get("PARCHWELL_SCENARIO") in PRODUCER_SCENARIOS:
             (target / "memory.stat").write_text(PRODUCER_MEMORY_STAT, encoding="utf-8")
         return target
 
@@ -536,7 +545,10 @@ class Emulator:
                 if role == "producer":
                     pid_file.write_text(f"{host.process.pid}\n", encoding="utf-8")
             memory = self.memory_bytes(((containers["producer"].get("resources") or {}).get("limits") or {}).get("memory"))
-            if memory is not None and memory < KILL_BELOW_MIB * MEMORY_UNITS["Mi"]:
+            # The scripted kill stands for a kill by the kernel. It spares a producer with a lowered heap limit, which only
+            # K03-heap-limit renders.
+            lowered = any(item["name"] == HEAP_VARIABLE for item in containers["producer"].get("env") or [])
+            if not lowered and memory is not None and memory < KILL_BELOW_MIB * MEMORY_UNITS["Mi"]:
                 threading.Thread(target=self.kill_after_window, args=(pair["producer"], output / "journal.jsonl"), daemon=True).start()
         return 0
 
@@ -1013,18 +1025,20 @@ class Rehearsal:
         port = self.free_port()
         emulator = self.emulator_class(self.repo, directory, build, f"127.0.0.1:{port}", certificate / "ca.pem", self.host_command)
         emulator.abort_after_unsupported = True
-        if selected == PRODUCER_SCENARIO:
+        if selected in PRODUCER_SCENARIOS:
             emulator.broker = lambda verb: self.docker([verb, container]).returncode
         if selected == DNS_SCENARIO:
             emulator.coredns = EmulatedCoreDns()
         self.emulators.append(emulator)
         try:
             if not self.start_broker(directory, container, run_id, port, certificate) or (
-                    selected == PRODUCER_SCENARIO and not self.create_topic(container, PRODUCER_TOPIC)):
+                    selected in PRODUCER_SCENARIOS and not self.create_topic(container, PRODUCER_TOPIC)):
                 self.failure = "rehearsal_broker_not_ready"
                 return self.entry(phase_name, "not_run")
             if selected == PRODUCER_SCENARIO:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
+            if selected == HEAP_SCENARIO:
+                return self.rehearse_heap_limit(selected, phase_name, directory, run_id, emulator)
             if selected == DNS_SCENARIO:
                 return self.rehearse_dns_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
@@ -1109,7 +1123,7 @@ class Rehearsal:
         digests = {worker: "sha256:" + digit * 64 for worker, digit in IMAGE_DIGITS.items()}
         images = {worker: {"digest": digest, "reference": f"rehearsal.invalid/parchwell/{worker}@{digest}"} for worker, digest in digests.items()}
         namespace = NAMESPACE_NAME
-        client = SYNTHETIC_GUID if selected == PRODUCER_SCENARIO else SYNTHETIC_CLIENT
+        client = SYNTHETIC_GUID if selected in PRODUCER_SCENARIOS else SYNTHETIC_CLIENT
         accounts = {role: {"name": role, "client_id": client, "subject": f"system:serviceaccount:parchwell:{role}"}
                     for role in ("loadgen", "verifier", "enrichment-consumer")}
         documents = {
@@ -1164,6 +1178,48 @@ class Rehearsal:
             reasons.append(f"repeat_status_{first.get('status')}")
         if first.get("ending") != PRODUCER_ENDINGS[phase_name.upper()]:
             reasons.append(f"ending_{first.get('ending')}")
+        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
+
+    def rehearse_heap_limit(self, selected, phase_name, directory, run_id, emulator):
+        """Run the heap-limit trial module on one queue limit and its `collect` (plan k03-heap-cluster-trial 4.8).
+
+        Counted when `collect` exits 0, the default trial is killed with a full queue, the lowered trial survived, and neither has
+        a reason other than `heap_limit_mismatch`. That one is expected: the local process has no memory limit for the runtime to
+        take a percent of. The exit code of `run` is not used, because one pair never settles the outcome.
+        """
+        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
+        spec = importlib.util.spec_from_file_location("parchwell_k03_heap_cluster_rehearsal",
+                                                      Path(__file__).with_name("k03_heap_cluster_trial.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        trial_run = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
+        reasons = []
+        try:
+            trial_run.run(queue_limits=(HEAP_QUEUE_MIB,), rounds=1, oom_trial=False, grant_wait_seconds=0)
+            if trial_run.collect() != 0:
+                reasons.append("collect_failed")
+            else:
+                artifacts = directory / "artifacts" / module.ARTIFACT
+                evidence = json.loads((artifacts / f"{module.ARTIFACT}.json").read_text(encoding="utf-8"))
+                trials = {trial["case"]: trial for trial in evidence["trials"]}
+                default_name = module.case_name(HEAP_QUEUE_MIB, None)
+                lowered_name = module.case_name(HEAP_QUEUE_MIB, module.LOWERED[HEAP_QUEUE_MIB])
+                default, lowered = trials.get(default_name), trials.get(lowered_name)
+                for name, trial in ((default_name, default), (lowered_name, lowered)):
+                    if trial is None:
+                        reasons.append(f"trial_missing_{name}")
+                        continue
+                    print(f"rehearsal {HEAP_SCENARIO} case={name} end_state={trial['end_state']} queue_full={trial['queue_full']} "
+                          f"reasons={','.join(trial['reasons'])}", flush=True)
+                    reasons += [f"{reason}_{name}" for reason in trial["reasons"] if reason != "heap_limit_mismatch"]
+                if default and not (default["end_state"] == "killed" and default["queue_full"]):
+                    reasons.append(f"not_killed_with_a_full_queue_{default_name}")
+                if lowered and not lowered["survived"]:
+                    reasons.append(f"did_not_survive_{lowered_name}")
+        except Aborted:
+            reasons.append("aborted")  # the emulator met an argv it does not handle; the failure is recorded below
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
     def rehearse_dns_smoke(self, selected, phase_name, directory, run_id, emulator):

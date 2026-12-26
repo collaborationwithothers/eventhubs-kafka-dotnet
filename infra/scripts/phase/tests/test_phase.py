@@ -976,6 +976,46 @@ class PhaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(phase.Failure, 'producer_subject_unsupported'):
                     instance(scenario).render(mode, 1, producer_subject=given)
 
+    def test_producer_subject_values_of_each_scenario(self):
+        private, artifacts = self.root / 'private', self.root / 'artifacts'
+        private.mkdir()
+        artifacts.mkdir()
+        digest = 'sha256:' + '1' * 64
+        accounts = {role: {'name': role, 'client_id': 'client', 'subject': 'subject'} for role in ('loadgen', 'verifier')}
+        documents = {
+            'phase.json': {'phase': 'C0', 'configuration': 'C0', 'run_id': 'k03h-1-1', 'source_commit': SHA,
+                           'images': {worker: {'reference': f'registry.invalid/{worker}@{digest}'} for worker in ('loadgen', 'verifier')}},
+            'ephemeral-output.json': {'eventhubs': {}, 'blob': {}, 'private_endpoint_ips': {'eventhubs': '10.0.0.1', 'blob': '10.0.0.2'}},
+            'persistent-output.json': {'application_insights_connection_string': 'synthetic'},
+            'cluster-output.json': {'workload_identity': {'service_accounts': accounts}}}
+        producer = {'memory_limit_mib': 512, 'stall_mode': 'after_warmup'}
+        heap = {**producer, 'queue_limit_kbytes': 212992, 'heap_limit_percent': 46}
+        os.environ.update(PARCHWELL_PRIVATE_DIRECTORY=str(private), PARCHWELL_ARTIFACT_DIRECTORY=str(artifacts))
+
+        def instance(scenario):
+            for name, document in documents.items():
+                (private / name).write_text(json.dumps({**document, 'scenario': scenario} if name == 'phase.json' else document))
+            found = phase.Phase()
+            found.run = lambda *args, **options: self.fail('a command ran')
+            return found
+
+        def values(scenario, given):
+            return instance(scenario).values('producer-subject', 1, producer_subject=given)['runtime']['producer_subject']
+
+        self.assertEqual(producer, values('K03-producer', producer))
+        self.assertEqual(heap, values('K03-heap-limit', heap))
+        self.assertEqual({**producer, 'queue_limit_kbytes': 212992}, values('K03-heap-limit', {**heap, 'heap_limit_percent': None}))
+        for scenario, mode, given in (('K03-producer', 'producer-subject', heap), ('K03-heap-limit', 'producer-subject', producer),
+                                      ('K03-heap-limit', 'producer-subject', {**heap, 'extra': 1}),
+                                      ('K03-heap-limit', 'producer-subject', None), ('K03-heap-limit', 'loadgen', heap),
+                                      ('K03', 'producer-subject', heap)):
+            with self.subTest(scenario=scenario, mode=mode, given=given):
+                with self.assertRaisesRegex(phase.Failure, 'producer_subject_unsupported'):
+                    instance(scenario).render(mode, 1, producer_subject=given)
+        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K03-heap-limit'])
+        for command in ('prepare', 'run', 'collect', 'cleanup'):
+            self.assertIn(f'{command}-k03-heap-cluster-trial', Path(phase.__file__).read_text())
+
     def test_producer_smoke_has_its_scenario_and_four_commands(self):
         self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03-producer'])
         for command in ('prepare', 'run', 'collect', 'cleanup'):

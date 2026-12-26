@@ -39,7 +39,8 @@
         "K02",
         "K03",
         "K03-producer",
-        "K04"
+        "K04",
+        "K03-heap-limit"
       ]
     },
     "configuration_id": {
@@ -701,7 +702,9 @@
           "required": ["memory_limit_mib", "stall_mode"],
           "properties": {
             "memory_limit_mib": { "type": "integer", "minimum": 256, "maximum": 8192 },
-            "stall_mode": { "enum": ["after_warmup", "from_start"] }
+            "stall_mode": { "enum": ["after_warmup", "from_start"] },
+            "queue_limit_kbytes": { "type": "integer", "minimum": 65536, "maximum": 1048576 },
+            "heap_limit_percent": { "type": "integer", "minimum": 10, "maximum": 90 }
           }
         },
         "producer_subject_repeats": { "type": "string", "minLength": 2, "maxLength": 16384 },
@@ -884,8 +887,8 @@
                 "then": { "required": ["repeat"] }
               },
               {
-                "$comment": "Only the consumer storage check counts attempts (up to 31); every other mode counts repeats 1 to 5.",
-                "if": { "properties": { "mode": { "not": { "const": "consumer-storage-check" } } } },
+                "$comment": "The consumer storage check counts attempts and the K03-heap-limit producer subject counts trials, both up to 31. Every other mode counts repeats 1 to 5; the root rules hold K03-producer's producer subject to 5.",
+                "if": { "properties": { "mode": { "not": { "enum": ["consumer-storage-check", "producer-subject"] } } } },
                 "then": { "properties": { "repeat": { "maximum": 5 } } }
               },
               {
@@ -997,17 +1000,17 @@
   },
   "allOf": [
     {
-      "$comment": "Scenario K03-producer runs mode producer-subject with runtime.producer_subject and a repeat (plan k03-producer-smoke 3B.7), or mode judge with runtime.producer_subject_repeats and no repeat (plan k03-producer-run 3D.4). Each of the two values belongs to its own mode of this scenario only.",
+      "$comment": "Scenario K03-producer runs mode producer-subject with runtime.producer_subject and a repeat (plan k03-producer-smoke 3B.7), or mode judge with runtime.producer_subject_repeats and no repeat (plan k03-producer-run 3D.4). K03-heap-limit (plan k03-heap-cluster-trial 4.1) runs mode producer-subject only. Each of the two values belongs to its own mode of these scenarios only.",
       "if": {
         "anyOf": [
-          { "properties": { "scenario_id": { "const": "K03-producer" } }, "required": ["scenario_id"] },
+          { "properties": { "scenario_id": { "enum": ["K03-producer", "K03-heap-limit"] } }, "required": ["scenario_id"] },
           { "properties": { "runtime": { "anyOf": [ { "properties": { "mode": { "const": "producer-subject" } }, "required": ["mode"] }, { "required": ["producer_subject"] }, { "required": ["producer_subject_repeats"] } ] } }, "required": ["runtime"] }
         ]
       },
       "then": {
         "allOf": [
           {
-            "properties": { "scenario_id": { "const": "K03-producer" }, "runtime": { "required": ["mode", "bounds", "service_accounts"] } },
+            "properties": { "scenario_id": { "enum": ["K03-producer", "K03-heap-limit"] }, "runtime": { "required": ["mode", "bounds", "service_accounts"] } },
             "oneOf": [
               { "properties": { "configuration_id": { "const": "C0" }, "runtime": { "properties": { "phase": { "const": "C0" } } } } },
               { "properties": { "configuration_id": { "const": "C1" }, "runtime": { "properties": { "phase": { "const": "C1" } } } } }
@@ -1026,6 +1029,16 @@
                 "not": { "anyOf": [ { "required": ["repeat"] }, { "required": ["producer_subject"] } ] }
               }
             ] } }
+          },
+          {
+            "if": { "properties": { "scenario_id": { "const": "K03-heap-limit" } } },
+            "then": { "properties": { "runtime": {
+              "required": ["producer_subject"],
+              "properties": { "mode": { "const": "producer-subject" }, "producer_subject": { "required": ["queue_limit_kbytes"] } }
+            } } },
+            "else": { "properties": { "runtime": { "properties": { "repeat": { "maximum": 5 }, "producer_subject": {
+              "not": { "anyOf": [ { "required": ["queue_limit_kbytes"] }, { "required": ["heap_limit_percent"] } ] }
+            } } } } }
           }
         ]
       }
@@ -1281,7 +1294,8 @@
                       "K02",
                       "K03",
                       "K03-producer",
-                      "K04"
+                      "K04",
+                      "K03-heap-limit"
                     ]
                   },
                   "configuration_id": {
