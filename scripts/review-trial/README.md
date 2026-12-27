@@ -32,7 +32,7 @@ Make an empty folder outside the repository. Put two files in it.
 
 Every command is `python3 trial.py <command> <folder>`; `import-review` and `power` take more, as shown below. Each one can be run again after an interruption and continues where it stopped. Ctrl-C ends the running models and the command at once. The next `review` or `score` charges each stopped review at its expected cost, because its real cost is lost. A review that breaks off by itself is charged the cost in its record, and no less than the expected cost. Only one runs at a time, and a second one waits.
 
-1. `draw`, then `freeze`. Publish the record that `freeze` prints before the first review. `draw` turns every branch name into a commit. After the first review, `freeze --reason` can still accept a repaired pattern, test command or script, and the report prints the reason with every setting and script that changed. That includes how the reviewer is started, so look there for a lowered effort. What was made with the old pattern or command is then made again by `write`, `prove` and `judge`, except for changes that the checkpoint has fixed. It refuses a change to what is measured, such as a scope, a judge or the number of changes.
+1. `draw`, then `freeze`. Publish the record that `freeze` prints before the first review. `draw` turns every branch name into a commit. After the first review, `freeze --reason` can still accept a repaired pattern, test command or script, and the report prints the reason with every setting and script that changed. That includes how the reviewer is started, so look there for a lowered effort. What the change could have altered is then made again by `write`, `prove` and `judge`: everything after the reviews for a finding pattern, the writer or a shared script, the proofs and judgements for a test command, the prover or `prove.py`, and the judgements for a judge's command. Finished reviews and the changes that the checkpoint has fixed are kept, and the report says so. It refuses a change to what is measured, such as a scope, a judge or the number of changes.
 2. `review`, or for subagents `next` and `import-review` (below).
 3. `write`, `prove`, `judge`.
 4. `owner-list`. The owner answers in `owner.json`: `{"verdicts": {"123-04": "serious"}}`. The answers are `serious`, `not serious`, `older` and `rejected`. Look at the sample of merges too.
@@ -95,6 +95,7 @@ This is weaker than the seal. The subagent's shell is locked, but its other read
 
 - The rule counts defects that some review found. A defect that all three missed stays unseen.
 - The splitting rule for findings is checked by script, but whether two findings are the same fault is the writer's judgement. That is why the owner looks at a sample.
+- A break that stops a test file from loading can look like a test that noticed it. The scripts see this only when fewer tests are counted than before. A `failure_pattern` that matches failed assertions but not loading errors rules it out.
 - Two judges can share a mistake. Only a disagreement that could move the score reaches the owner.
 - The person who runs the trial could cheat. The published record makes a changed rule visible, not impossible.
 

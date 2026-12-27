@@ -40,6 +40,10 @@ def fill(template, **values):
         template = template.replace("{%s}" % name, str(value))
     return template
 
+# The step from which a repair makes things again, by script or setting. What is not listed can change every step after the reviews.
+MADE_BY = {"prove.py": "proofs", "prompts/prove.md": "proofs", "tests": "proofs", "prover": "proofs", "judges": "judgements", "score.py": None, "reviewer": None, "parallel": None}
+STEPS = ("defects", "proofs", "judgements")
+
 UNUSED = "If it was launched, import it. If not, run `import-review <folder> <copy> --unused`"
 
 
@@ -113,7 +117,7 @@ class Trial:
 
     def check_plan(self):
         s = self.settings
-        if not isinstance(s["spending_cap_usd"], (int, float)) or s["spending_cap_usd"] <= 0:
+        if not records.is_amount(s["spending_cap_usd"]) or not s["spending_cap_usd"]:
             raise TrialError("the trial does not start without a spending cap")
         if s["changes"] < 6 and not s.get("practice"):
             raise TrialError("fewer than 6 changes can never pass the test; set \"practice\": true for a trial run of the tool")
@@ -208,7 +212,7 @@ class Trial:
                 raise TrialError("%s comes from the reviewer's vendor" % name)
         if len({(role["vendor"], role["model"]) for role in s["judges"]}) != len(s["judges"]):
             raise TrialError("the two judges are the same model")
-        if not s["reviewer"].get("expected_usd"):
+        if not records.is_amount(s["reviewer"].get("expected_usd")) or not s["reviewer"]["expected_usd"]:
             raise TrialError("reviewer.expected_usd is needed: it is reserved before each run, and charged when a run reports no cost")
         price, wanted = s["reviewer"].get("price"), records.PRICED.get(s["reviewer"].get("record", "plain"), ())
         if price is not None and not (isinstance(price, dict) and all(records.is_amount(price.get(name)) for name in wanted)):
@@ -221,17 +225,15 @@ class Trial:
                 seal.self_test(role, self.folder, self.forbidden())
             except seal.SealError as error:
                 raise TrialError("%s: %s" % (name, error)) from None
-        repairable = json.loads(json.dumps({name: s.get(name) for name in ("finding_pattern", "clean_pattern", "tests")}))
-        if self.state:
-            self.redo({name for name in repairable if repairable[name] != self.state["repairable"][name]})
         now = json.loads(json.dumps(s))
         entry = dict(at=datetime.now(timezone.utc).isoformat(timespec="seconds"), reason=reason, files=self.frozen_files())
         if self.state:
             entry["changed"] = self.what_changed(self.state["settings"], now, self.state["freezes"][-1]["files"], entry["files"])
+            entry["changed"] += self.redo(self.repaired(self.state["settings"], now, self.state["freezes"][-1]["files"], entry["files"]))
             self.state["freezes"].append(entry)
-            self.state.update(rules=rules, repairable=repairable, settings=now)
+            self.state.update(rules=rules, settings=now)
         else:
-            self.state = dict(freezes=[entry], rules=rules, repairable=repairable, settings=now, order=drawn["drawn"], reserve=drawn["reserve"], changes={}, spent=0.0, stopped=None,
+            self.state = dict(freezes=[entry], rules=rules, settings=now, order=drawn["drawn"], reserve=drawn["reserve"], changes={}, spent=0.0, stopped=None,
                               checkpoint=None, dropped=[], cases=0)
         self.save()
         text = "# Trial record\n\nPublish this before the first review.\n\n- Frozen: %s\n- Changes: %d, early stop after %d, spending cap $%s, seed %s\n" % (
@@ -263,9 +265,25 @@ class Trial:
         lines = ["setting `%s`: from %s to %s" % (name, show(old, name), show(new, name)) for name in sorted({*old, *new}) if old.get(name) != new.get(name) and not group(name)]
         return lines + ["file `%s`" % name for name in sorted({*old_files, *new_files} - {"trial/settings.json"}) if old_files.get(name) != new_files.get(name)]
 
-    def redo(self, repaired):
-        """Set aside what was made with a broken pattern or test command, so that `write` or `prove` makes it again. The checkpoint's changes stay."""
-        steps = ("defects", "proofs", "judgements") if repaired - {"tests"} else ("proofs", "judgements") if repaired else ()
+    @staticmethod
+    def repaired(old, new, old_files, new_files):
+        """The steps whose results the changed settings and scripts could alter: the earliest one and all after it."""
+        def told(settings, name):
+            value = settings.get(name)
+            if name not in ("writer", "prover", "judges"):
+                return value
+            # A longer time limit does not change an answer that was given in time.
+            return [{key: item for key, item in role.items() if key != "timeout_seconds"} for role in (value if isinstance(value, list) else [value or {}])]
+        changed = [name for name in {*old, *new} if told(old, name) != told(new, name)]
+        changed += [name for name in {*old_files, *new_files} if not name.startswith("trial/") and old_files.get(name) != new_files.get(name)]
+        first = [STEPS.index(step) for step in (MADE_BY.get(name, STEPS[0]) for name in changed) if step]
+        return STEPS[min(first):] if first else ()
+
+    def redo(self, steps):
+        """Set aside what these steps made before a repair, so that `write`, `prove` and `judge` make it again. The checkpoint's changes stay.
+
+        Returns what the report has to say about it.
+        """
         kept = self.state["order"][:self.settings["early_changes"]] if self.state["checkpoint"] else []
         names = [name for name in self.state["changes"] if name not in kept and any((self.private / step / (name + ".json")).exists() for step in steps)]
         path = self.folder / "owner.json"
@@ -278,6 +296,11 @@ class Trial:
                 old = self.private / step / (name + ".json")
                 if old.exists():
                     old.rename(old.with_name("%s.before-freeze-%d" % (name, len(self.state["freezes"]) + 1)))
+        reviews = sum(bool(run.get("accepted")) for change in self.state["changes"].values() for run in change["runs"].values())
+        lines = ["kept from before: %d reviews" % reviews] if reviews else []
+        if steps and kept:
+            lines.append("kept from before, because the checkpoint fixed them: the %s of %s" % (", ".join(steps), ", ".join(kept)))
+        return lines + (["made again: the %s of %s" % (", ".join(steps), ", ".join(names))] if names else [])
 
     # --- models
 
@@ -362,9 +385,9 @@ class Trial:
         source, s = self.source_of(name), self.settings
         with self.lock:
             self.state["cases"] += 1
-            number = self.state["cases"]
+            case = self.folder / "cases" / ("c%s" % hashlib.sha256(("%s-%d" % (s["seed"], self.state["cases"])).encode()).hexdigest()[:6])
+            self.state.setdefault("copies", {})[case.name] = [name, role]  # so that its cost is known as this role's, whatever becomes of it
             self.save()  # a run that is interrupted now leaves its folder, and the next one needs another name
-        case = self.folder / "cases" / ("c%s" % hashlib.sha256(("%s-%d" % (s["seed"], number)).encode()).hexdigest()[:6])
         subagent = s["reviewer"].get("run_as") == "subagent"
         shell = "- Your shell is locked to this folder and has no network."
         if subagent:
@@ -393,12 +416,19 @@ class Trial:
             self.pay_broken(None, name)
             self.save()
 
-    def pay(self, record, case_name=None):
-        """Count a run against the cap, whatever became of it."""
+    def pay(self, record, case_name=None, counts=False):
+        """Count a run against the cap, whatever became of it, and settle its copy. One `save` after this keeps all of it, or none.
+
+        Without `counts` it leaked or broke off, and its cost is told as this role's discarded reviews."""
         usd = record["usd"] if record["usd"] is not None else self.settings["reviewer"]["expected_usd"]
         self.state["spent"] = round(self.state["spent"] + usd, 4)
         if case_name in self.state.get("started", []):
             self.state["started"].remove(case_name)
+        self.state.get("open", {}).pop(case_name, None)
+        if not counts and case_name in self.state.get("copies", {}):
+            name, role = self.state["copies"][case_name]
+            run = self.change(name)["runs"].setdefault(role, dict(leaks=0))
+            run["discarded_usd"] = round(run.get("discarded_usd", 0) + usd, 4)
         if self.state["spent"] > self.settings["spending_cap_usd"]:
             self.state["stopped"] = "cap"
 
@@ -409,7 +439,7 @@ class Trial:
     def accept(self, name, role, case, record, protection):
         """Record one finished run. Returns True when it counts. A second leak drops the change and calls in a reserve."""
         with self.lock:
-            self.pay(record, Path(case).name)
+            self.pay(record, Path(case).name, counts=not record["outside"])
             run = self.change(name)["runs"].setdefault(role, dict(leaks=0))
             if record["outside"]:
                 run["leaks"] += 1
@@ -574,7 +604,7 @@ class Trial:
     def import_review(self, case_name, transcript, ended=False, unused=False):
         self.need_frozen()
         if case_name not in self.state.get("open", {}):
-            raise TrialError("%s is not a copy that waits for its review" % case_name)
+            raise TrialError("%s is not a copy that waits for its review. If it was imported before, it is settled" % case_name)
         name, role = self.state["open"][case_name]
         if unused:
             if transcript or any((self.folder / "cases" / case_name / "work").iterdir()):
@@ -605,14 +635,12 @@ class Trial:
             counted = self.accept(name, role, case, record, "check afterwards")
         else:
             counted = False  # its change was dropped while it ran
-            self.pay(record)
-        del self.state["open"][case_name]
-        self.save()
+            self.pay(record, case_name, counts=not record["outside"])  # one that finished well is not this role's failure
+            self.save()
         return "%s %s" % (case_name, "counts" if counted else "does not count: it opened something outside its copy, or its change was dropped")
 
     def no_report(self, case_name, usd):
-        self.pay_broken(usd)
-        del self.state["open"][case_name]
+        self.pay_broken(usd, case_name)
         self.state["no_report"] = self.state.get("no_report", 0) + 1
         self.save()
         return "%s ended without a report in work/report.md. Its cost is counted, and `next` gives a new copy" % case_name
@@ -831,7 +859,9 @@ class Trial:
         items, _ = self.closed(first)
         serious = [d for d in items if d["verdict"] == "serious"]
         leads = [score.lead(name, serious) for name in first]
-        if sum(leads) <= 0:
+        if self.state["stopped"]:
+            pass  # at the cap already, and the report has to say that
+        elif sum(leads) <= 0:
             self.state["stopped"] = "early"
         elif self.settings.get("planned_lead") and not self.settings.get("planned_from_earlier_runs"):
             if score.power(len(self.state["order"]), len(first), self.settings["planned_lead"], score.spread_of(leads)) < 0.5:
@@ -857,6 +887,7 @@ class Trial:
         runs = [dict(change=name, role=role, **{key: self.change(name)["runs"][role].get(key) for key in (
                     "usd", "largest_context", "summarised", "protection", "processed", "seconds")})
                 for name in names for role in ROLES]
+        discarded = {role: sum(change["runs"].get(role, {}).get("discarded_usd", 0) for change in self.state["changes"].values()) for role in ROLES}
         after = sum(run["protection"] != "seal" for run in runs)
         note = "%d reviews ran sealed by the operating system. %d ran as subagents: their shell was locked, and their file reads were only checked afterwards. " \
                "What a subagent is given at its start, such as personal rules or memory, is not in its transcript and was not checked." % (
@@ -872,7 +903,7 @@ class Trial:
         for entry in self.state["freezes"][1:]:
             note += "\n\n**Frozen again on %s, because:** %s\n\n%s" % (entry["at"], entry["reason"], "\n".join("- " + line for line in entry["changed"]))
         changes = [dict(id=name, kind=self.change(name)["kind"]) for name in names]
-        main, text = score.report(changes, items, runs, self.settings["changes"], stopped, bool(self.settings.get("practice")), note, owner.get("caught_later"))
+        main, text = score.report(changes, items, runs, self.settings["changes"], stopped, bool(self.settings.get("practice")), note, owner.get("caught_later"), discarded)
         write_json(self.folder / "result.json", main)
         (self.folder / "report.md").write_text(text, encoding="utf-8")
         return text.split("\n## Lead by change")[0]

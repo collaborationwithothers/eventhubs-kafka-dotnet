@@ -103,18 +103,20 @@ _programs, _guard = {}, threading.RLock()  # every program that runs now, with i
 def _kill(process):
     try:
         os.killpg(process.pid, 9)  # its own process group, so only what `run` started
-    except ProcessLookupError:
-        pass  # it has just ended
+    except (ProcessLookupError, PermissionError):
+        pass  # it has just ended. macOS gives the second error until its parent has collected it
 
 
 def end_at_once(*_):
     """What Ctrl-C does: end every program that runs, then this one, before any of its threads can start or save anything more."""
     _guard.acquire()  # never given back, so nothing starts between the two
-    for process, scratch in list(_programs.items()):
-        _kill(process)
-        shutil.rmtree(scratch, ignore_errors=True)
-    os.write(2, b"trial: stopped. Run the same command again to go on\n")
-    os._exit(130)
+    try:
+        for process, scratch in list(_programs.items()):
+            _kill(process)
+            shutil.rmtree(scratch, ignore_errors=True)
+        os.write(2, b"trial: stopped. Run the same command again to go on\n")
+    finally:  # also when nothing can take the message any more, or every later command would wait for this one
+        os._exit(130)
 
 
 def run(command, folder, role, input_text=None, forbidden=(), inspect=None):

@@ -125,7 +125,7 @@ The scripts need only Python and git, and the folder can be copied to another re
 | Make sealed copies, start the reviews, check for leaks, keep to the cap | Script |
 | Merge and shuffle the findings | Model, checked by script |
 | Propose a proof for each finding | Model. The script runs it |
-| Judge each finding | Two models. The owner settles what they disagree on |
+| Judge each finding | Two models. The owner settles a disagreement that could move the score |
 | Score, apply the rule and write the report | Script |
 
 Everything specific to a repository is in its `settings.json`. The built-in seal works on macOS only. Another system must name its own wrapper command, and none has been tried.

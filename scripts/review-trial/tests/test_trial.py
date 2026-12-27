@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -152,7 +153,7 @@ class ScoreTests(unittest.TestCase):
         for row in ("| Two ordinary | 2 | 2 | 0 | 4 | unknown | unknown |", "| Specialist alone | 2 | 0 | 2 | 2 | 100 | 1.0 |"):
             self.assertIn(row, tell())
         runs.clear()
-        self.assertIn("| Specialist | 1 | unknown | - |", tell())
+        self.assertIn("| Specialist | 1 | unknown | 0.00 | - |", tell())
         self.assertIn("| Specialist alone | 2 | 0 | 2 | 2 | unknown | unknown |", tell())
 
     def test_verdicts(self):
@@ -354,6 +355,28 @@ class RecordTests(Base):
         self.assertEqual((75, 70), (lambda got: (got["processed"], got["tokens"]["output_tokens"]))(records.read_record("claude", lines(step, end), self.folder)))
         self.assertEqual(6, records.read_record("claude", lines(step, dict(type="result", result="x")), self.folder)["processed"])
 
+    # Work in the background can start another turn after the review, with a result of its own.
+    def test_a_record_with_several_results(self):
+        price = dict(input_tokens=1e6, cache_creation_input_tokens=1e6, cache_read_input_tokens=1e6, output_tokens=1e6)
+        step = dict(type="assistant", message=dict(id="m", content=[dict(type="text", text="step")], usage=dict(input_tokens=5, output_tokens=1)))
+        end = lambda usd, text=None, out=None, **more: dict(type="result", total_cost_usd=usd, result=text, usage=None if out is None else dict(output_tokens=out), **more)
+
+        def read(*events, price=None):
+            got = records.read_record("claude", "\n".join(map(json.dumps, events)), self.folder, True, price)
+            return got["usd"], got["answer"], got["tokens"]["output_tokens"]
+        self.assertEqual((6, "review\n\nall done", 90), read(step, end(5, "review", 70), end(6, "all done", 20)))
+        self.assertEqual((5, "review", 70), read(step, end(5, "review", 70), end(0)))  # a crash can leave zeros
+        self.assertEqual((5, "review", 70), read(step, end(5, "review", 70), end(None)))
+        self.assertEqual((6, "review\n\nend", 1), read(step, end(6, "end", earlier_results=["review"])))
+        self.assertEqual((5, "review", 1), read(step, end(5, "review"), end(5, "review")))
+        self.assertEqual((0, "step", 1), read(step, end(0)))
+        self.assertEqual((6, "step", 1), read(step, end(0), price=price))  # told by its steps, where a price is set
+        self.assertEqual((6, "step", 1), read(step, price=price))
+        self.assertEqual((0, "x", 0), read(end(0, "x"), price=price))
+        self.assertEqual((9, "step", 1), read(step, end(9), price=price))
+        with self.assertRaisesRegex(ValueError, "not a text"):
+            read(step, end(5, "review"), end(5, ["x"]))
+
     # What a run had cost by the time it broke off, with its last line cut off.
     def test_the_cost_of_a_cut_off_record(self):
         price = dict(input_tokens=1e6, cache_creation_input_tokens=1e6, cache_read_input_tokens=1e6, output_tokens=1e6)
@@ -553,11 +576,11 @@ class CopyTests(Base):
 
 @unittest.skipUnless(SEALED, "the built-in seal is for macOS")
 class ProveTests(Base):
-    def run_proofs(self, proofs, controls=None, **test):
+    def run_proofs(self, proofs, controls=None, tests=TEST, **test):
         source = self.folder / "code"
         source.mkdir()
         (source / "app.py").write_text(APP)
-        (source / "test_app.py").write_text(TEST)
+        (source / "test_app.py").write_text(tests)
         unit = dict(command=[sys.executable, "-B", "-m", "unittest", "-v"], failure_pattern=r"^(?:FAIL|ERROR): (\S+)", count_pattern=r"^Ran (\d+)", role=dict(readable=PYTHON))
         unit.update(test)
         add = [dict(tests="unit", edits=[dict(file="app.py", old="a + b", new="a - b")])]
@@ -567,7 +590,7 @@ class ProveTests(Base):
         return [r["outcome"] for r in results]
 
     def test_outcomes(self):
-        wrong = "import unittest, app\nclass P(unittest.TestCase):\n    def test_p(self):\n        self.assertEqual(5, app.limit(50), 'limit-marker')\n"
+        wrong = "import unittest, app\nclass P(unittest.TestCase):\n    def test_p(self):\n        self.assertEqual(5, app.limit(50), 'limit-%s' % 'marker')\n"
         self.assertEqual(["unnoticed", "noticed", "failed to run", "failed to run", "shown", "not shown", "source"], self.run_proofs([
             dict(type="break", edits=[LIMIT]), dict(type="break", edits=[dict(file="app.py", old="a + b", new="a * b")]),
             dict(type="break", edits=[dict(file="app.py", old="missing", new="x")]), dict(type="break", edits=[dict(file="../x", old="a", new="b")]),
@@ -580,6 +603,22 @@ class ProveTests(Base):
                   dict(type="break", edits=[dict(file="test_app.py", old="def test_add", new="def add")])]
         # never found by the runner; crashed before the marker; a break that removed a test
         self.assertEqual(["failed to run"] * 3, self.run_proofs(proofs))
+
+    # The test never runs here, but the error shows the line that holds the marker.
+    def test_a_test_that_cannot_be_loaded_is_no_proof(self):
+        broken = "import unittest\nclass P(unittest.TestCase):\n    def test_p(self): self.fail('limit-marker'\n"
+        run = lambda marker, file="test_p.py", text=broken: dict(type="run", files=[dict(file=file, content=text)], marker=marker)
+        self.assertEqual(["failed to run"] * 4, self.run_proofs([
+            run("limit-marker"), run("test_p", text=TEST.replace("3, app", "4, app").replace("test_add", "test_b")), run("test_add", text=TEST.replace("3, app", "4, app").replace("test_add", "test_b")),
+            run("limit-99", text=broken.replace("'limit-marker'", "'limit-' + str(99)"))]))
+        self.assertEqual(1, len([log for log in (self.folder / "runs").glob("proof-*.log")]))  # the first three are refused before they run
+
+    # The broken code cannot be loaded, so fewer tests are counted. That shows nothing about what the tests check.
+    def test_a_break_that_stops_the_tests_from_loading_is_not_noticed(self):
+        two = TEST + "    def test_more(self):\n        self.assertEqual(5, app.add(2, 3))\n"
+        syntax = [dict(file="app.py", old="def add(a, b):", new="def add(a, b)")]
+        self.assertEqual(["failed to run", "proves nothing"], self.run_proofs(
+            [dict(type="break", edits=syntax), dict(type="break", edits=[LIMIT])], controls=[dict(tests="unit", edits=syntax)], tests=two))
 
     # A control that no test notices means these tests cannot show anything.
     def test_a_missed_control_makes_the_breaks_worthless(self):
@@ -746,6 +785,20 @@ class WholeTrialTests(Base):
                     self.do("freeze")
                 (self.trial / "settings.json").write_text(before)
 
+    def test_impossible_amounts_are_refused(self):
+        self.make()
+        before = (self.trial / "settings.json").read_text()
+        for amount in (True, -1, 0, "5", float("inf")):
+            self.edit("settings.json", lambda value: value.update(spending_cap_usd=amount))
+            with self.assertRaisesRegex(TrialError, "without a spending cap"):
+                self.do("draw")
+        (self.trial / "settings.json").write_text(before)
+        self.do("draw")
+        for amount in (True, -1, 0, "5", float("inf")):
+            self.edit("settings.json", lambda value: value["reviewer"].update(expected_usd=amount))
+            with self.assertRaisesRegex(TrialError, "expected_usd is needed"):
+                self.do("freeze")
+
     def test_a_writer_that_loses_a_finding_is_refused_twice_and_then_stops(self):
         self.start(writer=role("forgetful", "two"))
         self.do("review")
@@ -832,6 +885,91 @@ class WholeTrialTests(Base):
         self.do("freeze", "the count pattern was wrong")
         self.assertIn("Proofs: unnoticed 2.", self.do("prove"))
         self.assertEqual("2 done now", self.do("judge"))
+
+    def test_which_steps_a_repair_makes_again(self):
+        old = dict(finding_pattern="a", writer=dict(command=["x"]), prover=dict(command=["x"]), judges=[dict(command=["x"])], tests=dict(unit=1), reviewer=dict(command=["x"]), parallel=1)
+        every = ("defects", "proofs", "judgements")
+        for change, wanted in ((dict(finding_pattern="b"), every), (dict(writer=dict(command=["y"])), every), (dict(prover=dict(command=["y"])), every[1:]), (dict(tests=dict(unit=2)), every[1:]),
+                               (dict(judges=[dict(command=["y"])]), every[2:]), (dict(judges=[dict(command=["y"])], tests=None), every[1:]), (dict(clean_pattern="new"), every),
+                               (dict(reviewer=dict(command=["y"]), parallel=2), ()), ({}, ()), (dict(prover=None), every[1:]),
+                               (dict(writer=dict(command=["x"], timeout_seconds=9), prover=dict(command=["x"], timeout_seconds=9), judges=[dict(command=["x"], timeout_seconds=9)]), ())):
+            self.assertEqual(wanted, program.Trial.repaired(old, {**old, **change}, {}, {}), change)
+        for name, wanted in (("findings.py", every), ("records.py", every), ("prompts/write.md", every), ("new.py", every), ("prove.py", every[1:]), ("prompts/prove.md", every[1:]),
+                             ("score.py", ()), ("trial/settings.json", ())):
+            self.assertEqual(wanted, program.Trial.repaired(old, old, {name: "1"}, {name: "2"}), name)
+            self.assertEqual(wanted, program.Trial.repaired(old, old, {}, {name: "2"}), name)
+
+    def test_a_repaired_script_makes_its_results_again_but_not_what_the_checkpoint_fixed(self):
+        self.start(changes=3, early_changes=1)
+        self.do("review")
+        self.settle()
+        self.assertEqual("continue", self.do("checkpoint"))
+        self.do("review")
+        self.settle()
+        first, *later = self.state()["order"]
+        real = program.Trial.frozen_files
+        with unittest.mock.patch.object(program.Trial, "frozen_files", lambda trial: {**real(trial), "prove.py": "repaired"}):
+            self.do("freeze", "a proof was read wrongly")
+            told = self.state()["freezes"][1]["changed"]
+            self.assertEqual(["file `prove.py`", "kept from before: 9 reviews", "kept from before, because the checkpoint fixed them: the proofs, judgements of %s" % first], told[:3])
+            self.assertRegex(told[3], "^made again: the proofs, judgements of ")
+            self.assertEqual(sorted(later), sorted(told[3].split(" of ")[1].split(", ")))
+            self.assertEqual("0 done now", self.do("write"))
+            self.assertIn("2 done now", self.do("prove"))
+            self.assertEqual("2 done now", self.do("judge"))
+            self.do("score")
+        self.assertIn("kept from before, because the checkpoint fixed them", (self.trial / "report.md").read_text())
+
+    def test_a_repair_that_changes_no_result_says_only_what_there_is(self):
+        self.start(early_changes=1)
+        trial = program.Trial(self.trial)
+        self.assertEqual([], trial.redo(()))
+        self.assertEqual([], trial.redo(("proofs",)))  # nothing is made yet, and no checkpoint has fixed anything
+        self.do("review")
+        self.settle()
+        self.do("checkpoint")
+        self.assertEqual(["kept from before: 3 reviews"], program.Trial(self.trial).redo(()))
+
+    # Each leak and each failure is paid for, so a specialist that needs a second run costs more.
+    def test_discarded_reviews_are_part_of_what_a_reviewer_costs(self):
+        self.start(changes=1, parallel=1)
+        real, seen = program.Trial.ask, []
+
+        def ask(trial, role, folder, prompt):
+            record, output = real(trial, role, folder, prompt)
+            if role is trial.settings["reviewer"]:
+                seen.append(trial.state["copies"][Path(folder).name][1])
+                if seen.count("S") == 1 and seen[-1] == "S":
+                    return {**record, "outside": ["x"]}, output
+                if seen.count("O1") == 1 and seen[-1] == "O1":
+                    raise program.RunFailed("broke off", 3)
+                record["usd"] = 2
+            return record, output
+        with unittest.mock.patch.object(program.Trial, "ask", ask):
+            self.do("review")
+        self.settle()
+        self.do("score")
+        text = (self.trial / "report.md").read_text()
+        # ordinary: (2 + 3 + 2) / 2, with 3 / 2 of it lost. Specialist: 1 for the leak, which told no cost, and 2.
+        self.assertIn("| Second ordinary review | 0 | 3.50 | 1.50 | - |", text)
+        self.assertIn("| Specialist | 1 | 3.00 | 1.00 | 3.00 |", text)
+        self.assertEqual(10, self.state()["spent"])
+
+    def test_the_leaks_of_a_dropped_change_are_part_of_the_cost_too(self):
+        self.start(changes=1, spare=2, parallel=1)
+        real, first = program.Trial.ask, self.state()["order"][0]
+
+        def ask(trial, role, folder, prompt):
+            record, output = real(trial, role, folder, prompt)
+            leaks = role is trial.settings["reviewer"] and trial.state["copies"][Path(folder).name] == [first, "S"]
+            return {**record, "outside": ["x"] if leaks else record["outside"]}, output
+        with unittest.mock.patch.object(program.Trial, "ask", ask):
+            self.do("review")
+        self.assertEqual([first], [item["change"] for item in self.state()["dropped"]])
+        self.settle()
+        with unittest.mock.patch.object(program.score, "report", wraps=program.score.report) as report:
+            self.do("score")
+        self.assertEqual(dict(O1=0, O2=0, S=2), report.call_args.args[-1])
 
     def test_a_disagreement_must_be_settled_after_a_cap_stop_too(self):
         self.start(spending_cap_usd=5, parallel=1, plans={n: [dict(by="special", text="an arguable thing")] for n in (1, 2)})
@@ -994,6 +1132,41 @@ class WholeTrialTests(Base):
         done = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
         done.wait()
         program.seal._kill(done)
+        for error in (ProcessLookupError, PermissionError):  # macOS gives the second before the program is collected
+            with unittest.mock.patch.object(program.seal.os, "killpg", side_effect=error):
+                program.seal._kill(done)
+
+    # Its output was piped to a program that has ended, or its terminal is closed.
+    def test_ctrl_c_ends_the_command_when_nothing_takes_its_message(self):
+        code = "import os, sys; sys.path.insert(0, sys.argv[1]); import seal; r, w = os.pipe(); os.close(r); os.dup2(w, 2); seal.end_at_once()"
+        self.assertEqual(130, subprocess.run([sys.executable, "-B", "-c", code, str(HERE.parent)], timeout=20).returncode)
+
+    def test_nothing_starts_once_ctrl_c_has_begun(self):
+        seal_, started = program.seal, threading.Event()
+        with unittest.mock.patch.object(seal_, "_guard", threading.RLock()), unittest.mock.patch.object(seal_, "_programs", {}), \
+                unittest.mock.patch.object(seal_.os, "_exit"), unittest.mock.patch.object(seal_.os, "write"), \
+                unittest.mock.patch.object(seal_.subprocess, "Popen", side_effect=lambda *a, **k: started.set() or (_ for _ in ()).throw(OSError("started"))):
+            def start():
+                with contextlib.suppress(OSError):
+                    seal_.run([sys.executable], self.folder, dict(wrapper=["x"]))
+            seal_.end_at_once()  # keeps the guard, held by this thread
+            other = threading.Thread(target=start, daemon=True)
+            other.start()
+            self.assertFalse(started.wait(0.7))
+            seal_._guard.release()
+            self.assertTrue(started.wait(10))
+            other.join()
+
+    def test_a_review_is_noted_only_by_one_thread_at_a_time(self):
+        self.start(changes=1)
+        trial = program.Trial(self.trial)
+        with trial.lock:
+            other = threading.Thread(target=trial.begin, args=(Path("c1"),), daemon=True)
+            other.start()
+            other.join(0.5)
+            self.assertNotIn("started", trial.state)
+        other.join(10)
+        self.assertEqual(["c1"], trial.state["started"])
 
     def test_an_unexpected_error_is_charged_and_not_repeated(self):
         self.start(changes=1)
@@ -1052,7 +1225,8 @@ class WholeTrialTests(Base):
             self.assertIn("setting `parallel`: from `1` to `2`", self.do("freeze", "a repair"))
             changed = self.state()["freezes"][1]["changed"]
             self.assertIn("".join("  - %s\n" % line for line in changed), (self.trial / "record-2.md").read_text())
-            self.assertEqual(["parallel", "prover.readable", "reviewer.command", "reviewer.timeout_seconds"], [line.split("`")[1] for line in changed])
+            self.assertEqual(["parallel", "prover.readable", "reviewer.command", "reviewer.timeout_seconds"], [line.split("`")[1] for line in changed if "`" in line])
+            self.assertEqual("kept from before: 6 reviews", changed[4])
             self.assertIn("from not set to `60`", changed[3])
             self.assertIn("to not set", changed[1])
             self.edit("settings.json", lambda value: value["prover"].update(readable=PYTHON))
@@ -1171,6 +1345,16 @@ class WholeTrialTests(Base):
                 self.settle()
                 self.assertIn("Not shown", self.do("score"))
 
+    def test_a_trial_that_stopped_at_its_cap_says_so_after_the_checkpoint(self):
+        self.start(changes=3, early_changes=1, plans={n: [dict(by="ordinary", text="a wrong sum")] for n in (1, 2, 3)})
+        self.do("review")
+        self.settle()
+        trial = program.Trial(self.trial)
+        trial.state["stopped"] = "cap"
+        trial.save()
+        self.assertEqual(("stop", "cap"), (self.do("checkpoint"), self.state()["stopped"]))
+        self.assertIn("stopped at its spending cap", self.do("score"))
+
     # The leads seen are 4, 0, 4 and 0. Only the planned lead may enter the simulation, never the lead seen so far.
     def test_a_trial_too_weak_to_find_the_planned_lead_stops(self):
         many = [dict(by="special", text="no test covers rule %d" % n) for n in range(4)]
@@ -1272,8 +1456,9 @@ class WholeTrialTests(Base):
         self.assertIn("no room for more until these are imported", lines[-1])
         self.assertEqual(lines, self.do("next").splitlines())
         self.assertIsNone(self.state()["stopped"])
-        with self.assertRaisesRegex(TrialError, "no transcript at"):
-            self.do("import_review", lines[0].split(":")[0], "missing.jsonl")
+        for missing in ("missing.jsonl", None):  # forgotten, and not said to have ended
+            with self.assertRaisesRegex(TrialError, "no transcript at"):
+                self.do("import_review", lines[0].split(":")[0], missing)
         for line in lines[:3]:
             case = line.split(":")[0]
             (self.trial / "cases" / case / "work/report.md").write_text("P1 app.py:1 a wrong sum here\n")
@@ -1281,6 +1466,36 @@ class WholeTrialTests(Base):
             transcript.write_text(json.dumps(dict(type="assistant", message=dict(id="m", content=[dict(type="text", text="DONE %s/task.md" % (self.trial / "cases" / case))]))))
             self.assertIn("counts", self.do("import_review", case, str(transcript)))
         self.assertIn("1 of 2 changes reviewed, $3.00 of $5 spent, stopped: cap", self.do("next"))
+
+    # Killed right after its first save, an import must be there as a whole: run again, it may neither charge nor count a leak twice.
+    def test_an_import_is_kept_whole_or_not_at_all(self):
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        first, second, third, fourth = [line.split(":")[0] for line in self.do("next").splitlines()][:4]
+        transcript, real = self.folder / "t.jsonl", program.Trial.save
+
+        def killed(trial):
+            real(trial)
+            raise KeyboardInterrupt
+        for number, (case, path, report, dropped) in enumerate((
+                (first, None, "P1 app.py:1 a wrong sum here\n", False), (second, "/etc/hosts", "P1 x\n", False), (third, None, "", False), (fourth, None, "P1 x\n", True)), 1):
+            folder = self.trial / "cases" / case
+            (folder / "work/report.md").write_text(report)
+            transcript.write_text(json.dumps(dict(type="assistant", message=dict(id="m", content=[
+                dict(type="tool_use", id="t", name="Read", input=dict(file_path=path or str(folder / "task.md"))), dict(type="text", text="DONE with %s/task.md" % folder)]))))
+            if dropped:
+                trial = program.Trial(self.trial)
+                trial.drop(trial.state["open"][case][0])
+                trial.save()
+            name, which = self.state()["open"][case]
+            with unittest.mock.patch.object(program.Trial, "save", killed), self.assertRaises(KeyboardInterrupt):
+                self.do("import_review", case, str(transcript))
+            state = self.state()
+            run = state["changes"][name]["runs"].get(which, {})
+            self.assertEqual((number, False), (state["spent"], case in state["open"]))
+            self.assertEqual((case == first, case == second, 1 if case in (second, third) else 0), (run.get("accepted", False), run.get("leaks", 0) == 1, run.get("discarded_usd", 0)))
+            with self.assertRaisesRegex(TrialError, "it is settled"):
+                self.do("import_review", case, str(transcript))
+            self.assertEqual(state, self.state())
 
     # A dropped change's other copies may be running. Their cost must not disappear.
     def test_the_copies_of_a_dropped_change_are_settled_too(self):

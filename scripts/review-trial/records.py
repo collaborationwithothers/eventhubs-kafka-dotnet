@@ -74,7 +74,7 @@ def searchable(path, folders):
 def claude(text, folders, sealed, price, opened):
     """Claude Code: the output of `--output-format stream-json --verbose`, or a subagent's transcript file."""
     calls, failed, usage, outside, models, answer, handback, cost, compacted = {}, {}, {}, [], set(), "", "", None, 0
-    stamps, final = [], {}
+    stamps, said, written = [], [], 0
     for event in _events(text):
         if event.get("timestamp"):
             stamps.append(event["timestamp"])
@@ -82,9 +82,11 @@ def claude(text, folders, sealed, price, opened):
         if event.get("subtype") == "compact_boundary":
             compacted += 1
         if event.get("type") == "result":
-            final = event.get("usage") or {}
-            cost = event.get("total_cost_usd")
-            answer = event.get("result") or answer
+            # Work in the background can start another turn with a result of its own. Each result has the cost of the whole call so far, but only its own turn's
+            # output tokens and text, and after a crash the cost can be 0 (code.claude.com/docs/en/agent-sdk/cost-tracking and /headless, read on 2026-12-27).
+            written += (event.get("usage") or {}).get("output_tokens") or 0
+            cost = event.get("total_cost_usd") or (event.get("total_cost_usd") if cost is None else cost)
+            said += [text for text in (*(event.get("earlier_results") or []), event.get("result")) if text and text not in said]
         content = message.get("content") if isinstance(message.get("content"), list) else []
         if event.get("type") == "assistant":
             if message.get("model"):
@@ -128,10 +130,12 @@ def claude(text, folders, sealed, price, opened):
             problem = "tool %s" % name
         if problem:  # a shell command that ended with an error may still have shown what it read
             outside.append(problem)
-    # In sealed output only the last message has the true number of output tokens (code.claude.com/docs/en/agent-sdk/cost-tracking, read on 2026-12-27).
-    total = lambda key: final.get(key) if key == "output_tokens" and final.get(key) is not None else sum(item.get(key, 0) or 0 for item in usage.values())
+    if said:
+        answer = "\n\n".join(said) if all(isinstance(text, str) for text in said) else None
+    # The steps of sealed output hold only a placeholder for the output tokens.
+    total = lambda key: written if key == "output_tokens" and written else sum(item.get(key, 0) or 0 for item in usage.values())
     keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-    if cost is None and price and usage:
+    if (cost is None or cost == 0) and price and usage:
         cost = sum(total(key) * price[key] for key in keys) / 1e6
     return dict(answer=handback or answer, outside=outside, models=sorted(models), usd=cost, tokens={key: total(key) for key in keys},
                 largest_context=max((sum(item.get(key, 0) or 0 for key in keys[:3]) for item in usage.values()), default=0),

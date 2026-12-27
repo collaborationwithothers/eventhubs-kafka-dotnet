@@ -78,7 +78,8 @@ def prove_change(source, proposal, tests, folder, forbidden=()):
             clone_folder(source, copy)
             problem = apply_edits(copy, control["edits"])
             result = dict(problem=problem) if problem else run_tests(copy, tests[name], folder / ("control-%d.log" % number), forbidden)
-            controls[name] = controls.get(name, False) or bool(result.get("failures", set()) - base[name]["failures"])
+            broke_off = result.get("count", 0) < base[name]["count"]
+            controls[name] = controls.get(name, False) or not broke_off and bool(result.get("failures", set()) - base[name]["failures"])
     results = []
     for number, proof in enumerate(proposal["proofs"]):
         done = dict(defect=proof["defect"], type=proof["type"], why=proof.get("why", ""), edits=proof.get("edits", []), files=proof.get("files", []))
@@ -92,6 +93,14 @@ def prove_change(source, proposal, tests, folder, forbidden=()):
         if "problem" in base[name]:
             done.update(outcome="not run", detail="on the untouched copy: " + base[name]["problem"])
             continue
+        if proof["type"] == "run":
+            # An error shows source lines, so a marker that stands in the file could be printed although the test never ran.
+            if any(proof["marker"] in text for item in proof["files"] for text in (item["file"], item["content"])):
+                done.update(outcome="failed to run", detail="the marker stands in the added file. Let the test put it together when it runs")
+                continue
+            if proof["marker"] in base[name]["output"]:
+                done.update(outcome="failed to run", detail="the marker is printed without the added test too")
+                continue
         copy = folder / ("proof-%d" % number)
         clone_folder(source, copy)
         problem = apply_edits(copy, proof.get("edits", [])) or add_files(copy, proof.get("files", []))
@@ -109,10 +118,10 @@ def prove_change(source, proposal, tests, folder, forbidden=()):
                 done.update(outcome="shown" if new else "not shown", detail="; ".join(new)[:400] if new else "the added test did not fail")
                 if new:
                     done["output"] = excerpt(result["output"], proof["marker"])
+        elif result["count"] < base[name]["count"] or not new and result["code"] and not base[name]["code"]:
+            done.update(outcome="failed to run", detail="only %d of %d tests ran, or the run broke off" % (result["count"], base[name]["count"]))
         elif new:
             done.update(outcome="noticed", detail="failed: " + "; ".join(new)[:400])
-        elif result["count"] < base[name]["count"] or result["code"] and not base[name]["code"]:
-            done.update(outcome="failed to run", detail="only %d of %d tests ran, or the run broke off" % (result["count"], base[name]["count"]))
         elif not controls.get(name):
             done.update(outcome="proves nothing", detail="these tests also missed a control break in behaviour they should cover")
         else:

@@ -85,7 +85,8 @@ def _table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(str(x) for x in row) + " |" for row in rows]) + "\n"
 
 
-def report(changes, defects, runs, planned, stopped, practice, sealed_note, caught_later=None):
+def report(changes, defects, runs, planned, stopped, practice, sealed_note, caught_later=None, discarded=None):
+    """`discarded` holds, for each role, the cost of its reviews that did not count, in every change that was begun."""
     main = summarise(changes, defects, planned, stopped)
     older = summarise(changes, [{**d, "verdict": "serious" if d["verdict"] == "older" else d["verdict"]} for d in defects], planned, stopped)
     serious = [d for d in defects if d["verdict"] == "serious"]
@@ -119,11 +120,15 @@ def report(changes, defects, runs, planned, stopped, practice, sealed_note, caug
     text += "## Serious defects by kind\n\n" + _table(["Kind", "Total", "One ordinary (average)", "Two ordinary", "The pair (average)", "Specialist alone"], rows) + "\n"
     paid = {role: [run["usd"] for run in runs if run["role"] == role] for role in ("O1", "O2", "S")}
     cost = {role: None if None in found_costs or not found_costs else sum(found_costs) for role, found_costs in paid.items()}
+    lost = {role: (discarded or {}).get(role, 0) for role in paid}
+    cost = {role: None if usd is None else usd + lost[role] for role, usd in cost.items()}
     second = None if None in (cost["O1"], cost["O2"]) else (cost["O1"] + cost["O2"]) / 2
     one, two, pair = rows[-1][2:5]
-    added = [["Second ordinary review", float(two) - float(one), second], ["Specialist", float(pair) - float(one), cost["S"]]]
-    text += "## What an extra review adds\n\n" + _table(["Extra review", "Serious defects added", "Cost (USD)", "Cost per added defect (USD)"], [
-        [name, number(more), "unknown" if spent is None else "%.2f" % spent, "-" if spent is None or more <= 0 else "%.2f" % (spent / more)] for name, more, spent in added]) + "\n"
+    added = [["Second ordinary review", float(two) - float(one), second, (lost["O1"] + lost["O2"]) / 2], ["Specialist", float(pair) - float(one), cost["S"], lost["S"]]]
+    text += "## What an extra review adds\n\n" + _table(["Extra review", "Serious defects added", "Cost (USD)", "Of it for discarded reviews (USD)", "Cost per added defect (USD)"], [
+        [name, number(more), "unknown" if spent is None else "%.2f" % spent, "%.2f" % wasted, "-" if spent is None or more <= 0 else "%.2f" % (spent / more)] for name, more, spent, wasted in added]) + (
+        "\nA review that leaked or broke off was discarded and run again. Its cost is part of what this kind of review costs, also in a change that was dropped. "
+        "Reviews that finished well in a change that was dropped or is not complete are left out.\n\n")
     known = lambda value: "unknown" if value is None else value
     minutes = lambda seconds: "unknown" if seconds is None else "%.1f" % (seconds / 60)
 
@@ -137,7 +142,7 @@ def report(changes, defects, runs, planned, stopped, practice, sealed_note, caug
     tokens = lambda value: "unknown" if value is None else "%d" % round(value)
     text += "## What each setup reported and used\n\n" + _table(["Setup", "Serious", "Not serious", "Serious but older", "Rejected", "Tokens", "Minutes"], [
         [name, *(of(verdict, setups) for verdict in ("serious", "not serious", "older", "rejected")), tokens(used("processed", *setups)), minutes(used("seconds", *setups))]
-        for name, setups in wide.items()]) + "\nA finding that one judge rejected and the other called not serious counts as not serious. It cannot move the score, so the owner is not asked.\n\n"
+        for name, setups in wide.items()]) + "\nA finding that one judge rejected and the other called not serious counts as not serious. It cannot move the score, so the owner is not asked. Tokens and minutes are those of the reviews that counted.\n\n"
     text += "## Runs\n\n" + _table(["Change", "Run", "Cost (USD)", "Tokens", "Minutes", "Largest context (tokens)", "Times summarised", "Locked in by"], [
         [r["change"], r["role"], "unknown" if r["usd"] is None else "%.2f" % r["usd"], known(r["processed"]), minutes(r["seconds"]), known(r["largest_context"]), known(r["summarised"]), r["protection"]] for r in runs]) + "\n"
     text += "%s\n\n" % sealed_note
