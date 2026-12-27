@@ -3,7 +3,7 @@
 `K03-producer` and `K03-heap-limit` run the [K03 producer subject](k03-producer-subject.md) five times in each of two phases and then judge the phase.
 In `K03-producer` the two phases differ only in the producer's memory limit.
 In `K03-heap-limit` they differ only in the producer's .NET garbage collector (GC) heap hard limit.
-`.github/workflows/scenario.yml` offers `K03-producer`, as "Dispatch" describes. It does not offer `K03-heap-limit` yet.
+`.github/workflows/scenario.yml` offers both, as "Dispatch" describes.
 
 Both are harness names for inventory item K03, not new inventory items.
 The design is plan k03-producer-run (issue 982, revision 2); for `K03-heap-limit`, plan k03-heap-limit-run (issue 1024, revision 2), section 4.4.
@@ -22,9 +22,9 @@ The run ID is `<lowercase scenario>-<run id>-<run attempt>`.
 
 ## Dispatch
 
-A dispatch of `scenario.yml` with scenario `K03-producer` runs `C0` in job `probe` and `C1` in job `full-C3`, and skips job `full-C0`, as K03 does.
+A dispatch of `scenario.yml` with scenario `K03-producer` or `K03-heap-limit` runs `C0` in job `probe` and `C1` in job `full-C3`, and skips job `full-C0`, as K03 does.
 Both jobs set `TF_VAR_k03_producer_topic_enabled` to `true`, so their environment has the `k03-producer` topic.
-The artifacts' names start with `k03-producer-C0` and `k03-producer-C1`.
+The artifacts' names start with `k03-producer-C0` and `k03-producer-C1`, or with `k03-heap-limit-C0` and `k03-heap-limit-C1`.
 Before any Azure step, job `probe` requires a passing [rehearsal](rehearsal.md), "The gate", of the same commit.
 
 Job `full-C3` has one more cleanup for a network policy that job `C0` left.
@@ -35,15 +35,15 @@ Two steps before "Stop the cluster at dispatch end" cover both cases:
 
 | Step | Runs when | What it does |
 |---|---|---|
-| `leftover_credentials` | the scenario is `K03-producer`, step `credentials` did not succeed, and `azure_session` and `tools` did | `lifecycle.sh credentials` |
-| `leftover_policies` | `leftover_credentials` succeeded | the policy cleanup, with run ID `k03-producer-<run id>-<run attempt>` |
+| `leftover_credentials` | the scenario is `K03-producer` or `K03-heap-limit`, step `credentials` did not succeed, and `azure_session` and `tools` did | `lifecycle.sh credentials` |
+| `leftover_policies` | the scenario is one of the two and `leftover_credentials` succeeded | the policy cleanup, with run ID `<lowercase scenario>-<run id>-<run attempt>` |
 
-For this, step `tools` of job `full-C3` also runs for `K03-producer` when the workload does not.
+For this, step `tools` of job `full-C3` also runs for the two scenarios when the workload does not.
 A failure of either step fails the job, and the cluster is still stopped.
 The cleanup also runs when the dispatch failed before any cluster start, for example at the rehearsal gate.
 It may then fail too, because the cluster is not running; this is inferred, not tested.
 The workflow cannot cover the loss of job `C1`'s own runner.
-A policy can then remain until the next run resets the namespace; Hari accepted this risk (plan k03-producer-run, risk R2).
+A policy can then remain until the next run resets the namespace; Hari accepted this risk for `K03-producer` (plan k03-producer-run, risk R2) and, for one run, for `K03-heap-limit` (plan k03-heap-limit-run, risk R4).
 
 ## Repeats
 
