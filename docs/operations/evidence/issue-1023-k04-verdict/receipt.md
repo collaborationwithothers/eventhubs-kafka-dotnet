@@ -51,7 +51,7 @@ Read on 2026-12-27 with `curl`. P1 to P5 have the SHA-256 values the plan gives,
 
 ## Typed values that `--check` does not guard
 
-The run's creation time, event, ref, attempt and conclusion; the job names, IDs, windows and cleanup step numbers; the artifact expiry; the rehearsal pairs and their commit; the cited source lines and quotes of P1 to P5 and of the agent template; the load and pause values in "What was tested"; the `prove` result and the two URLs that carry it and the coverage decision; the relevance check output; the statement about source changes between the run head and `78819d6b`; and the description of the one witness log beyond its length and two phrases.
+The run's creation time, event, ref, attempt and conclusion; the job names, IDs, windows and cleanup step numbers, and the smoke run's cleanup (jobs 160252209750 step 25 and 160278863864 step 9, both `success`); the artifact expiry; the rehearsal pairs and their commit; the cited source lines and quotes of P1 to P5 and of the agent template; the load and pause values in "What was tested"; the `prove` result and the two URLs that carry it and the coverage decision; the relevance check output; the statement about source changes between the run head and `78819d6b`; and the description of the one witness log beyond its length and two phrases.
 
 ## Unreachable cases
 

@@ -680,7 +680,7 @@ S is the subject and W the witness. A query belongs to a member when its client 
 {results('C1')}
 
 - A reconnect is counted on one broker handle when a statistics report in state `UP` shows a higher `disconnects` counter than the `UP` report before it. Several between two reports count once, so the count is a lower bound. A disconnection alone is not a reconnect.
-- `handles`, the number of broker handles with at least one connection attempt, was 17 for every member.
+- Connection attempts, reconnects and `handles` all leave out the client's bootstrap handle, for which the client resolves the name once more. So resolutions are connection attempts plus 1. `handles`, the number of other broker handles with at least one connection attempt, was 17 for every member.
 - The planned reconnects came from the client's idle close during the pauses. The run does not show the cause of every counted reconnect, because the witness reconnected without a pause.
 
 ## Hypotheses
@@ -717,11 +717,9 @@ Verdict rule: {q('verdict', 'confirmed_when')} So the proposed verdict is `{out[
 
 {table(["Configuration", "Repeat", "Reconnects counted", "Repeated attempts", "Uncounted attempts", "`queries_per_reconnect`", "`queries_per_repeated_attempt`"], q1_rows)}
 
-```
 The approved expected outcome defines queries per reconnect only when every connection attempt is either a handle's first or a counted reconnect. That held in {f['defined']} of the {f['repeats']} repeats, {f['defined_config']} repeat {f['defined_repeat']}, where the figure is {f['defined_value']}. In the other nine, the subject made {f['extra']} more attempts than that. The run does not show whether those were failed attempts or reconnects that fell between two statistics reports, so the figure is null there and no value is put in its place.
 
 This report adds one figure that the expected outcome does not hold: queries per repeated connection attempt. It is {f['per_attempt_1']} in all ten repeats. It is not independent evidence: it follows from the two rules above, 10 queries per resolution and one resolution per attempt. A reconnect that took one attempt therefore cost {f['per_attempt']} queries, at `broker.address.ttl` 1000 and at 0. The verdict does not use this figure.
-```
 
 ## Recorded only
 
@@ -767,7 +765,7 @@ Artifacts of the run expire {ARTIFACT_EXPIRY}.
 - The DNS counts are the workflow's. The counting code is outside the mutation-tested verifier ([approval]({APPROVAL_RUN_URL}), question 2).
 - No DNS name, address or raw DNS log is published ([approval]({APPROVAL_RUN_URL}), question 4). Only counts, query types, response codes and the classes `absolute`, `search` and `other` are.
 - Whether the query logs are ingested into Log Analytics, and at what cost, was not measured. No Container Insights agent ConfigMap was present (`agent_config_present` false in both phases), and [Microsoft's agent template]({AGENT_TEMPLATE}) states, in its stdout and stderr settings, that without that ConfigMap the default excludes `kube-system`. So no ingestion and no cost is expected, and the price was not read. This risk (D1) was accepted by name in the [approval]({APPROVAL_RUN_URL}).
-- CoreDNS query logging was turned off after both jobs: the step `Turn off CoreDNS query logging` succeeded (step {JOBS['C0'][5]} of `probe`, step {JOBS['C1'][5]} of `full-C3`) and printed `coredns query logging: key_absent=true restart_completed=true` (`probe` log line {CLEANUP_LINES['probe'][0][0]}, `full-C3` log line {CLEANUP_LINES['full'][0][0]}). Both logs hold `Destroy complete! Resources: 40 destroyed.` (lines {CLEANUP_LINES['probe'][1][0]} and {CLEANUP_LINES['full'][1][0]}), and `full-C3` log line {CLEANUP_LINES['full'][2][0]} holds `aks_stopped`.
+- CoreDNS query logging was turned off after both jobs: the step `Turn off CoreDNS query logging` succeeded (step {JOBS['C0'][5]} of `probe`, step {JOBS['C1'][5]} of `full-C3`) and printed `coredns query logging: key_absent=true restart_completed=true` (`probe` log line {CLEANUP_LINES['probe'][0][0]}, `full-C3` log line {CLEANUP_LINES['full'][0][0]}). Both logs hold `Destroy complete! Resources: 40 destroyed.` (lines {CLEANUP_LINES['probe'][1][0]} and {CLEANUP_LINES['full'][1][0]}), and `full-C3` log line {CLEANUP_LINES['full'][2][0]} holds `aks_stopped`. In smoke run [51834961946]({REPO}/actions/runs/51834961946) the same step succeeded in both jobs.
 
 ## Producer side, run timestamps and broker connections
 
