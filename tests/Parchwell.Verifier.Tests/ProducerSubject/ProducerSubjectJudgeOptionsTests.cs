@@ -33,6 +33,12 @@ public sealed class ProducerSubjectJudgeOptionsTests
         Assert.Equal((1048576, 32, 65536, 100000), (load.MaxDocumentCharacters, load.MaxNestingDepth, load.MaxScalarCharacters, load.MaxParserEvents));
     }
 
+    [Theory]
+    [InlineData("K03-producer")]
+    [InlineData("K03-heap-limit")]
+    public void Given_EitherScenarioOfTheJudge_When_Read_Then_ItIsAccepted(string scenario) =>
+        Assert.Equal(scenario, ProducerSubjectJudgeOptions.Read(ProducerSubjectFixture.Environment(scenario: scenario)).ScenarioId);
+
     [Theory, MemberData(nameof(Names))]
     public void Given_ANameMissingOrBlank_When_Read_Then_ItIsNamed(string name)
     {
@@ -61,6 +67,8 @@ public sealed class ProducerSubjectJudgeOptionsTests
 
     [Theory]
     [InlineData("ScenarioId", "K03")]
+    [InlineData("ScenarioId", "K03-heap")]
+    [InlineData("ScenarioId", "k03-heap-limit")]
     [InlineData("RunId", "UPPER")]
     [InlineData("Phase", "C3")]
     [InlineData("Phase", "probe")]

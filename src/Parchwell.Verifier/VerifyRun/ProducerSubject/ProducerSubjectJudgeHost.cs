@@ -11,7 +11,7 @@ using Parchwell.Verifier.Common.Storage;
 
 namespace Parchwell.Verifier.VerifyRun.ProducerSubject;
 
-/// <summary>The entry points of the K03-producer judge and of its configuration check. It builds no Kafka client.</summary>
+/// <summary>The entry points of the producer-subject judge (K03-producer and K03-heap-limit) and of its configuration check. It builds no Kafka client.</summary>
 internal static class ProducerSubjectJudgeHost
 {
     private const int FailureExitCode = 1, InvalidConfigurationExitCode = 2, LifetimeExitCode = 124;

@@ -8,7 +8,7 @@ using static Parchwell.Verifier.Tests.ProducerSubject.ProducerSubjectFixture;
 namespace Parchwell.Verifier.Tests.ProducerSubject;
 
 /// <summary>
-/// The rules that decide whether a K03-producer repeat counts and which ending it has (ADR-024). Each invalid case
+/// The rules that decide whether a producer-subject repeat counts and which ending it has (ADR-024). Each invalid case
 /// changes one thing in a valid repeat, so the reason it gives can come only from that change.
 /// </summary>
 public sealed class ProducerSubjectJudgementTests
@@ -525,7 +525,12 @@ public sealed class ProducerSubjectJudgementTests
 
     [Fact]
     public void Given_NoRecognisedEnd_When_EndingIsRead_Then_ThereIsNone() =>
-        Assert.Null(ProducerSubjectJudgement.Ending(Pod(reason: "Error", exitCode: 1), ProducerSubjectJudgement.ReadJournal(JournalBuilder.Started().Build(), 262144)));
+        Assert.Null(ProducerSubjectJudgement.Ending(Pod(reason: "Error", exitCode: 1), ProducerSubjectJudgement.ReadJournal(JournalBuilder.Started().Build(), 262144), "K03-producer"));
+
+    [Fact]
+    public void Given_TheHeapLimitScenarioAndNoRecognisedEnd_When_EndingIsRead_Then_ThereIsNone() =>
+        Assert.Null(ProducerSubjectJudgement.Ending(Pod(reason: "Error", exitCode: 1),
+            ProducerSubjectJudgement.ReadJournal(JournalBuilder.Started().Rejected(0).Build(), 262144), "K03-heap-limit"));
 
     // The error Hari's question 5 is about: a client error describes the stall and never invalidates a repeat.
     [Fact]
@@ -543,6 +548,7 @@ public sealed class ProducerSubjectJudgementTests
     [InlineData("Local_QueueFull", "Completed", 0, "queuefull_before_oom")]
     [InlineData("Local_MsgSizeTooLarge", "OOMKilled", 137, "oom_before_queuefull")]
     [InlineData("Local_MsgSizeTooLarge", "Error", 70, "managed_oom")]
+    [InlineData("Local_MsgSizeTooLarge", "OOMKilled", 70, "oom_before_queuefull")]
     [InlineData("Local_MsgSizeTooLarge", "Completed", 0, "neither")]
     public void Given_ARejectionAndAnEnd_When_Judged_Then_TheFirstEndingThatHoldsIsGiven(string code, string reason, int exitCode, string ending)
     {
@@ -729,4 +735,111 @@ public sealed class ProducerSubjectJudgementTests
 
     private static ProducerSubjectJudgedRepeat Repeat(string status, string? native = null) =>
         new(new(1, status, [], null, new(null, null, null, null, null, null, null), null, null, null, null, null), null, native);
+
+    private const string HeapLimit = "K03-heap-limit";
+
+    private static ProducerSubjectRepeat JudgeHeapLimit(JournalBuilder journal, ProducerSubjectPodEvidence? pod = null, string phase = "C1") =>
+        Judge(Publish(journal.Build(), phase: phase, scenario: HeapLimit), pod ?? Pod(phase: phase), Expected(phase, HeapLimit));
+
+    private static JournalBuilder HeapLimitJournal(string phase = "C1") => JournalBuilder.Started(phase: phase, scenario: HeapLimit);
+
+    [Theory]
+    [InlineData("C0", "{}", true)]
+    [InlineData("C0", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2F\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2F\"}", true)]
+    [InlineData("C1", "{}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2f\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"2F\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2E\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x30\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimit\":\"0x2F\"}", false)]
+    [InlineData("C1", "{\"DOTNET_GCHeapHardLimitPercent\":\"0x2F\",\"DOTNET_gcServer\":\"1\"}", false)]
+    public void Given_TheHeapLimitScenario_When_TheGcVariablesAreRead_Then_OnlyTheConfigurationsOwnAreAccepted(string phase, string json, bool valid)
+    {
+        JournalBuilder journal = HeapLimitJournal(phase);
+        journal.Records[0]["gc_environment"] = JsonNode.Parse(json);
+        var repeat = JudgeHeapLimit(journal, phase: phase);
+        if (valid) AssertValid(repeat, "oom_killed");
+        else AssertInvalid(repeat, "configuration_mismatch");
+    }
+
+    [Fact]
+    public void Given_K03Producer_When_TheHeapLimitVariableIsSet_Then_ItIsAMismatch()
+    {
+        JournalBuilder journal = JournalBuilder.Started();
+        journal.Records[0]["gc_environment"] = new JsonObject { ["DOTNET_GCHeapHardLimitPercent"] = "0x2F" };
+        AssertInvalid(Judge(journal), "configuration_mismatch");
+    }
+
+    // The available-memory figure is recorded only (ADR-024, "Configuration fidelity").
+    [Fact]
+    public void Given_AnyAvailableMemoryFigure_When_TheHeapLimitRepeatIsJudged_Then_ItStaysValid()
+    {
+        JournalBuilder journal = HeapLimitJournal();
+        journal.Records[0]["gc_total_available_memory_bytes"] = 1;
+        AssertValid(JudgeHeapLimit(journal), "oom_killed");
+    }
+
+    [Theory]
+    [InlineData("Local_QueueFull", "OOMKilled", 137, false, "oom_killed")]
+    [InlineData(null, "OOMKilled", 137, false, "oom_killed")]
+    [InlineData("Local_QueueFull", "Error", 70, false, "managed_oom")]
+    [InlineData(null, "Error", 70, false, "managed_oom")]
+    [InlineData("Local_QueueFull", "Completed", 0, true, "survived")]
+    [InlineData(null, "Completed", 0, true, "queue_not_full")]
+    [InlineData("Local_MsgSizeTooLarge", "Completed", 0, true, "queue_not_full")]
+    // Evidence that satisfies more than one row takes the first: a kill, then a managed error, then a full queue.
+    [InlineData(null, "OOMKilled", 70, false, "oom_killed")]
+    [InlineData("Local_QueueFull", "OOMKilled", 70, false, "oom_killed")]
+    [InlineData("Local_QueueFull", "OOMKilled", 0, true, "oom_killed")]
+    [InlineData("Local_QueueFull", "Error", 70, true, "managed_oom")]
+    public void Given_TheHeapLimitScenario_When_AProducerEnds_Then_TheFirstEndingOfItsTableIsGiven(
+        string? code, string reason, int exitCode, bool producerEnd, string ending)
+    {
+        JournalBuilder journal = HeapLimitJournal().Prepared(0);
+        if (code is not null) journal.Rejected(0, code);
+        if (producerEnd) journal.Add("producer_end");
+        AssertValid(JudgeHeapLimit(journal, Pod(reason: reason, exitCode: exitCode)), ending);
+    }
+
+    [Theory]
+    [InlineData("OOMKilled", 137, true)]
+    [InlineData("Error", 70, false)]
+    public void Given_TheHeapLimitScenarioAndATornRecord_When_Judged_Then_OnlyAKillExcusesIt(string reason, int exitCode, bool valid)
+    {
+        JournalBuilder journal = HeapLimitJournal();
+        journal.Torn = "{";
+        var repeat = JudgeHeapLimit(journal, Pod(reason: reason, exitCode: exitCode));
+        if (valid) AssertValid(repeat, "oom_killed");
+        else AssertInvalid(repeat, "journal_invalid");
+    }
+
+    // The same evidence keeps K03-producer's ending under K03-producer: the table follows the scenario, not the journal.
+    [Theory]
+    [InlineData("OOMKilled", 137)]
+    [InlineData("Error", 70)]
+    public void Given_K03ProducerAndAFullQueue_When_TheProducerEnds_Then_ItsOwnEndingIsGiven(string reason, int exitCode) =>
+        AssertValid(Judge(JournalBuilder.Started().Prepared(0).Rejected(0), Pod(reason: reason, exitCode: exitCode)), "queuefull_before_oom");
+
+    // Synthetic journals with the counts and times of cluster trial run 51916273839 (plan of issue #1024, section 7).
+    [Theory]
+    [InlineData(1348, 16960, "OOMKilled", 137, "oom_killed")]
+    [InlineData(20608, 16961, "Completed", 0, "survived")]
+    public void Given_TheTrialsCounts_When_Judged_Then_TheyAreThoseOfTheJournal(int rejections, int firstMs, string reason, int exitCode, string ending)
+    {
+        JournalBuilder journal = HeapLimitJournal();
+        for (int index = 0; index < 3392 + rejections; index++)
+        {
+            double at = index < 3392 ? index * 5 : firstMs + (index - 3392) * 5;
+            journal.Prepared(index, at);
+            if (index < 3392) journal.Accepted(index, at);
+            else journal.Rejected(index, milliseconds: at);
+        }
+        if (exitCode == 0) journal.Add("producer_end", 120000);
+        var repeat = JudgeHeapLimit(journal, Pod(reason: reason, exitCode: exitCode));
+        AssertValid(repeat, ending);
+        Assert.Equal((3392, (long)firstMs), (repeat.Produce!.Accepted, repeat.Produce.FirstQueueFullMs));
+        Assert.Equal([new("Local_QueueFull", rejections)], repeat.Produce.Rejections);
+    }
+
 }

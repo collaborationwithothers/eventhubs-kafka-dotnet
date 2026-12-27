@@ -8,7 +8,7 @@ using Parchwell.Verifier.Common.SingleAction;
 
 namespace Parchwell.Verifier.VerifyRun.ProducerSubject;
 
-/// <summary>The settings of one K03-producer judge Job, read from <c>ProducerSubjectJudge__</c> environment variables.</summary>
+/// <summary>The settings of one producer-subject judge Job (K03-producer or K03-heap-limit), read from <c>ProducerSubjectJudge__</c> environment variables.</summary>
 /// <remarks>
 /// Every name is required and most have one accepted value, so a chart that drifts from the contract fails the start
 /// instead of changing how evidence is judged. The names are listed in docs/operations/verifier-contract.md,
@@ -19,6 +19,9 @@ internal sealed partial class ProducerSubjectJudgeOptions
     internal const string Prefix = "ProducerSubjectJudge__";
     private const int MaxRepeatEvidenceCharacters = 16384;
 
+    /// <summary>The harness name of K03's heap-limit experiment, whose candidate and endings differ from K03-producer's.</summary>
+    internal const string HeapLimitScenarioId = "K03-heap-limit";
+
     // Every other worker's prefix: finding one means the pod was rendered for more than one worker.
     private static readonly string[] OtherPrefixes =
     [
@@ -28,7 +31,6 @@ internal sealed partial class ProducerSubjectJudgeOptions
 
     private static readonly Dictionary<string, string> FixedValues = new(StringComparer.Ordinal)
     {
-        ["ScenarioId"] = "K03-producer",
         ["ServiceAccount"] = "verifier",
         ["LedgerContainer"] = "ledger",
         ["VerifierContainer"] = "verifier",
@@ -47,7 +49,7 @@ internal sealed partial class ProducerSubjectJudgeOptions
 
     private static readonly string[] OtherNames =
     [
-        "RunId", "Phase", "ConfigurationId", "SourceCommit", "JobName", "PodName", "PodUid", "NamespaceName", "WorkloadIdentityClientId",
+        "ScenarioId", "RunId", "Phase", "ConfigurationId", "SourceCommit", "JobName", "PodName", "PodUid", "NamespaceName", "WorkloadIdentityClientId",
         "ScenarioRoot", "BlobServiceUri", "LoadGenImage", "VerifierImage", "RepeatEvidence",
     ];
 
@@ -119,6 +121,8 @@ internal sealed partial class ProducerSubjectJudgeOptions
             if (values[name] != expected) throw Invalid(name);
 
         void Require(string name, Func<string, bool> accepts) { if (!accepts(values[name])) throw Invalid(name); }
+        // The two scenarios this judge knows. The ID chooses the scenario file and the ending table.
+        Require("ScenarioId", value => value is "K03-producer" or HeapLimitScenarioId);
         Require("RunId", PhaseIdentity.IsRunId);
         Require("Phase", value => value is "C0" or "C1");
         Require("ConfigurationId", value => value == values["Phase"]);

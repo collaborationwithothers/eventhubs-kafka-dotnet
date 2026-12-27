@@ -42,7 +42,7 @@ internal sealed class ProducerSubjectSettingsResolver(ProducerSubjectJudgeOption
     }
 }
 
-/// <summary>Judges the five repeats of one K03-producer phase and writes the phase's candidate.</summary>
+/// <summary>Judges the five repeats of one producer-subject phase and writes the phase's candidate.</summary>
 internal sealed class ProducerSubjectJudgeHandler(ProducerSubjectJudgeOptions options, IProducerSubjectLedger ledger, IVerifierArtifactStore store,
     ScenarioLoader loader, ProducerSubjectSettingsResolver resolver, TimeProvider clock)
 {
@@ -51,7 +51,13 @@ internal sealed class ProducerSubjectJudgeHandler(ProducerSubjectJudgeOptions op
         LoadedScenario scenario = await loader.LoadAsync(options.ScenarioId, cancellationToken).ConfigureAwait(false);
         ProducerSubjectDefinition subject = scenario.Definition.ProducerSubject ?? throw new InvalidOperationException("producer_subject_judge_declaration_required");
         var expected = new ProducerSubjectExpectation(options.RunId, options.ScenarioId, options.Phase, options.SourceCommit,
-            subject.Topic, subject.StallMode, subject.LateDeliveryMs, subject.MemoryLimitsMib[options.ConfigurationId]);
+            subject.Topic, subject.StallMode, subject.LateDeliveryMs, subject.MemoryLimitsMib[options.ConfigurationId],
+            subject.HeapLimitPercents.TryGetValue(options.ConfigurationId, out int percent) ? percent : null);
+        // The queue limit is read from the packaged scenario, so the candidate states it even when no repeat was observed.
+        ProducerSubjectHeapLimit? heapLimit = options.ScenarioId == ProducerSubjectJudgeOptions.HeapLimitScenarioId
+            ? new(int.Parse(scenario.Definition.Configurations[options.ConfigurationId].Overrides[KafkaClientRole.LoadGenProducer]["queue.buffering.max.kbytes"].Value,
+                NumberStyles.None, CultureInfo.InvariantCulture), expected.HeapLimitPercent)
+            : null;
 
         var judged = new List<ProducerSubjectJudgedRepeat>();
         foreach (ProducerSubjectPodEvidence pod in options.Repeats)
@@ -65,7 +71,7 @@ internal sealed class ProducerSubjectJudgeHandler(ProducerSubjectJudgeOptions op
         ProducerSubjectRepeat[] repeats = [.. judged.Select(repeat => repeat.Result)];
         string status = ProducerSubjectJudgement.PhaseStatus(repeats);
         var candidate = new ProducerSubjectCandidate(1, ProducerSubjectJudgement.Mode, true, options.ScenarioId, options.RunId, options.Phase,
-            options.ConfigurationId, options.SourceCommit, options.ImageDigests(), status, null, expected.MemoryLimitMib, expected.StallMode,
+            options.ConfigurationId, options.SourceCommit, options.ImageDigests(), status, null, expected.MemoryLimitMib, heapLimit, expected.StallMode,
             expected.LateDeliveryMs, ProducerSubjectJudgement.CommonVersion(judged, repeat => repeat.ManagedVersion),
             ProducerSubjectJudgement.CommonVersion(judged, repeat => repeat.NativeVersion), repeats);
         byte[] content = SingleActionWire.Write(candidate, options.Limits.MaxCandidateBytes);

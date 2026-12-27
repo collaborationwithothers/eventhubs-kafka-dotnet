@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Parchwell.Verifier.VerifyRun.ProducerSubject;
 
-/// <summary>Decides whether each K03-producer repeat is valid evidence and which ending it reached.</summary>
+/// <summary>Decides whether each producer-subject repeat (K03-producer or K03-heap-limit) is valid evidence and which ending it reached.</summary>
 /// <remarks>
 /// An ending says what stopped the producer while its delivery was stalled: its own full queue, the kernel or a managed
 /// out-of-memory error. The rules are ADR-024's "Endings", "Invalid repeat" and "Configuration fidelity"
@@ -80,7 +80,7 @@ internal static class ProducerSubjectJudgement
         Check(journal is not null && !journal.Records.Any(record => record is { Kind: "terminal", Index: WarmupIndex, ErrorCode: NoError }), "warmup_not_delivered");
         Check(!pod.PolicyConfirmed || !pod.PolicyDeleted, "policy_unconfirmed");
         Check(journal?.Registration is { } registration && !IsConfigured(registration, expected, settings), "configuration_mismatch");
-        return Close(pod, reasons, journal, journal is null ? null : Ending(pod, journal));
+        return Close(pod, reasons, journal, journal is null ? null : Ending(pod, journal, expected.ScenarioId));
     }
 
     /// <summary>Gives a repeat its status, and its evidence and ending only when nothing speaks against it.</summary>
@@ -101,12 +101,24 @@ internal static class ProducerSubjectJudgement
             registration.ManagedVersion, registration.NativeVersion);
     }
 
-    /// <summary>The first of ADR-024's endings that holds, in its order, or null.</summary>
-    internal static string? Ending(ProducerSubjectPodEvidence pod, Journal journal) =>
-        journal.Records.Any(record => record is { Kind: "synchronous_rejection", ErrorCode: QueueFull }) ? "queuefull_before_oom"
-        : pod.ProducerReason == OomKilled ? "oom_before_queuefull"
-        : pod.ProducerExitCode == ManagedOutOfMemoryExitCode ? "managed_oom"
-        : HasProducerEnd(journal) ? "neither" : null;
+    /// <summary>
+    /// The first ending of the scenario's table that holds, or null. The scenario ID comes from the judge's settings,
+    /// never from the journal. The two tables are in docs/operations/verifier-contract.md, "Producer endings".
+    /// </summary>
+    internal static string? Ending(ProducerSubjectPodEvidence pod, Journal journal, string scenarioId)
+    {
+        bool queueFull = journal.Records.Any(record => record is { Kind: "synchronous_rejection", ErrorCode: QueueFull });
+        // K03-heap-limit asks whether the pod is killed, so a kill counts even when the queue was already full.
+        if (scenarioId == ProducerSubjectJudgeOptions.HeapLimitScenarioId)
+            return pod.ProducerReason == OomKilled ? "oom_killed"
+                : pod.ProducerExitCode == ManagedOutOfMemoryExitCode ? "managed_oom"
+                : !HasProducerEnd(journal) ? null
+                : queueFull ? "survived" : "queue_not_full";
+        return queueFull ? "queuefull_before_oom"
+            : pod.ProducerReason == OomKilled ? "oom_before_queuefull"
+            : pod.ProducerExitCode == ManagedOutOfMemoryExitCode ? "managed_oom"
+            : HasProducerEnd(journal) ? "neither" : null;
+    }
 
     internal static string PhaseStatus(IReadOnlyList<ProducerSubjectRepeat> repeats) =>
         repeats.Any(repeat => repeat.Status == Invalid) ? Invalid
@@ -195,9 +207,16 @@ internal static class ProducerSubjectJudgement
     {
         Dictionary<string, string> actual = WithoutAuthentication(registration.EffectiveSettings), resolved = WithoutAuthentication(settings);
         return registration.MemoryMax == expected.MemoryLimitMib * 1048576L && registration.ConfiguredMemoryLimitMib == expected.MemoryLimitMib &&
-            registration.StallMode == expected.StallMode && registration.Topic == expected.Topic && registration.GcEnvironment.Count == 0 &&
+            registration.StallMode == expected.StallMode && registration.Topic == expected.Topic && HasExpectedGcEnvironment(registration.GcEnvironment, expected.HeapLimitPercent) &&
             actual.Count == resolved.Count && resolved.All(pair => actual.TryGetValue(pair.Key, out string? value) && value == pair.Value);
     }
+
+    // A configuration with no heap limit runs the runtime's default, so no garbage collector variable may be set. With
+    // one, its variable must be the only one, written as the chart writes it: `0x` and two uppercase hexadecimal digits.
+    private static bool HasExpectedGcEnvironment(Dictionary<string, string> actual, int? heapLimitPercent) =>
+        heapLimitPercent is not { } percent ? actual.Count == 0
+            : actual.Count == 1 && actual.TryGetValue("DOTNET_GCHeapHardLimitPercent", out string? value) &&
+              value == "0x" + percent.ToString("X2", CultureInfo.InvariantCulture);
 
     // The producer leaves its authentication settings out of the journal, so they are compared on neither side.
     private static Dictionary<string, string> WithoutAuthentication(IReadOnlyDictionary<string, string> settings) =>

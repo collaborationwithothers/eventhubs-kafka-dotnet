@@ -78,6 +78,34 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal((Hash(fixture.Store.Files[$"{Run}/{phase}/candidate.json"]), "complete_valid"), (receipt.GetProperty("candidate_sha256").GetString(), receipt.GetProperty("status").GetString()));
     }
 
+    // K03-heap-limit's candidate has one key more, after the memory limit. The values come from the packaged scenario.
+    [Theory]
+    [InlineData("C0", "{\"queue_limit_kbytes\":217088,\"percent\":null}")]
+    [InlineData("C1", "{\"queue_limit_kbytes\":217088,\"percent\":47}")]
+    public async Task Given_TheHeapLimitScenario_When_HostRuns_Then_TheCandidateStatesItsLimits(string phase, string heapLimit)
+    {
+        var fixture = new Fixture(phase, scenario: "K03-heap-limit");
+        Assert.Equal(0, await fixture.RunAsync());
+        JsonElement candidate = fixture.Candidate;
+        Assert.Equal([.. CandidateKeys[..12], "heap_limit", .. CandidateKeys[12..]], Keys(candidate));
+        Assert.Equal(("K03-heap-limit", 512, heapLimit), (candidate.GetProperty("scenario_id").GetString(),
+            candidate.GetProperty("memory_limit_mib").GetInt32(), candidate.GetProperty("heap_limit").GetRawText()));
+        Assert.Equal("K03-heap-limit", fixture.Receipt.GetProperty("scenario_id").GetString());
+        Assert.All(candidate.GetProperty("repeats").EnumerateArray(), repeat => Assert.Equal("oom_killed", repeat.GetProperty("ending").GetString()));
+    }
+
+    // The queue limit of the trial is part of the configuration: K03-producer's would be a mismatch here.
+    [Theory]
+    [InlineData("217087")]
+    [InlineData("1048576")]
+    public async Task Given_AnotherQueueLimit_When_TheHeapLimitScenarioRuns_Then_TheRepeatIsAMismatch(string queueLimit)
+    {
+        var fixture = new Fixture(scenario: "K03-heap-limit", queueLimit: queueLimit);
+        Assert.Equal(1, await fixture.RunAsync());
+        Assert.All(fixture.Candidate.GetProperty("repeats").EnumerateArray(), repeat =>
+            Assert.Equal(["configuration_mismatch"], repeat.GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString())));
+    }
+
     // Every repeat is still reported when some are invalid or missing.
     [Fact]
     public async Task Given_OneInvalidAndOneMissingRepeat_When_HostRuns_Then_BothAreReportedAndTheJobFails()
@@ -209,19 +237,22 @@ public sealed class ProducerSubjectJudgeHandlerTests
         private readonly ManualKafkaTimeProvider clock = new();
         private readonly bool failStop;
 
-        internal Fixture(string phase = "C1", IEnumerable<ProducerSubjectPodEvidence>? pods = null, Func<int, string>? native = null, bool failStop = false)
+        internal Fixture(string phase = "C1", IEnumerable<ProducerSubjectPodEvidence>? pods = null, Func<int, string>? native = null, bool failStop = false,
+            string scenario = "K03-producer", string? queueLimit = null)
         {
-            options = ProducerSubjectJudgeOptions.Read(ProducerSubjectFixture.Environment(phase, pods));
+            options = ProducerSubjectJudgeOptions.Read(ProducerSubjectFixture.Environment(phase, pods, scenario));
             this.failStop = failStop;
             Ledger = new(clock);
             Store = new(Events);
-            LoadedScenario scenario = Loader(options).LoadAsync("K03-producer", TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
+            LoadedScenario loaded = Loader(options).LoadAsync(scenario, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
             for (int repeat = 1; repeat <= 5; repeat++)
             {
                 string pod = PodName(repeat, phase), root = $"{Run}/{phase}/r{repeat}/producer-subject/{pod}/";
-                JournalBuilder journal = JournalBuilder.Started(repeat, phase, new ProducerSubjectSettingsResolver(options).Resolve(scenario, pod), native: native?.Invoke(repeat) ?? Native)
+                var settings = new Dictionary<string, string>(new ProducerSubjectSettingsResolver(options).Resolve(loaded, pod), StringComparer.Ordinal);
+                if (queueLimit is not null) settings["queue.buffering.max.kbytes"] = queueLimit;
+                JournalBuilder journal = JournalBuilder.Started(repeat, phase, settings, native: native?.Invoke(repeat) ?? Native, scenario: scenario)
                     .Memory(("memory_current", 1)).Statistics(("learned", "UP")).ClientError("Local_Transport");
-                ProducerSubjectPublication publication = Publish(journal.Build(), repeat, phase);
+                ProducerSubjectPublication publication = Publish(journal.Build(), repeat, phase, scenario: scenario);
                 Ledger.Files[root + "manifest.json"] = publication.Manifest!;
                 Ledger.Files[root + "completion.json"] = publication.Completion!;
                 Ledger.Files[root + "journal.jsonl"] = publication.Journal!;

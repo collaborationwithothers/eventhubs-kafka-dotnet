@@ -38,6 +38,7 @@
     <Content Include="../../scenarios/K03/scenario.yaml" Link="scenarios/K03/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/K04/scenario.yaml" Link="scenarios/K04/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/K03-producer/scenario.yaml" Link="scenarios/K03-producer/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../scenarios/K03-heap-limit/scenario.yaml" Link="scenarios/K03-heap-limit/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c07-consumer.yaml" Link="scenarios/profiles/c07-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/C01/scenario.yaml" Link="scenarios/C01/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c01-consumer.yaml" Link="scenarios/profiles/c01-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

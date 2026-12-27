@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Parchwell.Verifier.VerifyRun.ProducerSubject;
 
@@ -16,7 +17,7 @@ internal sealed record ProducerSubjectPublication(byte[]? Manifest, byte[]? Comp
 
 /// <summary>What every repeat of one phase must match: the run's identity and the scenario's configuration.</summary>
 internal sealed record ProducerSubjectExpectation(string RunId, string ScenarioId, string Phase, string SourceCommit,
-    string Topic, string StallMode, int LateDeliveryMs, int MemoryLimitMib)
+    string Topic, string StallMode, int LateDeliveryMs, int MemoryLimitMib, int? HeapLimitPercent = null)
 {
     /// <summary>The Job that ran the producer of one repeat.</summary>
     internal string JobName(int repeat) =>
@@ -43,9 +44,14 @@ internal sealed record ProducerSubjectRepeat(int Repeat, string Status, string[]
 /// <summary>A repeat's judgement with the client versions its producer registered, which the candidate reports once for the phase.</summary>
 internal sealed record ProducerSubjectJudgedRepeat(ProducerSubjectRepeat Result, string? ManagedVersion, string? NativeVersion);
 
+/// <summary>The limits K03-heap-limit ran its configuration with. A null percent means the runtime's default.</summary>
+internal sealed record ProducerSubjectHeapLimit(int QueueLimitKbytes, int? Percent);
+
 /// <summary>The phase's candidate: evidence and endings for five repeats, and no verdict.</summary>
+/// <param name="HeapLimit">Set for K03-heap-limit only. K03-producer's candidate has no such key.</param>
 internal sealed record ProducerSubjectCandidate(int SchemaVersion, string Mode, bool Synthetic, string ScenarioId, string RunId, string Phase,
     string ConfigurationId, string SourceCommit, IReadOnlyDictionary<string, string> ImageDigests, string Status, string? Gate, int MemoryLimitMib,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProducerSubjectHeapLimit? HeapLimit,
     string StallMode, int LateDeliveryMs, string? ManagedVersion, string? NativeVersion, ProducerSubjectRepeat[] Repeats);
 
 /// <summary>Written last: it says that the judge finished and which candidate it wrote.</summary>
