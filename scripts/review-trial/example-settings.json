@@ -1,0 +1,40 @@
+{
+ "repository": "../my-repository",
+ "practice": false,
+ "changes": 24,
+ "early_changes": 8,
+ "planned_lead": 1.5,
+ "planned_from_earlier_runs": false,
+ "seed": 1,
+ "spending_cap_usd": 300,
+ "parallel": 3,
+ "rules": {"commit": "main", "paths": ["docs/rules"]},
+ "mention_patterns": ["#{id}\\b", "pull/{id}\\b"],
+ "severities": ["P0", "P1", "P2"],
+ "serious": ["P0", "P1"],
+ "serious_means": "P0 and P1 as docs/rules/review.md in repo/ defines them. P2 is anything smaller.",
+ "finding_pattern": "^(\\d+\\.\\s+)?[`*]{0,3}P[012]\\s",
+ "clean_pattern": "(?i)^\\W*no findings",
+ "ordinary_scope": "the whole change, following docs/rules/review.md in repo/.",
+ "specialist_scope": "only tests, following docs/rules/review.md in repo/: does a test exist for each behaviour that the specification requires, and would it fail if that behaviour broke?",
+ "report_format": "Start each finding on its own line: P0, P1 or P2, a space, path:line, then what is wrong and what shows it. With nothing to report, write: No findings.",
+ "tests": {
+  "unit": {
+   "covers": "all unit tests",
+   "setup": [["make", "build"]],
+   "command": ["make", "test"],
+   "failure_pattern": "^(?:FAIL|ERROR): (\\S+)",
+   "count_pattern": "^Ran (\\d+) tests",
+   "role": {"readable": ["~/.cache/my-packages"], "timeout_seconds": 900}
+  }
+ },
+ "reviewer": {"vendor": "anthropic", "model": "name-of-the-model", "run_as": "subagent", "record": "claude", "expected_usd": 2,
+              "price": {"input_tokens": 1, "cache_creation_input_tokens": 1, "cache_read_input_tokens": 1, "output_tokens": 1}},
+ "writer": {"vendor": "google", "model": "name-of-the-model", "record": "agy",
+            "command": ["agy", "--no-server", "--model", "{model}", "--new-project", "--output-format", "stream-json", "--print-timeout", "25m", "-p", "{prompt}"],
+            "hosts": ["daily-cloudcode-pa.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"],
+            "home": ["Library/Keychains"], "local_network": true},
+ "prover": {"vendor": "google", "model": "name-of-the-model", "record": "agy", "command": ["..."]},
+ "judges": [{"vendor": "google", "model": "first-model", "record": "agy", "command": ["..."]},
+            {"vendor": "google", "model": "second-model", "record": "agy", "command": ["..."]}]
+}
