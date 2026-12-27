@@ -125,9 +125,9 @@ spec:
 {{- end -}}
 
 {{- /*
-The K03-producer phase judge (docs/operations/verifier-contract.md "Producer-subject judgement"): the verifier in its own mode, with the
+The phase judge of K03-producer and K03-heap-limit (docs/operations/verifier-contract.md "Producer-subject judgement"): the verifier in its own mode, with the
 identity, node pool, security contexts, resources and volumes of the idle-observation judge. It builds no Kafka client and registers no
-native monitoring. values.schema.json accepts it only for scenario K03-producer mode judge with runtime.producer_subject_repeats.
+native monitoring. values.schema.json accepts it only for those two scenarios in mode judge with runtime.producer_subject_repeats.
 */ -}}
 {{- define "parchwell.producerSubjectJudgeJob" -}}
 {{- $r := .Values.runtime -}}

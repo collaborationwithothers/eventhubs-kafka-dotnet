@@ -49,7 +49,7 @@ A variable with another worker's prefix stops it the same way.
 | `MaxJournalBytes`, `MaxRecordBytes` | `67108864`, `262144` |
 | `ProcessLifetimeSeconds` | `600` for the producer, `840` for the publisher |
 
-`K03-heap-limit` is the harness name of the trial of whether a lowered .NET heap limit keeps the producer from being killed for memory.
+`K03-heap-limit` is the harness name of the test of whether a lowered .NET heap limit keeps the producer from being killed for memory: the [cluster trial](k03-heap-cluster-trial.md) and the [scenario run](k03-producer-run.md).
 It is not a new inventory item.
 
 | Name, for `K03-heap-limit` only | Accepted value |

@@ -188,9 +188,9 @@ Scenario `K03-producer` renders one Job that runs the [K03 producer subject](k03
 The published `K03` scenario keeps its own name and rules.
 
 The mode `producer-subject` and the value `runtime.producer_subject` are accepted only together, and only for scenarios `K03-producer` and `K03-heap-limit`.
-`K03-producer` renders this Job or the judge Job below, and no other.
-`K03-heap-limit` is the harness name for the [heap-limit cluster trial](k03-heap-cluster-trial.md) of K03, and renders this Job only.
-`configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required: 1 to 5 for `K03-producer`, 1 to 31 for `K03-heap-limit`, where it is the trial's number.
+`K03-producer` and `K03-heap-limit` render this Job or the judge Job below, and no other.
+`K03-heap-limit` is the harness name for the heap-limit test of K03: its [scenario run](k03-producer-run.md) and its [cluster trial](k03-heap-cluster-trial.md).
+`configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required: 1 to 5 for `K03-producer`, 1 to 31 for `K03-heap-limit`, because the trial counts its trials there.
 For `K03-producer`, `runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
 For `K03-heap-limit` it also requires `queue_limit_kbytes`, an integer from 65536 to 1048576, and may hold `heap_limit_percent`, an integer from 10 to 90.
 `bounds.producer_subject` holds the worker's fixed settings and the two process lifetimes, and the schema accepts only the values in `values.yaml`.
@@ -217,7 +217,8 @@ Both containers mount one `emptyDir` at `/work` (limit 1Gi) and another at `/tmp
 
 ## Producer subject judge Job
 
-Scenario `K03-producer` with mode `judge` renders one Job, `<run_id>-<lowercase phase>-judge`, that judges the five repeats of a phase.
+Scenario `K03-producer` or `K03-heap-limit` with mode `judge` renders one Job, `<run_id>-<lowercase phase>-judge`, that judges the five repeats of a phase.
+The two scenarios' Jobs differ only in names and scenario ID.
 `runtime.producer_subject_repeats` is required: the five repeats' evidence as compact JSON, at most 16384 characters.
 `repeat` and `runtime.producer_subject` are refused, and `runtime.producer_subject_repeats` is refused in any other case.
 `bounds.producer_subject_judge` holds the Job deadline, the judge's process lifetime and its read limits, and the schema accepts only the values in `values.yaml`.

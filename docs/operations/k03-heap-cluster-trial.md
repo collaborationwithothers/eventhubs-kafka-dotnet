@@ -103,8 +103,7 @@ With none saved, the outcome is `unsettled`.
 
 ## Rehearsal
 
-[The K03 heap-limit rehearsal](rehearsal.md#the-k03-heap-limit-rehearsal) says what runs locally.
-
-It cannot show a real memory limit, the kernel's kill or the publisher's survival of it.
-It cannot show whether a lowered heap limit changes anything, a managed out-of-memory error or its exit code in a pod, or the heap limit that the runtime computes in the pod.
-It cannot show whether Cilium enforces the policy, Microsoft Entra ID, DNS or Blob access, the wait for the role grant, or more than one round.
+This trial no longer has a rehearsal of its own.
+The workflow's gate still asks for a run titled `Rehearsal K03-heap-limit`.
+From plan k03-heap-limit-run, that run rehearses the [`K03-heap-limit` scenario](rehearsal.md#the-k03-heap-limit-rehearsal), not this trial's module.
+No further trial run is approved (plan k03-heap-limit-run, section 4.5).

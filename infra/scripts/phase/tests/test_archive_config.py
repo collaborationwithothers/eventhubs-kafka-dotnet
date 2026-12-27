@@ -355,6 +355,7 @@ class RunIdentityTests(unittest.TestCase):
             'K02': ('k02', {'C0': 'C0', 'C1': 'C1'}),
             'K03': ('k03', {'C0': 'C0', 'C1': 'C1'}),
             'K03-producer': ('k03-producer', {'C0': 'C0', 'C1': 'C1'}),
+            'K03-heap-limit': ('k03-heap-limit', {'C0': 'C0', 'C1': 'C1'}),
             'K04': ('k04', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
             'probe-batch': ('probe', {'single-action': None}),
@@ -399,6 +400,14 @@ class RunIdentityTests(unittest.TestCase):
         for phase, run_id in (('C0', 'k03-42-1'), ('probe', 'k03-producer-42-1')):
             with self.subTest(phase=phase, run_id=run_id), self.assertRaises(archive.InvalidArchiveConfig):
                 archive.manifest_run({'scenario': 'K03-producer', 'phase': phase, 'configuration': phase},
+                                     {**identity, 'phase': phase, 'run_id': run_id})
+
+    def test_k03_heap_limit_admits_only_its_own_prefix_and_phases(self):
+        """Plan k03-heap-limit-run test U4: neither the producer prefix nor the trial's, and there is no probe phase."""
+        identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'k03h-42-1', 'phase': 'C0', 'source_commit': 'a' * 40}
+        for phase, run_id in (('C0', 'k03-producer-42-1'), ('C0', 'k03h-42-1'), ('probe', 'k03-heap-limit-42-1')):
+            with self.subTest(phase=phase, run_id=run_id), self.assertRaises(archive.InvalidArchiveConfig):
+                archive.manifest_run({'scenario': 'K03-heap-limit', 'phase': phase, 'configuration': phase},
                                      {**identity, 'phase': phase, 'run_id': run_id})
 
     def test_b10_diagnostic_trial_is_not_scientifically_admissible(self):

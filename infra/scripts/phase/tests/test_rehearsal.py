@@ -123,6 +123,13 @@ PRODUCER_STUB = textwrap.dedent('''
             ending = "queuefull_before_oom" if "Local_QueueFull" in found[0].read_text() else "oom_before_queuefull"
         first = {"repeat": 1, "status": "complete_valid" if found else "incomplete", "reasons": [] if found else ["journal_missing"],
                  "ending": env.get("STUB_ENDING") or ending}
+        records = [json.loads(line) for line in found[0].read_text().splitlines()] if found else []
+        if records and records[0]["scenario_id"] == "K03-heap-limit":  # its own endings, the queue's first rejection and setting
+            kinds = [record["kind"] for record in records]
+            first.update(ending="survived" if "producer_end" in kinds else "oom_killed",
+                         produce={"first_queue_full_ms": 16960 if "synchronous_rejection" in kinds else None})
+            if records[0]["effective_settings"]["queue.buffering.max.kbytes"] != "217088":
+                first.update(status="configuration_mismatch", reasons=["configuration_mismatch"])
         path = store / "verifier" / run / part / "candidate.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"status": "incomplete", "repeats": [first]}))
@@ -151,15 +158,21 @@ PRODUCER_STUB = textwrap.dedent('''
         if heap:
             add("terminal", index=-1, error_code="NoError")
         add("window_start")
+        def full_queue():
+            if how != "no_full_queue":
+                add("synchronous_rejection", index=0, error_code="Local_QueueFull")
         if heap and percent is not None and how != "kills_lowered":
-            add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+            full_queue()
             time.sleep(1.5)  # alive past the scripted kill delay, so only the emulator's guard keeps this producer alive
             add("producer_end")
             sys.exit(0)
         if heap:
-            add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+            full_queue()
             if percent is not None:
-                os.kill(os.getpid(), 9)  # stands for a kernel kill of a lowered trial
+                os.kill(os.getpid(), 9)  # stands for a kernel kill of a lowered producer
+            if how == "survives_default":
+                add("producer_end")
+                sys.exit(0)
         if int(env["ProducerSubject__MemoryLimitMib"]) < 1024:
             time.sleep(60)  # the emulator's scripted kill ends it
         add("synchronous_rejection", index=0, error_code="Local_QueueFull")
@@ -494,6 +507,10 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['C0', 'C1'], runner.phases('K03'))
         # Plan k03-producer-run 3E: K03-producer rehearses its scenario too, so no runner method or constant runs a smoke.
         self.assertEqual(['C0', 'C1'], runner.phases('K03-producer'))
+        # Plan k03-heap-limit-run 4.5: K03-heap-limit does too, so the trial's rehearsal path is gone.
+        self.assertEqual(['C0', 'C1'], runner.phases('K03-heap-limit'))
+        for name in ('rehearse_heap_limit', 'HEAP_QUEUE_MIB'):
+            self.assertFalse(hasattr(runner, name) or hasattr(rehearsal, name), name)
         # Plan k04-run 3D.1: K04 rehearses its scenario too, so nothing in the runner is named after a smoke.
         self.assertEqual([], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
         self.assertEqual(['C0', 'C1'], runner.phases('K04'))
@@ -1553,7 +1570,7 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
         self.assertEqual(['ending_queuefull_before_oom'], report['configurations'][1]['reasons'])
 
-    # -- K03-heap-limit (plan k03-heap-cluster-trial 4.8, test S9) ---------------------------------------------------------
+    # -- K03-heap-limit (plan k03-heap-limit-run 4.5, test U5) ------------------------------------------------------------
 
     def heap_rehearsal(self, **environment):
         runner = self.producer_runner()
@@ -1562,25 +1579,37 @@ class RehearsalTests(unittest.TestCase):
         code, report, stderr = self.rehearse_producer(runner)
         return runner, code, report, stderr
 
-    def test_s9_the_heap_limit_rehearsal_is_counted_against_stand_in_hosts(self):
+    def heap_outcomes(self, how):
+        _, code, report, _ = self.heap_rehearsal(STUB_HEAP=how)
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        return [(item['configuration'], item['outcome'], item['reasons']) for item in report['configurations']]
+
+    def test_u5_the_heap_limit_rehearsal_is_counted_against_stand_in_hosts(self):
         runner, code, report, stderr = self.heap_rehearsal()
         self.assertEqual((0, 'pass', 'K03-heap-limit', None), (code, report['result'], report['scenario'], report['failure']),
                          (stderr, report))
-        self.assertEqual([('C0', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([('C0', 'counted'), ('C1', 'counted')],
+                         [(item['configuration'], item['outcome']) for item in report['configurations']])
         self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
         self.assertEqual(['pause', 'unpause'] * 2, self.docker_pauses(runner))
+        for configuration, reason in (('C0', 'OOMKilled'), ('C1', 'Completed')):
+            records = self.producer_records(configuration)
+            self.assertEqual(['producer-subject'] * 5 + ['judge'], [record['mode'] for record in records])
+            self.assertEqual(reason, records[0]['producer_subject']['producer_reason'])
+            self.assertEqual(['run_not_started'] * 4, [record['reason'] for record in records[1:5]])
 
-    def test_s9_a_lowered_trial_that_is_killed_is_not_counted(self):
-        _, code, report, _ = self.heap_rehearsal(STUB_HEAP='kills_lowered')
-        self.assertEqual((1, 'fail'), (code, report['result']))
-        # A process that kills itself is reported as `Error`, not `OOMKilled`, so the end state is also refused.
-        self.assertEqual(['end_state_other_q208-h46', 'did_not_survive_q208-h46'], report['configurations'][0]['reasons'])
+    def test_u5_a_killed_c1_is_not_counted(self):
+        self.assertEqual([('C0', 'counted', None), ('C1', 'not_counted', ['ending_oom_killed'])], self.heap_outcomes('kills_lowered'))
 
-    def test_s9_a_reason_other_than_the_heap_limit_is_not_counted(self):
-        _, code, report, _ = self.heap_rehearsal(STUB_HEAP='wrong_queue')
-        self.assertEqual((1, 'fail'), (code, report['result']))
-        self.assertEqual(['queue_limit_mismatch_q208-default', 'queue_limit_mismatch_q208-h46'],
-                         report['configurations'][0]['reasons'])
+    def test_u5_a_surviving_c0_is_not_counted(self):
+        self.assertEqual([('C0', 'not_counted', ['ending_survived']), ('C1', 'counted', None)], self.heap_outcomes('survives_default'))
+
+    def test_u5_a_wrong_queue_setting_is_not_counted(self):
+        self.assertEqual([(name, 'not_counted', ['configuration_mismatch']) for name in ('C0', 'C1')],
+                         self.heap_outcomes('wrong_queue'))
+
+    def test_u5_a_queue_that_never_filled_is_not_counted(self):
+        self.assertEqual([(name, 'not_counted', ['queue_never_full']) for name in ('C0', 'C1')], self.heap_outcomes('no_full_queue'))
 
     def test_s7_a_two_container_job_with_one_failing_host_is_a_failed_job(self):
         runner = self.producer_runner()

@@ -41,8 +41,8 @@ MODE = "producer-subject"
 TOPIC = "k03-producer"
 RECORD_CONTAINER = "ledger"
 STATE_KEY = "k03_producer_smoke"
-# The smoke's runs, the heap-limit cluster trial's (k03_heap_cluster_trial.py) and the scenario's (k03_producer_run.py).
-RUN_PATTERN = r"k03(?:p|h|-producer)-[0-9]+-[0-9]+"
+# The smoke's runs, the heap-limit cluster trial's (k03_heap_cluster_trial.py) and the two scenarios' (k03_producer_run.py).
+RUN_PATTERN = r"k03(?:p|h|-producer|-heap-limit)-[0-9]+-[0-9]+"
 CONTAINERS = ("producer", "publisher")
 TRIALS = (1, 2, 3, 4)
 # Stall mode and producer memory limit of each trial (plan 3C.3). Trial n is repeat n.
