@@ -53,6 +53,7 @@ Run, job and artifact records were read with `gh api`.
 ## Typed values that `--check` does not guard
 
 - The job windows and the artifact expiry date.
+- The run's attempt (1), event (`workflow_dispatch`), ref (`main`), creation time and conclusion (`success`).
 - The rehearsal run IDs, commits and times, and what a rehearsal cannot show (run plan section 4.5).
 - The cleanup lines: `No resources found` (`probe.log` line 3052, `full-C3.log` line 2935), step 30 `success` in both jobs, `Destroy complete! Resources: 42 destroyed.` (`probe.log` line 4358, `full-C3.log` line 4240) and `aks_stopped` (`full-C3.log` line 4305).
 - The cited source line numbers and quotes.

@@ -12,8 +12,8 @@ the files).
 
 Every measured number in the files is computed here from the pinned inputs and the rules of
 scenarios/K03-heap-limit/expected.yaml. Typed values are not guarded by --check: the job windows, the artifact expiry,
-the rehearsal records, the cleanup lines, the cited source lines, the `prove` result, the Timeout identities and the
-mutation relevance result. Each is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and exits 1.
+the run's attempt, event, ref, creation time and conclusion, the rehearsal records, the cleanup lines, the cited source
+lines, the `prove` result, the Timeout identities and the mutation relevance result. Each is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and exits 1.
 The generator reads no network and holds no secret.
 """
 
@@ -726,8 +726,8 @@ def render_md(data, rows, h1, h2, manifests):
         f"it is {f['default']} percent of that limit by default.")
     add(f"The test blocked the producer's network path to Event Hubs, so accepted messages stayed in the queue. The "
         f"queue was capped at {f['queue']} MiB, so that it fits in a {f['limit']} MiB container. The producer kept "
-        f"offering messages, each in a new array. It ran once with the default heap limit and once with the limit "
-        f"at {low} percent.")
+        f"offering messages, each in a new array. Five repeats ran with the default heap limit and five with the "
+        f"limit at {low} percent.")
     add(f"Capping the queue was not enough for this load: with the default heap limit, the kernel killed the "
         f"producer's container in every repeat. The lower heap limit prevented the kill in every repeat.")
 
