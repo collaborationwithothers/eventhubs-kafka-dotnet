@@ -154,7 +154,9 @@ The publisher reads `/proc`, so this rehearsal needs Linux. The runner does not 
 The scripted kill reaches only a producer that has no `DOTNET_GCHeapHardLimitPercent`, so the `C0` producer is killed and the `C1` producer is not.
 
 A configuration is `counted` when repeat 1 has status `complete_valid`, its `produce.first_queue_full_ms` is not null, and its ending is `oom_killed` in `C0` or `survived` in `C1`.
-Otherwise it is `not_counted`, and `reasons` holds the repeat's reasons and its ending, and `queue_never_full` when the queue never filled.
+Otherwise it is `not_counted`, and `reasons` holds the repeat's reasons and its ending.
+`reasons` also holds `queue_never_full` when `produce.first_queue_full_ms` is null.
+That is so when the queue never filled, and also for every repeat that is not `complete_valid`, because the judge then reports no produce counts.
 
 This rehearsal cannot show:
 

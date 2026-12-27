@@ -217,7 +217,7 @@ def idle_observation_judge_host_acceptance(td, verifier_publish):
 def producer_subject_host_acceptance(td, loadgen_publish):
     # Both containers' rendered settings pass the worker's own check, started as the chart starts each of them.
     from test_producer_subject_chart import case, heap_case
-    lowered = heap_case(queue=217088, percent=47)  # K03-heap-limit C1; the next but one is its C0
+    lowered = heap_case(queue=217088, percent=47)  # K03-heap-limit C1; the case before it below is its C0
     lowered['configuration_id'] = lowered['runtime']['phase'] = 'C1'
     executable = [str(loadgen_publish / 'Parchwell.LoadGen'), '--validate-k03-producer-subject-configuration']
     library = ['dotnet', str(loadgen_publish / 'Parchwell.LoadGen.dll'), '--validate-k03-producer-subject-configuration']
