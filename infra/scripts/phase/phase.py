@@ -39,7 +39,7 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "K03": {"C0": "C0", "C1": "C1"},
              "K03-producer": {"C0": "C0", "C1": "C1"},
              "K04": {"C0": "C0", "C1": "C1"},
-             "K03-heap-limit": {"C0": "C0"}}
+             "K03-heap-limit": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04")
 MODES = ("start-line", "loadgen", "verify")
@@ -821,7 +821,7 @@ class Phase:
             runtime.update(self.consumer_oom_endings(phase, repeat))
         if consumer and phase["scenario"] == "K04" and mode == "verify":
             runtime.update(self.consumer_dns_evidence(repeat))
-        if phase["scenario"] == "K03-producer" and mode == "judge":
+        if phase["scenario"] in ("K03-producer", "K03-heap-limit") and mode == "judge":
             runtime["producer_subject_repeats"] = self.k03_producer_run().repeat_evidence(self.state()["modes"])
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
@@ -970,7 +970,7 @@ class Phase:
             return self.run_b10_repeats()
         if self.read("phase.json")["scenario"] in CONSUMER_SCENARIOS:
             return self.consumer_repeats().run()
-        if self.read("phase.json")["scenario"] == "K03-producer":
+        if self.read("phase.json")["scenario"] in ("K03-producer", "K03-heap-limit"):
             return self.k03_producer_run().Run(self, Failure).run()
         records = [self.run_mode(mode, repeat) for repeat in SLOTS for mode in MODES]
         return int(any(record["outcome"] in BAD_OUTCOMES for record in records))
@@ -1873,7 +1873,7 @@ class Phase:
 
     def delete_workload(self):
         phase = self.read("phase.json")
-        # A K03-producer repeat, and a K03-heap-limit trial, blocks its pod's traffic with a network policy. None may outlive the run, and the Jobs go whatever
+        # A K03-producer or K03-heap-limit repeat, and a heap-limit trial, blocks its pod's traffic with a network policy. None may outlive the run, and the Jobs go whatever
         # that cleanup gives.
         policies = 0
         if phase["scenario"] in ("K03-producer", "K03-heap-limit"):

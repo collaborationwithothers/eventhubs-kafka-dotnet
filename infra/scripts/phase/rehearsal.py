@@ -11,13 +11,10 @@ section 5.3) that runs the production worker against a local SASL_SSL Kafka brok
 It tests the harness and the design of a scenario. It never tests Event Hubs or Kubernetes, and its result is never evidence.
 The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/operations/rehearsal.md describes it for operators.
 
-K03-producer is different (plan k03-producer-run 3E). Each configuration runs repeat 1 through the scenario's run module
-(k03_producer_run.py) and then the phase judge; repeats 2 to 5 are recorded as not attempted. Its subject Job holds two containers,
-a NetworkPolicy pauses the broker, and the producer of phase C1 is killed by a scripted signal.
-
-K03-heap-limit (plan k03-heap-cluster-trial 4.8) has no scenario run yet. Its one configuration runs the cluster trial's module
-(k03_heap_cluster_trial.py) on the 208 MiB queue limit for one round, without its first trial, and then its `collect`. It uses the
-emulation of K03-producer, and the scripted kill reaches only a producer that has no heap limit variable.
+K03-producer and K03-heap-limit are different (plan k03-producer-run 3E, plan k03-heap-limit-run 4.5). Each configuration runs repeat 1
+through the scenarios' run module (k03_producer_run.py) and then the phase judge; repeats 2 to 5 are recorded as not attempted. The
+subject Job holds two containers, a NetworkPolicy pauses the broker, and a scripted signal kills a producer that has a memory limit
+below 1024 MiB and no heap limit variable.
 
 K04 (plan k04-run 3D.1) runs repeat 1 of C0 and of C1 as the other scenarios do, with CoreDNS query logging turned on before the
 storage check, confirmed after it and turned off after the repeat. The members run the real worker and librdkafka against the local
@@ -62,7 +59,6 @@ HEAP_SCENARIO = "K03-heap-limit"
 # The scenarios whose subject Job is the two-container producer subject, with a paused broker for the NetworkPolicy.
 PRODUCER_SCENARIOS = (PRODUCER_SCENARIO, HEAP_SCENARIO)
 HEAP_VARIABLE = "DOTNET_GCHeapHardLimitPercent"
-HEAP_QUEUE_MIB = 208  # the one queue limit the K03-heap-limit rehearsal runs
 PRODUCER_MEMORY_STAT = "anon 0\nfile 0\n"
 PRODUCER_PID_VARIABLE = "PARCHWELL_REHEARSAL_PRODUCER_PID_FILE"
 OUTPUT_ROOT_VARIABLE = "PARCHWELL_REHEARSAL_OUTPUT_ROOT"
@@ -70,8 +66,9 @@ OUTPUT_ROOT_VARIABLE = "PARCHWELL_REHEARSAL_OUTPUT_ROOT"
 KILL_BELOW_MIB = 1024
 KILL_AFTER_SECONDS = 20
 KILL_POLL_SECONDS = 0.5
-# The ending repeat 1 of each configuration must show for the rehearsal to count (plan k03-producer-run 3E).
-PRODUCER_ENDINGS = {"C0": "queuefull_before_oom", "C1": "oom_before_queuefull"}
+# The ending repeat 1 of each configuration must show for the rehearsal to count (plan k03-producer-run 3E, plan k03-heap-limit-run 4.5).
+PRODUCER_ENDINGS = {PRODUCER_SCENARIO: {"C0": "queuefull_before_oom", "C1": "oom_before_queuefull"},
+                    HEAP_SCENARIO: {"C0": "oom_killed", "C1": "survived"}}
 # The judge accepts only a GUID as a workload identity client id, so this synthetic one replaces SYNTHETIC_CLIENT for K03-producer.
 SYNTHETIC_GUID = "00000000-0000-0000-0000-000000000000"
 # The scenarios whose members read their limits from a cgroup (plan k02-run 3E.2; K03 from plan k03-memory-smoke 3B.6).
@@ -521,7 +518,7 @@ class Emulator:
         self.started.append(host)
 
     def apply_pair(self, job):
-        """The two-container Job of K03-producer (plan 3C.6): one host per container, `producer` first, in one shared output directory."""
+        """The two-container Job of K03-producer and K03-heap-limit (plan 3C.6): one host per container, `producer` first, in one shared output directory."""
         name, spec = job["metadata"]["name"], job["spec"]
         containers = {item["name"]: item for item in spec["template"]["spec"]["containers"]}
         found = {role: IMAGE_REFERENCE.match(item["image"]) for role, item in containers.items()}
@@ -1037,10 +1034,8 @@ class Rehearsal:
                     selected in PRODUCER_SCENARIOS and not self.create_topic(container, PRODUCER_TOPIC)):
                 self.failure = "rehearsal_broker_not_ready"
                 return self.entry(phase_name, "not_run")
-            if selected == PRODUCER_SCENARIO:
+            if selected in PRODUCER_SCENARIOS:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
-            if selected == HEAP_SCENARIO:
-                return self.rehearse_heap_limit(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1157,6 +1152,8 @@ class Rehearsal:
     def rehearse_producer(self, selected, phase_name, directory, run_id, emulator):
         """Run repeat 1 and the phase judge (plan k03-producer-run 3E). Counted from the candidate's first repeat.
 
+        K03-heap-limit also needs a full queue in the repeat, whatever its ending (plan k03-heap-limit-run 4.5).
+
         The judge's exit code is not used: repeats 2 to 5 are not attempted, so the phase is never complete and the judge
         always exits 1. There is no role assignment in the emulator, so there is no grant to wait for.
         """
@@ -1176,50 +1173,10 @@ class Rehearsal:
         reasons = list(first.get("reasons") or [])
         if first.get("status") != "complete_valid" and not reasons:
             reasons.append(f"repeat_status_{first.get('status')}")
-        if first.get("ending") != PRODUCER_ENDINGS[phase_name.upper()]:
+        if selected == HEAP_SCENARIO and (first.get("produce") or {}).get("first_queue_full_ms") is None:
+            reasons.append("queue_never_full")
+        if first.get("ending") != PRODUCER_ENDINGS[selected][phase_name.upper()]:
             reasons.append(f"ending_{first.get('ending')}")
-        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
-
-    def rehearse_heap_limit(self, selected, phase_name, directory, run_id, emulator):
-        """Run the heap-limit trial module on one queue limit and its `collect` (plan k03-heap-cluster-trial 4.8).
-
-        Counted when `collect` exits 0, the default trial is killed with a full queue, the lowered trial survived, and neither has
-        a reason other than `heap_limit_mismatch`. That one is expected: the local process has no memory limit for the runtime to
-        take a percent of. The exit code of `run` is not used, because one pair never settles the outcome.
-        """
-        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
-        spec = importlib.util.spec_from_file_location("parchwell_k03_heap_cluster_rehearsal",
-                                                      Path(__file__).with_name("k03_heap_cluster_trial.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        trial_run = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
-        reasons = []
-        try:
-            trial_run.run(queue_limits=(HEAP_QUEUE_MIB,), rounds=1, oom_trial=False, grant_wait_seconds=0)
-            if trial_run.collect() != 0:
-                reasons.append("collect_failed")
-            else:
-                artifacts = directory / "artifacts" / module.ARTIFACT
-                evidence = json.loads((artifacts / f"{module.ARTIFACT}.json").read_text(encoding="utf-8"))
-                trials = {trial["case"]: trial for trial in evidence["trials"]}
-                default_name = module.case_name(HEAP_QUEUE_MIB, None)
-                lowered_name = module.case_name(HEAP_QUEUE_MIB, module.LOWERED[HEAP_QUEUE_MIB])
-                default, lowered = trials.get(default_name), trials.get(lowered_name)
-                for name, trial in ((default_name, default), (lowered_name, lowered)):
-                    if trial is None:
-                        reasons.append(f"trial_missing_{name}")
-                        continue
-                    print(f"rehearsal {HEAP_SCENARIO} case={name} end_state={trial['end_state']} queue_full={trial['queue_full']} "
-                          f"reasons={','.join(trial['reasons'])}", flush=True)
-                    reasons += [f"{reason}_{name}" for reason in trial["reasons"] if reason != "heap_limit_mismatch"]
-                if default and not (default["end_state"] == "killed" and default["queue_full"]):
-                    reasons.append(f"not_killed_with_a_full_queue_{default_name}")
-                if lowered and not lowered["survived"]:
-                    reasons.append(f"did_not_survive_{lowered_name}")
-        except Aborted:
-            reasons.append("aborted")  # the emulator met an argv it does not handle; the failure is recorded below
-        if emulator.unsupported:
-            self.failure = "rehearsal_command_unsupported"
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
     def repeat(self, selected, phase_name, directory, run_id, emulator):

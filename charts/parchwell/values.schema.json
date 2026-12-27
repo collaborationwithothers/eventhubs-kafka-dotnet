@@ -984,7 +984,7 @@
   },
   "allOf": [
     {
-      "$comment": "Scenario K03-producer runs mode producer-subject with runtime.producer_subject and a repeat (plan k03-producer-smoke 3B.7), or mode judge with runtime.producer_subject_repeats and no repeat (plan k03-producer-run 3D.4). K03-heap-limit (plan k03-heap-cluster-trial 4.1) runs mode producer-subject only. Each of the two values belongs to its own mode of these scenarios only.",
+      "$comment": "Scenario K03-producer runs mode producer-subject with runtime.producer_subject and a repeat (plan k03-producer-smoke 3B.7), or mode judge with runtime.producer_subject_repeats and no repeat (plan k03-producer-run 3D.4). K03-heap-limit runs the same two modes (plan k03-heap-limit-run 4.4); its producer subject also has runtime.producer_subject.queue_limit_kbytes and counts repeats to 31, for the cluster trial (plan k03-heap-cluster-trial 4.1). Each of the two values belongs to its own mode of these scenarios only.",
       "if": {
         "anyOf": [
           { "properties": { "scenario_id": { "enum": ["K03-producer", "K03-heap-limit"] } }, "required": ["scenario_id"] },
@@ -1017,8 +1017,7 @@
           {
             "if": { "properties": { "scenario_id": { "const": "K03-heap-limit" } } },
             "then": { "properties": { "runtime": {
-              "required": ["producer_subject"],
-              "properties": { "mode": { "const": "producer-subject" }, "producer_subject": { "required": ["queue_limit_kbytes"] } }
+              "properties": { "producer_subject": { "required": ["queue_limit_kbytes"] } }
             } } },
             "else": { "properties": { "runtime": { "properties": { "repeat": { "maximum": 5 }, "producer_subject": {
               "not": { "anyOf": [ { "required": ["queue_limit_kbytes"] }, { "required": ["heap_limit_percent"] } ] }

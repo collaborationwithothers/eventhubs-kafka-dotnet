@@ -1265,10 +1265,11 @@ class K03ProducerArchiveTests(unittest.TestCase):
     """Plan k03-producer-run 3D.5 and test U5: five producer-subject repeats and one judge, four ledger objects per started repeat, and
     no native-monitoring index."""
     LEAVES = ('registration.json', 'journal.jsonl', 'manifest.json', 'completion.json')
+    SCENARIO, RUN = 'K03-producer', 'k03-producer-42-1'
 
     def harness(self, started=(1, 2, 3, 4, 5)):
-        run = 'k03-producer-42-1'
-        h = integration.Harness('K03-producer', 'C1', run, 'scientific')
+        run = self.RUN
+        h = integration.Harness(self.SCENARIO, 'C1', run, 'scientific')
         self.addCleanup(h.close)
         for repeat in (1, 2, 3, 4, 5):
             job = f'{run}-c1-r{repeat}-producer-subject'
@@ -1290,7 +1291,7 @@ class K03ProducerArchiveTests(unittest.TestCase):
     def test_every_repeat_and_the_judge_are_archived_with_no_gap(self):
         code, manifest, _ = self.harness().run()
         self.assertEqual(([], 0), (manifest['gaps'], code))
-        self.assertEqual(('K03-producer', 'k03-producer-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+        self.assertEqual((self.SCENARIO, self.RUN), (manifest['run']['scenario_id'], manifest['run']['run_id']))
         names = self.archived(manifest)
         self.assertEqual(20, len(names))
         self.assertEqual(sorted(self.LEAVES), sorted(name.rsplit('/', 1)[1] for name in names if '/r3/' in name))
@@ -1304,6 +1305,11 @@ class K03ProducerArchiveTests(unittest.TestCase):
                                                if unit['mode'] == 'producer-subject' and unit['repeat'] > 1])
         self.assertEqual([], gaps(manifest, 'expected unit inventory'))
         self.assertEqual([], gaps(manifest, 'missing job status'))
+
+
+class K03HeapLimitArchiveTests(K03ProducerArchiveTests):
+    """Plan k03-heap-limit-run 4.4 and test U4: the units and objects are those of K03-producer."""
+    SCENARIO, RUN = 'K03-heap-limit', 'k03-heap-limit-42-1'
 
 
 class C14ArchiveTests(unittest.TestCase):

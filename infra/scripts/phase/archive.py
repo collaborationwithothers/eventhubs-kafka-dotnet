@@ -327,7 +327,8 @@ ZOMBIE_SCENARIOS = ('C14',)
 # "<subject job>.i<k>". Phase C1 of C04 is an ordinary consumer repeat.
 INSTANCE_SCENARIOS = ('C04',)
 INSTANCE_MODES = ('consumer-instance-2', 'consumer-instance-3')
-PRODUCER_SCENARIO = 'K03-producer'
+# The two scenarios whose repeat is one producer-subject pod; their units and objects are the same.
+PRODUCER_SCENARIOS = ('K03-producer', 'K03-heap-limit')
 # The four objects one producer-subject pod publishes to the ledger container.
 PRODUCER_SUBJECT_OBJECTS = (('registration.json', 'producer_registration'), ('journal.jsonl', 'producer_journal'),
                             ('manifest.json', 'producer_manifest'), ('completion.json', 'producer_completion'))
@@ -2227,7 +2228,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
     elif scenario in CONSUMER_SCENARIOS:
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify')
         phase_modes = ('judge',)
-    elif scenario == PRODUCER_SCENARIO:
+    elif scenario in PRODUCER_SCENARIOS:
         repeat_modes = ('producer-subject',)
         phase_modes = ('judge',)
     else:
@@ -2459,7 +2460,7 @@ def manifest_run(phase, identity):
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
                'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'), 'K04': ('C0', 'C1'),
-               PRODUCER_SCENARIO: ('C0', 'C1'),
+               **dict.fromkeys(PRODUCER_SCENARIOS, ('C0', 'C1')),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2469,7 +2470,7 @@ def manifest_run(phase, identity):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
               'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C14': 'c14', 'C18': 'c18', 'K02': 'k02', 'K03': 'k03', 'K04': 'k04',
-              PRODUCER_SCENARIO: 'k03-producer', 'probe-batch': 'probe',
+              'K03-producer': 'k03-producer', 'K03-heap-limit': 'k03-heap-limit', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()
@@ -2608,7 +2609,7 @@ def execute(phase_instance, environ, deadline=None):
                                                    instances=instance_phase(phase['scenario'], phase['phase']),
                                                    overlap=overlap_phase(phase['scenario'], phase['phase']),
                                                    zombie=zombie_phase(phase['scenario'], phase['phase']),
-                                                   producer_subject=phase['scenario'] == PRODUCER_SCENARIO)
+                                                   producer_subject=phase['scenario'] in PRODUCER_SCENARIOS)
                 if {(u['job_name'], u['state']) for u in expected_units} != {(u['job_name'], u['state']) for u in units}:
                     collector.gap('monitoring_incomplete', 'expected unit inventory')
             else:

@@ -1012,7 +1012,7 @@ class PhaseTests(unittest.TestCase):
             with self.subTest(scenario=scenario, mode=mode, given=given):
                 with self.assertRaisesRegex(phase.Failure, 'producer_subject_unsupported'):
                     instance(scenario).render(mode, 1, producer_subject=given)
-        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K03-heap-limit'])
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03-heap-limit'])
         for command in ('prepare', 'run', 'collect', 'cleanup'):
             self.assertIn(f'{command}-k03-heap-cluster-trial', Path(phase.__file__).read_text())
 

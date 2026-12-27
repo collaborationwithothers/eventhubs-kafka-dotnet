@@ -1,20 +1,24 @@
 # K03 producer run
 
-`K03-producer` runs the [K03 producer subject](k03-producer-subject.md) five times in each of two phases and then judges the phase.
-The two phases differ only in the producer's memory limit.
-`.github/workflows/scenario.yml` offers it, as "Dispatch" describes.
+`K03-producer` and `K03-heap-limit` run the [K03 producer subject](k03-producer-subject.md) five times in each of two phases and then judge the phase.
+In `K03-producer` the two phases differ only in the producer's memory limit.
+In `K03-heap-limit` they differ only in the producer's .NET garbage collector (GC) heap hard limit.
+`.github/workflows/scenario.yml` offers `K03-producer`, as "Dispatch" describes. It does not offer `K03-heap-limit` yet.
 
-`K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
-The design is plan k03-producer-run (issue 982, revision 2).
+Both are harness names for inventory item K03, not new inventory items.
+The design is plan k03-producer-run (issue 982, revision 2); for `K03-heap-limit`, plan k03-heap-limit-run (issue 1024, revision 2), section 4.4.
 
 ## Phases
 
-| Phase | Producer memory limit |
-|---|---|
-| `C0` | 4096 MiB |
-| `C1` | 512 MiB |
+| Scenario | Phase | Producer memory limit | Queue limit (`queue.buffering.max.kbytes`) | Heap hard limit |
+|---|---|---|---|---|
+| `K03-producer` | `C0` | 4096 MiB | baseline | the runtime's default |
+| `K03-producer` | `C1` | 512 MiB | baseline | the runtime's default |
+| `K03-heap-limit` | `C0` | 512 MiB | 217088 | the runtime's default |
+| `K03-heap-limit` | `C1` | 512 MiB | 217088 | 47 percent |
 
-Both limits are the values of `scenarios/K03-producer/scenario.yaml`, and a test compares them with the run module's.
+The values are those of each scenario's `scenario.yaml`, and a test compares them with the run module's.
+The run ID is `<lowercase scenario>-<run id>-<run attempt>`.
 
 ## Dispatch
 
@@ -44,6 +48,7 @@ A policy can then remain until the next run resets the namespace; Hari accepted 
 ## Repeats
 
 `phase.py run-repeats` sends this scenario to `infra/scripts/phase/k03_producer_run.py`.
+It sends `K03-heap-limit` there too, with the same sequence, grant wait, budget, records and cleanup.
 The module reuses the policy, polling, pod and cleanup steps of the [producer smoke](k03-producer-smoke.md).
 It runs repeats 1 to 5 in order, each as an `after_warmup` trial: the delivery to Event Hubs is blocked after the producer's warm-up.
 No repeat is replaced or retried.
@@ -98,5 +103,5 @@ It exits 1 when the phase is not `complete_valid`.
 
 ## Rehearsal
 
-[Rehearsal](rehearsal.md), "The K03 producer rehearsal", describes the local run.
+[Rehearsal](rehearsal.md), "The K03 producer rehearsal" and "The K03 heap-limit rehearsal", describes the local run.
 It is never evidence.

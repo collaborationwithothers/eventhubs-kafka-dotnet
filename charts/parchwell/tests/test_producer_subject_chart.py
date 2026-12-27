@@ -79,9 +79,6 @@ def heap_refusals():
     values = heap_case()
     values['runtime']['phase'] = 'C1'
     yield values
-    values = judge_case()  # a well-formed judge Job, which K03-heap-limit does not have
-    values['scenario_id'] = 'K03-heap-limit'
-    yield values
     for key, value in (('queue_limit_kbytes', 229376), ('heap_limit_percent', 49)):
         values = case()
         values['runtime']['producer_subject'][key] = value
@@ -201,6 +198,43 @@ def verify_judge(document, values):
     assert given['ProducerSubjectJudge__JobName'] == ('value', name)
 
 
+def heap_judge_case(configuration='C0'):
+    """The judge Job of K03-heap-limit: K03-producer's, under its own scenario ID and run ID."""
+    values = judge_case(configuration)
+    values['scenario_id'] = 'K03-heap-limit'
+    values['runtime']['run_id'] = 'k03-heap-limit-1-1'
+    return values
+
+
+def verify_heap_judge(configuration):
+    """It differs from K03-producer's judge Job only in names and scenario ID."""
+    values = heap_judge_case(configuration)
+    other = judge_case(configuration)
+    with tempfile.TemporaryDirectory() as temporary:
+        mine = render(Path(temporary), 'heap-judge', values)
+        theirs = render(Path(temporary), 'producer-judge', other)
+    assert mine.returncode == theirs.returncode == 0, (mine.stderr, theirs.stderr)
+    expected = theirs.stdout.replace(other['runtime']['run_id'], values['runtime']['run_id']).replace('K03-producer', 'K03-heap-limit')
+    assert expected != theirs.stdout
+    assert jobs_of(mine.stdout) == jobs_of(expected)
+    assert jobs_of(mine.stdout)[0]['metadata']['name'] == f'k03-heap-limit-1-1-{configuration.lower()}-judge'
+
+
+def heap_judge_refusals():
+    values = heap_judge_case()
+    values['runtime']['repeat'] = 1
+    yield values
+    values = heap_judge_case()
+    values['runtime']['producer_subject'] = heap_case()['runtime']['producer_subject']
+    yield values
+    values = heap_judge_case()
+    del values['runtime']['producer_subject_repeats']
+    yield values
+    values = heap_case()
+    values['runtime']['producer_subject_repeats'] = judge_case()['runtime']['producer_subject_repeats']
+    yield values
+
+
 def judge_refusals():
     values = judge_case()
     del values['runtime']['producer_subject_repeats']
@@ -282,6 +316,8 @@ def main():
             output.write_text(rendered.stdout)
             checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
+        for configuration in ('C0', 'C1'):
+            verify_heap_judge(configuration)
         for index, values in enumerate((heap_case(), heap_case(percent=None), heap_case(queue=65536, percent=10),
                                         heap_case(queue=1048576, percent=90, repeat=31))):
             rendered = render(directory, f'heap-{index}', values)
@@ -291,7 +327,7 @@ def main():
             output.write_text(rendered.stdout)
             checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
-        for index, values in enumerate([*refusals(), *judge_refusals(), *heap_refusals()]):
+        for index, values in enumerate([*refusals(), *judge_refusals(), *heap_refusals(), *heap_judge_refusals()]):
             rendered = render(directory, f'refused-{index}', values)
             assert rendered.returncode != 0, index
             assert not rendered.stdout.strip(), index

@@ -217,12 +217,14 @@ def idle_observation_judge_host_acceptance(td, verifier_publish):
 def producer_subject_host_acceptance(td, loadgen_publish):
     # Both containers' rendered settings pass the worker's own check, started as the chart starts each of them.
     from test_producer_subject_chart import case, heap_case
+    lowered = heap_case(queue=217088, percent=47)  # K03-heap-limit C1; the case before it below is its C0
+    lowered['configuration_id'] = lowered['runtime']['phase'] = 'C1'
     executable = [str(loadgen_publish / 'Parchwell.LoadGen'), '--validate-k03-producer-subject-configuration']
     library = ['dotnet', str(loadgen_publish / 'Parchwell.LoadGen.dll'), '--validate-k03-producer-subject-configuration']
     expected = b'{"k03_producer_subject_configuration_valid":true}\n'
     broken = None
     for index, values in enumerate((case(512, 'after_warmup', 'C0'), case(4096, 'from_start', 'C1'), heap_case(),
-                                    heap_case(queue=212992, percent=None))):
+                                    heap_case(queue=212992, percent=None), heap_case(queue=217088, percent=None), lowered)):
         fixture = td / f'subject-{index}.yaml'
         with_case(values, fixture)
         out = td / f'subject-{index}.rendered.yaml'
@@ -240,18 +242,18 @@ def producer_subject_host_acceptance(td, loadgen_publish):
     del broken['ProducerSubject__PodUid']
     proc = bounded(60, library, td / 'subject-missing.host.out', host_environment(broken, td))
     assert proc.returncode == 1 and 'k03_producer_subject_configuration_invalid:InvalidOperationException:k03_producer_subject_configuration_invalid:PodUid scenario_id=unknown run_id=unknown' in proc.stderr, proc.stderr
-    print('producer subject host checks passed: 8 rendered container environments, 1 missing-setting regression')
+    print('producer subject host checks passed: 12 rendered container environments, 1 missing-setting regression')
 
 
 def producer_subject_judge_host_acceptance(td, verifier_publish):
     # The judge Job's rendered settings pass the published verifier's own check.
-    from test_producer_subject_chart import judge_case
+    from test_producer_subject_chart import heap_judge_case, judge_case
     host = ['dotnet', str(verifier_publish / 'Parchwell.Verifier.dll'), '--validate-producer-subject-judge-configuration']
     expected = b'{"producer_subject_judge_configuration_valid":true}\n'
     broken = None
-    for configuration in ('C0', 'C1'):
+    for configuration, values in [(name, case(name)) for case in (judge_case, heap_judge_case) for name in ('C0', 'C1')]:
         fixture = td / f'subject-judge-{configuration}.yaml'
-        with_case(judge_case(configuration), fixture)
+        with_case(values, fixture)
         out = td / f'subject-judge-{configuration}.rendered.yaml'
         proc = bounded(120, ['helm', 'template', 'synthetic', str(CHART), '--namespace', 'parchwell', '-f', str(fixture)], out)
         assert proc.returncode == 0, proc.stderr
@@ -269,7 +271,7 @@ def producer_subject_judge_host_acceptance(td, verifier_publish):
     del broken['ProducerSubjectJudge__PodUid']
     proc = bounded(60, host, td / 'subject-judge-missing.host.out', broken)
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
-    print('producer subject judge host checks passed: 2 rendered environments, 1 missing-setting regression')
+    print('producer subject judge host checks passed: 4 rendered environments, 1 missing-setting regression')
 
 
 def main():

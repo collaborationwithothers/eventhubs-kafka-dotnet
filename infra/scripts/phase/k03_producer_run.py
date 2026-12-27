@@ -1,11 +1,13 @@
-"""The K03-producer scenario run: five repeats of the producer subject at one memory limit, with its delivery to Event Hubs stalled.
+"""The K03-producer and K03-heap-limit scenario runs: five repeats of the producer subject, with its delivery to Event Hubs stalled.
 
 Each repeat is an `after_warmup` trial of the producer smoke (k03_producer_smoke.py), which this module extends for the trial's policy,
 polling, pod reads and cleanup. It reads no journal: the phase judge in the verifier does that. What the judge cannot see, the pod's end
 and the policy's state, this module records per repeat and hands to the judge Job. It gives no ending and no verdict.
 
-C0 and C1 differ only in the producer container's memory limit. The sequence, the role grant wait and the records are set by plan
-k03-producer-run (issue 982, revision 2), sections 3D.1 to 3D.3; docs/operations/k03-producer-run.md describes them.
+In K03-producer, C0 and C1 differ only in the producer container's memory limit. In K03-heap-limit, they differ only in the producer's
+.NET garbage collector (GC) heap hard limit. The sequence, the role grant wait and the records are the same for both scenarios and are
+set by plan k03-producer-run (issue 982, revision 2), sections 3D.1 to 3D.3; the K03-heap-limit values are set by plan
+k03-heap-limit-run (issue 1024, revision 2), section 4.4. docs/operations/k03-producer-run.md describes them.
 """
 import importlib.util
 import json
@@ -27,8 +29,14 @@ def load_smoke():
 smoke = load_smoke()
 
 STALL_MODE = "after_warmup"
-# The producer container's memory limit of each configuration; a test compares these with scenarios/K03-producer/scenario.yaml.
-LIMITS = {"C0": 4096, "C1": 512}
+# The chart's `runtime.producer_subject` of each scenario and configuration; a test compares these with both scenario.yaml files.
+# A null heap limit is the runtime's default: the producer then has no heap limit variable.
+SUBJECTS = {
+    "K03-producer": {"C0": {"memory_limit_mib": 4096, "stall_mode": STALL_MODE},
+                     "C1": {"memory_limit_mib": 512, "stall_mode": STALL_MODE}},
+    "K03-heap-limit": {
+        "C0": {"memory_limit_mib": 512, "stall_mode": STALL_MODE, "queue_limit_kbytes": 217088, "heap_limit_percent": None},
+        "C1": {"memory_limit_mib": 512, "stall_mode": STALL_MODE, "queue_limit_kbytes": 217088, "heap_limit_percent": 47}}}
 REPEATS = (1, 2, 3, 4, 5)
 # A policy value, not a measurement: each phase creates its own Data Sender grant, and Azure documents that a role assignment can take
 # up to 10 minutes to take effect (plan 3D.2, source P8).
@@ -67,7 +75,7 @@ def repeat_evidence(modes):
 
 
 class Run(smoke.Smoke):
-    """The five repeats of one K03-producer phase, with the smoke's trial steps."""
+    """The five repeats of one phase of either scenario, with the smoke's trial steps."""
 
     def run(self, repeats=REPEATS, grant_wait_seconds=GRANT_WAIT_SECONDS):
         """Run the phase's repeats in order and save each before the next starts. Returns 1 when any repeat was not observed.
@@ -96,9 +104,14 @@ class Run(smoke.Smoke):
             observed.append(trial["outcome"] == "observed")
         return int(not all(observed))
 
+    def subject(self, trial):
+        """The chart's `runtime.producer_subject`: the same for every repeat of a phase."""
+        phase = self.p.read("phase.json")
+        return dict(SUBJECTS[phase["scenario"]][phase["configuration"]])
+
     def new_trial(self, number, phase):
         trial = dict.fromkeys(smoke.TRIAL_SHAPE)
-        trial.update(trial=number, stall_mode=STALL_MODE, memory_limit_mib=LIMITS[phase["configuration"]], outcome="not_attempted",
+        trial.update(trial=number, stall_mode=STALL_MODE, memory_limit_mib=SUBJECTS[phase["scenario"]][phase["configuration"]]["memory_limit_mib"], outcome="not_attempted",
                      job=self.job_name(phase, number))
         return trial
 

@@ -25,18 +25,20 @@ SPEC.loader.exec_module(run_module)
 smoke_module = run_module.smoke
 
 RUN = 'k03-producer-7-1'
+HEAP_RUN = 'k03-heap-limit-7-1'
 
 
-def jobs(configuration='C0'):
-    return [f'{RUN}-{configuration.lower()}-r{number}-producer-subject' for number in (1, 2, 3, 4, 5)]
+def jobs(configuration='C0', run=RUN):
+    return [f'{run}-{configuration.lower()}-r{number}-producer-subject' for number in (1, 2, 3, 4, 5)]
 
 
 class RunCluster(smoke_tests.Cluster):
     """The smoke's scripted runner for five repeats of either configuration."""
 
-    def __init__(self, private, artifacts, configuration):
+    def __init__(self, private, artifacts, configuration, run_id=RUN):
         super().__init__(private, artifacts)
         self.configuration = configuration
+        self.run_id = run_id
 
     def run(self, args, seconds, output=None, maximum=None):
         args = [str(item) for item in args]
@@ -44,7 +46,7 @@ class RunCluster(smoke_tests.Cluster):
             return super().run(args, seconds, output=output, maximum=maximum)
         self.commands.append((self.now, 'render', args))
         values = json.loads(Path(args[5]).read_text())['runtime']
-        job = f"{RUN}-{self.configuration.lower()}-r{values['repeat']}-producer-subject"
+        job = f"{self.run_id}-{self.configuration.lower()}-r{values['repeat']}-producer-subject"
         Path(output).write_text(f'apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: "{job}"\nspec:\n  activeDeadlineSeconds: 900\n')
         return 0
 
@@ -59,6 +61,8 @@ class RunCluster(smoke_tests.Cluster):
 
 class RunCase(unittest.TestCase):
     configuration = 'C0'
+    scenario = 'K03-producer'
+    run_id = RUN
 
     def setUp(self):
         self.temp = smoke_tests.tempfile.TemporaryDirectory()
@@ -67,13 +71,13 @@ class RunCase(unittest.TestCase):
         self.private, self.artifacts = root / 'private', root / 'artifacts'
         self.private.mkdir()
         self.artifacts.mkdir()
-        smoke_tests.write_inputs(self.private, self.artifacts, RUN)
-        self.rewrite_phase(configuration=self.configuration, phase=self.configuration)
-        environment = patch.dict(os.environ, {'PARCHWELL_PRIVATE_DIRECTORY': str(self.private), 'PARCHWELL_SCENARIO': 'K03-producer',
+        smoke_tests.write_inputs(self.private, self.artifacts, self.run_id)
+        self.rewrite_phase(scenario=self.scenario, configuration=self.configuration, phase=self.configuration)
+        environment = patch.dict(os.environ, {'PARCHWELL_PRIVATE_DIRECTORY': str(self.private), 'PARCHWELL_SCENARIO': self.scenario,
                                               'PARCHWELL_ARTIFACT_DIRECTORY': str(self.artifacts), 'PARCHWELL_REPOSITORY': str(REPO)})
         environment.start()
         self.addCleanup(environment.stop)
-        self.cluster = RunCluster(self.private, self.artifacts, self.configuration)
+        self.cluster = RunCluster(self.private, self.artifacts, self.configuration, self.run_id)
         self.instance = phase.Phase()
         self.instance.run = self.cluster.run
         self.run_ = self.module_run()
@@ -117,9 +121,19 @@ class RepeatTests(RunCase):
         self.assertEqual([True] * 5, [record['producer_subject']['observed'] for record in self.records()])
 
     def test_u1_the_limits_are_the_scenario_file_limits(self):
-        declared = yaml.safe_load((REPO / 'scenarios/K03-producer/scenario.yaml').read_text())['producer_subject']
-        self.assertEqual(run_module.STALL_MODE, declared['stall_mode'])
-        self.assertEqual(run_module.LIMITS, {name: item['memory_limit_mib'] for name, item in declared['configurations'].items()})
+        self.assertEqual({'K03-producer', 'K03-heap-limit'}, set(run_module.SUBJECTS))
+        for scenario, table in run_module.SUBJECTS.items():
+            with self.subTest(scenario=scenario):
+                document = yaml.safe_load((REPO / f'scenarios/{scenario}/scenario.yaml').read_text())
+                declared = document['producer_subject']
+                expected = {}
+                for name, item in declared['configurations'].items():
+                    expected[name] = {'memory_limit_mib': item['memory_limit_mib'], 'stall_mode': declared['stall_mode']}
+                    if 'configurations' in document and scenario == 'K03-heap-limit':
+                        expected[name].update(
+                            queue_limit_kbytes=document['configurations'][name]['LoadGenProducer']['queue.buffering.max.kbytes'],
+                            heap_limit_percent=item.get('heap_limit_percent'))
+                self.assertEqual(expected, table)
 
     def test_a_killed_producer_is_recorded_failed_and_still_observed(self):
         self.cluster.endings = {jobs()[0]: ('Failed', 'OOMKilled', 137)}
@@ -204,6 +218,59 @@ class FailureTests(RunCase):
         self.assertEqual([run_module.evidence_of(number) for number in (1, 2, 3, 4, 5)], given)
 
 
+class HeapRunCase(RunCase):
+    scenario = 'K03-heap-limit'
+    run_id = HEAP_RUN
+    values_of_configuration = {'memory_limit_mib': 512, 'stall_mode': 'after_warmup', 'queue_limit_kbytes': 217088}
+    percent = {}
+
+    def check(self):
+        self.assertEqual(0, self.instance.run_repeats())
+        records = self.records()
+        self.assertEqual(jobs(self.configuration, HEAP_RUN), [record['job'] for record in records])
+        values = [json.loads((self.private / f'values-{job}.json').read_text())['runtime'] for job in jobs(self.configuration, HEAP_RUN)]
+        self.assertEqual([{**self.values_of_configuration, **self.percent}] * 5, [item['producer_subject'] for item in values])
+        given = json.loads(self.instance.values('judge', None)['runtime']['producer_subject_repeats'])
+        self.assertEqual([record['producer_subject'] for record in records], given)
+
+    def setUp(self):
+        super().setUp()
+        # `run-repeats` builds its own run module, so the fake clock is set on the class it loads.
+        loaded = self.instance.k03_producer_run()
+        clock = patch.object(self.instance, 'k03_producer_run', return_value=loaded)
+        clock.start()
+        self.addCleanup(clock.stop)
+        for name, value in (('monotonic', lambda run: self.cluster.now),
+                            ('sleep', lambda run, seconds: setattr(self.cluster, 'now', self.cluster.now + max(0, seconds)))):
+            patcher = patch.object(loaded.Run, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class HeapDefaultTests(HeapRunCase):
+    def test_u1_c0_runs_five_repeats_with_no_heap_limit(self):
+        self.check()
+
+
+class HeapLoweredTests(HeapRunCase):
+    configuration = 'C1'
+    percent = {'heap_limit_percent': 47}
+
+    def test_u1_c1_runs_five_repeats_with_the_lowered_heap_limit_in_the_same_order(self):
+        self.check()
+        expected = ['render', 'job_apply', 'pods', 'pods', 'policy_apply', 'policy_confirm', 'wait-job', 'collect-job', 'policy_delete',
+                    'policy_gone', 'job_delete', 'pods']
+        self.assertEqual([expected] * 5, self.repeats_of_steps())
+
+    def test_u1_repeat_1_starts_after_the_grant_wait(self):
+        self.check()
+        self.assertEqual(600, self.when('render')[0])
+
+    def test_u2_the_workload_delete_removes_the_policies_of_this_run(self):
+        self.assertEqual(0, self.instance.delete_workload())
+        self.assertEqual(['policy_delete', 'policy_gone', 'job_delete'], [name for _, name, _ in self.cluster.commands])
+
+
 class CleanupTests(RunCase):
     def delete_workload(self):
         return self.instance.delete_workload()
@@ -228,8 +295,9 @@ class CleanupTests(RunCase):
         self.assertEqual(0, self.delete_workload())
         self.assertEqual(['job_delete'], [name for _, name, _ in self.cluster.commands])
 
-    def test_u3_the_cleanup_accepts_both_run_id_prefixes(self):
-        for run_id, code in (('k03p-1-1', 0), ('k03-producer-1-1', 0), ('k03-1-1', 1)):
+    def test_u3_the_cleanup_accepts_each_run_id_prefix(self):
+        for run_id, code in (('k03p-1-1', 0), ('k03h-1-1', 0), ('k03-producer-1-1', 0), ('k03-heap-limit-1-1', 0),
+                             ('k03-heap-1-1', 1), ('k03-1-1', 1)):
             with self.subTest(run_id=run_id):
                 self.assertEqual(code, self.run_.cleanup(run_id))
 
