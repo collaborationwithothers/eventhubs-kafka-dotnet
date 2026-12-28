@@ -56,7 +56,7 @@ Do not open `private/` before `score`. It holds which run was the specialist's.
 | `severities`, `serious`, `serious_means` | The levels, which of them count, and how a judge decides |
 | `finding_pattern`, `clean_pattern` | The line that starts a finding, and the line of a report with none. The scripts count findings with these. Try them on real reports first: a reviewer may put a backtick or a bold mark before the severity. A report that matches neither stops the trial. So does a line that begins with a severity but does not match, until you correct the pattern or list the line in `not-findings.json` |
 | `ordinary_scope`, `specialist_scope`, `report_format`, `review_prompt` | What each review is told. The two tasks differ only in the scope. `review_prompt` may name your own template in place of [prompts/review.md](prompts/review.md) |
-| `tests` | Named test commands for `prove`, with patterns that find failed tests and the number of tests run. Leave it out to skip `prove` |
+| `tests` | Named test commands for `prove`, with patterns that find failed tests and the number of tests run. The command must go on to the last test after one has failed, so use `make -k` and no option such as `-f` or `-x`. A run that stops early proves nothing. Leave `tests` out to skip `prove` |
 | `reviewer`, `writer`, `prover`, `judges` | The roles, below. The writer and the judges must come from another vendor than the reviewer. With `"judges": []` the owner settles every claim |
 
 ### Roles
@@ -89,13 +89,15 @@ Some subscriptions let only an app's own subagents sign in. Set `"run_as": "suba
 1. `next <folder>` prints one line per review. Give each subagent exactly its line and nothing else. The lines do not show which is the specialist.
 2. When it answers DONE, run `import-review <folder> <copy> <transcript file>`. For a subagent that broke off for good, add `--ended`, and leave the transcript out if there is none. For a copy that was never launched, give `--unused` instead of a transcript. `score` waits until every copy is settled, so that no cost is left out.
 
-This is weaker than the seal. The subagent's shell is locked, but its other reads are only checked afterwards in the transcript, and what it was given at its start is not checked at all. The check finds an honest model that strays. It cannot find one that hides what its shell command reads. The report says how many reviews ran this way.
+This is weaker than the seal. The subagent is told to run its shell commands through a lock. Whether it did, and what else it read, is only checked afterwards in the transcript. What it was given at its start is not checked at all. The check finds an honest model that strays. It cannot find one that hides what its shell command reads. The report says how many reviews ran this way.
+
+**Use it only for changes from people you trust.** Text hidden in a past change, its specification or another file of the repository could tell the reviewer to do something else. The seal limits what a sealed reviewer can open, change and reach, whatever it is told. A subagent has your session's tools and permissions, and a check afterwards undoes nothing. `freeze` therefore refuses subagents until you set `"authors_trusted": true` for the reviewer. Nothing can check that statement for you. Without that trust, use a sealed reviewer.
 
 ## Limits
 
 - The rule counts defects that some review found. A defect that all three missed stays unseen.
 - The splitting rule for findings is checked by script, but whether two findings are the same fault is the writer's judgement. That is why the owner looks at a sample.
-- A break that stops a test file from loading can look like a test that noticed it. The scripts see this only when fewer tests are counted than before. A `failure_pattern` that matches failed assertions but not loading errors rules it out.
+- A break that stops a test file from loading can look like a test that noticed it. The scripts see this only when fewer tests are counted than before. A `failure_pattern` that matches failed assertions but not loading errors rules it out, as long as no test fails before the break. If one does, use a pattern that matches both, or a break that cannot be loaded can look like one that no test noticed.
 - Two judges can share a mistake. Only a disagreement that could move the score reaches the owner.
 - The person who runs the trial could cheat. The published record makes a changed rule visible, not impossible.
 

@@ -28,7 +28,7 @@
    "role": {"readable": ["~/.cache/my-packages"], "timeout_seconds": 900}
   }
  },
- "reviewer": {"vendor": "anthropic", "model": "name-of-the-model", "run_as": "subagent", "record": "claude", "expected_usd": 2,
+ "reviewer": {"vendor": "anthropic", "model": "name-of-the-model", "run_as": "subagent", "authors_trusted": false, "record": "claude", "expected_usd": 2,
               "price": {"input_tokens": 1, "cache_creation_input_tokens": 1, "cache_read_input_tokens": 1, "output_tokens": 1}},
  "writer": {"vendor": "google", "model": "name-of-the-model", "record": "agy",
             "command": ["agy", "--no-server", "--model", "{model}", "--new-project", "--output-format", "stream-json", "--print-timeout", "25m", "-p", "{prompt}"],

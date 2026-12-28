@@ -78,8 +78,16 @@ def prove_change(source, proposal, tests, folder, forbidden=()):
             clone_folder(source, copy)
             problem = apply_edits(copy, control["edits"])
             result = dict(problem=problem) if problem else run_tests(copy, tests[name], folder / ("control-%d.log" % number), forbidden)
-            broke_off = result.get("count", 0) < base[name]["count"]
-            controls[name] = controls.get(name, False) or not broke_off and bool(result.get("failures", set()) - base[name]["failures"])
+            if "problem" in result:
+                fault = "the control break gave no answer: " + result["problem"]
+            elif result["count"] < base[name]["count"]:
+                fault = "only %d of %d tests were counted with the control break in place. Either it stopped tests from loading, and a smaller one is needed, " \
+                        "or the test command stops after a failed test, and its setting must be corrected" % (result["count"], base[name]["count"])
+            elif not result["failures"] - base[name]["failures"]:
+                fault = "these tests also missed a control break in behaviour they should cover"
+            else:
+                fault = None
+            controls[name] = controls.get(name, fault) and fault  # one control that was noticed is enough
     results = []
     for number, proof in enumerate(proposal["proofs"]):
         done = dict(defect=proof["defect"], type=proof["type"], why=proof.get("why", ""), edits=proof.get("edits", []), files=proof.get("files", []))
@@ -122,8 +130,8 @@ def prove_change(source, proposal, tests, folder, forbidden=()):
             done.update(outcome="failed to run", detail="only %d of %d tests ran, or the run broke off" % (result["count"], base[name]["count"]))
         elif new:
             done.update(outcome="noticed", detail="failed: " + "; ".join(new)[:400])
-        elif not controls.get(name):
-            done.update(outcome="proves nothing", detail="these tests also missed a control break in behaviour they should cover")
+        elif controls.get(name, "no control break was given for these tests"):
+            done.update(outcome="proves nothing", detail=controls.get(name, "no control break was given for these tests"))
         else:
             done.update(outcome="unnoticed", detail="%d tests ran and none failed because of it" % result["count"])
     return results

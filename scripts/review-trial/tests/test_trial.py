@@ -587,6 +587,7 @@ class ProveTests(Base):
         results = prove.prove_change(source, dict(proofs=[dict(defect="d", tests="unit", **p) for p in proofs], controls=add if controls is None else controls),
                                      dict(unit=unit), self.folder / "runs")
         self.assertEqual(APP, (source / "app.py").read_text())
+        self.details = [r.get("detail") for r in results]
         return [r["outcome"] for r in results]
 
     def test_outcomes(self):
@@ -623,6 +624,23 @@ class ProveTests(Base):
     # A control that no test notices means these tests cannot show anything.
     def test_a_missed_control_makes_the_breaks_worthless(self):
         self.assertEqual(["proves nothing"], self.run_proofs([dict(type="break", edits=[LIMIT])], controls=[dict(tests="unit", edits=[LIMIT])]))
+
+    # Whoever reads the reason must look in the right place: at the test command, at the control's edit, or at the tests.
+    def test_a_failed_control_says_why(self):
+        two = TEST + "    def test_more(self):\n        self.assertEqual(5, app.add(2, 3))\n"
+        noticed, missed, unmade = (dict(tests="unit", edits=[edit]) for edit in (dict(file="app.py", old="a + b", new="a - b"), LIMIT, dict(file="app.py", old="missing", new="x")))
+        stops = dict(tests=two, command=[sys.executable, "-B", "-m", "unittest", "-v", "-f"])
+        for controls, more, outcome, detail in (
+                ([noticed], stops, "proves nothing", "^only 1 of 2 tests were counted with the control break in place. .* or the test command stops after a failed test"),
+                ([missed], {}, "proves nothing", "^these tests also missed a control break"), ([unmade], {}, "proves nothing", "^the control break gave no answer: the old text occurs 0 times"),
+                ([], {}, "proves nothing", "^no control break was given"),
+                ([missed], dict(tests=two.replace("5, app", "6, app")), "proves nothing", "^these tests also missed a control break"),  # one test fails without any break
+                ([noticed, missed], {}, "unnoticed", "^1 tests ran"), ([missed, noticed], {}, "unnoticed", "^1 tests ran")):
+            with self.subTest(detail):
+                self.assertEqual([outcome], self.run_proofs([dict(type="break", edits=[LIMIT])], controls=controls, **more))
+                self.assertRegex(self.details[0], detail)
+            shutil.rmtree(self.folder / "code")
+            shutil.rmtree(self.folder / "runs")
 
     def test_tests_that_do_not_run_prove_nothing(self):
         self.assertEqual(["not run"], self.run_proofs([dict(type="break", edits=[LIMIT])], command=[sys.executable, "-c", "print('Ran 0')"]))
@@ -785,6 +803,53 @@ class WholeTrialTests(Base):
                     self.do("freeze")
                 (self.trial / "settings.json").write_text(before)
 
+    # A subagent is not sealed, so only the plain word of the owner lets it read a change.
+    def test_subagents_need_trusted_authors(self):
+        self.make(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.do("draw")
+        for value in (None, False, "false", "true", 1):
+            self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=value))
+            with self.subTest(value), self.assertRaisesRegex(TrialError, "authors_trusted to true only if you trust everyone"):
+                self.do("freeze")
+        self.edit("settings.json", lambda settings: settings["reviewer"].pop("authors_trusted"))
+        with self.assertRaisesRegex(TrialError, "authors_trusted"):
+            self.do("freeze")
+        self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=True))
+        self.do("freeze")
+        self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=False))
+        with self.assertRaisesRegex(TrialError, "changed since the freeze"):
+            self.do("next")
+        with self.assertRaisesRegex(TrialError, "authors_trusted"):
+            self.do("freeze", "the second time")
+
+    # A misspelt or missing run_as must not open a way round that check, and no other role may skip its self-test with it.
+    def test_only_a_reviewer_frozen_as_a_subagent_runs_as_one(self):
+        self.make()
+        self.do("draw")
+        before = (self.trial / "settings.json").read_text()
+        for name, change in {"reviewer": lambda v: v["reviewer"].update(run_as="subagents"), "writer": lambda v: v["writer"].update(run_as="subagent"),
+                             "prover": lambda v: v["prover"].update(run_as="subagent"), "judge 2": lambda v: v["judges"][1].update(run_as="subagent"),
+                             "tests unit": lambda v: v["tests"]["unit"]["role"].update(run_as="subagent")}.items():
+            self.edit("settings.json", change)
+            with self.subTest(name), self.assertRaisesRegex(TrialError, "^%s cannot have run_as" % name):
+                self.do("freeze")
+            (self.trial / "settings.json").write_text(before)
+        self.do("freeze")
+        for command, more in (("next", ()), ("import_review", ("c1", None))):
+            with self.subTest(command), self.assertRaisesRegex(TrialError, "does not run as a subagent: use `review`"):
+                self.do(command, *more)
+
+    # The prover gets one repeat with the reason. If its control fails again, whoever runs the trial sees why.
+    def test_a_failed_control_is_told_and_repeated_once(self):
+        for name, wanted in (("careless", r"Proofs: unnoticed 1\.$"), ("stubborn", r"Proofs: proves nothing 1\. Without a result: .*these tests also missed a control break")):
+            with self.subTest(name):
+                self.folder = Path(tempfile.mkdtemp()).resolve()
+                self.addCleanup(shutil.rmtree, self.folder, True)
+                self.start(changes=1, prover=role(name, "two"))
+                self.do("review")
+                self.do("write")
+                self.assertRegex(self.do("prove"), wanted)
+
     def test_impossible_amounts_are_refused(self):
         self.make()
         before = (self.trial / "settings.json").read_text()
@@ -929,6 +994,11 @@ class WholeTrialTests(Base):
         self.settle()
         self.do("checkpoint")
         self.assertEqual(["kept from before: 3 reviews"], program.Trial(self.trial).redo(()))
+        trial = program.Trial(self.trial)
+        next(iter(trial.state["changes"].values()))["runs"]["S"] = dict(leaks=1)  # thrown away, so nothing of it is kept
+        self.assertEqual(["kept from before: 2 reviews"], trial.redo(()))
+        trial.state["order"].remove(next(iter(trial.state["changes"])))  # dropped, so its reviews are not used
+        self.assertEqual([], trial.redo(()))
 
     # Each leak and each failure is paid for, so a specialist that needs a second run costs more.
     def test_discarded_reviews_are_part_of_what_a_reviewer_costs(self):
@@ -1187,7 +1257,7 @@ class WholeTrialTests(Base):
         self.assertEqual((0, []), (self.state()["spent"], self.state()["started"]))
 
     def test_a_broken_transcript_can_be_settled(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
         case = self.do("next").splitlines()[0].split(":")[0]
         transcript = self.folder / "t.jsonl"
         transcript.write_text('{"text": "%s/task.md"}\n{"type": "assi' % (self.trial / "cases" / case))
@@ -1387,7 +1457,7 @@ class WholeTrialTests(Base):
             self.do("owner_list")
 
     def test_subagent_reviews(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
         with self.assertRaisesRegex(TrialError, "use `next`"):
             self.do("review")
         clone = self.folder / "clone"
@@ -1450,7 +1520,7 @@ class WholeTrialTests(Base):
         self.assertEqual(1, len(json.loads((self.trial / "private/defects/1.json").read_text())["defects"]))
 
     def test_subagent_copies_stay_listed_when_the_cap_is_reached(self):
-        self.start(spending_cap_usd=5, reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.start(spending_cap_usd=5, reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
         lines = self.do("next").splitlines()
         self.assertEqual(4, len(lines))
         self.assertIn("no room for more until these are imported", lines[-1])
@@ -1469,7 +1539,7 @@ class WholeTrialTests(Base):
 
     # Killed right after its first save, an import must be there as a whole: run again, it may neither charge nor count a leak twice.
     def test_an_import_is_kept_whole_or_not_at_all(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
         first, second, third, fourth = [line.split(":")[0] for line in self.do("next").splitlines()][:4]
         transcript, real = self.folder / "t.jsonl", program.Trial.save
 
@@ -1499,7 +1569,7 @@ class WholeTrialTests(Base):
 
     # A dropped change's other copies may be running. Their cost must not disappear.
     def test_the_copies_of_a_dropped_change_are_settled_too(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
         self.do("next")
         trial = program.Trial(self.trial)
         case, (name, _) = next(iter(trial.state["open"].items()))
@@ -1549,7 +1619,7 @@ class WholeTrialTests(Base):
             with self.subTest(subagent):
                 self.folder = Path(tempfile.mkdtemp()).resolve()
                 self.addCleanup(shutil.rmtree, self.folder, True)
-                extra = dict(record="claude", run_as="subagent") if subagent else {}
+                extra = dict(record="claude", run_as="subagent", authors_trusted=True) if subagent else {}
                 self.start(spending_cap_usd=12, parallel=3, reviewer=role("reviewer", "one", expected_usd=2, **extra))
                 trial = program.Trial(self.trial)
                 for name, roles in zip(trial.state["order"], (("O1",), ("O1", "O2"))):

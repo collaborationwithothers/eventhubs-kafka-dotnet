@@ -31,18 +31,21 @@ elif role in ("writer", "forgetful"):
     used = {key for finding in findings for key in finding["defects"]}
     block(dict(findings=findings, defects=[dict(key=key, place="app.py:1", claim=line[3:], kind="missing test" if "test" in line else "wrong code")
                                            for line, key in keys.items() if key in used]))
-elif role in ("prover", "clumsy", "listed", "silent"):
+elif role in ("prover", "clumsy", "listed", "silent", "careless", "stubborn"):
     claims, plan = json.loads((folder / "claims.json").read_text()), json.loads((folder / "repo" / "plan.json").read_text())
     proofs = []
     for claim in claims:
         item = next(d for d in plan["defects"] if d["text"] in claim["claim"])
-        proofs.append(dict(defect=claim["id"], tests="unit", type="break", edits=[item["edit"] if role == "prover" or "did not work" in prompt else {**item["edit"], "new": "min(x, 10"}]) if "edit" in item else
+        proofs.append(dict(defect=claim["id"], tests="unit", type="break", edits=[item["edit"] if role in ("prover", "careless", "stubborn") or "did not work" in prompt else {**item["edit"], "new": "min(x, 10"}]) if "edit" in item else
                       dict(defect=claim["id"], type="source", evidence="app.py:1"))
     if role == "listed":  # a marker that is not a text
         proofs = [dict(defect=claim["id"], tests="unit", type="run", files=[dict(file="t.py", content="x")], marker=["m"]) for claim in claims]
     if role == "silent":
         proofs = [dict(defect=claim["id"], type="source", evidence=None) for claim in claims]
-    block(dict(proofs=proofs, controls=[dict(tests="unit", edits=[dict(file="app.py", old="return a + b", new="return a - b")])]))
+    control = dict(file="app.py", old="return a + b", new="return a - b")
+    if role == "stubborn" or role == "careless" and "did not work" not in prompt:  # no test covers this
+        control = dict(file="app.py", old="min(x, 10)", new="min(x, 98)")
+    block(dict(proofs=proofs, controls=[dict(tests="unit", edits=[control])]))
 elif role in ("judge", "strict", "broken", "mute"):
     answers = []
     for name, body in re.findall(r"^## (\S+)\n(.*?)(?=^## |\Z)", (folder / "claims.md").read_text(), re.S | re.M):

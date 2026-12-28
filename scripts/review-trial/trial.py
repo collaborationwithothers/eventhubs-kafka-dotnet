@@ -198,8 +198,15 @@ class Trial:
         self.check_plan()
         if drawn["plan"] != self.plan():
             raise TrialError("settings.json no longer fits the draw: " + ", ".join(sorted(k for k, v in self.plan().items() if v != drawn["plan"].get(k))))
+        test_roles = [("tests " + name, test.get("role", {})) for name, test in (s.get("tests") or {}).items()]
+        for name, role in self.model_roles() + test_roles:
+            if role.get("run_as") not in ((None, "subagent") if name == "reviewer" else (None,)):
+                raise TrialError('%s cannot have run_as %s. Only the reviewer can have it, and only as "subagent"' % (name, json.dumps(role["run_as"])))
         if s["reviewer"].get("run_as") == "subagent" and s["reviewer"].get("record") != "claude":
             raise TrialError("a subagent's review can be checked only from a Claude Code transcript: set reviewer.record to claude")
+        if s["reviewer"].get("run_as") == "subagent" and s["reviewer"].get("authors_trusted") is not True:
+            raise TrialError("a subagent is not sealed, so hostile text in a change could make it act with your session's permissions. Set reviewer.authors_trusted to true "
+                             "only if you trust everyone who wrote the candidates, their specifications and the rest of the repository at those commits. Otherwise use a sealed reviewer")
         for name, role in self.model_roles():
             if not role.get("vendor") or not role.get("model"):
                 raise TrialError("%s needs a vendor and a model" % name)
@@ -218,7 +225,7 @@ class Trial:
         if price is not None and not (isinstance(price, dict) and all(records.is_amount(price.get(name)) for name in wanted)):
             raise TrialError("reviewer.price needs an amount for each of: " + ", ".join(wanted))
         self.private.mkdir(exist_ok=True)  # or the self-test could not show that it is closed
-        for name, role in self.model_roles() + [("tests " + name, test.get("role", {})) for name, test in (s.get("tests") or {}).items()]:
+        for name, role in self.model_roles() + test_roles:
             if role.get("run_as") == "subagent":  # only its shell is locked, by `box`
                 role = dict(wrapper=role.get("wrapper"))
             try:
@@ -296,7 +303,7 @@ class Trial:
                 old = self.private / step / (name + ".json")
                 if old.exists():
                     old.rename(old.with_name("%s.before-freeze-%d" % (name, len(self.state["freezes"]) + 1)))
-        reviews = sum(bool(run.get("accepted")) for change in self.state["changes"].values() for run in change["runs"].values())
+        reviews = sum(bool(run.get("accepted")) for name in self.state["order"] if name in self.state["changes"] for run in self.change(name)["runs"].values())
         lines = ["kept from before: %d reviews" % reviews] if reviews else []
         if steps and kept:
             lines.append("kept from before, because the checkpoint fixed them: the %s of %s" % (", ".join(steps), ", ".join(kept)))
@@ -569,6 +576,7 @@ class Trial:
     def next(self):
         """Make the copies for the reviews that are still to run as subagents. Every launch prompt is the same but for its folder."""
         self.need_frozen()
+        self.need_subagents()
         self.need_neutral_folder()
         expected, running = self.settings["reviewer"]["expected_usd"], self.state.setdefault("open", {})
         note = None
@@ -601,8 +609,14 @@ class Trial:
             raise TrialError("run this session from an empty folder outside the repository and outside the trial's folder: "
                              "a subagent gets the rules, memory and recent commits of the folder it starts in")
 
+    def need_subagents(self):
+        """Without this, a trial frozen for a sealed reviewer could be run with subagents, and nobody would have said that its authors are trusted."""
+        if self.settings["reviewer"].get("run_as") != "subagent":
+            raise TrialError("this reviewer does not run as a subagent: use `review`")
+
     def import_review(self, case_name, transcript, ended=False, unused=False):
         self.need_frozen()
+        self.need_subagents()
         if case_name not in self.state.get("open", {}):
             raise TrialError("%s is not a copy that waits for its review. If it was imported before, it is settled" % case_name)
         name, role = self.state["open"][case_name]
@@ -889,7 +903,7 @@ class Trial:
                 for name in names for role in ROLES]
         discarded = {role: sum(change["runs"].get(role, {}).get("discarded_usd", 0) for change in self.state["changes"].values()) for role in ROLES}
         after = sum(run["protection"] != "seal" for run in runs)
-        note = "%d reviews ran sealed by the operating system. %d ran as subagents: their shell was locked, and their file reads were only checked afterwards. " \
+        note = "%d reviews ran sealed by the operating system. %d ran as subagents: they were told to lock their shell commands, and these commands and their file reads were only checked afterwards. " \
                "What a subagent is given at its start, such as personal rules or memory, is not in its transcript and was not checked." % (
             len(runs) - after, after)
         if self.settings["reviewer"].get("record", "plain") == "plain":
