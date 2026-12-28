@@ -527,7 +527,7 @@ section .github/workflows/dotnet-verification.yml lines 295-315
 section .github/workflows/dotnet-verification.yml lines 438-452
 section scripts/azure-trigger-gate.py lines 1-80
 section src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringCapture.cs lines 190-420
-section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs line 75
+section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 75-76
 section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 139-162
 section tests/Parchwell.Scenarios.Tests/ProducerSubjectDefinitionTests.cs lines 45-55
 section scripts/tests/test_review_reading.py symbol RealTableTests
