@@ -1,6 +1,6 @@
 # The code reviewer's exam
 
-This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained. A second set adds 20 past mistakes in .NET product code; the reviewer has no score on it yet.
+This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained. A second set adds 20 past mistakes in .NET product code; the reviewer caught 12 of them in its [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599).
 
 ## Files
 
@@ -71,14 +71,14 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
 
 `prepare --cases dotnet` uses the second set. It is a run of its own, with the same steps. Hari approves it like any other run.
 
-- **First, today's reviewer alone.** That is 20 reviews, with no `--skill`, `--model` or `--effort`. `prepare` refuses a changed version until this is done. Skip step 7. The page then gives the first score and a line of values for `SETS` in `exam.py`; put them there and link the page beside them.
-- **After that, a comparison.** Steps 1 to 8 apply. It needs 20 reviews, and 6 more for each case that differs.
+- **A comparison.** Steps 1 to 8 apply. It needs 20 reviews, and 6 more for each case that differs. The old version's result there, `DOTNET_MISSED`, comes from one run.
+- **When the old version has no score here.** This happens when Hari keeps a new version that was not run on these cases. Run that version alone first: 20 reviews, with no `--skill`, `--model` or `--effort`. `prepare` refuses a changed version until this is done. Skip step 7. The page then gives the first score and the values for `missed`, `serious` and `use`; put them at the top of `exam.py` and link the page beside them.
 - **It has no clean changes.** So it cannot show false alarms, and there is nothing for the checkers in step 5.
 - **Its page gives no odds of luck.** The estimates of the first set do not hold for 20 other cases.
 
 ## When a new version is kept
 
-The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The .NET values in `SETS` belong to the same version, so replace them in the same change. If the new version has no result on the .NET cases, set `missed`, `serious` and `use` back to `None`, and run its first score there. The old skill text is inside both archives, so a changed skill also needs a new version of each, which Hari approves.
+The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The .NET values, `DOTNET_MISSED`, `DOTNET_SERIOUS` and `DOTNET_USE`, belong to the same version, so replace them in the same change. If the new version has no result on the .NET cases, set all three to `None`, and run its first score there. The test of the stored .NET score in `test_exam.py` holds the same values, so update it too, or remove it while there is no score. The old skill text is inside both archives, so a changed skill also needs a new version of each, which Hari approves.
 
 ## How it was checked
 
@@ -87,4 +87,5 @@ The old version's result stands at the top of `exam.py`: round 2 of the first sc
 - **The validity check.** Of the 422 commands in the 158 reviews of the first score, it flags 3. All 3 stayed in their folders. Expect to read a few by hand in each run.
 - **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
 - **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
-- **Not checked:** a whole real comparison, from `prepare` to `page`, and any real run on the .NET cases.
+- **A real run on the .NET cases.** The [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599) went from `prepare` to `page` on 2026-12-28.
+- **Not checked:** a whole real comparison, from `prepare` through `again` to `page`, on either set.

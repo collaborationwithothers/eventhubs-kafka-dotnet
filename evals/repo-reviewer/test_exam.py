@@ -456,7 +456,18 @@ class Grades(unittest.TestCase):
 
 class DotnetCases(unittest.TestCase):
     """The second set: first the old version alone, then a comparison with the result it gave."""
+    NO_SCORE = {"missed": None, "serious": None, "use": None}  # as before the first score, and after a new version is kept without one
 
+    def test_the_stored_score_is_12_of_20_and_a_changed_reviewer_is_compared_with_it(self):
+        run = Run(cases="dotnet", effort="medium")
+        run.finish("one", lambda v, f, a: f not in (101, 103, 104, 105, 106, 107, 116, 117))
+        page = quiet(exam.page, run.run)
+        for text in ("No loss is confirmed", "0 cases were lost and 0 gained", "| 12 of 20 | 12 of 20 |", "| Of these, reported at P0 or P1 | 10 | ",
+                     "| Minutes | 1.5 | ", "| Input tokens read for the first time | 79,600 | ",
+                     "| Input tokens read again from the cache | 161,300 | ", "| Tokens written | 10,703 | "):
+            self.assertIn(text, page)
+
+    @mock.patch.dict(exam.SETS["dotnet"], NO_SCORE)
     def test_the_first_score_is_what_the_comparison_then_uses(self):
         run = Run(cases="dotnet")
         self.assertEqual({k["group"] for k in run.key.values()}, {"mistake"})
@@ -498,11 +509,13 @@ class DotnetCases(unittest.TestCase):
             run.finish("one", lambda v, f, a: f != 101)
             self.assertIn("No loss is confirmed", quiet(exam.page, run.run))
 
+    @mock.patch.dict(exam.SETS["dotnet"], NO_SCORE)
     def test_a_new_version_waits_for_the_first_score(self):
         for change in ({"skill": os.path.join(exam.HERE, "cases.md")}, {"model": "claude-sonnet-5-6"}, {"effort": "medium"}):
             with self.assertRaisesRegex(SystemExit, "run it first"):
                 Run(cases="dotnet", **change)
 
+    @mock.patch.dict(exam.SETS["dotnet"], NO_SCORE)
     def test_a_first_score_with_gaps_is_not_offered_for_use(self):
         for broken in (1, 20):
             run = Run(cases="dotnet")
