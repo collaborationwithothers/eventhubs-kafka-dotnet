@@ -23,7 +23,7 @@ internal static class ProfileReader
             validation.ThrowIfErrors();
             throw new InvalidOperationException("Unreachable");
         }
-        validation.TryFields(map, "", ["schema_version", "id", "seed", "tenants", "documents_per_burst", "payloads", "stages", "consumer"],
+        validation.TryFields(map, "", ["schema_version", "id", "seed", "tenants", "documents_per_burst", "payloads", "stages", "consumer", "target_partitions"],
             ["schema_version", "id", "seed", "tenants", "documents_per_burst", "payloads", "stages"]);
         var version = ReadVersion(validation, map);
         var id = validation.String(map, "id", "") ?? "";
@@ -42,8 +42,9 @@ internal static class ProfileReader
         var stages = ReadStages(validation, map.Fields.GetValueOrDefault("stages"));
         CheckStageTotals(validation, stages);
         var consumer = ReadConsumer(validation, map.Fields.GetValueOrDefault("consumer"));
+        var targetPartitions = ReadTargetPartitions(validation, map.Fields.GetValueOrDefault("target_partitions"));
         validation.ThrowIfErrors();
-        return new WorkloadProfile(version, id, seed, tenants, documents, payloads, stages, root.Location, consumer);
+        return new WorkloadProfile(version, id, seed, tenants, documents, payloads, stages, root.Location, consumer, targetPartitions);
     }
 
     // 60000 ms is the consumer worker's own upper bound for the processing delay (ConsumerProcessingPlan).
@@ -64,6 +65,28 @@ internal static class ProfileReader
             return null;
         }
         return new ConsumerProfile(delay);
+    }
+
+    // document-events has 32 partitions (infra/ephemeral/eventhubs.tf), so a target is 0 to 31.
+    private const int LastPartition = 31;
+
+    private static ImmutableArray<int>? ReadTargetPartitions(NodeValidation validation, InputNode? node)
+    {
+        if (node is null) return null;
+        var partitions = ImmutableArray.CreateBuilder<int>();
+        if (node is SequenceNode { Items.Length: >= 1 and <= LastPartition + 1 } sequence)
+        {
+            foreach (var item in sequence.Items)
+            {
+                if (item is ScalarNode { IsPlain: true } scalar && scalar.Value.Length > 0 && scalar.Value.All(char.IsAsciiDigit) &&
+                    int.TryParse(scalar.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var partition) &&
+                    partition <= LastPartition && !partitions.Contains(partition))
+                    partitions.Add(partition);
+            }
+            if (partitions.Count == sequence.Items.Length) return partitions.ToImmutable();
+        }
+        validation.Error(node, "target_partitions", "profile_target_partitions", "Expected 1 to 32 different plain integers from 0 to 31.");
+        return null;
     }
 
     private static int ReadVersion(NodeValidation validation, MapNode map)

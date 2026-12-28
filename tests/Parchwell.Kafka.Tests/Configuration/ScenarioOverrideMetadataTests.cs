@@ -15,7 +15,7 @@ public sealed class ScenarioOverrideMetadataTests
     {
         var settings = KafkaScenarioOverridePolicy.Settings;
 
-        Assert.Equal(25, settings.Length);
+        Assert.Equal(26, settings.Length);
         Assert.Collection(settings,
             setting => { AssertPolicyEntry(setting, "request.timeout.ms", 1, 900_000, "A01"); Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind); },
             setting => { AssertPolicyEntry(setting, "socket.timeout.ms", 10, 300_000, "A01"); Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind); },
@@ -46,6 +46,7 @@ public sealed class ScenarioOverrideMetadataTests
             },
             setting => AssertNewEntry(setting, "max.poll.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "C03", 1, 86_400_000),
             setting => AssertNewEntry(setting, "enable.auto.offset.store", KafkaScenarioOverrideValueKind.Boolean, KafkaClientRole.EnrichmentConsumer, "C10", 0, 1),
+            setting => AssertNewEntry(setting, "enable.auto.commit", KafkaScenarioOverrideValueKind.Boolean, KafkaClientRole.EnrichmentConsumer, "C09", 0, 1),
             setting =>
             {
                 Assert.Equal("debug", setting.Key);

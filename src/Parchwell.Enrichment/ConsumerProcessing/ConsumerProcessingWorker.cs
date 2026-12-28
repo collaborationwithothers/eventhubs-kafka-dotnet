@@ -105,7 +105,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 (_, committed) => Append(() => ConsumerRecordCodec.Commit(identity.PodName, rows, committed, clock.GetUtcNow())),
                 plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null,
                 // Only K02 records statistics rows and only K04 connections rows; K03's resource rows read the cgroup and the garbage collector on the timer.
-                plan.RecordsConnections ? (_, raw) => RecordConnections(raw)
+                plan.RecordsCommitStatistics ? (_, raw) => RecordCommitStatistics(raw)
+                    : plan.RecordsConnections ? (_, raw) => RecordConnections(raw)
                     : plan.ResourceIntervalMs is not null && identity.ScenarioId == "K02" ? (_, raw) => RecordStatistics(raw) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
@@ -357,6 +358,29 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             catch (Exception) { }
         }
 
+        // One commit_statistics row per callback before Close returns (ADR-022 Amendment 4, "Commit-statistics rows"). No failure reaches Consume.
+        void RecordCommitStatistics(string raw)
+        {
+            if (Volatile.Read(ref closeReturned)) return;
+            try { Append(() => ConsumerRecordCodec.CommitStatistics(identity!.PodName, rows, raw, clock.GetUtcNow())); }
+            catch (Exception) { }
+        }
+
+        // C09's explicit commit: one synchronous Commit of the processed message, then one row, before the next Consume (ADR-022 Amendment 4, "Explicit commit" and "Failed commit").
+        void CommitExplicitly(ConsumeResult<byte[], byte[]> message)
+        {
+            TopicPartitionOffset submitted = new(message.TopicPartition, message.Offset + 1);
+            KafkaException? rejected = null;
+            DateTimeOffset started = clock.GetUtcNow();
+            try { consumer!.Commit(message); }
+            catch (KafkaException exception) { rejected = exception; }
+            DateTimeOffset ended = clock.GetUtcNow();
+            Append(() => ConsumerRecordCodec.ExplicitCommit(identity!.PodName, rows, submitted, rejected, started, ended, clock.GetUtcNow()));
+            ThrowIfAppendFailed();
+            // A failed commit does not stop the member, except a fatal one, which ends it after its row is written.
+            if (rejected?.Error.IsFatal == true) throw rejected;
+        }
+
         // One connections row per statistics callback before Close returns (plan k04-dns-smoke 3A.5). As with statistics rows, no failure reaches Consume.
         void RecordConnections(string raw)
         {
@@ -499,7 +523,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             Append(() => ConsumerRecordCodec.Processed(identity!.PodName, rows, message, slow, started, ended));
             ThrowIfAppendFailed();
             processed++;
-            if (configuration!.EnableAutoOffsetStore == false)
+            if (plan.CommitMode == "explicit") CommitExplicitly(message);
+            else if (configuration!.EnableAutoOffsetStore == false)
             {
                 try { consumer!.StoreOffset(message); }
                 catch (KafkaException exception) when (exception.Error.Code == ErrorCode.Local_State) { }

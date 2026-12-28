@@ -200,6 +200,8 @@ public class RecordingConsumer : DispatchProxy
     internal Action<ConsumeResult<byte[], byte[]>>? OnStore { get; set; }
     internal int CloseCalls { get; private set; }
     internal int CommitCalls { get; private set; }
+    // Set by the explicit-commit tests; without it any Commit call is still a failure.
+    internal Action<ConsumeResult<byte[], byte[]>>? OnCommit { get; set; }
     internal bool InClose { get; private set; }
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
@@ -234,7 +236,12 @@ public class RecordingConsumer : DispatchProxy
                 finally { InClose = false; }
                 Harness.Calls.Add("close-returned");
                 return null;
-            case "Commit": CommitCalls++; throw new InvalidOperationException("unexpected_explicit_commit");
+            case "Commit":
+                CommitCalls++;
+                if (OnCommit is null || args is not [ConsumeResult<byte[], byte[]> committing]) throw new InvalidOperationException("unexpected_explicit_commit");
+                Harness.Calls.Add("commit:" + committing.Offset.Value.ToString(CultureInfo.InvariantCulture));
+                OnCommit(committing);
+                return null;
             case "Unsubscribe": throw new InvalidOperationException("unexpected_unsubscribe");
             case "Dispose": Harness.Calls.Add("dispose"); OnDispose?.Invoke(); return null;
             default: throw new InvalidOperationException(targetMethod.Name);

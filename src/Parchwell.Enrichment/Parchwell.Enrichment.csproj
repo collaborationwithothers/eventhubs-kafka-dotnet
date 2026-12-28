@@ -21,10 +21,12 @@
     <Content Include="../../scenarios/K02/scenario.yaml" Link="scenarios/K02/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/K03/scenario.yaml" Link="scenarios/K03/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/K04/scenario.yaml" Link="scenarios/K04/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../scenarios/C09/scenario.yaml" Link="scenarios/C09/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c01-consumer.yaml" Link="scenarios/profiles/c01-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c04-consumer.yaml" Link="scenarios/profiles/c04-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c07-consumer.yaml" Link="scenarios/profiles/c07-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/k03-consumer.yaml" Link="scenarios/profiles/k03-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../scenarios/profiles/c09-consumer.yaml" Link="scenarios/profiles/c09-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />

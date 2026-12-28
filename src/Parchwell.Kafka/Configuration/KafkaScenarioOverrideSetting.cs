@@ -156,6 +156,7 @@ public static class KafkaScenarioOverridePolicy
         new(KafkaSettingKeys.PartitionAssignmentStrategy, ["cooperative-sticky"], [KafkaClientRole.EnrichmentConsumer], ["C07", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.MaxPollIntervalMs, KafkaScenarioOverrideValueKind.Integer, 1, 86_400_000, [KafkaClientRole.EnrichmentConsumer], ["C03"], [NativeConfiguration]),
         new(KafkaSettingKeys.EnableAutoOffsetStore, KafkaScenarioOverrideValueKind.Boolean, 0, 1, [KafkaClientRole.EnrichmentConsumer], ["C10"], [NativeConfiguration]),
+        new(KafkaSettingKeys.EnableAutoCommit, KafkaScenarioOverrideValueKind.Boolean, 0, 1, [KafkaClientRole.EnrichmentConsumer], ["C09"], [NativeConfiguration]),
         new(KafkaSettingKeys.Debug, ["cgrp", "topic,fetch,metadata"], false, true,
             [KafkaClientRole.EnrichmentConsumer, KafkaClientRole.VerifierConsumer], ["C08", "F04"], [NativeConfiguration]),
         new(KafkaSettingKeys.SocketKeepaliveEnable, KafkaScenarioOverrideValueKind.Boolean, 0, 1, [KafkaClientRole.LoadGenProducer], ["A02"], [NativeConfiguration]),

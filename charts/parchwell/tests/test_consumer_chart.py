@@ -710,6 +710,26 @@ def k04_dns_checks(directory):
         assert not jobs_of(rendered.stdout), index
 
 
+def c09_checks(directory):
+    """C09 renders like any consumer scenario and takes no CPU or memory limit value (plan c09-commit-smoke 3A.8)."""
+    for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
+        values = case('C09', 'C1', mode)
+        rendered = render(directory, f'c09-{index}', values)
+        assert rendered.returncode == 0, (mode, rendered.stderr)
+        if mode in ('consumer-subject', 'consumer-witness'):
+            verify_member(rendered.stdout, values)
+        output = directory / f'c09-{index}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    for index, (key, value) in enumerate((('consumer_cpu_limit_millicores', 200), ('consumer_memory_limit_mib', 192))):
+        values = case('C09', 'C1', 'consumer-subject')
+        values['runtime'][key] = value
+        rendered = render(directory, f'c09-limit-{index}', values)
+        assert rendered.returncode != 0, key
+        assert not jobs_of(rendered.stdout), key
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
@@ -752,6 +772,7 @@ def main():
         c14_overlap_render(directory)
         k02_checks(directory)
         k04_checks(directory)
+        c09_checks(directory)
         k04_dns_checks(directory)
         k03_checks(directory)
         k03_oom_checks(directory)

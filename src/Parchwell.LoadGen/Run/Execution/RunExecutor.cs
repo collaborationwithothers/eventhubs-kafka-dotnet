@@ -165,7 +165,10 @@ public sealed class RunExecutor
                 try
                 {
                     if (retryKind is not null) LoadGenTelemetry.RetryEvent(identity, retryKind, "invoked");
-                    producer!.Produce(options.Topic, message, deliveryHandler);
+                    if (profile.TargetPartitions is { } targets)
+                        producer!.Produce(new TopicPartition(options.Topic, PartitionTarget.For(targets, planned.Key)), message, deliveryHandler);
+                    else
+                        producer!.Produce(options.Topic, message, deliveryHandler);
                     if (retryKind is not null) LoadGenTelemetry.RetryEvent(identity, retryKind, "accepted");
                 }
                 catch (ProduceException<byte[], byte[]> exception) when (exception.Error.Code == ErrorCode.Local_QueueFull)
