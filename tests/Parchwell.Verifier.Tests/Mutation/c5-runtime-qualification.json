@@ -343,7 +343,7 @@
     "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
     "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
     "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
-    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "176e6dc4027363e51f9ca970d8047364511320c99e04d4659c8c4e8af2fca8a8",
+    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "fa878b9172d7b848750b544fb06d4981258f231955d7dd2474a17876fa8f6b3f",
     "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
@@ -3236,9 +3236,10 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
-              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes."
+              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes.",
+              "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes."
             ],
-            "current_sha256": "176e6dc4027363e51f9ca970d8047364511320c99e04d4659c8c4e8af2fca8a8"
+            "current_sha256": "fa878b9172d7b848750b544fb06d4981258f231955d7dd2474a17876fa8f6b3f"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -4212,9 +4213,10 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
-              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes."
+              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes.",
+              "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes."
             ],
-            "current_sha256": "176e6dc4027363e51f9ca970d8047364511320c99e04d4659c8c4e8af2fca8a8"
+            "current_sha256": "fa878b9172d7b848750b544fb06d4981258f231955d7dd2474a17876fa8f6b3f"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -4805,7 +4807,14 @@
     },
     "dc87915d618afb3f3ec40a47ac724766b84aa4bf8325b9e6af5b47c18399808e": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": {
+            "basis": [
+              "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes."
+            ],
+            "current_sha256": "fa878b9172d7b848750b544fb06d4981258f231955d7dd2474a17876fa8f6b3f"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
