@@ -155,6 +155,60 @@ public sealed class ProducerSubjectPublisherTests : IDisposable
         Assert.Null(table.Read(42));
     }
 
+    // Issue #1051 (R1): publication stays pending while the producer is still running, and reads the journal only after it ends.
+    [Fact]
+    public async Task Given_ARunningProducer_When_Publishing_Then_PublicationWaitsUntilTheProducerEnds()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var poll1Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePoll1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var poll2Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePoll2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int pollCount = 0;
+
+        var publisher = new ProducerSubjectPublisher(
+            ProducerSubjectFixture.Options("publisher"), Paths, new ProducerSubjectCgroup(directory),
+            new ScriptedProcesses(findAfter: 0, new('R', 100), new('S', 100), null), store, clock,
+            async (wait, token) =>
+            {
+                clock.Advance(wait);
+                int poll = ++pollCount;
+                if (poll == 1)
+                {
+                    poll1Started.SetResult();
+                    await releasePoll1.Task.WaitAsync(token).ConfigureAwait(false);
+                }
+                else if (poll == 2)
+                {
+                    poll2Started.SetResult();
+                    await releasePoll2.Task.WaitAsync(token).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Paths.Journal, "{\"kind\":\"registration\"}\n", token).ConfigureAwait(false);
+                }
+            });
+
+        Task publishing = publisher.PublishAsync(cancellationToken);
+
+        await poll1Started.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        Assert.False(publishing.IsCompleted);
+        Assert.Equal(["registration.json"], Names);
+        releasePoll1.SetResult();
+
+        await poll2Started.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        Assert.False(publishing.IsCompleted);
+        Assert.Equal(["registration.json"], Names);
+        releasePoll2.SetResult();
+
+        await publishing.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+
+        Assert.Equal(2, pollCount);
+        Assert.Equal(TimeSpan.FromMilliseconds(500), clock.Elapsed);
+        Assert.Equal(["registration.json", "journal.jsonl", "manifest.json", "completion.json"], Names);
+        JsonElement manifest = Blob("manifest.json");
+        Assert.Equal("ended", manifest.Text("producer_process"));
+        Assert.Equal("published", manifest.Text("journal_status"));
+        Assert.Equal(24, manifest.Number("journal_bytes"));
+    }
+
     private sealed class RecordingStore : IProducerSubjectStore
     {
         internal List<(string Name, byte[] Content)> Blobs { get; } = [];
