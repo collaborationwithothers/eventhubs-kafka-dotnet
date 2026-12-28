@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`84b35ee15cf50fcc8e2db80a420b57c053a587ea`), for [plan check 8147533621](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1064#issuecomment-8147533621):
+- Finding 1: the coverage rule (5.4 and 5.5) now fails when a broker handle that sent Fetch requests disappears or restarts its count. Section 2 no longer claims full coverage, and the report names the remaining limit.
+- Finding 2: fact 6 and the report text now rest on `req_timeouts`, because our clients close the connection at the first timed-out request.
+- Finding 3: D1 cites the newest run.
+- Findings 4 and 5 are still Hari's: section 14.
+- Non-blocking points: the wording of R9, three more test cases, and one route's evidence.
+
+Findings 1 and 2 change a verdict rule and scientific text, so this revision gets a fresh check.
 
 # c05-throttle: C05 fetch throttling, answered from archived consumer statistics
 
@@ -63,7 +72,7 @@ The plan reads one run: K03's consumer run [51026268123](https://github.com/coll
 
 So 15 of 20 members are covered. Lifetimes are from each member's `pods.json` in the run's public pods artifacts.
 
-**How much of each covered member.** Statistics arrive every 15 s (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 143). Each report covers the time since the one before it, and the first covers the time since the broker handle was created (section 3, fact 3). So the reports of a member cover its client's life up to the last report. The time from the last report to the end of the container is not covered. That is expected to be under about 20 s per member (estimate, 2026-12-28; basis: the 15 s interval plus shutdown). The result publishes the measured figure for each member.
+**How much of each covered member.** Statistics arrive every 15 s (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 143). Each report covers the time since the one before it, and the first covers the time since the broker handle was created (section 3, fact 3). So the reports of a member cover the handles they list, up to the last report. A handle that the client removes takes with it any value added after its last report (section 3, fact 7). The coverage rule in section 5.4 detects this for a handle that sent Fetch requests. The time from the last report to the end of the container is not covered. That is expected to be under about 20 s per member (estimate, 2026-12-28; basis: the 15 s interval plus shutdown). The result publishes the measured figure for each member.
 
 Both archives report `archive_complete` true with no gaps. The archive step records a gap when a member's capture is incomplete (`infra/scripts/phase/archive.py` lines 2404 to 2407), so no captured report of the 15 members is known to be missing.
 
@@ -80,12 +89,14 @@ Facts from the librdkafka v2.16.0 source, fetched with `curl` from `raw.githubus
 3. Each report rolls the window over: it copies the values and clears them (`src/rdavg.h` line 139 onward; `src/rdkafka.c` line 2025). So `cnt` counts the values since the previous report, and `min`, `max` and `sum` are 0 when `cnt` is 0.
 4. Other response types feed the same window (`src/rdkafka_buf.h`, `rd_kafka_buf_read_throttle_time`), so a value on a handle is not proof that a fetch was throttled.
 5. `req.Fetch` counts the Fetch requests sent on each broker handle (`src/rdkafka.c` lines 1767 onward and 2027).
-6. The client gives up on a Fetch after `socket.timeout.ms` plus `fetch.wait.max.ms` (`src/rdkafka_fetcher.c` lines 3601 to 3605), 60500 ms at our baseline (`BaselineSettingsCatalog.cs` lines 141 and 155). A response that arrives after its request timed out is counted in `rxcorriderrs` and dropped before its throttle time is read (`src/rdkafka_broker.c` lines 2076 to 2092).
+6. The client gives up on a Fetch after `socket.timeout.ms` plus `fetch.wait.max.ms` (`src/rdkafka_fetcher.c` lines 3601 to 3605), 60500 ms at our baseline (`BaselineSettingsCatalog.cs` lines 141 and 155). It counts the request in `req_timeouts`. It also closes the connection once the timed-out requests reach `socket.max.fails` (`src/rdkafka_broker.c`, `rd_kafka_broker_timeout_scan`, from line 1088), which our baseline sets to 1 (`BaselineSettingsCatalog.cs` line 75).
+7. After a metadata response the client removes each configured broker handle once a learned one exists, and each learned handle whose broker the response no longer lists (`src/rdkafka_metadata.c` lines 474 to 532). A re-bootstrap removes both kinds (`src/rdkafka.c` line 2307). A report lists only the handles that still exist (`src/rdkafka.c` line 1921).
 
 What follows from them (inference):
 
 - `cnt` 0 means "no throttle time above zero was recorded". It does not mean "a throttle time of zero was measured". This client never records a zero, so the state "a value of zero was recorded" should not occur. The extract still tests for it, because the issue asks for the two to be kept apart.
-- A very long delay could hide behind a client timeout. So the timeout and unmatched-response counters are published next to the throttle counters.
+- A very long delay could hide behind a client timeout, because the late response is normally never read. `req_timeouts` is the counter that shows this. It counts every request type, not only Fetch. `rxcorriderrs`, the count of responses that match no request, is published too, but 0 there is weak evidence, because the connection is already closed.
+- The removal of the configured handle is normal and loses no Fetch value, because fetches go to partition leaders, which are learned handles. The removal of a learned handle could lose one.
 - No field says whether a fetch returned an empty record set, or with which error code. So no value of these statistics can confirm or contradict the inventory's claim.
 
 **Strongest argument against this work.** The verdict is known in advance to be `untestable`. The work buys a measured statement ("none recorded in 15 members at this load") in place of an assumption, at the cost of two pull requests and one short job. Hari chose this route in decision 8143867528 point 4, so the plan does not reopen it.
@@ -198,7 +209,7 @@ The rules are fixed by `scenarios/C05/expected.yaml` before the extract runs. Fo
 - `zero_recorded`: not the above, and some broker entry has `throttle_cnt` of at least 1.
 - `none_recorded`: every broker entry has `throttle_cnt` 0.
 
-A member is covered when the first report's `age` and every step in `age` between reports are at most 22500000 microseconds, its Fetch request count is at least 1, and its last `rxmsg_bytes` is at least 1. The 22.5 s limit is a policy value: 1.5 times the 15 s interval, so that a missing report, which leaves a step of about 30 s, is seen.
+A member is covered when the first report's `age` and every step in `age` between reports are at most 22500000 microseconds, its Fetch request count is at least 1, its last `rxmsg_bytes` is at least 1, and each handle with a `req_fetch` of at least 1 in one report is in every later report of that member, with a `req_fetch` that does not fall. The 22.5 s limit is a policy value: 1.5 times the 15 s interval, so that a missing report, which leaves a step of about 30 s, is seen.
 
 The outcome is the first of these that applies:
 
@@ -238,7 +249,9 @@ assessment_rules:
   covered_member: >-
     The first report's age and each step in age between reports are at most
     22500000 microseconds, and the member sent at least one Fetch request and
-    received message bytes. 22500000 is a policy value, 1.5 times the
+    received message bytes. Each broker handle that shows a Fetch request in
+    one report is in every later report of the member, and its count of Fetch
+    requests does not fall. 22500000 is a policy value, 1.5 times the
     statistics interval.
   load: >-
     The run was built to test a memory limit, not to stress fetching. It
@@ -287,14 +300,14 @@ sources:
 Then `Proposed verdict: untestable.` with the verdict word in backticks, and these sections in order:
 
 1. `## In plain words`: what was read and what it means, without field names.
-2. `## What Microsoft and librdkafka say`: the two quotes and facts 1 to 6 of section 3, with links.
+2. `## What Microsoft and librdkafka say`: the two quotes and facts 1 to 7 of section 3, with links.
 3. `## What was read`: the run, why it was chosen, the 15 covered members and the 5 without statistics.
 4. `## Results by member`: one row per member with the state, report count, largest step in `age`, uncovered time at the end, Fetch requests, message bytes received, largest receive rate in one report window, request timeouts and unmatched responses.
 5. `## Hypotheses`: H1 with its rule and outcome. H2 as not tested, with its reason.
-6. `## Not tested`: what a throttled fetch returns; where throttling starts; the five killed members; the time after each last report; and that the statistics do not name the Fetch version, while at version 0 no throttle time is read.
+6. `## Not tested`: what a throttled fetch returns; where throttling starts; the five killed members; the time after each last report; a broker handle that the client removed before any report showed a Fetch request on it; and that the statistics do not name the Fetch version, while at version 0 no throttle time is read.
 7. `## Evidence`: the table of section 5.8.
 
-If any member has a request timeout or an unmatched response, sections 1 and 4 say so, and add that a delay longer than the client's timeout would not have been recorded.
+If any member has a request timeout, sections 1 and 4 say so, and add that a delay longer than the client's timeout would not have been recorded. Section 4 also says that `req_timeouts` counts every request type, and that 0 unmatched responses is weak evidence.
 
 **Results JSON**, top-level keys in this order: `publication` (`item`, `workload` `synthetic`, `source_run`, `extract_run`, `expected_outcome` with path and SHA-256, `proposed_verdict`, `rule`, `hypotheses`), `members`, `not_covered`, `evidence_pack`, `inputs`. Each of the 15 `members` has `phase`, `repeat`, `role`, `state`, `covered`, `reports`, `largest_age_step_us`, `last_age_us`, `container_lifetime_seconds`, `uncovered_tail_seconds`, `fetch_requests`, `rxmsg_bytes`, `peak_window_bytes_per_second`, `req_timeouts`, `rxcorriderrs`, `rxerrs`, `throttle_cnt` and `throttle_max_ms`, and `windows`: for each report, `report_ordinal`, `age`, `rxmsg_bytes`, `fetch_requests` and `throttle_cnt`. So the published file stays checkable after the extract artifact expires.
 
@@ -342,7 +355,7 @@ Pull request 1:
 Pull request 2:
 
 - R8. WHEN an input's SHA-256 differs from its pinned value, or the extract receipt's 15 objects or 2 manifests differ from section 5.2, THEN the generator exits 1 and writes nothing.
-- R9. WHEN no throttle value was recorded for a member, THEN the JSON has `throttle_cnt` 0 and `throttle_max_ms` null, and the report says "none recorded" and never "zero".
+- R9. WHEN no throttle value was recorded for a member, THEN the JSON has `throttle_cnt` 0 and `throttle_max_ms` null, and the report says "none recorded" and never states that a throttle time of zero was measured.
 - R10. WHEN the outcome is not `none_recorded`, THEN the generator prints `c05_verdict_stopped outcome=<outcome>`, exits 3 and writes nothing.
 - R11. WHEN the outcome is `none_recorded`, THEN the generator writes both results files and the README row, and `--check` reproduces them byte for byte.
 - R12. WHEN the results are published, THEN `git diff origin/main -- results/K03 scenarios/K03` is empty.
@@ -386,6 +399,11 @@ Pull request 2: `make_results.py --self-test`, on the real inputs with one chang
 | R10 | `throttle_cnt` 1 and `throttle_max` 1 in one entry | `recorded`, exit 3 |
 | R10 | `throttle_cnt` 1 and `throttle_max` 0 in one entry | `zero_recorded`, exit 3 |
 | R10 | one `age` step of 22500000, then of 22500001 | covered; then `inconclusive`, exit 3 |
+| R10 | one member's first `age` 22500000, then 22500001, with its later ages moved by the same amount | covered; then `inconclusive`, exit 3 |
+| R10 | one handle's `req_fetch` 9 in one report, and the handle absent from the next | `inconclusive`, exit 3 |
+| R10 | one handle's `req_fetch` 9 in one report and 3 in the next | `inconclusive`, exit 3 |
+| R10 | a handle whose `req_fetch` is 0 in every report, absent from a later report | covered |
+| R10 | one member's last `rxmsg_bytes` 0 | `inconclusive`, exit 3 |
 | R10 | one member removed; one member's `req_fetch` all 0 | `inconclusive`, exit 3 |
 | R10 | a positive value and a removed member together | `recorded`, exit 3 |
 
@@ -395,7 +413,7 @@ If the real inputs give another outcome, the implementer stops (section 13), and
 
 No offline test covers these. Both wait for Hari (Q3). Neither can make a result wrong, because a failure ends the job before the upload.
 
-- **D1. The workflow can still read the archive.** Reads: the C18 extract, [run 46281980490](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46281980490), succeeded on 2026-11-29 with the same steps, environment and runner label `gh-linux` (`GET actions/runs/46281980490/jobs`). K03's own archive steps wrote and read back these objects on 2026-12-22, on the same label. Each `az` call was a new process and so a fresh connection, with no other load from the job. Later changes to the role or network are not shown by these reads.
+- **D1. The workflow can still read the archive.** Reads: the C18 extract, [run 46281980490](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46281980490), succeeded on 2026-11-29 with the same steps, environment and runner label `gh-linux` (`GET actions/runs/46281980490/jobs`). K03's own archive steps wrote and read back these objects on 2026-12-22, on the same label. The newest completed read is [run 52096352609](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52096352609) of `scenario.yml`: both jobs requested `gh-linux`, and their `Archive phase evidence` steps, which upload to `run-evidence` and read each object back, succeeded on 2026-12-27 (`GET actions/runs/52096352609/jobs`). Each `az` call was a new process and so a fresh connection. The extract job had no other load; the archive steps ran under their own transfers. Later changes to the role or network are not shown by these reads.
 - **D2. The 15 objects still exist.** The deletion rule is 90 days. The manifests record each object as `verified` on 2026-12-22. No session can read the account, so nothing newer shows it.
 
 ## 10. Acceptance
@@ -444,9 +462,10 @@ None. The dispatch is an authorized later step (section 10), not deferred work. 
 | `Lifecycle verification`, script tests | `.github/workflows/dotnet-verification.yml` line 443 runs every `infra/scripts/tests/test_*.py` |
 | `Lifecycle verification`, workflow lint | `infra/scripts/lifecycle/check-offline.sh` lines 166 to 175 lint every other workflow with `actionlint`. Its concurrency list (line 58) does not name the C18 extract, and need not name this one |
 | `.NET verification`, trigger gate | `scripts/azure-trigger-gate.py` accepts the C18 workflow, which has the same trigger, environment and permissions |
+| `.NET verification`, review map | `scripts/tests/test_review_reading.py`, `RealTableTests`, needs a valid table. The new row copies the form and record numbers of line 197 |
 | `Codex review gate` | A review outcome, not a route |
 | Archive access | `infra/persistent/archive.tf` lines 19 to 28; D1 |
-| Reading `expected.yaml` | No code lists `scenarios/` by folder, and the scenario loader never opens `expected.yaml` (`src/Parchwell.Scenarios/Loading/ScenarioLoader.cs` line 9), so a folder without `scenario.yaml` breaks nothing |
+| Reading `expected.yaml` | `tests/Parchwell.Scenarios.Tests/ProducerSubjectDefinitionTests.cs` line 50 lists only `scenario.yaml` files, `scenarios/F01` and `scenarios/F02` already have none, and the scenario loader never opens `expected.yaml` (`src/Parchwell.Scenarios/Loading/ScenarioLoader.cs` line 9), so a folder without `scenario.yaml` breaks nothing |
 | README and `results/` | Hari's merge. No script checks the row |
 
 (e) Checks and their inputs. Checks 1, 3 and 5 compare with constants in the script. Checks 2, 6 and 7 compare with fixed patterns, key lists and value lists in the script. The account name used for the download comes from the manifest, after check 1 has matched the manifest to its constant. In pull request 2, the pinned hashes are constants in the generator, and the member list and the 22500000 limit are constants equal to `expected.yaml`. No check takes its rule from the data it judges.
@@ -473,7 +492,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when:
 ## 15. Sources
 
 - Issue comments, runs and artifacts linked above, read through GitHub REST on 2026-12-28. The object table was read by script from the two manifests.
-- librdkafka v2.16.0, fetched with `curl` on 2026-12-28. SHA-256: `src/rdkafka_op.c` `6fdcbcc4e76adb7260de0572e48ed53986414ece262009d1b7e2a04dc202c554`; `src/rdkafka_fetcher.c` `f9a8301b7437eaafac1268f20902af727e3653e5f49ffefaafd97e9365b48427`; `src/rdkafka.c` `57ea67830c2d41089258c400b46f902e2d55b45a3ffe125d3010e5c0be0b8a67`; `src/rdavg.h` `4ae8900f63cf85aa9ea3b311854a2ec5d7ed6b220d56e49277259c151204c27e`; `src/rdkafka_broker.c` `f2e2bed44d741ba3821a1429942133ab263665b55e6f6b471316e7af95c1603d`; `src/rdkafka_buf.h` `bcc81548e9a105d5106673cbde7d47800c4053ef50d3b4865dcbf3f4cbc1fec4`; `STATISTICS.md` `a59fa89d915006a205f26e4894ae5962157112776863b8e88782395dc5f516d5`.
+- librdkafka v2.16.0, fetched with `curl` on 2026-12-28. SHA-256: `src/rdkafka_op.c` `6fdcbcc4e76adb7260de0572e48ed53986414ece262009d1b7e2a04dc202c554`; `src/rdkafka_fetcher.c` `f9a8301b7437eaafac1268f20902af727e3653e5f49ffefaafd97e9365b48427`; `src/rdkafka.c` `57ea67830c2d41089258c400b46f902e2d55b45a3ffe125d3010e5c0be0b8a67`; `src/rdavg.h` `4ae8900f63cf85aa9ea3b311854a2ec5d7ed6b220d56e49277259c151204c27e`; `src/rdkafka_broker.c` `f2e2bed44d741ba3821a1429942133ab263665b55e6f6b471316e7af95c1603d`; `src/rdkafka_metadata.c` `26b1250f16fa1a92a738935cd7b9cd3126e496ba41c152b9de3748e951f61fe4`; `src/rdkafka_buf.h` `bcc81548e9a105d5106673cbde7d47800c4053ef50d3b4865dcbf3f4cbc1fec4`; `STATISTICS.md` `a59fa89d915006a205f26e4894ae5962157112776863b8e88782395dc5f516d5`.
 - The Microsoft guide of section 3, fetched with `curl` on 2026-12-28, SHA-256 `591a8a80f6790aa88785daad5be7a5fbb7589849ac9b212e3e4225b068a6f54a`.
 
 ## Reading list
@@ -508,7 +527,10 @@ section .github/workflows/dotnet-verification.yml lines 295-315
 section .github/workflows/dotnet-verification.yml lines 438-452
 section scripts/azure-trigger-gate.py lines 1-80
 section src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringCapture.cs lines 190-420
+section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs line 75
 section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 139-162
+section tests/Parchwell.Scenarios.Tests/ProducerSubjectDefinitionTests.cs lines 45-55
+section scripts/tests/test_review_reading.py symbol RealTableTests
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 100-112
 section src/Parchwell.Scenarios/Loading/ScenarioLoader.cs lines 1-20
 section scenarios/profiles/k03-consumer.yaml lines 1-21
