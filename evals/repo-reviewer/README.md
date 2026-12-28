@@ -1,0 +1,78 @@
+# The code reviewer's exam
+
+This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained.
+
+## Files
+
+| File | What it is |
+|---|---|
+| [eval-design.md](eval-design.md) | Why the exam looks like this, and how to read a result |
+| [cases.md](cases.md) | The cases, how they were chosen, and their limits |
+| `reviewer-cases-v1.tar.xz` | The cases and the answers |
+| `exam.py`, `test_exam.py` | Everything in a run that needs no agent, and its tests |
+| `build-cases.py`, `check-cases.py`, `small-checks.py` | Build the archive, check it, and simulate luck |
+
+## What it costs
+
+Hari approves each run, because it uses the weekly allowance. One comparison needs 69 reviews, and 6 more for each case that differs. Agents do the reviews and the grading, and they use nearly all the tokens. `exam.py` uses none.
+
+Read the usage meter before and after a run, and report the share of the week. On 2026-12-28 the weekly meter went from 26% to 28% for 158 reviews, while a promotion counted use at half ([record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8143476467)). Stop at 30% of a week.
+
+## Run it
+
+Ask a Claude session: "run the reviewer's exam on `<version>`". The session follows these steps. `RUN` is a new folder outside the repository. The script needs Python 3.12 or later.
+
+1. **Prepare.** Change one thing: the skill file, the model or the effort.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py prepare "$RUN" --name "shorter skill" --skill path/to/SKILL.md
+   ```
+
+   Commit a changed skill first, on any branch, so that the result names a version. Use `--model` or `--effort` for the other two. A change to the agent definition's own text is not covered.
+2. **Review.** Start one `repo-reviewer` subagent for each folder, with exactly the prompt that `prepare` prints. Give it the model and effort printed beside its number: in the repeats, half of the reviews use the old version's. The definition in `.claude/agents/repo-reviewer.md` pins both, so step 3 checks what really ran.
+3. **Check.** `TRANSCRIPTS` is the session's folder under `~/.claude/projects/`.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py check "$RUN/one" "$TRANSCRIPTS"
+   ```
+
+   Repeat an invalid review once: delete its `report.md`, then start it again. The check can flag a harmless command. Read it, and if it stayed in its folder, write `{"<number>": {"run": <run>, "why": "<reason>"}}` to `$RUN/one/accepted.json` and check again. `<run>` is the number that `check` prints. This accepts that command in that run, and nothing else. The check finds mistakes and shortcuts. It cannot stop an agent that hides a path on purpose.
+4. **Make the packets.** Add `--gaps` only when a repeated review is still invalid.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py packets "$RUN/one"
+   ```
+
+   It stops when it cannot tell apart the findings of a report on a clean change, for example because a new skill groups or numbers them. It also stops when such a report names a severity outside a finding, which can be a harmless remark, as in 5 of the 60 reports of the first score. Split those by hand as it says. It cannot notice a finding that names no severity.
+
+5. **Grade.** Start two graders for each packet, one on Opus and one on Sonnet. Each reads `grading/rules.txt` and one `packetN.txt`, opens nothing else, and writes `grading/a/packetN.json` or `grading/b/packetN.json`. Two checkers, again one on each model, settle `clean-findings.txt` by `clean-rules.txt`, and write `clean.json` in the same two folders. The checkers may run things and read this repository, as their rules say.
+6. **Lock.** Where the graders differ, `lock` stops and lists the cases. Settle them in `settled.json` from the packet, before you open `labels.json`.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py lock "$RUN/one"
+   ```
+
+7. **Repeat the differences.** `again` prepares 3 more reviews of each case that differs, with both versions. Do steps 2 to 6 for `$RUN/again`. It has no clean changes, so write `[]` to both `clean.json` files or leave them out.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py again "$RUN"
+   ```
+
+8. **Write the page.** It goes to `$RUN/page.md`. Post it on the issue that proposed the change, with the share of the week used. Hari decides.
+
+   ```bash
+   python3 -I evals/repo-reviewer/exam.py page "$RUN"
+   ```
+
+## When a new version is kept
+
+The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The old skill text is inside the archive, so a changed skill also needs a new version of the archive, which Hari approves.
+
+## How it was checked
+
+- **The first score again.** `exam.py` packed and scored the 147 real reports of 2026-12-28 and their grades. It gave the same three results, 41, 36 and 22 of 49, with all 147 grades identical.
+- **The grading.** Two graders read the 49 reports of round 2 again, with the packets and rules that `exam.py` writes. 97 of their 98 grades matched the first score, severity included. The other is finding 20, on which the graders of the first score also split.
+- **The validity check.** Of the 422 commands in the 158 reviews of the first score, it flags 3. All 3 stayed in their folders. Expect to read a few by hand in each run.
+- **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
+- **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
+- **Not checked:** a whole real comparison, from `prepare` to `page`. None has been approved.
