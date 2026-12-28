@@ -1,12 +1,21 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`ad35f5be9670fa550980a11faccfc4feed2dc65d`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8166056347):
+- Finding 1: the backlog at the stop was overstated, because the load starts sooner after the start line than the plan assumed. The load is now 44 messages per second for 30 s, and the window 900 s (1a, 1c, 3A.1, M1, M2, D5, Q2). The result shows the backlog in a new field, `not_processed_by_subject` (3A.4, 3C.3, V5).
+- Finding 2: the time over the limit is given for each member (1c, Q1).
+- Finding 3: the two replacement texts of the check are applied (6 V7, 9a (e)).
+- Finding 5: D2 names the fail-fast rule, and D5 has the new margins.
+- Non-blocking findings: a note under "Reading list" for the estimates script, one link, and three comments that would become false (2.1, 2.3, 2.4).
+
+Finding 1 changes policy values and a contract, so this revision gets a new check.
 
 # Plan: C09 scenario run (c09-run)
 
 This plan builds the published C09 result: what a consumer sees when it commits after every message, faster than the documented 2 commit calls per second on a partition, and what happens to its last commit when it is stopped. Four pull requests add the scenario definition with its expected outcome, the workflow, the verifier's judgement and the rehearsal. After them come one rehearsal and one dispatch of `scenario.yml` with five repeats of each configuration. No pull request dispatches anything or publishes a result.
 
 **Read this first.**
-- The smoke points to a `contradicted` verdict: 85 and 86 successful commits in 10 s on one partition, no error and no recorded throttle time. The over-limit load lasts only about 70 s per partition, and Microsoft names no averaging interval. A limit that acts over a longer time would not show. The result must say so, and Q1 asks Hari whether `contradicted` is the right word.
-- The run takes about 3.8 h of environment time, not the 2 to 2.5 h that the issue estimates (Q2). docs/adr/ADR-022.md Amendment 4 "Load" wants the load to drain even if every commit takes 500 ms, and the smoke's 480 s window is too short for that.
+- The smoke points to a `contradicted` verdict: 85 and 86 successful commits in 10 s on one partition, no error and no recorded throttle time. The subject commits over the limit for less than 60 s before its stop, the witness for somewhat longer (1c), and Microsoft names no averaging interval. A limit that acts over a longer time would not show. The result must say so, and Q1 asks Hari whether `contradicted` is the right word.
+- The run takes about 4 h of environment time, not the 2 to 2.5 h that the issue estimates (Q2). docs/adr/ADR-022.md Amendment 4 "Load" wants the load to drain even if every commit takes 500 ms, and the smoke's 480 s window is too short for that.
 
 Base commit: `main` at `746687b4e9afeb48d300496a02858a66859d5152`. Every repository citation is read at that commit. Plan branch `claude/1066-plan`. "Smoke plan" means `items/1066/plan-c09-commit-smoke.md` at `8b00865f537a46372150dec2c82faceab9d05ea4`. "Records plan" means `items/1066/plan-c09-verifier-records.md` at `f1bc979b701638794f40dd4e907aee8b9e6a6d71`. "ADR" means docs/adr/ADR-022.md, Amendment 4 unless another part is named. "The script" is `items/1066/c09-run-estimates.py` on this branch; it computes every number marked "by script".
 
@@ -29,7 +38,7 @@ The issue's `Acceptance criteria`, quoted and numbered by this plan:
 > 9. The result states as not tested the 1 MB internal log size.
 > 10. Hari has approved the expected outcome before the dispatch, and the verdict after it.
 
-Where each is met: 1, 5 and 7 are met already ([control action 8163353614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8163353614) for the rate, [comment 8165621164](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8165621164) for the log format, smoke plan 1c for the search). 2: 3A.1 and 3B.1. 3, 4 and 9: 3A.4 and 3C.3. 6: 3D.3. 8: section 9. 10: Q1 for the expected outcome; the verdict pull request for the verdict.
+Where each is met: 1, 5 and 7 are met already ([control action 8163353614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8163353614) for the rate, [comment 8165621164](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8165621164) for the log format, smoke plan 1c for the search). 2: 3A.1 and 3B.1. 3, 4 and 9: 3A.4 and 3C.3. 6: 3D.3. 8: section 9. 10: Q1 for the expected outcome; the verdict pull request for the verdict.
 
 Goal. After the four pull requests merge, one `Rehearsal C09` passes on a `main` commit, and one dispatch of `scenario.yml` with `scenario` `C09` on that commit gives ten judged repeats, from which a verdict pull request can be planned.
 
@@ -64,10 +73,10 @@ Expected outcome file: scenarios/C09/expected.yaml (content in 3A.4, for Hari's 
 
 Repeat timeline, the same for C0 and C1. Times are from the subject container's start unless stated. The measured offsets are from `pods.json` of the ten repeats each of runs [51993562432](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/51993562432) (K04, 2026-12-26) and [46239450604](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46239450604) (C18, 2026-11-29).
 - Both members start, 1 to 2 s apart. Readiness is capped at 300 s. Then the start-line Job runs.
-- The load starts 22 to 34 s after the subject, and 6 to 14 s after the start-line container ends. It lasts 30 s.
-- The stop comes 60 s after the start-line step returns, so the subject consumes for at least 46 s before it (by script, from the 14 s above). The pod's grace is 30 s.
+- The load starts 22 to 34 s after the subject. It lasts 30 s.
+- The stop comes 60 s after the start-line step returns. In the ten repeats of run 46239450604, `pod-stop.json` shows the delete 56.0 to 59.1 s after the load generator container started. The pod's grace is 30 s.
 - The witness takes over and drains the rest. At the smoke's speed that ends well before the window does.
-- The window ends at 840 s. If every commit took 500 ms, the witness would finish about 724 s after its start (by script), 116 s before the window ends.
+- The window ends at 900 s, C07's value. If every commit took 500 ms, the witness would finish about 787 s after its start (by script), 113 s before the window ends.
 - Then the witness closes, both Jobs are collected, and verify runs: Job deadline 750 s, completion deadline 30000 ms. The committed offset must reach the end of each partition's window (`ConsumerJudgement.cs`, `consumer_commit_frontier_short`).
 - Statistics reports come every 15 s, so the subject has at least two after its first 21 commits.
 - Configured worst case of one repeat: 5097 s, C18's, because C09 takes the same steps (by script).
@@ -83,10 +92,11 @@ Read by this session from [run 52369573744](https://github.com/collaborationwith
 ## 1c. Why this load and this window
 
 The ADR's "Load" sets two conditions that pull against each other. At the stop the subject must still have a backlog, so the load must be larger than what a fast subject can process. And if every commit took 500 ms, the load must still drain in the window, so it must not be too large.
-- **Size.** The smoke's 1200 messages stay: 590 for partition 0 and 610 for 16. At the smoke's speed the subject still has at least 129 messages to do at the stop. In C0 there is no commit call, so the cycle is shorter and was not measured. No cycle can be shorter than the 100 ms delay, and even then at least 50 remain (by script).
-- **Rate.** The smoke offered 20 per second, 10 per partition, for 60 s. A C0 subject could keep up with that and have no backlog. So the load offers 40 per second for 30 s. It ends before the stop, and the backlog follows from the size alone.
-- **Window.** With 500 ms commits one message takes about 613 ms (by script, from the smoke's own overhead). The smoke's 480 s window would then be 244 s too short. 840 s leaves 116 s.
-- **How long the client is over the limit.** About 70 s for each partition (by script, from the smoke's cycle). It cannot be made much longer: each extra message costs 0.6 s of window in the slow case. So this plan limits the published wording to the measured time (3A.4, `text_must_state`) instead of claiming more. The verifier gives that time per partition (3C.3, `span_microseconds`).
+- **Size.** 1320 messages, 660 for each partition (by script). A full 60 s of consumption is more than any measured time from the load's start to the stop. After it, a C1 subject at the smoke's speed still has at least 148 messages to do. In C0 there is no commit call, so the cycle is shorter and was not measured. Even if a C0 cycle were as short as the smoke's shortest processing alone, 98.507 ms with no append at all, 50 messages would remain (by script).
+- **Rate.** The smoke offered 10 per second and partition for 60 s. A C0 subject could keep up with that and have no backlog. So the load offers 44 per second for 30 s. It ends before the stop, and the backlog follows from the size alone.
+- **Shown, not assumed.** `not_processed_by_subject` in the result (3C.3) gives, for each loaded partition, how many of the repeat's messages the subject had left.
+- **Window.** With 500 ms commits one message takes about 613 ms (by script, from the smoke's own overhead). The smoke's 480 s window would then be 307 s too short. 900 s leaves 113 s.
+- **How long the client is over the limit.** The subject: from its first message to its stop, less than 60 s. The witness: at least 77 s, the time that 660 commits take at the smoke's speed (by script). It takes longer once it also works on the subject's partition, and its rate on each is then lower. Neither can be made much longer: each extra message costs 0.6 s of window in the slow case. So this plan limits the published wording to the measured time (3A.4, `text_must_state`) instead of claiming more. The verifier gives that time per member and partition (3C.3, `span_microseconds`).
 - **How the load reaches both members.** Through `target_partitions`, as Hari accepted for the smoke (smoke plan 1b, Q1).
 
 ## 2. Scope
@@ -95,7 +105,7 @@ Four pull requests, each built after the one before it has merged: `c09-run-memb
 
 ### 2.1 Pull request 1: `c09-run-member`
 1. `scenarios/C09/scenario.yaml`, `scenarios/profiles/c09-consumer.yaml` (3A.1) and `scenarios/C09/expected.yaml` (new; 3A.4).
-2. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` (3A.2).
+2. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` (3A.2), and in `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs` only the comment that lists which items have stops.
 3. `src/Parchwell.Enrichment/ConsumerProcessing/`: only comments, or what 3A.3 needs if a test of it fails.
 4. Tests: `tests/Parchwell.Scenarios.Tests/C09ConsumerProcessingDefinitionTests.cs`, `tests/Parchwell.LoadGen.Tests/Workload/TargetPartitionTests.cs`, `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/C09ExplicitCommitTests.cs` and new `C09StopTests.cs` beside it.
 5. `docs/operations/scenario-contract.md`, and one sentence in `docs/operations/c09-commit-smoke.md` that its trials ran with the earlier profile and window.
@@ -110,7 +120,7 @@ Four pull requests, each built after the one before it has merged: `c09-run-memb
 
 ### 2.3 Pull request 3: `c09-run-verifier`
 1. `src/Parchwell.Verifier/Common/Consumer/`: `ConsumerVerificationPlan.cs`, `ScenarioConsumerVerificationPlanSource.cs`, `ConsumerArtifactCodec.cs`, `ConsumerArtifactReader.cs`.
-2. `src/Parchwell.Verifier/VerifierHostOptionsValidator.cs`, `src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs`.
+2. `src/Parchwell.Verifier/VerifierHostOptionsValidator.cs`, `src/Parchwell.Verifier/VerifierHostOptions.cs` (only the comments of the two subject-stop options), `src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs`.
 3. `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` and new `C09Judgement.cs`; `src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs`.
 4. `src/Parchwell.Verifier/Parchwell.Verifier.csproj`: `Content` lines for `scenarios/C09/scenario.yaml` and `scenarios/profiles/c09-consumer.yaml`, in the form of the C18 line.
 5. Tests under `tests/Parchwell.Verifier.Tests/Consumer/`, `Judge/` and `Host/`.
@@ -122,8 +132,9 @@ Four pull requests, each built after the one before it has merged: `c09-run-memb
 2. The smoke is retired (3D.3, Q7). Deleted: `.github/workflows/c09-commit-smoke.yml`, `infra/scripts/phase/c09_commit_smoke.py`, `infra/scripts/phase/tests/test_c09_commit_smoke.py`, `infra/scripts/tests/test_c09_commit_smoke_workflow.py`. Changed to drop it: `phase.py`, `infra/scripts/phase/tests/test_phase.py`, `infra/scripts/phase/tests/test_storage_readiness_workflow.py`, `infra/scripts/lifecycle/dispatch-state.py`, `infra/scripts/tests/test_dispatch_state.py`, `infra/scripts/lifecycle/check-offline.sh`.
 3. New `infra/scripts/tests/test_log_format_variable.py` (3D.3).
 4. `docs/operations/c09-commit-smoke.md`, `rehearsal.md` and `terraform.md` (one table row).
+5. `infra/ephemeral/variables.tf`: only the last sentence of the description of `eventhubs_legacy_log_format_enabled` (3D.3).
 
-Paths that must not change in any of the four: `results/`, every other `expected.yaml`, `scenario.yaml` and profile, `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `infra/scripts/lifecycle/lifecycle.sh`, `.github/workflows/scenario-rehearsal.yml` (it already offers C09), `docs/adr/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`, and the other smoke modules.
+Paths that must not change in any of the four: `results/`, every other `expected.yaml`, `scenario.yaml` and profile, `infra/persistent/`, `infra/ephemeral/` (but for 2.4 item 5), `infra/cluster/`, `infra/scripts/lifecycle/lifecycle.sh`, `.github/workflows/scenario-rehearsal.yml` (it already offers C09), `docs/adr/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`, and the other smoke modules.
 
 ## 3. External contracts
 
@@ -131,11 +142,11 @@ Paths that must not change in any of the four: `results/`, every other `expected
 
 #### 3A.1 Scenario and profile
 
-In `scenarios/C09/scenario.yaml`, `window_ms` becomes `840000`, and each of C0 and C1 under `consumer_processing.configurations` gains, after `debug`, the line `stop: {after_start_line_ms: 60000, shutdown_mode: close}`. Nothing else changes. In `scenarios/profiles/c09-consumer.yaml` the one stage becomes `{id: backlog40, offered_attempts_per_second: 40, duration_seconds: 30}`. Nothing else changes, so the keys and the split over the two partitions stay as they were.
+In `scenarios/C09/scenario.yaml`, `window_ms` becomes `900000`, and each of C0 and C1 under `consumer_processing.configurations` gains, after `debug`, the line `stop: {after_start_line_ms: 60000, shutdown_mode: close}`. Nothing else changes. In `scenarios/profiles/c09-consumer.yaml` the one stage becomes `{id: backlog44, offered_attempts_per_second: 44, duration_seconds: 30}`. Nothing else changes.
 
 #### 3A.2 Loader
 
-A C09 entry holds exactly `commit_mode`, `record_commit_statistics`, `debug` and `stop`, with `stop` in the shape that C18 has. A missing or extra key, or a value of another type, is `consumer_processing_shape`. The literals are 60000 and `close` for both configurations and the window 840000; another value is `consumer_processing_literal`, at `consumer_processing.configurations.<id>.stop.<field>` or `consumer_processing.window_ms`. The definition exposes the stop as it does for C18. The literals are constants of the reader.
+A C09 entry holds exactly `commit_mode`, `record_commit_statistics`, `debug` and `stop`, with `stop` in the shape that C18 has. A missing or extra key, or a value of another type, is `consumer_processing_shape`. The literals are 60000 and `close` for both configurations and the window 900000; another value is `consumer_processing_literal`, at `consumer_processing.configurations.<id>.stop.<field>` or `consumer_processing.window_ms`. The definition exposes the stop as it does for C18. The literals are constants of the reader.
 
 #### 3A.3 Worker
 
@@ -179,12 +190,13 @@ assessment_rules:
     processed a message, processed_not_committed is the number of messages it
     had processed at or above its highest successfully committed offset.
   load: >-
-    1200 synthetic messages at 40 per second go to partitions 0 and 16, one in
+    1320 synthetic messages at 44 per second go to partitions 0 and 16, one in
     each member's half. The workflow deletes the subject's pod 60000 ms after
-    the start line, with a 30 s termination grace, while the subject still has
-    a backlog.
+    the start line, with a 30 s termination grace. The load is sized so that
+    the subject still has a backlog then; not_processed_by_subject in
+    c09.last_commit shows it.
   window_policy: >-
-    The 840000 ms member window and the 30000 ms completion deadline are
+    The 900000 ms member window and the 30000 ms completion deadline are
     policy values, not measurements. The window is long enough for the load to
     drain when every commit call takes 500 ms.
 
@@ -248,6 +260,11 @@ configurations:
         processed_not_committed is 1 or more for an entry of c09.last_commit.
       otherwise: inconclusive
   both:
+    backlog_at_the_stop:
+      mode: recorded_only
+      value: >-
+        Per repeat, not_processed_by_subject for every entry of
+        c09.last_commit.
     commits_after_the_stop:
       mode: recorded_only
       value: subject_commit_entries_after_stop per repeat.
@@ -385,7 +402,7 @@ A C09 block has C18's keys, and `c09` after every other key WHEN its status is `
     "throttle_time": {"state": "recorded"|"none_recorded"|"unavailable", "max_ms": int|null}},
   "members": {"subject": <member>, "witness": <member>},
   "last_commit": [{"partition": int, "highest_processed_offset": int, "highest_committed_offset": int|null,
-                   "processed_not_committed": int, "last_commit_microseconds": int|null, "successful_in_last_10_s": int|null}, ...]
+                   "processed_not_committed": int, "not_processed_by_subject": int, "last_commit_microseconds": int|null, "successful_in_last_10_s": int|null}, ...]
 }
 <member> = {"explicit_rows": int, "callback_rows": int, "consumer_error_codes": [int, ...],
             "partitions": [{"partition": int, "calls": int, "successful": int, "max_successful_in_10_s": int, "span_microseconds": int}, ...],
@@ -399,7 +416,7 @@ A C09 block has C18's keys, and `c09` after every other key WHEN its status is `
 - The two durations are over every explicit call of both members. A median of an even count is the mean of the two middle values, rounded down.
 - `throttle_time` follows the ADR's "What the client saw" and "Commit-statistics rows". `max_ms` is a positive integer when `state` is `recorded`, and null otherwise.
 - `span_microseconds` runs from the start of the first call for the partition to the end of the last. `partitions` is ascending and empty in C0. `consumer_error_codes` is distinct, ascending and at most 64 long.
-- `last_commit` has one entry for each partition of the ADR's "Last commit", ascending. A committed offset is the largest one in the subject's successful commit entries, those of `Close` included. When there is none it is null, and `processed_not_committed` counts every processed message. The last two fields are null in C0. `successful_in_last_10_s` counts calls that started and ended in the 10 s that end at the stop-observed time, so the commit of the message in progress, which ends later, is not counted.
+- `last_commit` has one entry for each partition of the ADR's "Last commit", ascending. A committed offset is the largest one in the subject's successful commit entries, those of `Close` included. When there is none it is null, and `processed_not_committed` counts every processed message. `not_processed_by_subject` is the number of offsets in the partition's run window above the subject's highest processed offset. The last two fields are null in C0. `successful_in_last_10_s` counts calls that started and ended in the 10 s that end at the stop-observed time, so the commit of the message in progress, which ends later, is not counted.
 
 #### 3C.4 The judge
 
@@ -439,12 +456,12 @@ The route is the one that `items/1024/plan-k03-heap-limit-run.md` 4.8 (at `1b452
 
 The files of 2.4 item 2 go, and so do the three `-c09-commit-smoke` commands and the entries in the pinned lists. `docs/operations/c09-commit-smoke.md` stays as the record of run 52369573744. It says that the code was removed, and names the last commit that holds it.
 
-The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, with default `false`. The smoke plan's section 11 would have removed them. But H02 now goes ahead with that format ([control action 8165644982](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8165644982)), so removing the switch would only be undone. `test_log_format_variable.py` keeps criterion 6 checked: no file in `.github/workflows/` names the variable. WHEN an approved H02 plan has added a workflow that sets it, THEN the test names that workflow as the only one.
+The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, with default `false`. The smoke plan's section 11 would have removed them. But H02 now goes ahead with that format ([control action 8165644982](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8165644982)), so removing the switch would only be undone. The last sentence of the variable's description, "Only the C09 commit smoke sets it.", becomes "Only a workflow that an approved plan names may set it." `test_log_format_variable.py` keeps criterion 6 checked: no file in `.github/workflows/` names the variable. WHEN an approved H02 plan has added a workflow that sets it, THEN the test names that workflow as the only one.
 
 ## 4. Requirements
 
-- M1. WHEN C09 loads THEN it has window 840000, deadline 30000, the stop of 3A.1 in both configurations, and the profile of 3A.1. WHEN an entry differs THEN the load fails as 3A.2 sets.
-- M2. WHEN the profile is generated THEN 590 messages go to partition 0 and 610 to 16, and all are due within 30 s.
+- M1. WHEN C09 loads THEN it has window 900000, deadline 30000, the stop of 3A.1 in both configurations, and the profile of 3A.1. WHEN an entry differs THEN the load fails as 3A.2 sets.
+- M2. WHEN the profile is generated THEN 660 messages go to partition 0 and 660 to 16, and all are due within 30 s.
 - M3. WHEN a C09 subject is stopped THEN the order of 3A.3 holds in each configuration.
 - M4. `expected.yaml` equals the block of 3A.4.
 - W1. WHEN `scenario.yml` is read THEN it differs from the base only as 3B.1 lists.
@@ -464,7 +481,7 @@ The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, 
 ## 5. Invariants and safety rules
 
 - No pull request dispatches a workflow, touches Azure or holds a credential (AGENTS.md hard safety rules 2 and 3). `scenario.yml` keeps `workflow_dispatch` as its only trigger, and the two-configuration limit stays.
-- No role, network, private endpoint or Terraform change. Every run applies the `Dedicated` log format.
+- No role, network or private endpoint change, and no Terraform change but one description text (3D.3). Every run applies the `Dedicated` log format.
 - No baseline Kafka setting changes.
 - One ephemeral environment at a time, with the always-run destroy and stop.
 - `expected.yaml` is C09's first and is added under this plan's approval (AGENTS.md "Code Review Rules", first bullet's exception).
@@ -475,7 +492,7 @@ The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, 
 
 `c09-run-member`:
 - M1 (`C09ConsumerProcessingDefinitionTests`): the committed files load with the values above. Refused with `consumer_processing_shape`: no `stop`; a `stop` without `shutdown_mode`; an extra key in `stop`. Refused with `consumer_processing_literal`: `after_start_line_ms` 59999, `shutdown_mode` `dispose` in C0 and in C1, `window_ms` 480000.
-- M2 (`TargetPartitionTests`): 590 and 610; the first message for partition 0 is due at 500000 microseconds and for 16 at 0; the last of all is due at 29975000.
+- M2 (`TargetPartitionTests`): 660 and 660; the first message for partition 0 is due at 454545 microseconds and for 16 at 0; the last of all is due at 29977272.
 - M3 (`C09StopTests`, fake consumer, test clock): a C1 subject gets the stop 50 ms into the 100 ms delay of partition 0, offset 41, and the commit takes 700 ms. The calls and rows are processed 41, `Commit`, explicit row with submitted offset 42, stop-observed row with the time of the stop request, `Close`, receipt with mode `close` and outcome `ok`; exactly one `Commit` and no `StoreOffset`. In C0 the same stop gives one `StoreOffset`, no `Commit`, and a callback row that `Close` raises comes after the stop-observed row. A C1 stop between messages gives no further `Commit`. A statistics callback during `Close` gives a row, and one after it gives none.
 - M4: A2.
 
@@ -502,10 +519,11 @@ The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, 
 - V4, client: failures with codes 16, 25, 16 give `[{16, 2}, {25, 1}]`; a partition exception whose entry has code 25 counts as 25. Durations 5, 6, 7 and 100 ms give median 6500 and maximum 100000 microseconds.
 - V5, with the subject holding 0 to 15 at the stop:
   - processed 100 to 104 on partition 0 and commits up to 105 give 104, 105 and 0. Commits up to 103 only give 104, 103 and 2. No successful commit gives 104, null and 5. In C0 a callback entry 105 after the stop-observed row counts, and gives 0.
+  - a run window of 100 to 150 (end excluded) and a highest processed offset of 104 give `not_processed_by_subject` 45; a highest of 149 gives 0.
   - a partition that was revoked before the stop has no entry. When it is the only one with a processed message, the reason is `consumer_last_commit_unavailable`.
   - a call that starts exactly 10 s before the stop and one that ends exactly at it count for `successful_in_last_10_s`. One that starts 1 microsecond earlier, and the last commit that ends 700 ms after the stop, do not. `last_commit_microseconds` is that last call's duration.
 - V6: rate not reached together with a short frontier gives `consumer_commit_frontier_short`. Rate not reached with no last commit gives `consumer_commit_rate_not_reached`. A subject that processed nothing gives `consumer_stop_before_processing`. An unfinished commit with a short frontier gives `consumer_commit_unresolved_at_stop`.
-- V7 (`ConsumerPhaseJudgeTests`): a C1 block of each kind that 3C.3 lists is accepted. Refused, one case each: `c09` missing from a complete block; present in a C1 block with `consumer_commit_unresolved_at_stop`, in an incomplete C0 block and in a C18 block; an extra key at each level; `rate` null in C1; `client` present in C0; `recorded` with `max_ms` null or 0; `none_recorded` with 5; a complete block with `not_reached` or an empty `last_commit`; `max_successful_in_10_s` that differs from the largest partition value; unordered partitions; each new reason in a C18 block. The projection writes `c09` last. The existing blocks of every other scenario pass unchanged.
+- V7 (`ConsumerPhaseJudgeTests`): a C1 block of each kind that 3C.3 lists is accepted. Refused, one case each: `c09` missing from a complete block, and from a C1 block with each of the three reasons that 3C.3 lists; present in a C1 block with `consumer_commit_unresolved_at_stop`, in an incomplete C0 block and in a C18 block; an extra key at each level; `rate` null in C1; `client` present in C0; `recorded` with `max_ms` null or 0; `none_recorded` with 5; a complete block with `not_reached` or an empty `last_commit`; `max_successful_in_10_s` that differs from the largest partition value; unordered partitions; each new reason in a C18 block. The projection writes `c09` last. The existing blocks of every other scenario pass unchanged.
 - V8: the C09 rule's tests mirror the K03H rule's: a receipt of 4500.0 s passes and 4500.001 s fails; one changed byte in a pinned file fails; a record that names `K03H_S` fails at a head that descends from `C09_S`.
 
 `c09-run-rehearsal`:
@@ -516,16 +534,16 @@ The Terraform variable `eventhubs_legacy_log_format_enabled` and its test stay, 
 
 Live facts, each read for this plan:
 - The smoke's figures (1b): fresh connections, under load, run 52369573744, 2026-12-28.
-- The start offsets of the timeline: runs 51993562432 and 46239450604, container times in `pods.json`.
+- The offsets of the timeline: container times in `pods.json` of runs 51993562432 and 46239450604, and the delete times in `pod-stop.json` of the second.
 - The stop works on our cluster, and `Close` committed the final offsets there: `results/C18/2026-11-29.md`, five repeats, under load.
 - The published pod files already hold the namespace name: it is an environment value in `pods.json` of all 50 member, start-line, load generator and verify Jobs of run 51993562432, and one member's log there holds the full host name (artifacts 17933335993 and 17937268686).
 
 Assumptions that no test covers and no read shows, for Hari to accept by name (Q5):
 - D1. Partitions 0 and 16 go to different members in all ten repeats. Evidence: both smoke trials, on fresh connections and under load, and the split 0 to 15 and 16 to 31 in `results/C06/2026-12-03.md` lines 86 and 95. If the witness held both, the repeat would be incomplete with `consumer_stop_before_processing`, and the run would give no verdict.
-- D2. Commits stay about as fast as in the smoke. If a commit took much longer than 500 ms, the load might not drain; if one outlasted the 30 s grace, the repeat would end with `consumer_commit_unresolved_at_stop`. Either gives no verdict, but it is what C09 looks for, so it would come back to Hari as a finding. Evidence: 2400 smoke commits under load, the longest 103.767 ms.
+- D2. Commits stay about as fast as in the smoke. If a commit took much longer than 500 ms, the load might not drain; if one outlasted the 30 s grace, the repeat would end with `consumer_commit_unresolved_at_stop`. Either gives no verdict, but it is what C09 looks for, so it would come back to Hari as a finding. In repeat 1 it would also stop repeats 2 to 5 of that configuration (docs/operations/consumer-workflow.md, "Fail-fast"), so the count of unfinished commits covers only the repeats that ran. Evidence: 2400 smoke commits under load, the longest 103.767 ms.
 - D3. No commit that Event Hubs applied loses its answer. One such commit can make a repeat invalid (ADR "Consequences"). Evidence: none in the smoke's 2400 commits, under load.
 - D4. The client's version lines are inside the first 1 MiB of each member's log, also when the subject's log is streamed. Evidence: all four smoke members showed the version, through the normal log read. If they are missing, the result says that the version is not known. The verdict does not change.
-- D5. The load generator delivers 40 messages per second to two partitions, so all messages arrive before the stop. Evidence: the smoke's 20 per second, under load, ended about 64 s after it started. If it were slower, the backlog could be smaller. At the smoke's speed there is a margin of 129 messages in C1. If C0 had no backlog, its last commit would still be judged.
+- D5. The load generator delivers 44 messages per second to two partitions, so all messages arrive before the stop. Evidence: the smoke's 20 per second, under load, ended about 64 s after it started. If it were slower, the backlog of at least 148 messages in C1 and 50 in C0 (1c) could be smaller. The result would show that, and the last commit would still be judged.
 
 ## 8. Acceptance commands
 
@@ -550,15 +568,15 @@ Each is on `main`, dispatched by the control session of #1061 and recorded in a 
 
 A passing run of the same workflow and suite that other work makes on a later commit serves as run 2 or 5 when it covers these changes. A full `verifier-c5-mutation.yml` run is needed, not a scoped one, because pull request 3 changes a `.csproj` file and that workflow.
 
-Run 4 takes about 3.8 h (estimate, 2026-12-28, by script: the job times of C18's run 46239450604 with its 360 s window replaced by 840 s). No cost in money is given, because none was measured.
+Run 4 takes about 4 h (estimate, 2026-12-28, by script: the job times of C18's run 46239450604 with its 360 s window replaced by 900 s). No cost in money is given, because none was measured.
 
 ## 9a. Plan-check answers
 
 - (a) Effort that scales with an unknown number: the mutants of the new target and of the two changed ones, bounded by runs 1, 2 and 5 and the 4500 s receipt limit; the fixture changes, bounded by section 2's files. The newest receipts of the shards measured again are 100.567 to 2442.344 s (`c5-runtime-qualification.json`).
 - (b) Stricter or broader than the authority.
   - Stricter: H1 is contradicted only when all five C1 repeats show it.
-  - Added: `span_microseconds`, `consumer_error_codes`, and the `c09` key for `consumer_commit_rate_not_reached`. They show more and judge nothing.
-  - Longer than the issue's estimate: 3.8 h against 2 to 2.5 h (Q2). That estimate is in the issue's "Why", which is context.
+  - Added: `span_microseconds`, `consumer_error_codes`, `not_processed_by_subject`, and the `c09` key for `consumer_commit_rate_not_reached`. They show more and judge nothing.
+  - Longer than the issue's estimate: 4 h against 2 to 2.5 h (Q2). That estimate is in the issue's "Why", which is context.
   - Different from the smoke plan's section 11: the log format variable stays (3D.3, Q7).
   - The ADR allows the state `demand_above_limit` in a counted repeat. This plan counts it too, but H1 is then `inconclusive`.
 - (c) Tests that depend on something neither on `main` nor in the pull requests: the record reader of `c09-verifier-records`, which section 1 makes a prerequisite and pull request 3 tests against. The rate and coverage cases were run against the smoke module on `main` (by script).
@@ -566,7 +584,7 @@ Run 4 takes about 3.8 h (estimate, 2026-12-28, by script: the job times of C18's
   1. `.NET verification` (`.github/workflows/dotnet-verification.yml`): the suites, whose pinned lists section 2 updates. The build-file, verifier-test, wider-test and mutation-input gates send a finding to Hari (`scripts/gate-route.py` lines 1 to 30), and he merges each pull request. The mutation qualification, by 3A.5 and 3C.6. A deleted test of 2.4 is such a finding.
   2. `infra/scripts/lifecycle/check-offline.sh`: line 87 refuses the new option until 2.2 changes it. Lines 58, 166 and 169 name the smoke workflow until 2.4 removes it.
   3. The rehearsal gate: `REHEARSAL_GATED` holds C09 (`phase.py` line 1948), and `scenario.yml` runs `require-rehearsal`.
-  4. `scenario-rehearsal.yml` line 24 offers C09, with a 360 min job. Two repeats of 840 s fit.
+  4. `scenario-rehearsal.yml` line 24 offers C09, with a 360 min job. Two repeats of 900 s fit.
   5. `rehearsal.py`: routes C09 to the smoke today; changed by 3B.4 and 3D.1.
   6. The scenario run: `SCENARIOS` holds only C1 for C09 (`phase.py` line 43), and the stop lists, chart, archive, verifier and judge do not admit it. Changed by 3B and 3C. The jobs have 360 min. A phase budget of 9100 s is about 152 min.
   7. The window bound: at most 1620000 ms (docs/operations/consumer-workflow.md "Bounds for the scenario data").
@@ -575,7 +593,7 @@ Run 4 takes about 3.8 h (estimate, 2026-12-28, by script: the job times of C18's
   10. `dispatch-state.py`: lists `scenario.yml`; 2.4 removes the smoke workflow.
   11. `scripts/azure-trigger-gate.py`: accepts, because no trigger changes.
   12. The `parchwell-scenarios` environment: `main` only (docs/adr/ADR-023.md).
-- (e) Inputs of each check. (1) Reader constants, with the item chosen by the requested ID. (2) The configuration of the verify run and the pod UID that the workflow read from Kubernetes, not from the record. (3) The verify run's configuration chooses whether explicit rows must exist; the rule then compares rows of the record with each other, which is what it judges. (4) Constants of the ADR (21 calls, 10 s), and the partitions the subject held by its own events. A false partition event cannot make a wrong commit look right, because the group offset read from Event Hubs is compared with the commit rows first. (5) The scenario and configuration of the judged phase, and constants. The one derived part, the largest partition value, only checks that the block agrees with itself; V7 shows that a wrong value is refused. (6) Constants of the rehearsal. (7) `C09_S`, receipts checked against GitHub's digests, and pinned hashes.
+- (e) Inputs of each check. (1) Reader constants, with the item chosen by the requested ID. (2) The configuration of the verify run and the pod UID that the workflow read from Kubernetes, not from the record. (3) The verify run's configuration chooses whether explicit rows must exist; the rule then compares rows of the record with each other, which is what it judges. (4) Constants of the ADR (21 calls, 10 s), and the partitions the subject held by its own events. A false partition event cannot make a wrong commit look right, because the group offset read from Event Hubs is compared with the commit rows first. (5) The scenario and configuration of the judged phase, and constants. Two parts are derived from the block. The largest partition value only checks that the block agrees with itself; V7 shows that a wrong value is refused. Whether an incomplete C1 block must hold `c09` follows from its `status` and `reasons`. This cannot let a wrongly formed block count: a `complete_valid` block always needs `c09`, an incomplete block is never counted, and V7 shows that a block whose reason and `c09` key do not match is refused. (6) Constants of the rehearsal. (7) `C09_S`, receipts checked against GitHub's digests, and pinned hashes.
 - (f) none. No file listed under `reads` in docs/engineering/startup-budgets.md loses rule text.
 
 ## 10. Sources
@@ -590,9 +608,9 @@ Read on 2026-12-28 with `curl`:
 ## 11. Open questions for Hari
 
 1. **The expected outcome and the verdict word** (3A.4). Recommended: approve as written. If the run repeats the smoke, the verdict is `contradicted`. The sentence says that commits are throttled to 2 calls per second per partition, and the client would commit four times as fast without any sign of it.
-   - The strongest objection: Microsoft names no interval, so a limit over a longer time could still exist, and about 70 s would not show it. The text says this, but a reader may see only the word.
+   - The strongest objection: Microsoft names no interval, so a limit over a longer time could still exist, and the subject's 60 s and the witness's 77 s or more (1c) would not show it. The text says this, but a reader may see only the word.
    - The alternative is `undocumented` for that outcome, because Microsoft does not say what the client sees. It is safer, but it hides that the stated rate was not enforced on the client during the run.
-2. **The load and the window** (1c). Recommended: 40 messages per second for 30 s, and 840 s. The cost is about 3.8 h of environment time. The alternative is the smoke's 480 s window, at about 2.8 h. It breaks the ADR's rule that the load must drain at 500 ms per commit, so it needs an ADR change. The smoke's commits took about 6 ms, so that slow case is unlikely.
+2. **The load and the window** (1c). Recommended: 44 messages per second for 30 s, and 900 s. The cost is about 4 h of environment time. The alternative is the smoke's 480 s window, at about 2.8 h. It breaks the ADR's rule that the load must drain at 500 ms per commit, so it needs an ADR change. The smoke's commits took about 6 ms, so that slow case is unlikely.
 3. **The host name in published pod logs.** Recommended: publish the logs as for every scenario. The `feature` lines name the Event Hubs namespace. Every published scenario run already shows that name (section 7), and the namespace is destroyed after the run. The alternative is to mask it in the logs, which changes the log collection of every scenario.
 4. **The C09 budget.** Recommended: a repeat reserve of 5100 s and a phase budget of 9100 s. The default 7200 s would not let the fourth and fifth repeats start. Policy values, not measurements.
 5. **Risks D1 to D5** (section 7). Recommended: accept each by name, for this run only. D1 and D3 are the ones that could cost a run without a verdict.
@@ -620,6 +638,8 @@ Estimates, 2026-12-28, by comparison with the four K04 run pull requests (#1038,
 - `c09-run-rehearsal`: about 18 files, mostly deletions: 400 added and 1500 removed.
 
 ## Reading list
+
+Also read `items/1066/c09-run-estimates.py` at this plan's own commit. The block cannot name it, because the file is not on `main` at the base commit.
 
 ```reading-list
 base 746687b4e9afeb48d300496a02858a66859d5152
@@ -658,6 +678,9 @@ change src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSo
 change src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs
 change src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs
 change src/Parchwell.Verifier/VerifierHostOptionsValidator.cs
+change src/Parchwell.Verifier/VerifierHostOptions.cs
+change src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs
+change infra/ephemeral/variables.tf
 change src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs
 change src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
 change src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs
@@ -735,6 +758,8 @@ section .github/workflows/scenario-rehearsal.yml lines 1-30
 section .github/workflows/dotnet-verification.yml lines 1-30
 section .github/workflows/verifier-c5-sizing.yml lines 1-40
 section infra/ephemeral/observability.tf lines 1-10
+section src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs lines 168-182
+section src/Parchwell.Verifier/VerifierHostOptions.cs lines 40-45
 section infra/ephemeral/variables.tf lines 85-94
 section tests/terraform/ephemeral/main.tftest.hcl lines 610-625
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 560-680

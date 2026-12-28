@@ -23,25 +23,26 @@ def load(name):
 
 
 # -- load ------------------------------------------------------------------------------------------------------------
-RATE, DURATION, WINDOW, STOP = 40, 30, 840, 60
+RATE, DURATION, WINDOW, STOP = 44, 30, 900, 60
 messages = RATE * DURATION
 split, first = {0: 0, 16: 0}, {}
 for ordinal in range(messages):
     partition = (0, 16)[zlib.crc32(f"tenant01-d{ordinal // 5}".encode()) % 2]
     split[partition] += 1
     first.setdefault(partition, ordinal * 1_000_000 // RATE)
-print("messages", messages, "split", split, "first due us", first)
+last = (DURATION - 1) * 1_000_000 + (RATE - 1) * 1_000_000 // RATE
+print("messages", messages, "split", split, "first due us", first, "last due us", last)
 
-# Read from pods.json of runs 51993562432 (K04) and 46239450604 (C18): seconds from the end of the start-line container to the start of
-# the load generator container, and from the start of the subject container to the start of the load generator container.
-LINE_TO_LOAD, MEMBER_TO_LOAD = (6, 14), (22, 34)
+# Read from pod-stop.json and pods.json of run 46239450604 (C18): seconds from the start of the load generator container to the pod delete.
+# Read from pods.json of that run and of 51993562432 (K04): seconds from the start of the subject container to that of the load generator.
+LOAD_TO_STOP, MEMBER_TO_LOAD = (56.0, 59.1), (22, 34)
 # Smoke run 52369573744: the median cycle, the median commit call and the 100 ms processing delay, in ms.
-CYCLE, COMMIT, DELAY = (117.272, 118.559), (5.499, 6.480), 100.0
-consuming = (STOP - LINE_TO_LOAD[1], STOP - LINE_TO_LOAD[0])
-print("seconds of consumption before the stop", consuming)
+# The shortest processing of one message in that artifact is 98.507 ms. The backlog is taken at a full 60 s, above every measured value.
+CYCLE, COMMIT, DELAY, SHORTEST = (117.272, 118.559), (5.499, 6.480), 100.0, 98.507
+consuming = (LOAD_TO_STOP[0], STOP)
 fewest = min(split.values())
 print("backlog C1 at the stop, at least", fewest - math.ceil(consuming[1] * 1000 / CYCLE[0]))
-print("backlog C0 at the stop, at least (no cycle is shorter than the delay)", fewest - math.ceil(consuming[1] * 1000 / DELAY))
+print("backlog C0 at the stop, at least (a cycle of the shortest processing)", fewest - math.ceil(consuming[1] * 1000 / SHORTEST))
 overhead = CYCLE[1] - DELAY - COMMIT[0]
 slow = DELAY + 500 + overhead
 print("slow cycle ms", round(slow, 1))
@@ -50,7 +51,7 @@ drain = (messages - subject) * slow / 1000
 print("slow case: subject processes", subject, "witness drains the rest in s", round(drain), "ends s after its start", round(MEMBER_TO_LOAD[1] + drain),
       "margin s", round(WINDOW - MEMBER_TO_LOAD[1] - drain))
 print("slow case at the smoke's 480 s window: margin s", round(480 - MEMBER_TO_LOAD[1] - drain))
-print("over the limit on one partition for about s", round(fewest * CYCLE[0] / 1000), "to", round(max(split.values()) * CYCLE[1] / 1000))
+print("witness: s to commit the messages of its own partition, at least", round(min(split.values()) * CYCLE[0] / 1000))
 
 # -- budget and time ---------------------------------------------------------------------------------------------------
 repeat = load("consumer_repeat")
