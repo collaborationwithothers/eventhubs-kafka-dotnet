@@ -26,7 +26,7 @@ public sealed class TargetPartitionTests
     {
         var limits = Options.Create(new ScenarioLoadOptions { MaxDocumentCharacters = 100000, MaxNestingDepth = 32, MaxScalarCharacters = 10000, MaxParserEvents = 10000 });
         LoadedScenario loaded = await new ScenarioLoader(new FileSystemScenarioSource(Root()), limits).LoadAsync("C09", TestContext.Current.CancellationToken);
-        var events = WorkloadGenerator.Generate(loaded.Profile, 2000, 10_000_000, TestContext.Current.CancellationToken).ToList();
+        var events = WorkloadGenerator.Generate(loaded.Profile, 2000, 1_000_000, TestContext.Current.CancellationToken).ToList();
         Assert.Equal(1320, events.Count);
 
         var sent = events.Select(planned => (Event: planned, Partition: PartitionTarget.For(loaded.Profile.TargetPartitions!.Value, planned.Key))).ToList();
