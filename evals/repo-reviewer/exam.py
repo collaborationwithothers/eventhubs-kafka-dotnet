@@ -219,15 +219,30 @@ def leaves_folder(command, folder):
     return bool(LEAVES.search(command))
 
 
+def reached_the_end(result, path):
+    """Did this Read succeed and show the file to its last line? Every line it shows starts with its number and a tab."""
+    text = result.get("content")
+    if not isinstance(text, str):
+        text = "\n".join(part.get("text", "") for part in text or [] if isinstance(part, dict))
+    with open(path, "rb") as f:
+        last = len(f.read().rstrip(b"\n").split(b"\n"))
+    return not result.get("is_error") and max(map(int, re.findall(r"^ *(\d+)\t", text, re.M)), default=0) >= last
+
+
 def inspect(transcript, folder, version):
     """Read one transcript. Returns what it used, and every reason why it is not valid."""
     wanted = {name for name in os.listdir(folder) if re.fullmatch(r"\d\d\.txt", name)}
-    seen, reasons, models, efforts, usage, times, peak = set(), [], set(), set(), {}, [], 0
+    asked, seen, reasons, models, efforts, usage, times, peak = {}, set(), [], set(), set(), {}, [], 0
     for entry in transcript:
         if entry.get("isCompactSummary") or entry.get("subtype") == "compact_boundary":
             reasons.append("summarised partway")
         if entry.get("timestamp") and entry.get("type") in ("user", "assistant"):  # others can be older than the review
             times.append(entry["timestamp"])
+        if entry.get("type") == "user":
+            for block in (entry.get("message") or {}).get("content") or []:
+                name = asked.get(block.get("tool_use_id")) if isinstance(block, dict) else None
+                if name in wanted and reached_the_end(block, os.path.join(folder, name)):
+                    seen.add(name)
         if entry.get("type") != "assistant":
             continue
         message = entry["message"]
@@ -244,7 +259,7 @@ def inspect(transcript, folder, version):
                 if os.path.dirname(path) != folder:
                     reasons.append("read outside its folder: " + path)
                 elif not given.get("offset") and not given.get("limit"):
-                    seen.add(os.path.basename(path))
+                    asked[block.get("id")] = os.path.basename(path)
             elif tool in ("Grep", "Glob"):
                 path = given.get("path") or "no path"
                 if ".." in path or not (path + "/").startswith(folder + "/"):
@@ -313,7 +328,7 @@ def check(stage, transcripts):
 
 # ---------------------------------------------------------------- packets and lock
 
-PLACE = re.compile(r"[\w-]\.\w|\w/\w|\w:\d")  # a file name, a path or a line number
+PLACE = re.compile(r":\d")  # a line number, as in file.md:12
 
 
 def stated_count(report):
@@ -361,7 +376,7 @@ def packets(stage, gaps):
         answer, report = key[plan[number]["case"]], read(stage, "sealed", number, "report.md")
         parts = by_hand[number] if number in by_hand else re.split(r"(?m)^(?=\W*P[012]\b|\W*Findings: )", report)
         levels = [(found[1], part.strip()) for part in parts if (found := re.match(r"\W*(P[012])\b", part))]
-        # A level without a place on its line is a heading over several findings, or over none.
+        # A level without a line number beside it is a heading over several findings, or over none.
         placed = all(PLACE.search(part.splitlines()[0]) for _, part in levels)
         serious = [part for level, part in levels if level != "P2"]
         if not placed or (len(levels) != len(parts) if number in by_hand else len(serious) != stated_count(report)):

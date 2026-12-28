@@ -36,12 +36,16 @@ class Run:
         exam.write(text, folder, "report.md")
         version = exam.load(self.run, "versions.json")[exam.load(self.stage(stage), "map.json")[number]["version"]]
         names = [n for n in sorted(os.listdir(folder)) if n != "report.md" and n != change.get("skip")]
-        calls = [{"type": "tool_use", "name": "Read", "input": {"file_path": f"{folder}/{n}"}} for n in names]
+        calls = [{"type": "tool_use", "id": n, "name": "Read", "input": {"file_path": f"{folder}/{n}"}} for n in names]
+        shown = {n: "\n".join(f"{i}\t{line}" for i, line in enumerate(exam.read(folder, n).split("\n"), 1)) for n in names}
+        results = [{"type": "tool_result", "tool_use_id": n, "content": [{"type": "text", "text": shown[n]}]} for n in names]
+        results = [change.get("result", dict)(r) if r["tool_use_id"] == "02.txt" else r for r in results]
         calls += change.get("calls", [])
         lines = [{"type": "attachment", "timestamp": "2020-01-01T00:00:00Z"}, {"type": "user", "message": {"content": f'Your review task is in "{folder}/00-task.txt". Read it.'}}]
         lines += [{"type": "assistant", "timestamp": change.get("time", "2026-01-01T00:00") + f":{i:02d}Z", "effort": change.get("effort", version["effort"]),
                    "message": {"id": str(i), "model": change.get("model", version["model"]), "content": [c],
                                "usage": {"input_tokens": 10, "output_tokens": 5}}} for i, c in enumerate(calls)]
+        lines += [{"type": "user", "message": {"content": [r]}} for r in results if r]
         lines += change.get("entries", [])
         name = f"agent-{stage}-{number}{change.get('time', '')}"
         exam.write("\n".join(map(json.dumps, lines)), self.transcripts, name + ".jsonl")
@@ -200,9 +204,11 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(page.count("The old version also raised a serious finding"), 4)
 
     def test_reports_on_clean_changes_must_match_their_count(self):
-        good = {"P1  a.md:1\nP2  b/c\n\nFindings: 1 at P0 or P1\n": (1, 1), "P2  Dockerfile:3\n\nFindings: none at P0 or P1\n": (0, 1),
-                "**P0** a.md\nP1  b.md\nFindings: 2 at P0 or P1\n": (2, 0)}
-        bad = ("## P2 findings\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "### P1\na.md:1\n\nFindings: 1 at P0 or P1\n",
+        good = {"P1  a.md:1\nP2  `b/c`:2\n\nFindings: 1 at P0 or P1\n": (1, 1), "P2  Dockerfile:3\n\nFindings: none at P0 or P1\n": (0, 1),
+                "**P0** a.md:1\nP1  b.md:2\nFindings: 2 at P0 or P1\n": (2, 0)}
+        bad = ("## P2/nits\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "## P1/P2 findings\n- a.md:1\n- b.md:1\n\nFindings: 1 at P0 or P1\n",
+               "## P2 in exam.py\n- line 1\n- line 2\n\nFindings: none at P0 or P1\n",
+               "## P2 findings\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "### P1\na.md:1\n\nFindings: 1 at P0 or P1\n",
                "## P0\nNone.\n\nFindings: 1 at P0 or P1\n", "1. P1  a.md:1\n\nFindings: 1 at P0 or P1\n", "P0: none\nP1: none\n\nFindings: none at P0 or P1\n",
                "P2  a.md:1\n\nFindings: 1 at P0 or P1\n", "P2  a.md:1\n\nFindings: several\n")
         for text in (*good, *bad):
@@ -308,6 +314,10 @@ class Validity(unittest.TestCase):
         read = lambda **given: [{"type": "tool_use", "name": given.pop("tool", "Read"), "input": given}]
         broken = {
             "not read in full: 02.txt": dict(skip="02.txt"),
+            "in full: 02.txt": dict(result=lambda r: {**r, "is_error": True}),
+            "full: 02.txt": dict(result=lambda r: {**r, "content": "1\tonly the first line"}),
+            ": 02.txt": dict(result=lambda r: None),
+            "02.txt": dict(result=lambda r: {**r, "content": "File does not exist."}),
             "in full: 03.txt": dict(skip="03.txt", calls=read(file_path=self.folder + "/03.txt", limit=5)),
             "read outside": dict(calls=read(file_path=self.folder + "/../002/01.txt")),
             "Grep outside": dict(calls=read(tool="Grep", path=self.folder + "9")),
