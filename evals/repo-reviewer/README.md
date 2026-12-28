@@ -43,7 +43,7 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
    python3 -I evals/repo-reviewer/exam.py packets "$RUN/one"
    ```
 
-   It stops when it cannot tell apart the findings of a report on a clean change, for example because a new skill groups them under headings. Split those by hand as it says.
+   It stops when it cannot tell apart the findings of a report on a clean change, for example because a new skill groups or numbers them. It also stops when such a report names a severity outside a finding, which can be a harmless remark, as in 5 of the 60 reports of the first score. Split those by hand as it says. It cannot notice a finding that names no severity.
 
 5. **Grade.** Start two graders for each packet, one on Opus and one on Sonnet. Each reads `grading/rules.txt` and one `packetN.txt`, opens nothing else, and writes `grading/a/packetN.json` or `grading/b/packetN.json`. Two checkers, again one on each model, settle `clean-findings.txt` by `clean-rules.txt`, and write `clean.json` in the same two folders. The checkers may run things and read this repository, as their rules say.
 6. **Lock.** Where the graders differ, `lock` stops and lists the cases. Settle them in `settled.json` from the packet, before you open `labels.json`.

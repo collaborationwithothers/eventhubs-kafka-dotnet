@@ -190,6 +190,17 @@ class WholeRun(unittest.TestCase):
         self.assertIn("1 cases have no complete result", page)
         self.assertIn("| 36 of 49 | 35 of 48 |", page)
 
+    def test_an_exam_without_a_valid_review_still_gives_a_page(self):
+        run = Run()
+        self.assertFalse(exam_check(run, "one"))
+        quiet(exam.packets, run.stage("one"), True)
+        run.grade("one", as_old)
+        quiet(exam.lock, run.stage("one"))
+        page = quiet(exam.page, run.run)
+        self.assertIn("**This exam has no result: no review was valid.**", page)
+        self.assertIn("20 clean changes have no valid review.", page)
+        self.assertEqual(page.count("| not known |"), 4)
+
     def test_split_verdicts_go_to_hari(self):
         run = Run()
         run.finish("one", as_old)
@@ -205,19 +216,26 @@ class WholeRun(unittest.TestCase):
 
     def test_reports_on_clean_changes_must_match_their_count(self):
         good = {"P1  a.md:1\nP2  `b/c`:2\n\nFindings: 1 at P0 or P1\n": (1, 1), "P2  Dockerfile:3\n\nFindings: none at P0 or P1\n": (0, 1),
-                "**P0** a.md:1\nP1  b.md:2\nFindings: 2 at P0 or P1\n": (2, 0)}
-        bad = ("## P2/nits\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "## P1/P2 findings\n- a.md:1\n- b.md:1\n\nFindings: 1 at P0 or P1\n",
+                "**P0** a.md:1\nP1  b.md:2\nFindings: 2 at P0 or P1\n": (2, 0), "P1  a.md:-12  gone\n\nFindings: 1 at P0 or P1\n": (1, 0)}
+        # One finding in a layout that `packets` does not read, beside a count that is right.
+        other = ("1. P2  a.md:1", "1) P2 a.md:1", "a. P2 a.md:1", "Finding 1 (P2): a.md:1", "Severity: P2\na.md:1", "a.md:1 - P2 - x", "| 1 | P2 | a.md:1 |",
+                 "Minor (P2) a.md", "__P2__ a.md:1", "- p2: a.md:1", "Three P2s follow.", "Not sure if this is\na P2 or less.")
+        bad = (*(f"{line}\n\nFindings: none at P0 or P1\n" for line in other), "## P2/nits\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "## P1/P2 findings\n- a.md:1\n- b.md:1\n\nFindings: 1 at P0 or P1\n",
                "## P2 in exam.py\n- line 1\n- line 2\n\nFindings: none at P0 or P1\n",
                "## P2 findings\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "### P1\na.md:1\n\nFindings: 1 at P0 or P1\n",
                "## P0\nNone.\n\nFindings: 1 at P0 or P1\n", "1. P1  a.md:1\n\nFindings: 1 at P0 or P1\n", "P0: none\nP1: none\n\nFindings: none at P0 or P1\n",
                "P2  a.md:1\n\nFindings: 1 at P0 or P1\n", "P2  a.md:1\n\nFindings: several\n")
+        run = Run()
+        plan = exam.load(run.stage("one"), "map.json")
+        clean = [n for n, r in plan.items() if run.key[r["case"]]["group"] == "clean"]
+        for number in plan:
+            run.review("one", number, "Findings: none at P0 or P1\n")
+        exam_check(run, "one")
         for text in (*good, *bad):
-            run = Run()
-            plan = exam.load(run.stage("one"), "map.json")
-            clean = [n for n, r in plan.items() if run.key[r["case"]]["group"] == "clean"]
-            for number in plan:
-                run.review("one", number, text if number == clean[0] else "Findings: none at P0 or P1\n")
-            exam_check(run, "one")
+            for name in ("labels.json", "findings.json"):
+                if exam.exists(run.stage("one"), name):
+                    os.remove(run.stage("one") + "/" + name)
+            exam.write(text, run.stage("one"), "sealed", clean[0], "report.md")
             if text in bad:
                 with self.assertRaisesRegex(SystemExit, "findings.json"):
                     exam.packets(run.stage("one"), False)
@@ -310,6 +328,15 @@ class Validity(unittest.TestCase):
                         f'cat "{os.path.expanduser("~")}/other"', "cat answers.json"):
             self.assertTrue(self.bash(command), command)
 
+    def whole(self, name):
+        """A result that shows the last line of the file, for the call `part`. It is plain text, as in real transcripts."""
+        lines = enumerate(exam.read(self.folder, name).split("\n"), 1)
+        return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "part", "content": "\n".join(f"{i}\t{line}" for i, line in lines)}]}}
+
+    def test_a_whole_read_in_plain_text_counts(self):
+        call = {"type": "tool_use", "id": "part", "name": "Read", "input": {"file_path": self.folder + "/03.txt"}}
+        self.assertEqual(self.reasons(skip="03.txt", calls=[call], entries=[self.whole("03.txt")]), [])
+
     def test_each_broken_review_is_invalid(self):
         read = lambda **given: [{"type": "tool_use", "name": given.pop("tool", "Read"), "input": given}]
         broken = {
@@ -318,7 +345,8 @@ class Validity(unittest.TestCase):
             "full: 02.txt": dict(result=lambda r: {**r, "content": "1\tonly the first line"}),
             ": 02.txt": dict(result=lambda r: None),
             "02.txt": dict(result=lambda r: {**r, "content": "File does not exist."}),
-            "in full: 03.txt": dict(skip="03.txt", calls=read(file_path=self.folder + "/03.txt", limit=5)),
+            "in full: 03.txt": dict(skip="03.txt", calls=[{**read(file_path=self.folder + "/03.txt", limit=5)[0], "id": "part"}], entries=[self.whole("03.txt")]),
+            "full: 03.txt": dict(skip="03.txt", calls=[{**read(file_path=self.folder + "/03.txt", offset=2)[0], "id": "part"}], entries=[self.whole("03.txt")]),
             "read outside": dict(calls=read(file_path=self.folder + "/../002/01.txt")),
             "Grep outside": dict(calls=read(tool="Grep", path=self.folder + "9")),
             "Glob outside": dict(calls=read(tool="Glob")),

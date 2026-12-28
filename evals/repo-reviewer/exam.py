@@ -328,13 +328,22 @@ def check(stage, transcripts):
 
 # ---------------------------------------------------------------- packets and lock
 
-PLACE = re.compile(r":\d")  # a line number, as in file.md:12
+PLACE = re.compile(r":-?\d")  # a line number, as in file.md:12, or file.md:-12 for a removed line
+SEVERITY = re.compile(r"(?<![a-z0-9])P[012]s?(?![a-z0-9])", re.I)
 
 
 def stated_count(report):
     """The number on the report's last `Findings:` line, or None."""
     stated = re.findall(r"(?m)^\W*Findings: (\d+|none)\b", report)
     return int(stated[-1].replace("none", "0")) if stated else None
+
+
+def unplaced(report):
+    """Does the report name a severity on a line that `packets` reads neither as a finding nor as the count?
+
+    It can be a finding in another layout, such as `1. P2 a.md:1`. Only a reader can tell it from a remark.
+    """
+    return any(SEVERITY.search(line) for line in report.split("\n") if not re.match(r"\W*P[012]\b|\W*Findings: ", line))
 
 
 def packets(stage, gaps):
@@ -379,7 +388,7 @@ def packets(stage, gaps):
         # A level without a line number beside it is a heading over several findings, or over none.
         placed = all(PLACE.search(part.splitlines()[0]) for _, part in levels)
         serious = [part for level, part in levels if level != "P2"]
-        if not placed or (len(levels) != len(parts) if number in by_hand else len(serious) != stated_count(report)):
+        if not placed or (len(levels) != len(parts) if number in by_hand else unplaced(report) or len(serious) != stated_count(report)):
             unread.append(number)
         count.update(level for level, _ in levels)
         listed = []
@@ -392,8 +401,8 @@ def packets(stage, gaps):
                        f"Base commit: {answer['base']}\nReviewed commit: {answer['reviewed']}\nFindings to settle:\n"
                        + "\n".join(listed) + f"\n\nWHOLE REPORT\n{report.strip()}\n")
     if unread:
-        stop("cannot tell the findings of these reports apart, or they do not match their `Findings:` line: " + " ".join(unread)
-             + '. Split them by hand in findings.json, as {number: ["P1 <file>:<line> ...", "P2 ..."]}, each with its level and place first')
+        stop("cannot tell the findings of these reports apart, or they do not match their `Findings:` line, or a severity stands outside a finding: " + " ".join(unread)
+             + '. Split them by hand in findings.json, as {number: ["P1 <file>:<line> ...", "P2 ..."]}, each with its level and place first, or [] for none')
     for name, text in texts.items():
         write(text, stage, "grading", name)
     write(GRADING_RULES, stage, "grading", "rules.txt")
@@ -494,14 +503,16 @@ def page(run):
         verdict = "This may be luck. An unchanged reviewer shows at least one confirmed loss 46% of the time (estimate). Read the cases below before deciding."
     else:
         verdict = "Nothing large broke. A small drop is still possible."
-    if unfinished:
+    reviews = [review for review in load(one, "valid.json").values() if review["valid"]]
+    if not reviews:
+        verdict = "This exam has no result: no review was valid."
+    elif unfinished:
         verdict += f" But {len(unfinished)} cases have no complete result, so losses may be missing."
     counts, plan, labels = load(one, "counts.json"), load(one, "map.json"), load(one, "labels.json")
     verdicts = {label: g["verdict"] for label, g in load(one, "locked.json").items() if "verdict" in g}
     tally = collections.Counter(verdicts.values())
     noisy = {plan[labels[label]["review"]]["case"] for label in verdicts}
-    reviews = [review for review in load(one, "valid.json").values() if review["valid"]]
-    mean = lambda what: statistics.mean(review[what] for review in reviews)
+    mean = lambda what, digits: f"{statistics.mean(review[what] for review in reviews):,.{digits}f}" if reviews else "not known"
     by_hand = sum(r["by_hand"] for stage in ("one", "again") if exists(run, stage, "valid.json") for r in load(run, stage, "valid.json").values())
     new = versions["new"]
     out = [f"# Exam result: {new['name']}", "", f"**{verdict}**", "",
@@ -533,7 +544,7 @@ def page(run):
     for what, title in (("minutes", "Minutes"), ("new_input", "Input tokens read for the first time"),
                         ("reread", "Input tokens read again from the cache"), ("written", "Tokens written")):
         digits = 1 if what == "minutes" else 0
-        out.append(f"| {title} | {OLD_USE[what]:,.{digits}f} | {mean(what):,.{digits}f} |")
+        out.append(f"| {title} | {OLD_USE[what]:,.{digits}f} | {mean(what, digits)} |")
     out += ["", f"{by_hand} reviews were accepted after their commands were read by hand."]
     # The page is posted on an issue. A mention copied from an old finding would call someone.
     text = "\n".join(out).replace("@", "(at)") + "\n"
