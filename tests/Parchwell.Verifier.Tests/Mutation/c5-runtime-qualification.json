@@ -133,12 +133,12 @@
     "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
     "src/Parchwell.Scenarios/packages.lock.json": "23aef185931057444f6ff49f3a74306f44dd7e50ca6de44565d5361e76449ba3",
     "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "f3a07cf65580296c1494ae628a618c58ba11086706ee84e2ce37b0736692f780",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "c393cfcf8a8283ef1326e3f962103b3e8de8b54be70860850dad9809324b2b4e",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "dbcd4010857e2e639acfd5507a4cf5f62dcbedd0b37c48723240642df0d6b8cf",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "d501f16364a89c47d12580480e9b70978fd60a6c08f36c9b7550bd529dedef25",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "f0677ebb63ae7a6dae0cb90937c21a850e135c55c5d72e3aff55689906fc7bfe",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "dc94dafde43013cf02dd532cb6a8199b2d509a0955a2db0c7da0870e0c8fa7e0",
     "src/Parchwell.Verifier/Common/Consumer/ConsumerDnsEvidence.cs": "8cc09be1576df49565d3f5aa78fa9ad7a4ab799fe17a64da11e093bd98575b5f",
     "src/Parchwell.Verifier/Common/Consumer/ConsumerRecordLimits.cs": "7e772a07fcc98dc19a3524d82f7e3bd37467009d7f46fa9b05b503311d78a16c",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "9bc62d3d701aa54635a9b003491dfb4e5a525c898dd12f59729c6fd5235e8235",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "e23bac0de02b28fae6e2c2d644e2e9cd3e2d6a771e75f3c2f2c040183ac2038f",
     "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "54fe80dad509bbf7b11cefbbbf752ea82d68aaec8619dc8d9aefefbc0c17e3e9",
     "src/Parchwell.Verifier/Common/Contracts/CheckAssessment.cs": "954935825eb8acf1f92c912c19afdbc0e140b272504d63d2c71fcc4b4e193edc",
     "src/Parchwell.Verifier/Common/Contracts/RunIdentity.cs": "53b552ed4a123fbcb128a20715225a4efc778e464df52e2fb951bd4bf76cd019",
@@ -261,6 +261,7 @@
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeV2StatisticsBudgetTests.cs": "3fb6a511c0bc5aef8b16c41d960b8def757e242facb891d81181e0308c985579",
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
+    "tests/Parchwell.Verifier.Tests/Consumer/C09ArtifactCodecTests.cs": "d156b741fdbeecba61bc3ad6fd0dcd0016413a79964f9fd29e8eec2c854b449c",
     "tests/Parchwell.Verifier.Tests/Consumer/C14ArtifactCodecTests.cs": "fd010baaebd14b57e277efd80df021a69eba9148b2f86b5410dc9f67a82a9c92",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
@@ -3025,25 +3026,28 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
-              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes."
+              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "f3a07cf65580296c1494ae628a618c58ba11086706ee84e2ce37b0736692f780"
+            "current_sha256": "d501f16364a89c47d12580480e9b70978fd60a6c08f36c9b7550bd529dedef25"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "c393cfcf8a8283ef1326e3f962103b3e8de8b54be70860850dad9809324b2b4e"
+            "current_sha256": "f0677ebb63ae7a6dae0cb90937c21a850e135c55c5d72e3aff55689906fc7bfe"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "dbcd4010857e2e639acfd5507a4cf5f62dcbedd0b37c48723240642df0d6b8cf"
+            "current_sha256": "dc94dafde43013cf02dd532cb6a8199b2d509a0955a2db0c7da0870e0c8fa7e0"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerDnsEvidence.cs": {
             "basis": [
@@ -3055,9 +3059,10 @@
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "9bc62d3d701aa54635a9b003491dfb4e5a525c898dd12f59729c6fd5235e8235"
+            "current_sha256": "e23bac0de02b28fae6e2c2d644e2e9cd3e2d6a771e75f3c2f2c040183ac2038f"
           },
           "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": {
             "basis": [
@@ -3169,6 +3174,12 @@
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
             ],
             "current_sha256": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/C09ArtifactCodecTests.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "d156b741fdbeecba61bc3ad6fd0dcd0016413a79964f9fd29e8eec2c854b449c"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -4018,25 +4029,28 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
-              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes."
+              "K04 verifier (issue 1023): tests of cold review round 4 and one comment in ConsumerArtifactCodec.cs; no target source changes.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "f3a07cf65580296c1494ae628a618c58ba11086706ee84e2ce37b0736692f780"
+            "current_sha256": "d501f16364a89c47d12580480e9b70978fd60a6c08f36c9b7550bd529dedef25"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "c393cfcf8a8283ef1326e3f962103b3e8de8b54be70860850dad9809324b2b4e"
+            "current_sha256": "f0677ebb63ae7a6dae0cb90937c21a850e135c55c5d72e3aff55689906fc7bfe"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "dbcd4010857e2e639acfd5507a4cf5f62dcbedd0b37c48723240642df0d6b8cf"
+            "current_sha256": "dc94dafde43013cf02dd532cb6a8199b2d509a0955a2db0c7da0870e0c8fa7e0"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerDnsEvidence.cs": {
             "basis": [
@@ -4048,9 +4062,10 @@
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
             ],
-            "current_sha256": "9bc62d3d701aa54635a9b003491dfb4e5a525c898dd12f59729c6fd5235e8235"
+            "current_sha256": "e23bac0de02b28fae6e2c2d644e2e9cd3e2d6a771e75f3c2f2c040183ac2038f"
           },
           "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": {
             "basis": [
@@ -4162,6 +4177,12 @@
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
             ],
             "current_sha256": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/C09ArtifactCodecTests.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "d156b741fdbeecba61bc3ad6fd0dcd0016413a79964f9fd29e8eec2c854b449c"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -4870,6 +4891,36 @@
               "C09 member (issue 1066, items/1066/plan-c09-commit-smoke.md): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "034c6f758cb46ac63d0179be13c8e486f7772626769f780d5bb910f5707a6080"
+          },
+          "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "d501f16364a89c47d12580480e9b70978fd60a6c08f36c9b7550bd529dedef25"
+          },
+          "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "f0677ebb63ae7a6dae0cb90937c21a850e135c55c5d72e3aff55689906fc7bfe"
+          },
+          "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "dc94dafde43013cf02dd532cb6a8199b2d509a0955a2db0c7da0870e0c8fa7e0"
+          },
+          "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "e23bac0de02b28fae6e2c2d644e2e9cd3e2d6a771e75f3c2f2c040183ac2038f"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/C09ArtifactCodecTests.cs": {
+            "basis": [
+              "C09 verifier records (issue 1066, items/1066/plan-c09-verifier-records.md): shared inputs only; no target changes."
+            ],
+            "current_sha256": "d156b741fdbeecba61bc3ad6fd0dcd0016413a79964f9fd29e8eec2c854b449c"
           },
           "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": {
             "basis": [
