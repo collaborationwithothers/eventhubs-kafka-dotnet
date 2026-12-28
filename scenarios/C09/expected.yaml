@@ -1,0 +1,184 @@
+schema_version: 1
+id: C09
+subject: >-
+  Microsoft states that Event Hubs throttles offset commits to 2 calls per
+  second per partition. It does not say over what interval, or whether the
+  client gets a delay, an error or nothing. C09 asks what a consumer sees when
+  it commits after every message and goes over that rate, and what happens to
+  its last commit when it is stopped, with auto-commit on (C0) and off (C1).
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts, the stop keys
+    and c09 (docs/operations/verifier-contract.md). The rules for the rate
+    state, the throttle time and the last commit are those of
+    docs/adr/ADR-022.md Amendment 4.
+  rate: >-
+    above_limit means that one member had at least 21 successful commit calls
+    for one partition that started and ended within one interval of 10 s, so
+    more than 2 per second. The 10 s interval is a policy value of this
+    project. Microsoft names no interval.
+  throttle_time: >-
+    recorded means that the client's statistics held a throttle time above 0
+    for the group coordinator. none_recorded means that they held none and
+    that they cover the calls. unavailable means that they do not cover them.
+    The client records no value of 0, so none_recorded is not a measured zero.
+  last_commit: >-
+    For each partition that the subject held at the stop and on which it had
+    processed a message, processed_not_committed is the number of messages it
+    had processed at or above its highest successfully committed offset.
+  load: >-
+    1320 synthetic messages at 44 per second go to partitions 0 and 16, one in
+    each member's half. The workflow deletes the subject's pod 60000 ms after
+    the start line, with a 30 s termination grace. The load is sized so that
+    the subject still has a backlog then; not_processed_by_subject in
+    c09.last_commit shows it.
+  window_policy: >-
+    The 900000 ms member window and the 30000 ms completion deadline are
+    policy values, not measurements. The window is long enough for the load to
+    drain when every commit call takes 500 ms.
+
+configurations:
+  C1:
+    H1_commits_over_the_limit_are_throttled:
+      question: >-
+        When a consumer commits faster than 2 times per second on a partition,
+        does Event Hubs throttle it in a way that the client can see?
+      holds_when: >-
+        All 5 repeats of C1 counted, and in each c09.client.throttle_time.state
+        is recorded, or c09.client.failed holds error code 89
+        (THROTTLING_QUOTA_EXCEEDED).
+      contradicted_when: >-
+        All 5 repeats of C1 counted, and in each c09.rate.state is above_limit,
+        c09.client.throttle_time.state is none_recorded, and
+        c09.client.failed does not hold error code 89.
+      otherwise: inconclusive
+    H3_last_explicit_commit_is_in_place:
+      question: >-
+        With auto-commit off, is the last message that the subject processed
+        committed when it stops?
+      holds_when: >-
+        All 5 repeats of C1 counted, and in each processed_not_committed is 0
+        for every entry of c09.last_commit.
+      contradicted_when: >-
+        All 5 repeats of C1 counted, and in at least one
+        processed_not_committed is 1 or more for an entry of c09.last_commit.
+      otherwise: inconclusive
+    what_the_client_saw:
+      mode: recorded_only
+      value: >-
+        Per repeat, c09.rate, c09.client, and for each member the time of its
+        last statistics report and, per partition, its calls and the time from
+        the first to the last.
+    automatic_commit:
+      mode: finding
+      when: >-
+        In at least one counted repeat of C1, callback_rows is 1 or more for a
+        member.
+      text: >-
+        The client committed by itself although enable.auto.commit was false.
+        It is reported on its own line and does not change the verdict.
+    unfinished_commit_at_the_stop:
+      mode: recorded_only
+      value: >-
+        The number of repeats that are incomplete with reason
+        consumer_commit_unresolved_at_stop. It can miss some: when Event Hubs
+        applied such a commit and no later commit row matches it, the repeat is
+        invalid with consumer_commit_record_disagreement instead.
+  C0:
+    H2_close_commits_the_last_message:
+      question: >-
+        With auto-commit on, does Close commit the last message that the
+        subject processed?
+      holds_when: >-
+        All 5 repeats of C0 counted, and in each processed_not_committed is 0
+        for every entry of c09.last_commit.
+      contradicted_when: >-
+        All 5 repeats of C0 counted, and in at least one
+        processed_not_committed is 1 or more for an entry of c09.last_commit.
+      otherwise: inconclusive
+  both:
+    backlog_at_the_stop:
+      mode: recorded_only
+      value: >-
+        Per repeat, not_processed_by_subject for every entry of
+        c09.last_commit.
+    commits_after_the_stop:
+      mode: recorded_only
+      value: subject_commit_entries_after_stop per repeat.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat.
+    consumer_errors:
+      mode: recorded_only
+      value: Per repeat and member, the number and the codes of consumer errors.
+    shutdown_margin:
+      mode: recorded_only
+      value: Per repeat, both shutdown margins against the 30 s grace.
+    reassignment:
+      mode: recorded_only
+      value: reassignment.microseconds per repeat.
+
+verdict:
+  confirmed_when: H1, H2 and H3 each hold.
+  contradicted_when: >-
+    All 5 repeats of C0 and of C1 counted, and at least one of H1, H2 and H3
+    is contradicted.
+  no_verdict_when: >-
+    Neither applies, or fewer than 5 repeats of either configuration are
+    counted; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    Which hypotheses held is stated beside the verdict. The findings and the
+    recorded-only values are published on their own lines and do not change
+    the verdict.
+  text_must_state:
+    - The largest number of successful commits in 10 s on one partition per repeat, and that the 10 s interval is this project's choice, because Microsoft names none.
+    - >-
+      For how long each member committed on a partition. A limit that acts
+      over a longer time, or that allows a longer burst, is not excluded.
+    - >-
+      When H1 is contradicted: the client committed faster than the documented
+      limit, at the measured rate, got no throttling error and recorded no
+      throttle time above 0, and this is not a measured zero.
+    - >-
+      Any failed commit, with its error code and count.
+    - >-
+      The OffsetCommit version that the run's logs show. With version 3 or
+      later, the service returned no throttle time above 0 for the calls that
+      the reports cover. With a lower version, the client could not have seen
+      one. With no version, whether it could have is not known.
+    - >-
+      The time of each member's last statistics report, and that the throttle
+      time does not cover later calls. A recorded throttle time comes from the
+      group coordinator, not necessarily from a commit.
+    - The median and the longest commit call. No duration counts as throttling on its own.
+    - >-
+      For C1, the number of successful commits in the 10 s before the stop,
+      and, when it is 20 or less, that the last commit was not made while the
+      subject was over the limit.
+    - The load reached two partitions only, one per member, and is synthetic.
+    - The Event Hubs tier and its processing units.
+    - >-
+      Not tested: the 1 MB internal log size; asynchronous commits, or a
+      commit after every several messages; the shutdown with auto-commit on
+      while over the limit; a shutdown without Close; several consumer groups
+      on one partition; another Event Hubs tier.
+
+sources:
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/IConsumer.cs
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_request.c
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.h

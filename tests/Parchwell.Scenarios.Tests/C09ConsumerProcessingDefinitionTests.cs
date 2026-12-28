@@ -5,15 +5,16 @@ namespace Parchwell.Scenarios.Tests;
 
 #pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
 
-// Protects scenario-contract.md, "Consumer processing declarations", and "Profile schema" for C09 (plan c09-commit-smoke 3A.1, 3A.2 and 3A.4; tests M1 and M2).
+// Protects scenario-contract.md, "Consumer processing declarations", and "Profile schema" for C09 (plan c09-commit-smoke 3A.1, 3A.2 and 3A.4, tests M1 and M2; plan c09-run 3A.1 and 3A.2, test M1).
 [Trait("Category", "Unit")]
 public sealed class C09ConsumerProcessingDefinitionTests
 {
     private const string Profile = "c09-consumer";
     private const string ProfilePath = "scenarios/profiles/c09-consumer.yaml";
     private const string Path = "scenarios/C09/scenario.yaml";
-    private const string C0Entry = "    C0:\n      commit_mode: auto\n      record_commit_statistics: true\n      debug: feature\n";
-    private const string C1Entry = "    C1:\n      commit_mode: explicit\n      record_commit_statistics: true\n      debug: feature\n";
+    private const string Stop = "      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n";
+    private const string C0Entry = "    C0:\n      commit_mode: auto\n      record_commit_statistics: true\n      debug: feature\n" + Stop;
+    private const string C1Entry = "    C1:\n      commit_mode: explicit\n      record_commit_statistics: true\n      debug: feature\n" + Stop;
     private const string C1Override = "  C1:\n    EnrichmentConsumer:\n      enable.auto.commit: false\n";
     private const string Targets = "target_partitions: [0, 16]\n";
 
@@ -22,7 +23,7 @@ public sealed class C09ConsumerProcessingDefinitionTests
     {
         LoadedScenario loaded = await Load(Text(Path));
         ConsumerProcessingDefinition processing = loaded.Definition.ConsumerProcessing!;
-        Assert.Equal(480000, processing.WindowMs);
+        Assert.Equal(900000, processing.WindowMs);
         Assert.Equal(30000, processing.CompletionDeadlineMs);
         Assert.Equal(("auto", "explicit"), (processing.CommitModes["C0"], processing.CommitModes["C1"]));
         Assert.Equal(["C0", "C1"], processing.RecordsCommitStatistics.Order(StringComparer.Ordinal));
@@ -31,8 +32,10 @@ public sealed class C09ConsumerProcessingDefinitionTests
         Assert.Empty(loaded.Definition.Configurations["C0"].Overrides);
         var setting = Assert.Single(loaded.Definition.Configurations["C1"].Overrides[KafkaClientRole.EnrichmentConsumer]);
         Assert.Equal(("enable.auto.commit", "false"), (setting.Key, setting.Value.Value));
-        Assert.Empty(processing.Stops);
+        Assert.All(["C0", "C1"], id => Assert.Equal((60000, "close"), (processing.Stops[id].AfterStartLineMs, processing.Stops[id].ShutdownMode)));
         Assert.Equal(Profile, loaded.Profile.Id);
+        var stage = Assert.Single(loaded.Profile.Stages);
+        Assert.Equal(("backlog44", 44, 30), (stage.Id, stage.OfferedAttemptsPerSecond, stage.DurationSeconds));
         Assert.Equal(1409, loaded.Profile.Seed);
         Assert.Equal([0, 16], loaded.Profile.TargetPartitions!.Value);
         Assert.Equal(100, loaded.Profile.Consumer!.ProcessingDelayMs);
@@ -42,19 +45,26 @@ public sealed class C09ConsumerProcessingDefinitionTests
     {
         const string Path0 = "consumer_processing.configurations.C0";
         const string Path1 = "consumer_processing.configurations.C1";
-        static string Entry(string mode, string record, string debug) => $"    C0:\n      commit_mode: {mode}\n      record_commit_statistics: {record}\n      debug: {debug}\n";
+        static string Entry(string mode, string record, string debug) => $"    C0:\n      commit_mode: {mode}\n      record_commit_statistics: {record}\n      debug: {debug}\n" + Stop;
+        static string WithStop(string entry, string stop) => entry.Replace(Stop, stop, StringComparison.Ordinal);
         return new()
         {
-            { "consumer_processing_shape", Path0, C0Entry, "    C0:\n      commit_mode: auto\n      record_commit_statistics: true\n" },
-            { "consumer_processing_shape", Path0, C0Entry, C0Entry + "      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n" },
+            { "consumer_processing_shape", Path0, C0Entry, "    C0:\n      commit_mode: auto\n      record_commit_statistics: true\n" + Stop },
+            { "consumer_processing_shape", Path0, C0Entry, C0Entry + "      extra: 1\n" },
+            { "consumer_processing_shape", Path0, C0Entry, WithStop(C0Entry, "") },
+            { "consumer_processing_shape", Path0, C0Entry, WithStop(C0Entry, "      stop: {after_start_line_ms: 60000}\n") },
+            { "consumer_processing_shape", Path0, C0Entry, WithStop(C0Entry, "      stop: {after_start_line_ms: 60000, shutdown_mode: close, extra: 1}\n") },
+            { "consumer_processing_literal", Path0 + ".stop.after_start_line_ms", C0Entry, WithStop(C0Entry, "      stop: {after_start_line_ms: 59999, shutdown_mode: close}\n") },
+            { "consumer_processing_literal", Path0 + ".stop.shutdown_mode", C0Entry, WithStop(C0Entry, "      stop: {after_start_line_ms: 60000, shutdown_mode: dispose}\n") },
+            { "consumer_processing_literal", Path1 + ".stop.shutdown_mode", C1Entry, WithStop(C1Entry, "      stop: {after_start_line_ms: 60000, shutdown_mode: dispose}\n") },
             { "consumer_processing_shape", Path0, C0Entry, Entry("auto", "\"true\"", "feature") },
             { "consumer_processing_shape", Path0, C0Entry, Entry("1", "true", "feature") },
             { "consumer_processing_shape", Path0, C0Entry, Entry("auto", "true", "1") },
             { "consumer_processing_literal", Path0 + ".record_commit_statistics", C0Entry, Entry("auto", "false", "feature") },
             { "consumer_processing_literal", Path0 + ".commit_mode", C0Entry, Entry("explicit", "true", "feature") },
-            { "consumer_processing_literal", Path1 + ".commit_mode", C1Entry, "    C1:\n      commit_mode: auto\n      record_commit_statistics: true\n      debug: feature\n" },
+            { "consumer_processing_literal", Path1 + ".commit_mode", C1Entry, "    C1:\n      commit_mode: auto\n      record_commit_statistics: true\n      debug: feature\n" + Stop },
             { "consumer_processing_literal", Path0 + ".debug", C0Entry, Entry("auto", "true", "cgrp") },
-            { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 480000\n", "  window_ms: 360000\n" },
+            { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 900000\n", "  window_ms: 480000\n" },
         };
     }
 

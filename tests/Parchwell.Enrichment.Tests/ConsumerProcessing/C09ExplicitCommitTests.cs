@@ -175,7 +175,7 @@ public sealed class C09ExplicitCommitTests
         identity.Validate();
         plan.ApplyAndValidate(identity, configuration);
 
-        Assert.Equal(("explicit", 480000, "feature"), (plan.CommitMode, plan.WindowMs, plan.DebugContexts));
+        Assert.Equal(("explicit", 900000, "feature"), (plan.CommitMode, plan.WindowMs, plan.DebugContexts));
         Assert.True(plan.RecordsCommitStatistics);
         Assert.True(plan.RecordsConsumerErrors);
         Assert.False(configuration.EnableAutoCommit);

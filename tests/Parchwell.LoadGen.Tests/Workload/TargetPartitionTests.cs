@@ -14,7 +14,7 @@ namespace Parchwell.LoadGen.Tests.Workload;
 
 #pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
 
-// Protects plan c09-commit-smoke 3A.7 (test M7): a profile with target partitions sends each key to one of them.
+// Protects plan c09-commit-smoke 3A.7 (test M7) and plan c09-run 3A.1 (test M2): a profile with target partitions sends each key to one of them.
 [Trait("Category", "Unit")]
 public sealed class TargetPartitionTests
 {
@@ -26,15 +26,16 @@ public sealed class TargetPartitionTests
     {
         var limits = Options.Create(new ScenarioLoadOptions { MaxDocumentCharacters = 100000, MaxNestingDepth = 32, MaxScalarCharacters = 10000, MaxParserEvents = 10000 });
         LoadedScenario loaded = await new ScenarioLoader(new FileSystemScenarioSource(Root()), limits).LoadAsync("C09", TestContext.Current.CancellationToken);
-        var events = WorkloadGenerator.Generate(loaded.Profile, 1200, 1_000_000, TestContext.Current.CancellationToken).ToList();
-        Assert.Equal(1200, events.Count);
+        var events = WorkloadGenerator.Generate(loaded.Profile, 2000, 10_000_000, TestContext.Current.CancellationToken).ToList();
+        Assert.Equal(1320, events.Count);
 
         var sent = events.Select(planned => (Event: planned, Partition: PartitionTarget.For(loaded.Profile.TargetPartitions!.Value, planned.Key))).ToList();
 
-        Assert.Equal(590, sent.Count(item => item.Partition == 0));
-        Assert.Equal(610, sent.Count(item => item.Partition == 16));
-        Assert.Equal(1_000_000, sent.First(item => item.Partition == 0).Event.DueMicroseconds);
+        Assert.Equal(660, sent.Count(item => item.Partition == 0));
+        Assert.Equal(660, sent.Count(item => item.Partition == 16));
+        Assert.Equal(454545, sent.First(item => item.Partition == 0).Event.DueMicroseconds);
         Assert.Equal(0, sent.First(item => item.Partition == 16).Event.DueMicroseconds);
+        Assert.Equal(29977272, sent.Max(item => item.Event.DueMicroseconds));
         Assert.All(sent.GroupBy(item => item.Event.Key), group => Assert.Single(group.Select(item => item.Partition).Distinct()));
     }
 
