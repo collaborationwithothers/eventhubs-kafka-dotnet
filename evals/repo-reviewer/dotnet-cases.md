@@ -2,7 +2,7 @@
 
 These 20 cases are real past mistakes in the product code under `src/`, which the first 49 do not cover.
 Running code proved each one: 14 are wrong code and 6 are missing tests.
-No model review was run to build them, and no reviewer version has a score on them yet.
+No model review was run to build them. The reviewer of 2026-12-28 caught 12 of the 20 in its [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599), one run.
 
 The set is `reviewer-dotnet-cases-v1.tar.xz`. Its layout is that of the [first set](cases.md), and `answers.json` must never reach a reviewer. It is a separate file, so the first set and its scores stay as they are.
 

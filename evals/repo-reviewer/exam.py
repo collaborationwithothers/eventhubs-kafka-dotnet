@@ -36,13 +36,19 @@ OLD_CLEAN = {"changes": 4, "serious": 4, "p2": 24}
 OLD_USE = {"minutes": 1.4, "new_input": 75125, "reread": 164588, "written": 9844}
 OLD_CLEAN_PRS = {460, 557, 656, 892}
 
+# The old version's result on the .NET cases, by finding number: its first score there, one run.
+# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599
+DOTNET_MISSED = {101, 103, 104, 105, 106, 107, 116, 117}
+DOTNET_SERIOUS = 10  # of its 12 catches, those reported at P0 or P1
+DOTNET_USE = {"minutes": 1.5, "new_input": 79600, "reread": 161300, "written": 10703}  # means per review
+
 # The sets of cases. `missed` is None while the old version has no result on the set.
 # To record one: the finding numbers it missed, its catches at P0 or P1, and its means per review.
 SETS = {
     "first": {"folder": "reviewer-cases-v1", "sha256": "922d50064d517583f4394f21709ba6538d57fbed6cb7cf47ed93d44cf6fbe46e",
               "missed": OLD_MISSED, "serious": OLD_SERIOUS, "use": OLD_USE, "clean": OLD_CLEAN},
     "dotnet": {"folder": "reviewer-dotnet-cases-v1", "sha256": "075eaa1795e2660b0cad75188c65c77af985d7b51d8e9bc7afd7523d733be1d0",
-               "missed": None, "serious": None, "use": None, "clean": None},  # it holds no clean changes
+               "missed": DOTNET_MISSED, "serious": DOTNET_SERIOUS, "use": DOTNET_USE, "clean": None},  # it holds no clean changes
 }
 
 DESIGN = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/main/evals/repo-reviewer/eval-design.md"
