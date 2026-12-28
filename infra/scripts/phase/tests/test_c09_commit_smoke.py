@@ -210,7 +210,8 @@ class World(k02tests.World):
 
     def __init__(self):
         super().__init__()
-        self.collected_logs = VersionTests.line()
+        # As a real log does, it names a broker handle by the namespace host, which must not reach the evidence file.
+        self.collected_logs = VersionTests.line('sasl_ssl://smoke1.servicebus.windows.net:9093/0') + VersionTests.line()
 
     @staticmethod
     def pod(number, role):
