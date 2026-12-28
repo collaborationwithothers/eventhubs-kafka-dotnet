@@ -12,6 +12,28 @@ namespace Parchwell.Enrichment.Tests.ConsumerProcessing;
 [Trait("Category", "Unit")]
 public sealed class C09ExplicitCommitTests
 {
+    // The literal rows of plan c09-verifier-records section 6 (test T1). C09ArtifactCodecTests reads the same text, so writer and reader cannot drift apart.
+    [Theory]
+    [InlineData("returned", """{"schema_version":1,"kind":"commit","instance_id":"subject","row_sequence":2,"source":"explicit","outcome":"returned","error_code":0,"error_reason":null,"submitted":{"topic":"document-events","partition":16,"offset":42},"offsets":[{"topic":"document-events","partition":16,"offset":42,"error_code":0}],"commit_started_utc":"2026-12-28T12:00:00.0000000Z","commit_ended_utc":"2026-12-28T12:00:00.7000000Z","event_utc":"2026-12-28T12:00:00.7000000Z"}""")]
+    [InlineData("partition", """{"schema_version":1,"kind":"commit","instance_id":"subject","row_sequence":2,"source":"explicit","outcome":"partition_exception","error_code":0,"error_reason":null,"submitted":{"topic":"document-events","partition":16,"offset":42},"offsets":[{"topic":"document-events","partition":16,"offset":42,"error_code":25}],"commit_started_utc":"2026-12-28T12:00:00.0000000Z","commit_ended_utc":"2026-12-28T12:00:00.7000000Z","event_utc":"2026-12-28T12:00:00.7000000Z"}""")]
+    [InlineData("request", """{"schema_version":1,"kind":"commit","instance_id":"subject","row_sequence":2,"source":"explicit","outcome":"request_exception","error_code":16,"error_reason":"synthetic","submitted":{"topic":"document-events","partition":16,"offset":42},"offsets":[],"commit_started_utc":"2026-12-28T12:00:00.0000000Z","commit_ended_utc":"2026-12-28T12:00:00.7000000Z","event_utc":"2026-12-28T12:00:00.7000000Z"}""")]
+    public void Given_each_outcome_When_the_explicit_commit_row_is_written_Then_its_bytes_are_the_literal_line(string outcome, string expected)
+    {
+        var submitted = new TopicPartitionOffset("document-events", new Partition(16), new Offset(42));
+        KafkaException? failure = outcome switch
+        {
+            "partition" => new TopicPartitionOffsetException([new TopicPartitionOffsetError(submitted, new Error((ErrorCode)25))]),
+            "request" => new KafkaException(new Error((ErrorCode)16, "synthetic")),
+            _ => null
+        };
+        var started = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset ended = started.AddMilliseconds(700);
+
+        byte[] line = ConsumerRecordCodec.ExplicitCommit("subject", 2, submitted, failure, started, ended, ended);
+
+        Assert.Equal(expected + "\n", System.Text.Encoding.UTF8.GetString(line));
+    }
+
     private static ConsumerProcessingPlan Plan(string mode, string autoCommit = "false") => new()
     {
         ConfigurationId = "C1", WindowMs = 1000, CommitMode = mode, RecordsConsumerErrors = true,

@@ -289,6 +289,43 @@ A handle's reconnects are null when `connects` or `disconnects` is null or falls
 `event_hubs` sums every `absolute` and `search` row, and `other` sums the `other` rows.
 The candidate judge requires `k04` on a `complete_valid` K04 block, refuses it elsewhere, and requires the totals to equal the sums of `rows`.
 
+## C09 consumer records
+
+The verifier can read the records of a C09 member, but it does not judge a C09 repeat yet. A C09 consumer verify is refused at startup.
+
+A record is a C09 record when its registration's `scenario_id` is `C09`.
+A C09 registration holds the keys that every scenario's registration has, and no others.
+Each row below holds exactly the keys named, in any order.
+A row that breaks a rule makes the member's record invalid (`consumer_record_invalid`).
+
+### The commit row
+
+The common row keys are `schema_version`, `kind`, `instance_id` and `row_sequence`.
+
+| `source` | Keys after the common row keys | `submitted` |
+|---|---|---|
+| `explicit` | `source`, `outcome`, `error_code`, `error_reason`, `submitted`, `offsets`, `commit_started_utc`, `commit_ended_utc`, `event_utc` | one object with exactly `topic`, `partition`, `offset` |
+| `callback` | `source`, `outcome`, `error_code`, `error_reason`, `submitted`, `offsets`, `event_utc` | null |
+
+The two times use the format of every other time in a record.
+The rules for `source`, `outcome`, `error_code`, `submitted` and `offsets` are those of every commit row.
+An explicit row whose end is before its start is read.
+An explicit row is read in both configurations.
+docs/adr/ADR-022.md Amendment 4 "Invalid run" gives both cases their own reason, so they are for the judgement.
+
+### The commit-statistics row
+
+`kind` is `commit_statistics`.
+After the common row keys it holds `report_time`, `offset_commit_requests`, `throttle_max_ms`, `throttle_count` and `event_utc`.
+Each of the four values is a non-negative 64-bit integer or null, and each may be null by itself.
+Null is read as null, never as 0.
+
+### Other rows
+
+A C09 record also admits `consumer_error` rows.
+A C09 record with a stop receipt is invalid, because C09 declares no stop yet.
+In every other scenario's record, a `commit_statistics` row and a commit row with the two times are invalid.
+
 ## C5 phase, blob and receipt contract
 
 The run ID `U` is 1-29 lowercase ASCII alphanumerics/hyphens with alphanumeric ends. Executable scenario phases and their configuration mappings are owned by `ScenarioPhases`: A01 uses `probe`/`C0`, `C0`/`C0` and `C3`/`C3`; B04, B06, B07 and B10 each use `C0`/`C0` and `C1`/`C1`. The consumer pairs C01, C02, C03, C04, C06, C07, C10, C14, K02, K03 and K04 (and C18) with `C0`/`C0` and `C1`/`C1` are not in `ScenarioPhases`; `start-line`, `consumer-verify` and `judge` accept them, and `verify`, `b10-sweep-line`, `b10-sweep`, `b10-final-sweep`, `b10-abrupt-verify` and `single-action-judge` reject them at option validation. B10 uses the committed [scenario](../../scenarios/B10/scenario.yaml) and its synthetic timeout profile. Repeat is 1-5. Blob paths retain original phase case while Kubernetes Job names lowercase it. For example, `synthetic-c5`, `C0`, repeat 1 uses Job `synthetic-c5-c0-r1-loadgen` and blob repeat prefix `synthetic-c5/C0/r1/`. Every producer result's `run_id` remains `U`; phase and repeat are separate fields. Authority: [approved C5 plan, revision 4](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388329508), [adopted probe usability decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6384660536), and [adopted Job-case and bounds decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388194126).

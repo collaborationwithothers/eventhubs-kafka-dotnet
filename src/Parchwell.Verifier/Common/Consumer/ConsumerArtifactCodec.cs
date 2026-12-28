@@ -63,7 +63,7 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Int(x,"error_code"),reason,Time(x,"fatal_utc"),Time(x,"receipt_written_utc"));
     }
     /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false,bool memoryRows=false,bool dnsRows=false)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false,bool memoryRows=false,bool dnsRows=false,bool commitRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -80,13 +80,22 @@ internal static class ConsumerArtifactCodec
             case "kill_intent":
                 Shape(x,common+"partition offset event_utc");return new(kind,instance,seq,Time(x,"event_utc"),NonnegativeInt(x,"partition"),NonnegativeLong(x,"offset"));
             case "commit":
-                Shape(x,common+"source outcome error_code error_reason submitted offsets event_utc");string source=S(x,"source"),outcome=S(x,"outcome");int error=Int(x,"error_code");string? reason=NullableString(x,"error_reason");Require(error==0||reason is not null);
-                IReadOnlyList<ConsumerCommitOffset>? submitted=x.GetProperty("submitted").ValueKind==JsonValueKind.Null?null:Offsets(x.GetProperty("submitted"),false);ConsumerCommitOffset[] offsets=Offsets(x.GetProperty("offsets"),true);
+                // A C09 member's explicit commit row also carries the call's start and end, and submits one entry as an object (ADR-022 Amendment 4, "Record").
+                bool timed=commitRows&&S(x,"source")=="explicit";
+                Shape(x,common+"source outcome error_code error_reason submitted offsets event_utc"+(timed?" commit_started_utc commit_ended_utc":""));string source=S(x,"source"),outcome=S(x,"outcome");int error=Int(x,"error_code");string? reason=NullableString(x,"error_reason");Require(error==0||reason is not null);
+                IReadOnlyList<ConsumerCommitOffset>? submitted=timed?[Entry(x.GetProperty("submitted"),false)]:x.GetProperty("submitted").ValueKind==JsonValueKind.Null?null:Offsets(x.GetProperty("submitted"),false);ConsumerCommitOffset[] offsets=Offsets(x.GetProperty("offsets"),true);
                 Require(source is "callback" or "explicit");Require(outcome is "callback" or "returned" or "partition_exception" or "request_exception");
                 Require(source=="callback"?outcome=="callback"&&submitted is null:outcome!="callback"&&submitted is not null);
                 Require(outcome!="returned"||(error==0&&offsets.All(p=>p.ErrorCode==0)&&submitted!.SequenceEqual(offsets)));
                 Require(outcome!="partition_exception"||error==0);Require(outcome!="request_exception"||(error!=0&&offsets.Length==0));
-                return new(kind,instance,seq,Time(x,"event_utc"),Source:source,Outcome:outcome,ErrorCode:error,ErrorReason:reason,Submitted:submitted,Offsets:offsets);
+                // An end before its start is read here: the judgement names that case itself (ADR-022 Amendment 4, "Invalid run").
+                return new(kind,instance,seq,Time(x,"event_utc"),Source:source,Outcome:outcome,ErrorCode:error,ErrorReason:reason,Submitted:submitted,Offsets:offsets,
+                    CommitStartedUtc:timed?Time(x,"commit_started_utc"):null,CommitEndedUtc:timed?Time(x,"commit_ended_utc"):null);
+            case "commit_statistics" when commitRows:
+                // One librdkafka statistics callback of a C09 member (ADR-022 Amendment 4, "Commit-statistics rows"): null stays null, never 0.
+                Shape(x,common+"report_time offset_commit_requests throttle_max_ms throttle_count event_utc");
+                return new(kind,instance,seq,Time(x,"event_utc"),ReportTime:NullableNonnegativeLong(x,"report_time"),OffsetCommitRequests:NullableNonnegativeLong(x,"offset_commit_requests"),
+                    ThrottleMaxMs:NullableNonnegativeLong(x,"throttle_max_ms"),ThrottleCount:NullableNonnegativeLong(x,"throttle_count"));
             case "stop_observed" when stopRows:
                 Shape(x,common+"event_utc");return new(kind,instance,seq,Time(x,"event_utc"));
             case "consumer_error" when stopRows||errorRows:
@@ -147,7 +156,8 @@ internal static class ConsumerArtifactCodec
     }
     private static void ValidateUnique(JsonElement x){if(x.ValueKind==JsonValueKind.Object){var names=new HashSet<string>(StringComparer.Ordinal);foreach(JsonProperty p in x.EnumerateObject()){Require(names.Add(p.Name));ValidateUnique(p.Value);}}else if(x.ValueKind==JsonValueKind.Array)foreach(JsonElement v in x.EnumerateArray())ValidateUnique(v);}
     private static void Shape(JsonElement x,string fields){Require(x.ValueKind==JsonValueKind.Object);string[] names=fields.Split(' ',StringSplitOptions.RemoveEmptyEntries);Require(x.EnumerateObject().Select(p=>p.Name).Order(StringComparer.Ordinal).SequenceEqual(names.Order(StringComparer.Ordinal)));}
-    private static ConsumerCommitOffset[] Offsets(JsonElement x,bool error){Require(x.ValueKind==JsonValueKind.Array);return x.EnumerateArray().Select(p=>{Shape(p,error?"topic partition offset error_code":"topic partition offset");return new ConsumerCommitOffset(S(p,"topic"),NonnegativeInt(p,"partition"),Long(p,"offset"),error?Int(p,"error_code"):0);}).ToArray();}
+    private static ConsumerCommitOffset[] Offsets(JsonElement x,bool error){Require(x.ValueKind==JsonValueKind.Array);return x.EnumerateArray().Select(p=>Entry(p,error)).ToArray();}
+    private static ConsumerCommitOffset Entry(JsonElement p,bool error){Shape(p,error?"topic partition offset error_code":"topic partition offset");return new(S(p,"topic"),NonnegativeInt(p,"partition"),Long(p,"offset"),error?Int(p,"error_code"):0);}
     private static void Version(JsonElement x,string kind){Require(Int(x,"schema_version")==1&&S(x,"kind")==kind);}
     private static string Role(JsonElement x,bool zombie=false){string role=S(x,"role");Require(role is "subject" or "witness"||zombie&&role=="zombie");return role;}
     /// <summary>True when the document's own scenario and configuration admit the role <c>zombie</c>: C14 C0 (plan c14-run 3D.2).</summary>

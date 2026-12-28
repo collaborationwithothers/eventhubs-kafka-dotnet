@@ -29,6 +29,19 @@ public sealed class C09CommitStatisticsRowTests
         return (Read("report_time"), Read("offset_commit_requests"), Read("throttle_max_ms"), Read("throttle_count"));
     }
 
+    // The literal rows of plan c09-verifier-records section 6 (test T1), which C09ArtifactCodecTests reads.
+    [Theory]
+    [InlineData(true, """{"schema_version":1,"kind":"commit_statistics","instance_id":"subject","row_sequence":3,"report_time":1798459200,"offset_commit_requests":42,"throttle_max_ms":120,"throttle_count":2,"event_utc":"2026-12-28T12:00:00.7000000Z"}""")]
+    [InlineData(false, """{"schema_version":1,"kind":"commit_statistics","instance_id":"subject","row_sequence":3,"report_time":null,"offset_commit_requests":null,"throttle_max_ms":null,"throttle_count":null,"event_utc":"2026-12-28T12:00:00.7000000Z"}""")]
+    public void Given_a_report_or_other_text_When_recorded_Then_the_bytes_are_the_literal_line(bool report, string expected)
+    {
+        var time = new DateTimeOffset(2026, 12, 28, 12, 0, 0, 700, TimeSpan.Zero);
+
+        byte[] line = ConsumerRecordCodec.CommitStatistics("subject", 3, report ? Report(Coordinator) : "not json", time);
+
+        Assert.Equal(expected + "\n", Encoding.UTF8.GetString(line));
+    }
+
     [Fact]
     public void Given_a_report_with_the_coordinator_When_recorded_Then_its_four_values_are_taken_from_that_entry() =>
         Assert.Equal((1798459200L, 42L, 120L, 2L), Values(Report(Other + "," + Coordinator)));
