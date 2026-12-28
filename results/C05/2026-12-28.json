@@ -1,0 +1,3834 @@
+{
+ "publication": {
+  "item": "C05",
+  "workload": "synthetic",
+  "source_run": {
+   "workflow_run_id": 51026268123,
+   "attempt": 1,
+   "event": "workflow_dispatch",
+   "ref": "main",
+   "head_sha": "98de1552251e51ebf25544ce02df58135b6c0de8",
+   "created_at": "2026-12-22T09:48:21Z",
+   "conclusion": "success",
+   "run_id": "k03-51026268123-1"
+  },
+  "extract_run": {
+   "workflow_run_id": 52308901003,
+   "attempt": 1,
+   "event": "workflow_dispatch",
+   "ref": "main",
+   "head_sha": "f9de19135348f52640e5c135c9ba267a1b9fea69",
+   "created_at": "2026-12-28T13:51:53Z",
+   "conclusion": "success"
+  },
+  "expected_outcome": {
+   "path": "scenarios/C05/expected.yaml",
+   "sha256": "18bb0e9809c7deaa527fc8a3680a717882aa4da6bf26f7640657777e0a98666f"
+  },
+  "proposed_verdict": "untestable",
+  "rule": "scenarios/C05/expected.yaml verdict.untestable_when: H1 is none_recorded.",
+  "hypotheses": {
+   "H1_throttle_time_recorded": "none_recorded",
+   "H2_throttled_fetch_response": "not_tested"
+  }
+ },
+ "members": [
+  {
+   "phase": "C0",
+   "repeat": 1,
+   "role": "subject",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15003462,
+   "last_age_us": 480069580,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 5650,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 2979743,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15008229,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 82,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30009934,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 232,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45013396,
+     "rxmsg_bytes": 22200863,
+     "fetch_requests": 383,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60015288,
+     "rxmsg_bytes": 66902651,
+     "fetch_requests": 533,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75017522,
+     "rxmsg_bytes": 111604561,
+     "fetch_requests": 686,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019388,
+     "rxmsg_bytes": 140705822,
+     "fetch_requests": 748,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105020817,
+     "rxmsg_bytes": 166206927,
+     "fetch_requests": 756,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120022313,
+     "rxmsg_bytes": 188107876,
+     "fetch_requests": 765,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135024026,
+     "rxmsg_bytes": 207308708,
+     "fetch_requests": 771,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150025745,
+     "rxmsg_bytes": 237910034,
+     "fetch_requests": 779,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165027242,
+     "rxmsg_bytes": 250210567,
+     "fetch_requests": 783,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180028761,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 820,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195030387,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1056,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210033438,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1296,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225035258,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1536,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240037162,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1780,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255039142,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2020,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270041652,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2261,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285043973,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2501,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300045800,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2743,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315047469,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2989,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330049610,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3229,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345051048,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3470,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360053658,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3712,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375055533,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3956,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390058031,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4200,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405059841,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4440,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420061453,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4683,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435063632,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4925,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450065963,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5168,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465067665,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5408,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480069580,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5650,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 1,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15003424,
+   "last_age_us": 480071678,
+   "container_lifetime_seconds": 481,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 6148,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 2999745,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15008640,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 148,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30011646,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 389,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45015070,
+     "rxmsg_bytes": 25801007,
+     "fetch_requests": 629,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60016945,
+     "rxmsg_bytes": 70802807,
+     "fetch_requests": 872,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75019735,
+     "rxmsg_bytes": 115204717,
+     "fetch_requests": 1114,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90022249,
+     "rxmsg_bytes": 141905874,
+     "fetch_requests": 1184,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105024667,
+     "rxmsg_bytes": 170407109,
+     "fetch_requests": 1201,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120026322,
+     "rxmsg_bytes": 186907824,
+     "fetch_requests": 1209,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135027655,
+     "rxmsg_bytes": 208808773,
+     "fetch_requests": 1221,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150028924,
+     "rxmsg_bytes": 230409709,
+     "fetch_requests": 1232,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165030631,
+     "rxmsg_bytes": 252010645,
+     "fetch_requests": 1255,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180032397,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1319,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195034015,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1557,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210036072,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1799,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225037686,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2038,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039836,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2281,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255042055,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2520,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270044179,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2760,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285046247,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3003,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300048270,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3246,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315050391,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3486,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330052275,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3731,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345054015,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3971,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360056079,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4212,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375057959,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4454,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390059302,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4695,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405061545,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4939,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420063113,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5177,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435064999,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5425,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450067494,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5664,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465069141,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5904,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480071678,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6148,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 2,
+   "role": "subject",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15002800,
+   "last_age_us": 465068781,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 16,
+   "fetch_requests": 5487,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3059798,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15011116,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 120,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30012504,
+     "rxmsg_bytes": 12300467,
+     "fetch_requests": 270,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45015023,
+     "rxmsg_bytes": 56402231,
+     "fetch_requests": 420,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60016639,
+     "rxmsg_bytes": 102304158,
+     "fetch_requests": 573,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75018247,
+     "rxmsg_bytes": 138905744,
+     "fetch_requests": 671,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90020437,
+     "rxmsg_bytes": 165906914,
+     "fetch_requests": 680,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105022325,
+     "rxmsg_bytes": 184507720,
+     "fetch_requests": 685,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023397,
+     "rxmsg_bytes": 204008565,
+     "fetch_requests": 692,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135025107,
+     "rxmsg_bytes": 228309618,
+     "fetch_requests": 702,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150026926,
+     "rxmsg_bytes": 249610541,
+     "fetch_requests": 711,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165028709,
+     "rxmsg_bytes": 267011295,
+     "fetch_requests": 744,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180030348,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 884,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195032539,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1128,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210035339,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1368,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225037177,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1611,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039047,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1853,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255040536,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2095,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270042124,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2334,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285044430,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2576,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300045993,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2818,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315048182,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3059,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330050060,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3299,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345051981,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3542,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360054056,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3783,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375056556,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4027,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390058238,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4272,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405060328,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4515,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420062234,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4757,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435064388,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4998,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450066865,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5243,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465068781,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5487,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 2,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15002671,
+   "last_age_us": 480068836,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 6269,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3019705,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007988,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 210,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30010276,
+     "rxmsg_bytes": 15900611,
+     "fetch_requests": 452,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45012892,
+     "rxmsg_bytes": 60002375,
+     "fetch_requests": 693,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60014990,
+     "rxmsg_bytes": 105304288,
+     "fetch_requests": 934,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75017533,
+     "rxmsg_bytes": 141905874,
+     "fetch_requests": 1076,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019988,
+     "rxmsg_bytes": 161406719,
+     "fetch_requests": 1087,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105021371,
+     "rxmsg_bytes": 182707642,
+     "fetch_requests": 1099,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023109,
+     "rxmsg_bytes": 204608591,
+     "fetch_requests": 1111,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135024875,
+     "rxmsg_bytes": 225309488,
+     "fetch_requests": 1127,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150026709,
+     "rxmsg_bytes": 246610411,
+     "fetch_requests": 1145,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165029380,
+     "rxmsg_bytes": 267611321,
+     "fetch_requests": 1183,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031382,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1415,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195033487,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1657,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210035696,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1902,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225037243,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2141,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039693,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2385,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255041512,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2625,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270043554,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2871,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285045327,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3111,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300047353,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3351,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315049016,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3595,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330051120,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3837,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345052790,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4077,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360054526,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4317,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375055810,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4559,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390057695,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4806,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405059613,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5044,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420062073,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5284,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435063750,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5530,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450065271,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5772,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465066511,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6016,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480068836,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6269,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 3,
+   "role": "subject",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15003304,
+   "last_age_us": 480075045,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 1,
+   "fetch_requests": 6201,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 2999507,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007927,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 192,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30011231,
+     "rxmsg_bytes": 19200743,
+     "fetch_requests": 430,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45014294,
+     "rxmsg_bytes": 64202543,
+     "fetch_requests": 674,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60017351,
+     "rxmsg_bytes": 108304418,
+     "fetch_requests": 917,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75019131,
+     "rxmsg_bytes": 143105926,
+     "fetch_requests": 1040,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90021464,
+     "rxmsg_bytes": 163506810,
+     "fetch_requests": 1054,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105023684,
+     "rxmsg_bytes": 183307668,
+     "fetch_requests": 1065,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120025881,
+     "rxmsg_bytes": 207308708,
+     "fetch_requests": 1077,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135027597,
+     "rxmsg_bytes": 228909644,
+     "fetch_requests": 1088,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150029549,
+     "rxmsg_bytes": 251710632,
+     "fetch_requests": 1104,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165031747,
+     "rxmsg_bytes": 269711412,
+     "fetch_requests": 1126,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180033454,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1364,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195035982,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1611,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210037550,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1851,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225039499,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2090,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240041449,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2336,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255043467,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2579,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270045846,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2817,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285047377,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3058,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300049149,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3298,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315052227,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3541,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330053851,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3784,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345056079,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4024,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360057928,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4272,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375059452,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4508,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390061531,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4752,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405063827,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4993,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420066303,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5236,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435068471,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5479,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450070926,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5719,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465073199,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5960,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480075045,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6201,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 3,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15003198,
+   "last_age_us": 465068877,
+   "container_lifetime_seconds": 481,
+   "uncovered_tail_seconds": 15,
+   "fetch_requests": 6086,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3079559,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007664,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 208,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30009623,
+     "rxmsg_bytes": 21600839,
+     "fetch_requests": 465,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45012369,
+     "rxmsg_bytes": 67802687,
+     "fetch_requests": 751,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60014154,
+     "rxmsg_bytes": 112804613,
+     "fetch_requests": 1012,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75016765,
+     "rxmsg_bytes": 144906004,
+     "fetch_requests": 1127,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019210,
+     "rxmsg_bytes": 164106836,
+     "fetch_requests": 1141,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105022071,
+     "rxmsg_bytes": 186007785,
+     "fetch_requests": 1152,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023397,
+     "rxmsg_bytes": 209708812,
+     "fetch_requests": 1164,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135025626,
+     "rxmsg_bytes": 228909644,
+     "fetch_requests": 1175,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150027802,
+     "rxmsg_bytes": 250810593,
+     "fetch_requests": 1189,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165029144,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1239,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031231,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1479,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195032967,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1726,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210035812,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1966,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225037188,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2210,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240038566,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2456,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255040706,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2698,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270042379,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2938,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285044089,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3178,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300046182,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3420,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315049380,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3662,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330051562,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3908,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345053676,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4150,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360055750,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4396,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375057419,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4632,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390059172,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4878,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405061374,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5118,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420063106,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5362,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435064393,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5604,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450066657,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5846,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465068877,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6086,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 4,
+   "role": "subject",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15003312,
+   "last_age_us": 480076914,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 1,
+   "fetch_requests": 5726,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3059739,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15011337,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 119,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30013275,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 268,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45015955,
+     "rxmsg_bytes": 39601559,
+     "fetch_requests": 422,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60017846,
+     "rxmsg_bytes": 85503430,
+     "fetch_requests": 573,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75020940,
+     "rxmsg_bytes": 129605341,
+     "fetch_requests": 717,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90022832,
+     "rxmsg_bytes": 159006615,
+     "fetch_requests": 737,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105024659,
+     "rxmsg_bytes": 174907304,
+     "fetch_requests": 742,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120026403,
+     "rxmsg_bytes": 198008305,
+     "fetch_requests": 748,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135028913,
+     "rxmsg_bytes": 226209527,
+     "fetch_requests": 756,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150030505,
+     "rxmsg_bytes": 240010125,
+     "fetch_requests": 761,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165031815,
+     "rxmsg_bytes": 259510970,
+     "fetch_requests": 775,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180032956,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 865,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195034741,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1104,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210037859,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1347,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225040181,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1587,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240042744,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1831,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255044448,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2075,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270046228,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2315,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285048452,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2559,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300050982,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2802,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315053514,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3040,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330055141,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3284,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345056931,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3531,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360058640,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3776,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375060733,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4019,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390062406,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4265,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405064841,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4507,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420067006,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4749,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435068867,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4999,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450070950,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5244,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465074262,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5487,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480076914,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5726,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 4,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15005137,
+   "last_age_us": 480071155,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 1,
+   "fetch_requests": 6256,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3139616,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15008361,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 208,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30010471,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 450,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45015608,
+     "rxmsg_bytes": 42901691,
+     "fetch_requests": 695,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60018054,
+     "rxmsg_bytes": 90003625,
+     "fetch_requests": 938,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75020730,
+     "rxmsg_bytes": 130505380,
+     "fetch_requests": 1143,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90023015,
+     "rxmsg_bytes": 156306498,
+     "fetch_requests": 1164,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105024949,
+     "rxmsg_bytes": 176707382,
+     "fetch_requests": 1174,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120026115,
+     "rxmsg_bytes": 195008175,
+     "fetch_requests": 1183,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135027370,
+     "rxmsg_bytes": 216309098,
+     "fetch_requests": 1195,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150029481,
+     "rxmsg_bytes": 241510190,
+     "fetch_requests": 1211,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165031215,
+     "rxmsg_bytes": 263111126,
+     "fetch_requests": 1227,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180033058,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1373,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195035173,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1617,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210036683,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1857,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225039544,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2099,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240041234,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2341,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255043363,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2585,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270044856,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2829,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285046454,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3072,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300048207,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3312,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315050667,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3556,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330052327,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3800,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345054674,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4044,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360056514,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4290,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375058230,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4534,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390060588,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4778,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405062161,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5026,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420063986,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5266,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435065580,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5517,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450067299,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5761,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465068957,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6001,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480071155,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6256,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 5,
+   "role": "subject",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15003366,
+   "last_age_us": 465070574,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 15,
+   "fetch_requests": 5475,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 2959752,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15011408,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 120,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30013548,
+     "rxmsg_bytes": 13800527,
+     "fetch_requests": 275,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45016805,
+     "rxmsg_bytes": 57902291,
+     "fetch_requests": 425,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60018691,
+     "rxmsg_bytes": 102304158,
+     "fetch_requests": 575,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75020974,
+     "rxmsg_bytes": 137405679,
+     "fetch_requests": 668,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90022848,
+     "rxmsg_bytes": 162006745,
+     "fetch_requests": 678,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105024290,
+     "rxmsg_bytes": 184507720,
+     "fetch_requests": 688,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120025455,
+     "rxmsg_bytes": 206108656,
+     "fetch_requests": 696,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135027231,
+     "rxmsg_bytes": 227409579,
+     "fetch_requests": 703,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150028233,
+     "rxmsg_bytes": 249310528,
+     "fetch_requests": 713,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165030172,
+     "rxmsg_bytes": 268811373,
+     "fetch_requests": 729,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031402,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 864,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195033403,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1099,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210036769,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1340,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225039234,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1585,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240041291,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1827,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255043273,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2070,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270045424,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2314,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285047467,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2558,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300049926,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2802,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315051670,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3042,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330053409,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3285,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345055367,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3529,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360057752,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3777,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375059414,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4017,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390060936,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4260,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405062543,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4506,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420064932,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4746,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435066365,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4986,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450068475,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5232,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465070574,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5475,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C0",
+   "repeat": 5,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15004665,
+   "last_age_us": 480075975,
+   "container_lifetime_seconds": 481,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 6285,
+   "rxmsg_bytes": 270011425,
+   "peak_window_bytes_per_second": 3059170,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 8,
+   "rxerrs": 8,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007992,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 212,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30010202,
+     "rxmsg_bytes": 16800647,
+     "fetch_requests": 455,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45014867,
+     "rxmsg_bytes": 62702483,
+     "fetch_requests": 702,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60017269,
+     "rxmsg_bytes": 107104366,
+     "fetch_requests": 940,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75020538,
+     "rxmsg_bytes": 140105796,
+     "fetch_requests": 1052,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90022666,
+     "rxmsg_bytes": 163206797,
+     "fetch_requests": 1065,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105024682,
+     "rxmsg_bytes": 182707642,
+     "fetch_requests": 1075,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120026196,
+     "rxmsg_bytes": 205208617,
+     "fetch_requests": 1088,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135027605,
+     "rxmsg_bytes": 225009475,
+     "fetch_requests": 1101,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150029613,
+     "rxmsg_bytes": 246010385,
+     "fetch_requests": 1129,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165031280,
+     "rxmsg_bytes": 267611321,
+     "fetch_requests": 1169,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180033438,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1411,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195035905,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1653,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210037501,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 1893,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225039408,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2139,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240041432,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2383,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255043269,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2623,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270045504,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 2867,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285047504,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3111,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300049422,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3353,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315052699,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3595,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330054625,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 3837,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345056786,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4083,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360059126,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4324,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375061159,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4566,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390063197,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 4806,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405065592,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5054,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420068359,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5301,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435070399,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5541,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450072114,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 5784,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465074012,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6028,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480075975,
+     "rxmsg_bytes": 270011425,
+     "fetch_requests": 6285,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C1",
+   "repeat": 1,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15004132,
+   "last_age_us": 465077917,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 16,
+   "fetch_requests": 5949,
+   "rxmsg_bytes": 558023789,
+   "peak_window_bytes_per_second": 4779450,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 0,
+   "rxerrs": 0,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007868,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 145,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30010253,
+     "rxmsg_bytes": 3000110,
+     "fetch_requests": 382,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45014111,
+     "rxmsg_bytes": 48301907,
+     "fetch_requests": 622,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60015735,
+     "rxmsg_bytes": 93603781,
+     "fetch_requests": 864,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75017200,
+     "rxmsg_bytes": 131705432,
+     "fetch_requests": 1044,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019053,
+     "rxmsg_bytes": 177307381,
+     "fetch_requests": 1097,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105021416,
+     "rxmsg_bytes": 249010429,
+     "fetch_requests": 1118,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023579,
+     "rxmsg_bytes": 277211642,
+     "fetch_requests": 1133,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135025897,
+     "rxmsg_bytes": 296112450,
+     "fetch_requests": 1143,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150027424,
+     "rxmsg_bytes": 323713639,
+     "fetch_requests": 1158,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165029626,
+     "rxmsg_bytes": 357615105,
+     "fetch_requests": 1176,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031838,
+     "rxmsg_bytes": 357615105,
+     "fetch_requests": 1176,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195032863,
+     "rxmsg_bytes": 380716106,
+     "fetch_requests": 1188,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210034412,
+     "rxmsg_bytes": 395416743,
+     "fetch_requests": 1197,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225036056,
+     "rxmsg_bytes": 422417913,
+     "fetch_requests": 1210,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240038199,
+     "rxmsg_bytes": 436818537,
+     "fetch_requests": 1220,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255040478,
+     "rxmsg_bytes": 459019499,
+     "fetch_requests": 1233,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270042439,
+     "rxmsg_bytes": 486620695,
+     "fetch_requests": 1256,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285044411,
+     "rxmsg_bytes": 508821657,
+     "fetch_requests": 1268,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300045833,
+     "rxmsg_bytes": 522622255,
+     "fetch_requests": 1299,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315049965,
+     "rxmsg_bytes": 545723256,
+     "fetch_requests": 1327,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330052553,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 1603,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345055187,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 2082,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360057423,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 2567,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375059756,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 3051,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390062712,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 3531,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405065410,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 4014,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420068915,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 4492,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435072374,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 4984,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450074958,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 5466,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465077917,
+     "rxmsg_bytes": 558023789,
+     "fetch_requests": 5949,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C1",
+   "repeat": 2,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15003959,
+   "last_age_us": 480084836,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 6550,
+   "rxmsg_bytes": 561323938,
+   "peak_window_bytes_per_second": 7919254,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 0,
+   "rxerrs": 0,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007487,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 207,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30009052,
+     "rxmsg_bytes": 20100779,
+     "fetch_requests": 448,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45013011,
+     "rxmsg_bytes": 64802567,
+     "fetch_requests": 686,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60015409,
+     "rxmsg_bytes": 110404509,
+     "fetch_requests": 929,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75017388,
+     "rxmsg_bytes": 141605861,
+     "fetch_requests": 1023,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019440,
+     "rxmsg_bytes": 260410924,
+     "fetch_requests": 1088,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105022652,
+     "rxmsg_bytes": 263411046,
+     "fetch_requests": 1088,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023519,
+     "rxmsg_bytes": 284711961,
+     "fetch_requests": 1099,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135025882,
+     "rxmsg_bytes": 308412984,
+     "fetch_requests": 1111,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150027821,
+     "rxmsg_bytes": 337814256,
+     "fetch_requests": 1126,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165029467,
+     "rxmsg_bytes": 358815163,
+     "fetch_requests": 1136,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031398,
+     "rxmsg_bytes": 363015345,
+     "fetch_requests": 1138,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195033137,
+     "rxmsg_bytes": 389716502,
+     "fetch_requests": 1152,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210035164,
+     "rxmsg_bytes": 416717672,
+     "fetch_requests": 1165,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225037208,
+     "rxmsg_bytes": 435618491,
+     "fetch_requests": 1174,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039584,
+     "rxmsg_bytes": 457219427,
+     "fetch_requests": 1185,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255041902,
+     "rxmsg_bytes": 479420389,
+     "fetch_requests": 1196,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270043603,
+     "rxmsg_bytes": 498621221,
+     "fetch_requests": 1207,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285046004,
+     "rxmsg_bytes": 516321988,
+     "fetch_requests": 1218,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300048288,
+     "rxmsg_bytes": 536122846,
+     "fetch_requests": 1237,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315051062,
+     "rxmsg_bytes": 555623691,
+     "fetch_requests": 1286,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330054592,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 1709,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345058090,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 2189,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360060865,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 2669,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375063672,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 3152,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390066979,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 3643,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405069876,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 4125,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420072491,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 4610,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435075548,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 5091,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450078460,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 5581,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465081712,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 6065,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480084836,
+     "rxmsg_bytes": 561323938,
+     "fetch_requests": 6550,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C1",
+   "repeat": 3,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15003523,
+   "last_age_us": 465083295,
+   "container_lifetime_seconds": 481,
+   "uncovered_tail_seconds": 15,
+   "fetch_requests": 5996,
+   "rxmsg_bytes": 558623815,
+   "peak_window_bytes_per_second": 7719490,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 0,
+   "rxerrs": 0,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15008053,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 205,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30011283,
+     "rxmsg_bytes": 3300121,
+     "fetch_requests": 450,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45013889,
+     "rxmsg_bytes": 48301907,
+     "fetch_requests": 698,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60015693,
+     "rxmsg_bytes": 92703742,
+     "fetch_requests": 938,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75018303,
+     "rxmsg_bytes": 132905484,
+     "fetch_requests": 1130,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90019932,
+     "rxmsg_bytes": 248710411,
+     "fetch_requests": 1195,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105023130,
+     "rxmsg_bytes": 248710411,
+     "fetch_requests": 1195,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023897,
+     "rxmsg_bytes": 265211119,
+     "fetch_requests": 1204,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135025908,
+     "rxmsg_bytes": 305712859,
+     "fetch_requests": 1224,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150027968,
+     "rxmsg_bytes": 337814247,
+     "fetch_requests": 1240,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165030709,
+     "rxmsg_bytes": 337814247,
+     "fetch_requests": 1240,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180032144,
+     "rxmsg_bytes": 361515274,
+     "fetch_requests": 1252,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195034366,
+     "rxmsg_bytes": 388216431,
+     "fetch_requests": 1266,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210036839,
+     "rxmsg_bytes": 417617705,
+     "fetch_requests": 1281,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225039061,
+     "rxmsg_bytes": 417617705,
+     "fetch_requests": 1281,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039597,
+     "rxmsg_bytes": 443118810,
+     "fetch_requests": 1297,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255042058,
+     "rxmsg_bytes": 463219681,
+     "fetch_requests": 1307,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270043657,
+     "rxmsg_bytes": 483320552,
+     "fetch_requests": 1317,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285046061,
+     "rxmsg_bytes": 506721566,
+     "fetch_requests": 1331,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300048121,
+     "rxmsg_bytes": 523222281,
+     "fetch_requests": 1346,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315050749,
+     "rxmsg_bytes": 545423243,
+     "fetch_requests": 1388,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330054213,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 1637,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345057486,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 2118,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360060872,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 2613,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375064395,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 3093,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390067881,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 3573,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405070561,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 4059,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420073769,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 4540,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435076690,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 5028,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450080198,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 5508,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465083295,
+     "rxmsg_bytes": 558623815,
+     "fetch_requests": 5996,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C1",
+   "repeat": 4,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 32,
+   "largest_age_step_us": 15004172,
+   "last_age_us": 480081829,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 0,
+   "fetch_requests": 6413,
+   "rxmsg_bytes": 566124140,
+   "peak_window_bytes_per_second": 7439594,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 0,
+   "rxerrs": 0,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15007967,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 207,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30010669,
+     "rxmsg_bytes": 25801007,
+     "fetch_requests": 451,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45014841,
+     "rxmsg_bytes": 71102819,
+     "fetch_requests": 695,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60016730,
+     "rxmsg_bytes": 116404769,
+     "fetch_requests": 935,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75019077,
+     "rxmsg_bytes": 142805913,
+     "fetch_requests": 1007,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90020535,
+     "rxmsg_bytes": 254410674,
+     "fetch_requests": 1076,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105022975,
+     "rxmsg_bytes": 264611112,
+     "fetch_requests": 1076,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120023870,
+     "rxmsg_bytes": 278111689,
+     "fetch_requests": 1083,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135026119,
+     "rxmsg_bytes": 296412468,
+     "fetch_requests": 1093,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150027491,
+     "rxmsg_bytes": 322813612,
+     "fetch_requests": 1106,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165029022,
+     "rxmsg_bytes": 348014695,
+     "fetch_requests": 1119,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180031376,
+     "rxmsg_bytes": 361215267,
+     "fetch_requests": 1126,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195033025,
+     "rxmsg_bytes": 393016641,
+     "fetch_requests": 1143,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210035050,
+     "rxmsg_bytes": 410117382,
+     "fetch_requests": 1152,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225036496,
+     "rxmsg_bytes": 426618097,
+     "fetch_requests": 1163,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240039994,
+     "rxmsg_bytes": 449419085,
+     "fetch_requests": 1177,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255041838,
+     "rxmsg_bytes": 474920188,
+     "fetch_requests": 1196,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270044107,
+     "rxmsg_bytes": 490820877,
+     "fetch_requests": 1207,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285046589,
+     "rxmsg_bytes": 519022099,
+     "fetch_requests": 1238,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300048783,
+     "rxmsg_bytes": 536122840,
+     "fetch_requests": 1254,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315050421,
+     "rxmsg_bytes": 557723776,
+     "fetch_requests": 1300,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330053160,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 1586,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345055606,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 2065,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360058220,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 2549,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375060538,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 3033,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390062913,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 3513,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405065934,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 3993,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420069406,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 4480,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435072740,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 4960,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450075348,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 5440,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465078850,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 5924,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 32,
+     "age": 480081829,
+     "rxmsg_bytes": 566124140,
+     "fetch_requests": 6413,
+     "throttle_cnt": 0
+    }
+   ]
+  },
+  {
+   "phase": "C1",
+   "repeat": 5,
+   "role": "witness",
+   "state": "none_recorded",
+   "covered": true,
+   "reports": 31,
+   "largest_age_step_us": 15004948,
+   "last_age_us": 465081304,
+   "container_lifetime_seconds": 482,
+   "uncovered_tail_seconds": 15,
+   "fetch_requests": 5942,
+   "rxmsg_bytes": 564924090,
+   "peak_window_bytes_per_second": 6599536,
+   "req_timeouts": 0,
+   "rxcorriderrs": 0,
+   "disconnects": 0,
+   "rxerrs": 0,
+   "throttle_cnt": 0,
+   "throttle_max_ms": null,
+   "windows": [
+    {
+     "report_ordinal": 1,
+     "age": 15008077,
+     "rxmsg_bytes": 0,
+     "fetch_requests": 198,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 2,
+     "age": 30011323,
+     "rxmsg_bytes": 26101019,
+     "fetch_requests": 445,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 3,
+     "age": 45016271,
+     "rxmsg_bytes": 70802807,
+     "fetch_requests": 686,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 4,
+     "age": 60018360,
+     "rxmsg_bytes": 117304808,
+     "fetch_requests": 930,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 5,
+     "age": 75021377,
+     "rxmsg_bytes": 145806043,
+     "fetch_requests": 999,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 6,
+     "age": 90023387,
+     "rxmsg_bytes": 165006875,
+     "fetch_requests": 1026,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 7,
+     "age": 105025075,
+     "rxmsg_bytes": 264011059,
+     "fetch_requests": 1065,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 8,
+     "age": 120028340,
+     "rxmsg_bytes": 279011703,
+     "fetch_requests": 1073,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 9,
+     "age": 135030465,
+     "rxmsg_bytes": 301212665,
+     "fetch_requests": 1084,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 10,
+     "age": 150032342,
+     "rxmsg_bytes": 328513848,
+     "fetch_requests": 1098,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 11,
+     "age": 165034916,
+     "rxmsg_bytes": 351014821,
+     "fetch_requests": 1112,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 12,
+     "age": 180037123,
+     "rxmsg_bytes": 365715458,
+     "fetch_requests": 1119,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 13,
+     "age": 195038779,
+     "rxmsg_bytes": 393016641,
+     "fetch_requests": 1132,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 14,
+     "age": 210040278,
+     "rxmsg_bytes": 413117512,
+     "fetch_requests": 1142,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 15,
+     "age": 225042061,
+     "rxmsg_bytes": 432618357,
+     "fetch_requests": 1156,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 16,
+     "age": 240043523,
+     "rxmsg_bytes": 447018981,
+     "fetch_requests": 1165,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 17,
+     "age": 255045030,
+     "rxmsg_bytes": 471320034,
+     "fetch_requests": 1199,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 18,
+     "age": 270047854,
+     "rxmsg_bytes": 498921230,
+     "fetch_requests": 1246,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 19,
+     "age": 285050673,
+     "rxmsg_bytes": 520222153,
+     "fetch_requests": 1257,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 20,
+     "age": 300052210,
+     "rxmsg_bytes": 537322894,
+     "fetch_requests": 1267,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 21,
+     "age": 315053440,
+     "rxmsg_bytes": 556523726,
+     "fetch_requests": 1286,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 22,
+     "age": 330055980,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 1577,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 23,
+     "age": 345058902,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 2057,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 24,
+     "age": 360061534,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 2540,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 25,
+     "age": 375063907,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 3023,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 26,
+     "age": 390066992,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 3512,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 27,
+     "age": 405069570,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 3993,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 28,
+     "age": 420072766,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 4485,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 29,
+     "age": 435075673,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 4970,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 30,
+     "age": 450078732,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 5450,
+     "throttle_cnt": 0
+    },
+    {
+     "report_ordinal": 31,
+     "age": 465081304,
+     "rxmsg_bytes": 564924090,
+     "fetch_requests": 5942,
+     "throttle_cnt": 0
+    }
+   ]
+  }
+ ],
+ "not_covered": [
+  {
+   "phase": "C1",
+   "repeat": 1,
+   "role": "subject",
+   "reason": "subject_oom_killed",
+   "container_lifetime_seconds": 60
+  },
+  {
+   "phase": "C1",
+   "repeat": 2,
+   "role": "subject",
+   "reason": "subject_oom_killed",
+   "container_lifetime_seconds": 55
+  },
+  {
+   "phase": "C1",
+   "repeat": 3,
+   "role": "subject",
+   "reason": "subject_oom_killed",
+   "container_lifetime_seconds": 61
+  },
+  {
+   "phase": "C1",
+   "repeat": 4,
+   "role": "subject",
+   "reason": "subject_oom_killed",
+   "container_lifetime_seconds": 53
+  },
+  {
+   "phase": "C1",
+   "repeat": 5,
+   "role": "subject",
+   "reason": "subject_oom_killed",
+   "container_lifetime_seconds": 53
+  }
+ ],
+ "evidence_pack": {
+  "scenario_definition": "not applicable: nothing ran for C05; K03's is unchanged",
+  "k03_scenario_definition": {
+   "path": "scenarios/K03/scenario.yaml",
+   "sha256": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5"
+  },
+  "expected_outcome": "scenarios/C05/expected.yaml",
+  "results_per_repeat": "members",
+  "validity_completion_pod_logs": "results/K03/2026-12-22.json",
+  "verifier_counts": "not applicable",
+  "broker_connection_counts": "not recomputed; not captured for consumer members",
+  "versions": {
+   "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+   "dotnet": "10.0.13",
+   "librdkafka": "2.16.0",
+   "verifier": "1.0.0.0",
+   "workload_generator": "1"
+  },
+  "environment": {
+   "namespace_sku": "Premium",
+   "processing_units": 1,
+   "region": "uksouth",
+   "node_size": "Standard_D4ds_v5",
+   "node_size_source": "inferred from infra/cluster/aks.tf line 44 (the workload pool) at the run head; not captured by the run",
+   "nodes_by_configuration": {
+    "C0": [
+     "aks-workload-29100019-vmss000022"
+    ],
+    "C1": [
+     "aks-workload-29100019-vmss000022"
+    ]
+   }
+  },
+  "source_run_timings": {
+   "C0": {
+    "candidate": {
+     "duration_seconds": 2556.8466385,
+     "judge_completed_utc": "2026-12-22T11:04:59.9314060+00:00",
+     "worker_started_utc": "2026-12-22T10:22:23.0847687+00:00"
+    },
+    "job": {
+     "name": "probe",
+     "job_id": 157538587242,
+     "started": "2026-12-22T10:08:26Z",
+     "ended": "2026-12-22T11:26:12Z"
+    }
+   },
+   "C1": {
+    "candidate": {
+     "duration_seconds": 2558.3547326,
+     "judge_completed_utc": "2026-12-22T12:38:43.8558803+00:00",
+     "worker_started_utc": "2026-12-22T11:56:05.5011490+00:00"
+    },
+    "job": {
+     "name": "full-C3",
+     "job_id": 157604063442,
+     "started": "2026-12-22T11:46:16Z",
+     "ended": "2026-12-22T12:57:51Z"
+    }
+   }
+  },
+  "copied_from": {
+   "path": "results/K03/2026-12-22.json",
+   "sha256": "7884f4a24c1e43dcafa91255862e4792bfb0ed627942dd53537a6405014fffae"
+  },
+  "source_run_image_digests": {
+   "loadgen": "sha256:19e2cc84c7bb890fe4bb38d5a21ccd748e8f28dba130c58f68998e0bb3c71861",
+   "verifier": "sha256:7c642174aa80a40f5f51c7f6da5fc147644e11507321f41667ae12d38b3a259d"
+  }
+ },
+ "inputs": [
+  {
+   "artifact_id": 18056723657,
+   "name": "c05-throttle-51026268123-52308901003-1",
+   "zip_sha256": "899266e2a9f00050f150719b1d8a9ee94a0e1683b9972593a279eaab2030cf8a"
+  },
+  {
+   "artifact_id": 17538962499,
+   "name": "k03-C0-pods-51026268123-1",
+   "zip_sha256": "dcbbc75968df77d3ec0305ba8731bec55e75e7fe879c1e9441240f29ff919bdd"
+  },
+  {
+   "artifact_id": 17546443054,
+   "name": "k03-C1-pods-51026268123-1",
+   "zip_sha256": "e403d750c221aefd7a1d70773e8ccb9ed442ba68393a21a6420f9dcb43496276"
+  },
+  {
+   "artifact_id": 17542060369,
+   "name": "k03-C0-archive-51026268123-1",
+   "zip_sha256": "21af0070a89e74b655878420770f172b68f793fc1c6a764b279abee37f032710"
+  },
+  {
+   "artifact_id": 17547942871,
+   "name": "k03-C1-archive-51026268123-1",
+   "zip_sha256": "9031d7b1d320f897ac4c4d3b45f3b8d6e351e3250318dd6cb92f9bff2878b5b7"
+  }
+ ]
+}
