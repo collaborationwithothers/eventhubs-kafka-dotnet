@@ -1,13 +1,28 @@
 """Bounded orchestration and publication readers for the owned-child restart path."""
 from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
 import time
 import traceback
+
+
+def load_pod_snapshot():
+    """The pod snapshot redaction module of the lifecycle scripts, loaded by path, once per process."""
+    module = sys.modules.get("parchwell_pod_snapshot")
+    if module is None:
+        source = Path(__file__).resolve().parents[1] / "lifecycle/pod_snapshot.py"
+        spec = importlib.util.spec_from_file_location("parchwell_pod_snapshot", source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["parchwell_pod_snapshot"] = module
+        spec.loader.exec_module(module)
+    return module
+
 
 AUXILIARY_MAXIMUM = 65536
 SITE_FILE = os.path.basename(__file__)
@@ -401,11 +416,15 @@ class Trial:
         """Keep an uncertain ordinary producer from overlapping the restart producer."""
         try:
             path = self.directory / 'loadgen-pods.json'
+            path.unlink(missing_ok=True)
+            snapshot = load_pod_snapshot()
+            raw = snapshot.raw_path(self.p.private, record['job'])
             code = self.p.run(['kubectl', 'get', 'pods', '-n', 'parchwell', '-l',
-                'job-name=' + record['job'], '-o', 'json', '--request-timeout=30s'], 30, output=path)
+                'job-name=' + record['job'], '-o', 'json', '--request-timeout=30s'], 30, output=raw)
             if code:
                 raise ValueError('timeout pod observation failed')
-            pods = decode(path.read_bytes(), 4 * 1024 * 1024)['items']
+            snapshot.publish(raw, path)
+            pods = decode(raw.read_bytes(), 4 * 1024 * 1024)['items']
             if len(pods) != 1:
                 raise ValueError('timeout pod count')
             pod = pods[0]
@@ -430,12 +449,16 @@ class Trial:
         """Query pod state directly, before log collection can spend the release window."""
         phase = self.phase()
         path = self.directory / (record['mode'] + '-pods.json')
+        path.unlink(missing_ok=True)
+        snapshot = load_pod_snapshot()
+        raw = snapshot.raw_path(self.p.private, record['job'])
         code = self.p.run(['kubectl', 'get', 'pods', '-n', 'parchwell', '-l',
-            'job-name=' + record['job'], '-o', 'json', '--request-timeout=30s'], 30, output=path)
+            'job-name=' + record['job'], '-o', 'json', '--request-timeout=30s'], 30, output=raw)
         try:
             if code:
                 raise ValueError('pod observation failed')
-            pods = decode(path.read_bytes(), 4 * 1024 * 1024)['items']
+            snapshot.publish(raw, path)
+            pods = decode(raw.read_bytes(), 4 * 1024 * 1024)['items']
             if len(pods) != 1:
                 raise ValueError('pod count')
             pod = pods[0]

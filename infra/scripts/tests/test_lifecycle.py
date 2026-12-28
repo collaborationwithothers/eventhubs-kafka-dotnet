@@ -15,6 +15,9 @@ from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "lifecycle"
 RESOURCE = "/subscriptions/synthetic/resourceGroups/synthetic/providers/Microsoft.ContainerService/managedClusters/synthetic"
+# A synthetic Application Insights connection string; no snapshot in the artifact directory may hold it.
+KEY = "00000000-0000-0000-0000-0000000010ab"
+SECRET = "InstrumentationKey=" + KEY + ";IngestionEndpoint=https://telemetry.example.invalid/"
 STUB = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
 name = pathlib.Path(sys.argv[0]).name
@@ -51,6 +54,18 @@ def pod(name="pod-a", containers=None):
     return {"metadata": {"name": name}, "spec": {"containers": containers or [{"name": "smoke"}]}}
 
 
+def evidence_pod():
+    """An ended pod with the evidence fields that issue #1055 names, and the string under both names that live pods use."""
+    return {"metadata": {"name": "pod-a", "uid": "synthetic-uid"},
+            "spec": {"nodeName": "node-1", "containers": [{
+                "name": "smoke", "resources": {"limits": {"cpu": "200m", "memory": "192Mi"}},
+                "env": [{"name": "Telemetry__ConnectionString", "value": SECRET},
+                        {"name": "LoadGen__ApplicationInsightsConnectionString", "value": SECRET},
+                        {"name": "PARCHWELL_JOB_NAME", "value": "synthetic-job"}]}]},
+            "status": {"phase": "Failed", "containerStatuses": [{
+                "name": "smoke", "restartCount": 2, "state": {"terminated": {"exitCode": 137, "reason": "OOMKilled"}}}]}}
+
+
 class Clock:
     def __init__(self):
         self.now = 0
@@ -68,7 +83,7 @@ class LifecycleTests(unittest.TestCase):
         self.repo = self.root / "repo"
         self.scripts = self.repo / "infra/scripts/lifecycle"
         self.scripts.mkdir(parents=True)
-        for name in ("command.py", "common.sh", "lifecycle.sh"):
+        for name in ("command.py", "common.sh", "lifecycle.sh", "pod_snapshot.py"):
             shutil.copyfile(SOURCE / name, self.scripts / name)
         for name in ("cluster", "ephemeral"):
             (self.repo / "infra" / name).mkdir()
@@ -391,6 +406,43 @@ class LifecycleTests(unittest.TestCase):
                 self.script()
                 self.assertEqual(2, self.run_lifecycle("collect-job", job, destination))
                 self.assertEqual([], self.calls())
+
+    # The destinations are uploaded as public artifacts: the string must go, and the evidence must stay.
+    def test_collected_pods_hold_no_connection_string(self):
+        job = "synthetic-c2-worker"
+        for suffix in ("", ".successor", ".i2", ".i3"):
+            with self.subTest(destination=suffix):
+                self.script(response("kubectl", "get", "pods", stdout=json.dumps({"items": [evidence_pod()]})),
+                            response("kubectl", "logs", "smoke", stdout="log\n"))
+                self.assertEqual(0, self.run_lifecycle("collect-job", job, *([job + suffix] if suffix else [])))
+                directory = self.artifacts / (job + suffix)
+                text = (directory / "pods.json").read_text()
+                self.assertNotIn("InstrumentationKey", text)
+                self.assertNotIn(KEY, text)
+                expected = evidence_pod()
+                for variable in expected["spec"]["containers"][0]["env"][:2]:
+                    variable["value"] = "[redacted]"
+                self.assertEqual({"items": [expected]}, json.loads(text))
+                self.assertIs(json.loads((directory / "collection-status.json").read_text())["complete"], True)
+                self.assert_consumed()
+
+    def refused_pod_read(self, kinds, **read):
+        """A pod read that cannot be redacted leaves no pods.json, not even the one of an earlier collection."""
+        directory = self.artifacts / "synthetic-c2-worker"
+        directory.mkdir(parents=True)
+        (directory / "pods.json").write_text("{}")
+        self.script(response("kubectl", "get", "pods", **read))
+        self.assertEqual(1, self.run_lifecycle("collect-job", "synthetic-c2-worker"))
+        self.assertEqual(["collection-status.json"], [path.name for path in directory.iterdir()])
+        report = json.loads((directory / "collection-status.json").read_text())
+        self.assertEqual(kinds, [gap["kind"] for gap in report["gaps"]])
+        self.assert_consumed()
+
+    def test_failed_pod_read_publishes_no_pods_file(self):
+        self.refused_pod_read(["pod_read_failed", "no_pods"], stdout='{"items": [' + SECRET, code=7)
+
+    def test_unparsed_pod_read_publishes_no_pods_file(self):
+        self.refused_pod_read(["invalid_pod_json", "no_pods"], stdout='{"items": [' + SECRET)
 
     def test_destroy_state_read_failure_is_not_empty(self):
         self.script(response("terraform", "init"), response("terraform", "destroy"), response("terraform", "state", "list", code=5))

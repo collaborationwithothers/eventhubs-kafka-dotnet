@@ -19,6 +19,11 @@ SPEC = importlib.util.spec_from_file_location('b10_abrupt', support.REPO / 'infr
 abrupt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(abrupt)
 SOURCE = (support.REPO / 'infra/scripts/phase/b10_abrupt.py').read_text().splitlines()
+# A synthetic Application Insights connection string; no file in the trial directory, which is uploaded, may hold it.
+KEY = '00000000-0000-0000-0000-0000000010ab'
+SECRET = 'InstrumentationKey=' + KEY + ';IngestionEndpoint=https://telemetry.example.invalid/'
+SECRET_ENVIRONMENT = [{'name': name, 'value': SECRET} for name in
+                      ('Telemetry__ConnectionString', 'LoadGen__ApplicationInsightsConnectionString')]
 SITE_MEMBERS = {'file', 'function', 'line', 'origin_file', 'origin_function', 'origin_line'}
 
 
@@ -34,6 +39,14 @@ def source_line(text, offset=0, function=None):
 
 def site(diagnostic):
     return {key: diagnostic['site'][key] for key in ('file', 'function', 'line')}
+
+
+def assert_clean(test, path):
+    """The file holds redacted settings and no part of the connection string."""
+    text = path.read_text()
+    test.assertNotIn('InstrumentationKey', text)
+    test.assertNotIn(KEY, text)
+    test.assertEqual(len(SECRET_ENVIRONMENT), text.count('[redacted]'))
 
 
 class Setup:
@@ -290,7 +303,67 @@ class ByteIndependentCases(Setup, unittest.TestCase):
                 reads = [(args, seconds, output) for args, seconds, output in calls if args[:3] == ['kubectl', 'get', 'pods']]
                 self.assertEqual([(['kubectl', 'get', 'pods', '-n', 'parchwell', '-l',
                     'job-name=' + self.run_id + '-c1-r1-loadgen', '-o', 'json', '--request-timeout=30s'],
-                    30, self.trial.directory / 'loadgen-pods.json')], reads)
+                    30, self.private / (self.run_id + '-c1-r1-loadgen.raw-pods.json'))], reads)
+
+    def test_timeout_pod_snapshot_holds_no_connection_string(self):
+        self.diagnostic()
+        payload = self.timeout_pod()
+        payload['items'][0]['spec']['containers'][0]['env'] = SECRET_ENVIRONMENT
+        _, rendered, _, _ = self.run_timeout_case(payload=payload)
+        self.assertEqual(['loadgen', 'loadgen-restart'], [call.args[0] for call in rendered.call_args_list])
+        self.assertEqual('complete', self.p.state()['modes'][0]['outcome'])
+        assert_clean(self, self.trial.directory / 'loadgen-pods.json')
+
+    # A read that cannot be redacted is not published, and it still stops the trial.
+    def test_refused_timeout_pod_read_publishes_no_snapshot(self):
+        self.diagnostic()
+        for case in (dict(payload=SECRET.encode(), pod_code=1), dict(payload=b'not-json')):
+            with self.subTest(case=case):
+                (self.trial.directory / 'loadgen-pods.json').write_text('{}')
+                self.run_timeout_case(**case)
+                self.assertFalse((self.trial.directory / 'loadgen-pods.json').exists())
+                self.assertEqual('unknown', self.p.state()['modes'][0]['outcome'])
+                self.assertTrue(self.p.state()['safety_stop'])
+
+    def first_termination(self, mode, payload=None, code=0):
+        """Observe the first termination of one Job whose pod carries the connection string under both names."""
+        document = self.p.read('phase.json')
+        job = self.run_id + '-c1-r1-' + mode
+        pod = {'metadata': {'name': 'pod-a', 'uid': 'synthetic-uid',
+                            'ownerReferences': [{'controller': True, 'kind': 'Job', 'name': job}]},
+               'spec': {'containers': [{'name': 'loadgen', 'image': document['images']['loadgen']['reference'], 'env': [
+                   {'name': 'B10Abrupt__SourceCommit', 'value': document['source_commit']},
+                   {'name': 'B10Abrupt__JobName', 'value': job}, *SECRET_ENVIRONMENT]}]},
+               'status': {'containerStatuses': [{'name': 'loadgen', 'state': {'terminated': {
+                   'exitCode': 0, 'finishedAt': '2030-01-01T00:00:00Z'}}}]}}
+
+        def run(_args, _seconds, output=None, **_kwargs):
+            output.write_bytes(abrupt.encode({'items': [pod]}) if payload is None else payload)
+            return code
+        with patch.object(self.p, 'run', side_effect=run):
+            return self.trial.observe_first_termination({'job': job, 'mode': mode})
+
+    def test_first_termination_snapshot_holds_no_connection_string(self):
+        self.diagnostic()
+        document = self.p.read('phase.json')
+        for mode in ('loadgen-restart', 'loadgen-successor'):
+            with self.subTest(mode=mode):
+                observation = self.first_termination(mode)
+                self.assertEqual((self.run_id + '-c1-r1-' + mode, 'pod-a', 'synthetic-uid', document['source_commit']),
+                                 tuple(observation[key] for key in ('job_name', 'pod_name', 'pod_uid', 'source_commit')))
+                assert_clean(self, self.trial.directory / (mode + '-pods.json'))
+
+    def test_refused_first_termination_read_publishes_no_snapshot(self):
+        self.diagnostic()
+        for mode in ('loadgen-restart', 'loadgen-successor'):
+            for payload, code in ((SECRET.encode(), 1), (b'not-json', 0)):
+                with self.subTest(mode=mode, code=code):
+                    public = self.trial.directory / (mode + '-pods.json')
+                    public.write_text('{}')
+                    with self.assertRaisesRegex(ValueError, '^b10_abrupt_first_termination_unknown$'):
+                        self.first_termination(mode, payload, code)
+                    self.assertFalse(public.exists())
+                    self.assertTrue(self.p.state()['safety_stop'])
 
     def test_timeout_job_render_is_ordinary(self):
         self.diagnostic()

@@ -456,6 +456,40 @@ class ScientificCases(unittest.TestCase):
         query.assert_not_called()
         self.assertEqual([], self.p.state()['b10_lifecycle']['gaps'])
 
+    # The Job directory is uploaded as a public artifact. A read that cannot be redacted is recorded as a gap, not published.
+    def test_observed_pods_hold_no_connection_string(self):
+        self.start()
+        for mode, key, reason in (('loadgen-restart', 'producers', 'producer_termination_unavailable'),
+                                  ('b10-abrupt-verify', 'verifiers', 'verifier_termination_unavailable')):
+            job = self.name(mode, 2)
+            record = dict(job=job, mode=mode, repeat=2, apply=0)
+            path = self.artifacts / job / 'pods.json'
+            plain = scientific_pod(self, job, self.p.values(mode, 2)['runtime'])
+            secret = copy.deepcopy(plain)
+            secret['spec']['containers'][0]['env'] += trial_support.SECRET_ENVIRONMENT
+
+            def observe(data, code=0):
+                self.p.save_state(dict(self.p.state(), b10_lifecycle=dict(producers=[], verifiers=[], gaps=[])))
+
+                def command(args, seconds, output=None, **_):
+                    output.write_bytes(data)
+                    return code
+                with patch.object(self.p, 'run', side_effect=command):
+                    self.p.b10_scientific_observe(record, phase.time.monotonic() + 1000, [0])
+            with self.subTest(mode=mode):
+                observe(abrupt.encode(dict(items=[plain])))
+                expected = self.p.state()['b10_lifecycle']
+                self.assertEqual(1, len(expected[key]))
+                observe(abrupt.encode(dict(items=[secret])))
+                self.assertEqual(expected, self.p.state()['b10_lifecycle'])
+                trial_support.assert_clean(self, path)
+                for data, code in ((b'not-json', 0), (trial_support.SECRET.encode(), 1)):
+                    path.write_text('{}')
+                    with self.assertRaises(ValueError):
+                        observe(data, code)
+                    self.assertFalse(path.exists())
+                    self.assertEqual([dict(object=job + '/pods.json', reason=reason)], self.p.state()['b10_lifecycle']['gaps'])
+
     def test_verifier_lifecycle_gap_fails_exit_without_stopping_next_repeat(self):
         self.start()
         def mutate(pod, values):
