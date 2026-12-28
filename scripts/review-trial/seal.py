@@ -93,7 +93,8 @@ def macos_profile(read, write, port, local_network, forbidden=()):
     # The system's bash 3.2 puts every here-document in a file of this name in the shared folder, whatever TMPDIR says, and deletes it at once.
     # It first asks whether the folder is writable. Allowing "data" on the folder answers yes, but no other name can be made in it.
     heredoc = '(allow file-write-data (literal "/private/tmp"))(allow file-read* file-write* (regex #"^/private/tmp/sh-thd-[0-9]+$"))'
-    return ("(version 1)(allow default)(deny network*)" + network + "(deny file-read* " + private + ")(allow file-read-metadata)" + opened +
+    # An app that the system starts for a program, or one that is sent a command, runs outside the seal.
+    return ("(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny job-creation)(deny network*)" + network + "(deny file-read* " + private + ")(allow file-read-metadata)" + opened +
             '(deny file-write* (subpath "/"))(allow file-write* (literal "/dev/null") (literal "/dev/ptmx") (regex #"^/dev/(fd/|tty)"))' + writable + heredoc + closed)
 
 
@@ -184,8 +185,22 @@ def _run(command, folder, role, input_text, forbidden, inspect, scratch):
     return code, output, errors, sorted(set(proxy.refused))
 
 
+def _app(folder):
+    """A macOS app that does nothing and has no window."""
+    app = Path(folder) / "Probe.app"
+    program = app / "Contents/MacOS/probe"
+    program.parent.mkdir(parents=True)
+    program.write_text("#!/bin/sh\n")
+    program.chmod(0o755)
+    (app / "Contents/Info.plist").write_text(
+        '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundleIdentifier</key>'
+        "<string>local.seal-self-test</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>")
+    return app
+
+
 def self_test(role, work, forbidden=()):
-    """Prove the seal before trusting it: the inside file opens; the outside file, the forbidden folders, an outside write and another host do not."""
+    """Prove the seal before trusting it: the inside file opens; the outside file, the forbidden folders, an outside write and another host do not.
+    On macOS no app may start either, because it would run outside the seal."""
     base = Path(tempfile.mkdtemp(prefix="seal-test-", dir=real(work)))
     inside, outside = base / "inside", base / "outside"
     inside.mkdir()
@@ -216,9 +231,11 @@ if proxy:
     try:
         code, output, errors, _ = run([sys.executable, "-I", "-c", program, str(inside / "word"), str(outside / "word"), *map(str, forbidden)],
                                       inside, test_role, forbidden=forbidden)
+        wanted = ["inside-word", "blocked read", "blocked write", "blocked network"] + (["blocked host"] if role.get("hosts") else [])
+        if code or output.split("\n")[:-1] != wanted:
+            raise SealError("the seal self-test failed: exit %s, %s %s" % (code, output.strip().replace("\n", "; "), errors.strip()[-300:]))
+        if sys.platform == "darwin" and run(["/usr/bin/open", "-g", str(_app(inside))], inside, test_role, forbidden=forbidden)[0] == 0:
+            raise SealError("the seal self-test failed: a sealed program can start an app, which runs outside the seal")
     finally:
         shutil.rmtree(base, ignore_errors=True)
-    wanted = ["inside-word", "blocked read", "blocked write", "blocked network"] + (["blocked host"] if role.get("hosts") else [])
-    if code or output.split("\n")[:-1] != wanted:
-        raise SealError("the seal self-test failed: exit %s, %s %s" % (code, output.strip().replace("\n", "; "), errors.strip()[-300:]))
     return wanted

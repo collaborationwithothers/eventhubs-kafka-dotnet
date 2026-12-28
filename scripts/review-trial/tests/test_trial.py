@@ -58,7 +58,7 @@ class Base(unittest.TestCase):
             candidates.append(dict(id=str(number), kind="even" if number % 2 == 0 else "odd", base=base, reviewed=reviewed, confirmed=True,
                                    specification=[dict(text="Keep the limit at 10.")]))
         self.commit(repo, {"RULES.md": "New rules.\n"})
-        values = dict(repository="../source", changes=changes, early_changes=0, seed=7, spending_cap_usd=100, practice=True, severities=["major", "minor"],
+        values = dict(repository="../source", changes=changes, early_changes=0, seed=7, spending_cap_usd=100, practice=True, authors_trusted=True, severities=["major", "minor"],
                       serious=["major"], serious_means="major breaks something", finding_pattern=r"^P1 ", clean_pattern="^Report$", ordinary_scope="everything",
                       specialist_scope="SPECIALIST tests only", report_format="One line per finding.", rules=dict(commit="main", paths=["RULES.md"]),
                       reviewer=role("reviewer", "one", expected_usd=1), writer=role("writer", "two"), prover=role("prover", "two"),
@@ -469,6 +469,19 @@ class RecordTests(Base):
                 self.assertEqual(leaks, records.wandered(command.replace("{own}", own), opened, own))
                 self.assertFalse(records.wandered(command, []))
 
+    def test_a_move_to_a_home_folder_in_an_unusual_place(self):
+        for home in ("/root", "/var/lib/ci", "/Users/ann", "/home/ann"):
+            with unittest.mock.patch.object(Path, "home", return_value=Path(home)):
+                for command, leaks in {"cd %s && cat .claude/x": True, "cd %s/ && cat .claude/x": True, "cat %s/.claude/x": True, "cd %s/other && cat .claude/x": False, "cat %s/.claude-old": False}.items():
+                    with self.subTest(command % home):
+                        self.assertEqual(leaks, records.wandered(command % home, [".claude"], home + "/t/cases/c1"))
+        self.assertTrue(records.wandered("cd /root && cat .claude/x", [".claude"]))  # whoever runs the check
+        (self.folder / "real").mkdir()
+        (self.folder / "link").symlink_to(self.folder / "real")
+        with unittest.mock.patch.object(Path, "home", return_value=self.folder / "link"):
+            for name in ("link", "real"):
+                self.assertTrue(records.wandered("cd %s && cat .claude/x" % (self.folder / name), [".claude"]), name)
+
     def test_last_json(self):
         self.assertEqual([2], last_json("```json\n[1]\n```\ntext\n```json\n[2]\n```\n"))
         with self.assertRaises(ValueError):
@@ -483,6 +496,21 @@ class SealTests(Base):
         for hole in (dict(readable=[str(self.folder)]), dict(writable=[str(self.folder)]), dict(wrapper=["/usr/bin/env"])):
             with self.subTest(hole), self.assertRaises(seal.SealError):
                 seal.self_test(hole, self.folder)
+
+    # An app that the system starts for a sealed program would run outside the seal. Without the rule, the first call here starts one that does nothing.
+    def test_a_sealed_program_cannot_start_an_app(self):
+        self.assertNotEqual(0, seal.run(["/usr/bin/open", "-g", str(seal._app(self.folder))], self.folder, {})[0])
+        real = seal.run
+        roles = []
+
+        def leaky(command, folder, role, *more, **named):
+            roles.append(role)
+            return (0, "", "", []) if command[0] == "/usr/bin/open" else real(command, folder, role, *more, **named)
+        with unittest.mock.patch.object(seal, "run", leaky), self.assertRaisesRegex(seal.SealError, "can start an app"):
+            seal.self_test(dict(local_network=True), self.folder)
+        self.assertEqual([True, True], [role.get("local_network") for role in roles])  # both probes test the role that will run
+        # Trying these two for real could ask the owner for a permission, or leave a job behind.
+        self.assertIn("(deny appleevent-send)(deny job-creation)", seal.macos_profile([], [], 0, False))
 
     # A role may name too much. The tested repository and the private files stay closed all the same.
     def test_forbidden_folders_stay_closed_when_a_role_opens_them(self):
@@ -803,24 +831,27 @@ class WholeTrialTests(Base):
                     self.do("freeze")
                 (self.trial / "settings.json").write_text(before)
 
-    # A subagent is not sealed, so only the plain word of the owner lets it read a change.
-    def test_subagents_need_trusted_authors(self):
-        self.make(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
-        self.do("draw")
-        for value in (None, False, "false", "true", 1):
-            self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=value))
-            with self.subTest(value), self.assertRaisesRegex(TrialError, "authors_trusted to true only if you trust everyone"):
+    # No seal here is made to hold hostile code, so only the plain word of the owner lets a trial begin.
+    def test_every_trial_needs_trusted_authors(self):
+        for more in ({}, dict(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))):
+            self.folder = Path(tempfile.mkdtemp()).resolve()
+            self.addCleanup(shutil.rmtree, self.folder, True)
+            self.make(**more)
+            self.do("draw")
+            for value in (None, False, "false", "true", 1):
+                self.edit("settings.json", lambda settings: settings.update(authors_trusted=value))
+                with self.subTest(value), self.assertRaisesRegex(TrialError, "authors_trusted to true only if you trust everyone"):
+                    self.do("freeze")
+            self.edit("settings.json", lambda settings: settings.pop("authors_trusted"))
+            with self.assertRaisesRegex(TrialError, "authors_trusted"):
                 self.do("freeze")
-        self.edit("settings.json", lambda settings: settings["reviewer"].pop("authors_trusted"))
-        with self.assertRaisesRegex(TrialError, "authors_trusted"):
+            self.edit("settings.json", lambda settings: settings.update(authors_trusted=True))
             self.do("freeze")
-        self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=True))
-        self.do("freeze")
-        self.edit("settings.json", lambda settings: settings["reviewer"].update(authors_trusted=False))
-        with self.assertRaisesRegex(TrialError, "changed since the freeze"):
-            self.do("next")
-        with self.assertRaisesRegex(TrialError, "authors_trusted"):
-            self.do("freeze", "the second time")
+            self.edit("settings.json", lambda settings: settings.update(authors_trusted=False))
+            with self.assertRaisesRegex(TrialError, "changed since the freeze"):
+                self.do("next" if more else "review")
+            with self.assertRaisesRegex(TrialError, "authors_trusted"):
+                self.do("freeze", "the second time")
 
     # A misspelt or missing run_as must not open a way round that check, and no other role may skip its self-test with it.
     def test_only_a_reviewer_frozen_as_a_subagent_runs_as_one(self):
@@ -956,7 +987,7 @@ class WholeTrialTests(Base):
         every = ("defects", "proofs", "judgements")
         for change, wanted in ((dict(finding_pattern="b"), every), (dict(writer=dict(command=["y"])), every), (dict(prover=dict(command=["y"])), every[1:]), (dict(tests=dict(unit=2)), every[1:]),
                                (dict(judges=[dict(command=["y"])]), every[2:]), (dict(judges=[dict(command=["y"])], tests=None), every[1:]), (dict(clean_pattern="new"), every),
-                               (dict(reviewer=dict(command=["y"]), parallel=2), ()), ({}, ()), (dict(prover=None), every[1:]),
+                               (dict(reviewer=dict(command=["y"]), parallel=2, authors_trusted=True), ()), ({}, ()), (dict(prover=None), every[1:]),
                                (dict(writer=dict(command=["x"], timeout_seconds=9), prover=dict(command=["x"], timeout_seconds=9), judges=[dict(command=["x"], timeout_seconds=9)]), ())):
             self.assertEqual(wanted, program.Trial.repaired(old, {**old, **change}, {}, {}), change)
         for name, wanted in (("findings.py", every), ("records.py", every), ("prompts/write.md", every), ("new.py", every), ("prove.py", every[1:]), ("prompts/prove.md", every[1:]),
@@ -1257,7 +1288,7 @@ class WholeTrialTests(Base):
         self.assertEqual((0, []), (self.state()["spent"], self.state()["started"]))
 
     def test_a_broken_transcript_can_be_settled(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
         case = self.do("next").splitlines()[0].split(":")[0]
         transcript = self.folder / "t.jsonl"
         transcript.write_text('{"text": "%s/task.md"}\n{"type": "assi' % (self.trial / "cases" / case))
@@ -1457,7 +1488,7 @@ class WholeTrialTests(Base):
             self.do("owner_list")
 
     def test_subagent_reviews(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
         with self.assertRaisesRegex(TrialError, "use `next`"):
             self.do("review")
         clone = self.folder / "clone"
@@ -1520,7 +1551,7 @@ class WholeTrialTests(Base):
         self.assertEqual(1, len(json.loads((self.trial / "private/defects/1.json").read_text())["defects"]))
 
     def test_subagent_copies_stay_listed_when_the_cap_is_reached(self):
-        self.start(spending_cap_usd=5, reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
+        self.start(spending_cap_usd=5, reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
         lines = self.do("next").splitlines()
         self.assertEqual(4, len(lines))
         self.assertIn("no room for more until these are imported", lines[-1])
@@ -1539,7 +1570,7 @@ class WholeTrialTests(Base):
 
     # Killed right after its first save, an import must be there as a whole: run again, it may neither charge nor count a leak twice.
     def test_an_import_is_kept_whole_or_not_at_all(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
         first, second, third, fourth = [line.split(":")[0] for line in self.do("next").splitlines()][:4]
         transcript, real = self.folder / "t.jsonl", program.Trial.save
 
@@ -1569,7 +1600,7 @@ class WholeTrialTests(Base):
 
     # A dropped change's other copies may be running. Their cost must not disappear.
     def test_the_copies_of_a_dropped_change_are_settled_too(self):
-        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent", authors_trusted=True))
+        self.start(reviewer=role("reviewer", "one", expected_usd=1, record="claude", run_as="subagent"))
         self.do("next")
         trial = program.Trial(self.trial)
         case, (name, _) = next(iter(trial.state["open"].items()))
@@ -1619,7 +1650,7 @@ class WholeTrialTests(Base):
             with self.subTest(subagent):
                 self.folder = Path(tempfile.mkdtemp()).resolve()
                 self.addCleanup(shutil.rmtree, self.folder, True)
-                extra = dict(record="claude", run_as="subagent", authors_trusted=True) if subagent else {}
+                extra = dict(record="claude", run_as="subagent") if subagent else {}
                 self.start(spending_cap_usd=12, parallel=3, reviewer=role("reviewer", "one", expected_usd=2, **extra))
                 trial = program.Trial(self.trial)
                 for name, roles in zip(trial.state["order"], (("O1",), ("O1", "O2"))):

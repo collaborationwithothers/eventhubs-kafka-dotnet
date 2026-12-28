@@ -155,11 +155,11 @@ def wandered(command, opened, folder="/-/-"):
     # The first quoted text after a search command is what it looks for, not a path.
     command = re.sub(r"""\b(grep|rg|ag)(?![^;&|\n]*\s--files\b)((?:\s+-(?:g|t|-glob|-type)\s+\S+|\s+-[\w-]+(?:=\S+)?(?:\s+\d+)?)*)\s+("[^"]*"|'[^']*')""", r"\1\2 ", command)
     command = re.sub(r"""["'\\]""", "", command)
-    owner, climb = str(Path.home()) + "/", r"(?:\.\./){3,}"
-    home = r"(?:(?<![\w^)\]}@.!~])~\w*|\$HOME|\$\{HOME\}|\$\{?TMPDIR\}?/home|/(?:Users|home)/[^/\s]+|/root|/[^\s]*/home%s)/+" % (
-        r"|\$\{?\w+\}?" if re.search(r"\w=(~|\$\{?HOME)", command) else "")
+    owner, climb, place = str(Path.home()) + "/", r"(?:\.\./){3,}", "|".join(re.escape(one) for one in (str(Path.home()), os.path.realpath(Path.home())))
+    home = r"(?:(?<![\w^)\]}@.!~])~\w*|\$HOME|\$\{HOME\}|\$\{?TMPDIR\}?/home|/(?:Users|home)/[^/\s]+|/root|%s|/[^\s]*/home%s)/+" % (
+        place, r"|\$\{?\w+\}?" if re.search(r"\w=(~|\$\{?HOME)", command) else "")
     # After a move to the home folder or far up, a plain relative path leads there.
-    moved = re.search(r"\b(?:cd|pushd)(?:\s+-[A-Za-z]+|\s+--(?=\s))*(?:\s+(?:~|\$\{?HOME|/(?:Users|home)/[^/\s]+/?(?=[\s;&|)]|$)|(?:\.\./){2,}\.\.)|\s*(?=$|[;&|)\n]))", command)
+    moved = re.search(r"\b(?:cd|pushd)(?:\s+-[A-Za-z]+|\s+--(?=\s))*(?:\s+(?:~|\$\{?HOME|(?:/(?:Users|home)/[^/\s]+|/root|%s)/?(?=[\s;&|)]|$)|(?:\.\./){2,}\.\.)|\s*(?=$|[;&|)\n]))" % place, command)
     last = r"(?![\w-]|\.\w)"  # the name ends here: .claude, but not .claude-old or .claude.tmp
     for item in opened:
         full = item.startswith("/")

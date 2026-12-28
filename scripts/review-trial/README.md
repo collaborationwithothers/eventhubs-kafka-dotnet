@@ -49,6 +49,7 @@ Do not open `private/` before `score`. It holds which run was the specialist's.
 |---|---|
 | `changes`, `early_changes`, `seed` | How many changes to draw, after how many the checkpoint comes (0 for none), and the seed of every shuffle |
 | `practice` | Allows fewer than 6 changes. The report then says that it proves nothing |
+| `authors_trusted` | `freeze` refuses a trial until this is `true`. See "Only for changes from people you trust" |
 | `spending_cap_usd` | Covers the reviews. A trial that stops at its cap always reports "not shown" |
 | `planned_lead`, `planned_from_earlier_runs` | The lead per change you hope for. The checkpoint stops a trial with less than a 50% chance to find it, unless the number of changes was already planned from measured leads |
 | `rules` | Files, at one commit, that replace the old ones in every copy, so that all changes are reviewed under the same rules |
@@ -56,7 +57,7 @@ Do not open `private/` before `score`. It holds which run was the specialist's.
 | `severities`, `serious`, `serious_means` | The levels, which of them count, and how a judge decides |
 | `finding_pattern`, `clean_pattern` | The line that starts a finding, and the line of a report with none. The scripts count findings with these. Try them on real reports first: a reviewer may put a backtick or a bold mark before the severity. A report that matches neither stops the trial. So does a line that begins with a severity but does not match, until you correct the pattern or list the line in `not-findings.json` |
 | `ordinary_scope`, `specialist_scope`, `report_format`, `review_prompt` | What each review is told. The two tasks differ only in the scope. `review_prompt` may name your own template in place of [prompts/review.md](prompts/review.md) |
-| `tests` | Named test commands for `prove`, with patterns that find failed tests and the number of tests run. The command must go on to the last test after one has failed, so use `make -k` and no option such as `-f` or `-x`. A run that stops early proves nothing. Leave `tests` out to skip `prove` |
+| `tests` | Named test commands for `prove`, with patterns that find failed tests and the number of tests run. The command must go on to the last test after one has failed, so use no option such as `-f` or `-x`. `make -k` goes on only with other targets: several test commands in the recipe of one target need a script that runs them all. A run that stops early proves nothing. Leave `tests` out to skip `prove` |
 | `reviewer`, `writer`, `prover`, `judges` | The roles, below. The writer and the judges must come from another vendor than the reviewer. With `"judges": []` the owner settles every claim |
 
 ### Roles
@@ -76,11 +77,17 @@ Do not open `private/` before `score`. It holds which run was the specialist's.
 
 ## The seal
 
-A reviewer that can open the later history, an earlier transcript or the web may find the answer there. So each run is locked by the operating system: it can read its own folder, its program and the paths its role names, write only to a scratch folder, and reach only the named hosts. `freeze` and `review` first prove this with a file outside, a write outside, the tested repository, the trial's private files and, where hosts are named, one that is not. On macOS, system folders and other folders outside the home, temporary and mounted areas can still be read. Afterwards the record is checked too. A review that opened anything outside its folder is thrown away and repeated once. After a second time the change is dropped for every setup and replaced by a reserve of the same kind.
+A reviewer that can open the later history, an earlier transcript or the web may find the answer there. So each run is locked by the operating system: it can read its own folder, its program and the paths its role names, write only to a scratch folder, and reach only the named hosts. `freeze` and `review` first prove this with a file outside, a write outside, the tested repository, the trial's private files and, where hosts are named, one that is not. On macOS they also check that no app can be started, because it would run outside the seal. System folders and other folders outside the home, temporary and mounted areas can still be read there. Afterwards the record is checked too. A review that opened anything outside its folder is thrown away and repeated once. After a second time the change is dropped for every setup and replaced by a reserve of the same kind.
 
 The built-in seal works on macOS only. On another system, name a `wrapper`. `freeze` tests it in the same way.
 
 On macOS a locked program cannot lock another one. A tool that runs its own shell commands in a sandbox therefore cannot run them inside the seal. Its file reading still works. This was seen with `agy` on 2026-12-27.
+
+### Only for changes from people you trust
+
+A trial gives past changes to models and runs their code. Text hidden in a change, its specification or another file of the repository could tell a model to do something else, and the code under test could be hostile itself. The seal is made to keep an honest model from finding the answers. It is not made to hold hostile code: it closes the ways out that are known, and there may be others. It also cannot stop a tool that runs on a vendor's own servers, such as a web search by `agy`. The leak check sees that only after the call was made.
+
+So `freeze` refuses every trial until you set `"authors_trusted": true`. By that you say that you trust everyone who wrote the candidates, their specifications and the rest of the repository at those commits. Nothing can check that statement for you. For changes from strangers, run the whole trial on a machine or account that holds nothing of value.
 
 ## Reviews by subagents
 
@@ -91,7 +98,7 @@ Some subscriptions let only an app's own subagents sign in. Set `"run_as": "suba
 
 This is weaker than the seal. The subagent is told to run its shell commands through a lock. Whether it did, and what else it read, is only checked afterwards in the transcript. What it was given at its start is not checked at all. The check finds an honest model that strays. It cannot find one that hides what its shell command reads. The report says how many reviews ran this way.
 
-**Use it only for changes from people you trust.** Text hidden in a past change, its specification or another file of the repository could tell the reviewer to do something else. The seal limits what a sealed reviewer can open, change and reach, whatever it is told. A subagent has your session's tools and permissions, and a check afterwards undoes nothing. `freeze` therefore refuses subagents until you set `"authors_trusted": true` for the reviewer. Nothing can check that statement for you. Without that trust, use a sealed reviewer.
+Trust in the authors matters most here. A subagent has your session's tools and permissions, so hostile text could make it use them, and a check afterwards undoes nothing.
 
 ## Limits
 

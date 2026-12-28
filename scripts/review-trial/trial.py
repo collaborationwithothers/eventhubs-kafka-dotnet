@@ -41,7 +41,8 @@ def fill(template, **values):
     return template
 
 # The step from which a repair makes things again, by script or setting. What is not listed can change every step after the reviews.
-MADE_BY = {"prove.py": "proofs", "prompts/prove.md": "proofs", "tests": "proofs", "prover": "proofs", "judges": "judgements", "score.py": None, "reviewer": None, "parallel": None}
+MADE_BY = {"prove.py": "proofs", "prompts/prove.md": "proofs", "tests": "proofs", "prover": "proofs", "judges": "judgements", "score.py": None, "reviewer": None, "parallel": None,
+           "authors_trusted": None}
 STEPS = ("defects", "proofs", "judgements")
 
 UNUSED = "If it was launched, import it. If not, run `import-review <folder> <copy> --unused`"
@@ -204,9 +205,9 @@ class Trial:
                 raise TrialError('%s cannot have run_as %s. Only the reviewer can have it, and only as "subagent"' % (name, json.dumps(role["run_as"])))
         if s["reviewer"].get("run_as") == "subagent" and s["reviewer"].get("record") != "claude":
             raise TrialError("a subagent's review can be checked only from a Claude Code transcript: set reviewer.record to claude")
-        if s["reviewer"].get("run_as") == "subagent" and s["reviewer"].get("authors_trusted") is not True:
-            raise TrialError("a subagent is not sealed, so hostile text in a change could make it act with your session's permissions. Set reviewer.authors_trusted to true "
-                             "only if you trust everyone who wrote the candidates, their specifications and the rest of the repository at those commits. Otherwise use a sealed reviewer")
+        if s.get("authors_trusted") is not True:
+            raise TrialError("a trial gives past changes to models and runs their code, and no seal here is made to hold hostile code. Set authors_trusted to true "
+                             "only if you trust everyone who wrote the candidates, their specifications and the rest of the repository at those commits")
         for name, role in self.model_roles():
             if not role.get("vendor") or not role.get("model"):
                 raise TrialError("%s needs a vendor and a model" % name)
@@ -610,7 +611,7 @@ class Trial:
                              "a subagent gets the rules, memory and recent commits of the folder it starts in")
 
     def need_subagents(self):
-        """Without this, a trial frozen for a sealed reviewer could be run with subagents, and nobody would have said that its authors are trusted."""
+        """The copies made for a sealed reviewer say that the shell is locked. A subagent would believe it and run its commands unlocked."""
         if self.settings["reviewer"].get("run_as") != "subagent":
             raise TrialError("this reviewer does not run as a subagent: use `review`")
 
