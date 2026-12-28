@@ -1,4 +1,12 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`771d135525657d0aa9a3b55418fa188d9e4c0174`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8149627528):
+- Finding 1: the log query no longer hides the resource columns, and a "no" needs every listed column to be looked at (3E).
+- Finding 2: the plan states that its gate can open without a measured rate above 2 per second, and asks Hari to confirm it (sections 1 and 8a (b), Q5).
+- Finding 3: section 7 states how the evidence for D1 to D5 was taken.
+- Non-blocking: both forms of the coordinator's log name, all collected log files, the code that `failed` counts, a cap on query runs, and the routes that answer (d) omitted.
+
+Finding 1 changes how an answer is reached, so this revision gets a new check. `main` has moved to `6a5ac572` since the base commit; it changed only `README.md` and `results/B09/2026-12-28.md`, which this plan does not touch.
 
 # Plan: C09 offset commit smoke and log format test (c09-commit-smoke)
 
@@ -27,7 +35,7 @@ The issue's `Acceptance criteria`, quoted and numbered by this plan:
 > 9. The result states as not tested the 1 MB internal log size.
 > 10. Hari has approved the expected outcome before the dispatch, and the verdict after it.
 
-This plan meets 1, 5, 6 and 7, and meets 8 for the smoke. Criteria 2, 3, 4, 9 and 10, and 8 for the full dispatch, belong to the C09 run plan (section 11).
+This plan meets 5, 6 and 7, and meets 8 for the smoke. It meets 1 when a trial reaches `above_limit`. When the gate opens on `demand_above_limit` instead, no rate above 2 calls per second was measured, and criterion 1 is met only if Hari agrees (Q5). Criteria 2, 3, 4, 9 and 10, and 8 for the full dispatch, belong to the C09 run plan (section 11).
 
 Goal. After three pull requests merge, one `Rehearsal C09` run passes on a `main` commit, and one dispatch of `.github/workflows/c09-commit-smoke.yml` on that commit produces `c09-commit-smoke.json` with two trials. One query then answers the log format question.
 
@@ -183,6 +191,8 @@ C09 is a new item kind with window 480000. Each configuration entry holds exactl
 | threw `TopicPartitionOffsetException` | `partition_exception` | 0, null | the exception's results, each with its own `error_code` |
 | threw another `KafkaException` | `request_exception` | the exception's code and reason | empty |
 
+C09 commits one partition at a time, and librdkafka returns the partition's error for the whole request when every partition fails. So a partition error probably arrives as `request_exception` (inference, L1); the table covers both.
+
 The start is taken just before the call and the end just after it returns or throws. WHEN the exception is fatal, THEN the row is appended and the member then ends with its present `consumer_fatal_error`. A callback commit row stays byte-equal to today's.
 
 **Commit statistics.** Each C09 member writes the row of ADR-022 Amendment 4 "Commit-statistics rows" for each statistics callback it gets before `Close` returns: `schema_version` 1, `kind` `"commit_statistics"`, `instance_id`, `row_sequence`, `report_time`, `offset_commit_requests`, `throttle_max_ms`, `throttle_count`, `event_utc`. The values come from the report's `time`, and from `req.OffsetCommit`, `throttle.max` and `throttle.cnt` of the broker entry whose `name` is `GroupCoordinator` (L2). A report without that entry gives nulls for the last three. WHEN that entry has no `req.OffsetCommit` key, THEN `offset_commit_requests` is null. Text that is not JSON gives four nulls. The row never holds a broker or host name.
@@ -226,7 +236,7 @@ Expected time: 25 to 45 min for the whole workflow (estimate, 2026-12-28, from t
 
 #### 3B.4 The OffsetCommit version
 
-With `debug` `feature`, librdkafka logs `  ApiKey OffsetCommit (8) Versions <min>..<max>` for each connection, and it uses the highest version that both it (0 to 9) and the broker support (L1). The module reads each member's collected container log and takes the lines that name the handle `GroupCoordinator`. `used` is the smaller of 9 and the broker's `max`. WHEN no such line exists, or two lines differ, THEN the version is null. So the version is read from what the broker offers and the client's source, not from a request on the wire.
+With `debug` `feature`, librdkafka logs `  ApiKey OffsetCommit (8) Versions <min>..<max>` for each connection, and it uses the highest version that both it (0 to 9) and the broker support (L1). The module reads every `*.log` file that `collect-job` wrote for the member's Job, because the live collection writes one file per container and the rehearsal writes separate files for standard output and standard error. It takes the lines whose handle name is `GroupCoordinator` or `GroupCoordinator/<node ID>`; librdkafka adds the node ID to the log name once it knows the coordinator (L1). `used` is the smaller of 9 and the broker's `max`. WHEN no such line exists, or two lines differ, THEN the version is null. So the version is read from what the broker offers and the client's source, not from a request on the wire.
 
 The container log stays in the job's directory and is not uploaded, because its lines hold the namespace host name.
 
@@ -243,7 +253,7 @@ A trial holds the K02 smoke's trial keys without the CPU limit, plus:
 
 A member holds the K02 member keys without `registration` and `resource`, plus:
 - `partitions`: one object per partition with an explicit commit: `partition`, `calls`, `successful`, `max_successful_in_10_s`;
-- `commits`: `explicit_rows`, `callback_rows`, `failed` (a list of `{"error_code", "count"}`), `duration_microseconds_median`, `duration_microseconds_max`;
+- `commits`: `explicit_rows`, `callback_rows`, `failed` (a list of `{"error_code", "count"}`, where the code is the row's own for `request_exception` and the entry's for `partition_exception`), `duration_microseconds_median`, `duration_microseconds_max`;
 - `cycle_microseconds_median`: the median time from one explicit commit's start to the next one's;
 - `commit_statistics`: `rows`, `last_report_time`, `offset_commit_requests_max`;
 - `offset_commit_version`: `{"broker_min", "broker_max", "used"}` or null.
@@ -298,22 +308,23 @@ AzureDiagnostics
 | extend row = pack_all(true)
 | where tostring(row) has "ConsumerLag"
 | mv-expand key = bag_keys(row) to typeof(string)
-| extend value = tostring(row[key])
-| where value !contains "/subscriptions/"
-| where key !in~ ("TenantId", "SubscriptionId", "_SubscriptionId", "ResourceId", "_ResourceId", "ResourceGroup", "Resource")
-| summarize Rows = count(), DistinctValues = dcount(value), Sample = make_set(value, 4) by key
+| where key !in~ ("TenantId", "SubscriptionId", "_SubscriptionId")
+| extend value = replace_regex(tostring(row[key]), "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", "GUID")
+| summarize Rows = count(), RowsWithGroup = countif(value contains "RUN_ID-c1-r"), DistinctValues = dcount(value), Sample = make_set(value, 16) by key
 | order by key asc
 ```
 
-It names no unconfirmed column, so it does not depend on the lead in the issue. `pack_all`, `bag_keys`, `mv-expand` and `make_set` are documented for Azure Monitor (L7). The query itself has not been run. WHEN it fails, THEN the control session corrects it without changing what it asks.
+`RUN_ID` is the smoke's run ID. The query names no unconfirmed column, so it does not depend on the lead in the issue. It leaves out only three ID columns, and it masks every GUID, so no subscription or tenant ID is shown. Resource columns stay in, because the format may name a partition or a group in a resource path. The functions are documented for Azure Monitor (L7). The query itself has not been run. WHEN it fails, THEN the control session corrects it without changing what it asks.
 
-How the answer is read, over the lag rows of this run:
-- **Consumer group: yes** when a column's values include a group ID of this run: `<run id>-c1-r1-consumers` or `<run id>-c1-r2-consumers`.
-- **Partition: yes** when a column has exactly two values and they name partitions 0 and 16, the only partitions with a committed offset. Microsoft states that lag is emitted per partition for groups with a committed offset there (L5).
-- **No** otherwise, when lag rows exist.
+Cap: 5 runs of the query in all, failed and corrected ones included. Exhaustion action: `record the gap and continue`. The gap goes to Hari, because criterion 5 is then not met.
+
+How the answer is read, over the lag rows of this run and every column that the query lists, resource columns included:
+- **Consumer group: yes** when some column has `RowsWithGroup` above 0. The group IDs of this run are `<run id>-c1-r1-consumers` and `<run id>-c1-r2-consumers`.
+- **Partition: yes** when the values of some column name partitions 0 and 16 and no other partition, as the whole value or as a part of it that stands for the partition, such as the end of a resource path. These are the only partitions with a committed offset, and Microsoft states that lag is emitted per partition for groups with a committed offset there (L5). A lag value that happens to be 0 or 16 does not count.
+- **No** only when lag rows exist and every listed column was looked at without a yes. WHEN `AdditionalFields` is listed, or a column has more than 16 distinct values and the column's name does not settle what it holds, THEN its values are looked at too, in one more query within the cap, before a "no" is recorded.
 - WHEN there is no lag row, THEN Hari runs the query once more, at least 24 hours after the smoke. WHEN there is still none, THEN neither question has an answer, criterion 5 is not met, and the control session hands that to Hari. It is not recorded as `no`.
 
-The control session records the two answers, with the column names, in a comment on #1066 and links it on #1061, where H02 is on hold. Hari posts only the rows for columns that name a partition or a group, or the list of `key` values when none does.
+The control session records the two answers, with the column names, in a comment on #1066 and links it on #1061, where H02 is on hold. Hari posts the rows for columns that name a partition or a group, without resource names, and the list of all `key` values.
 
 ## 4. Requirements
 
@@ -360,7 +371,7 @@ The control session records the two answers, with the column names, in a comment
 - S1, `demand_above_limit`: 21 calls of 500 ms each with 100 ms between them span 12.5 s, with 2.0 s outside calls. The state is `demand_above_limit` and uninterrupted. The same set with one call for another partition in one gap is `demand_above_limit` and not uninterrupted. Time outside calls of exactly 10.000000 s counts, and one microsecond more does not.
 - S1, maximum: 30 successful calls of 10 ms at 0.5 s steps give `max_successful_in_10_s` 20.
 - S2: a covering report with maximum 120 gives 120. Covering reports with maximum 0 and count 0 give `"none_recorded"`. A report one second before the end of the first qualifying set, and none later, gives `"unavailable"`. Two members with sets and only one covered give `"unavailable"`. A covering row with nulls gives `"unavailable"`. No set gives `"unavailable"`.
-- S3: a log with the `GroupCoordinator` line `Versions 0..8` gives 0, 8 and 8; `0..12` gives 0, 12 and 9; the line only on another handle gives null; two different ranges give null.
+- S3: a log with the `GroupCoordinator` line `Versions 0..8` gives 0, 8 and 8, and so does the same line with `GroupCoordinator/0`, and when it stands in a second log file of the Job; `0..12` gives 0, 12 and 9; the line only on another handle gives null; two different ranges give null.
 - S4: the key sets equal 3B.5. One trial `above_limit` and one `not_reached` give `open`. `demand_above_limit` interrupted in both gives `shut`. The serialized file does not contain `servicebus`. A trial that is not `observed` makes `run` return 1; two `not_reached` trials make it return 0.
 - S5 (`test_rehearsal.py`): a C09 rehearsal with scripted hosts is `counted`. It is `not_counted`, one case each, with `gate` `shut`, an `"unavailable"` throttle time, a null version, and both members on partition 0. `runner.phases('C09')` is `['C1']`, and `test_h1_no_smoke_path_remains` is as 3B.6 sets.
 
@@ -374,7 +385,7 @@ Live facts read for this plan (docs/agents/factory-planning.md "Live facts"):
 - The current format writes lag rows that name no partition or group, and `OffsetCommit` rows arrive. Read: Hari's query results in [8146879466](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8146879466) and [8147117015](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8147117015), 2026-12-28.
 - The smoke path this plan copies works on our cluster. Read: `GET /repos/{owner}/{repo}/actions/runs/50668005092/jobs`, 2026-12-20: job `smoke` 156345419919 from 19:32:49Z to 20:22:08Z; the run concluded `success`.
 
-Assumptions that no test covers and no read shows. Q4 asks Hari to accept each by name, for this smoke only. The smoke observes D1, D3, D4 and D5:
+Assumptions that no test covers and no read shows. Q4 asks Hari to accept each by name, for this smoke only. No live evidence was taken for any of them, on an open or a fresh connection, idle or under load: each rests only on the source, search or reasoning it gives. The smoke observes D1, D3, D4 and D5:
 - D1. Event Hubs accepts the `AzureDiagnostics` destination. Microsoft lists `AzureDiagnostics` as a table for each Event Hubs log category (L5). If Azure refuses it, `apply-ephemeral` fails, no trial runs, and the environment is destroyed.
 - D2. Nobody reads the `AZMS` tables from outside this repository, for example with a saved query, workbook or alert. For this one run those tables get no Event Hubs rows.
 - D3. The older format adds columns to the shared `AzureDiagnostics` table of the persistent workspace. Microsoft states that a new column is added the first time data for it arrives, and that data beyond 500 columns goes to `AdditionalFields` (L8). Destroying the environment does not remove them. The rows expire after 30 days (`infra/persistent/observability.tf` line 10).
@@ -393,23 +404,23 @@ Assumptions that no test covers and no read shows. Q4 asks Hari to accept each b
 
 ## 8a. Plan-check answers
 
-- (a) Effort that scales with an unknown number: the dispatches (capped in 3D), the log query (at most two runs, 3E), and the fixture changes (bounded by the files of section 2). No other.
-- (b) Stricter or broader than the authority. The smoke asks more than criterion 1: its gate is that of ADR-022 Amendment 4 "Load". It adds `target_partitions`, which "Load" leaves to the item plan (Q1). It runs no C0 and no stop on Azure, which no decision asks of the smoke. Criteria 2, 3, 4, 9 and 10 are deferred, not dropped (section 11).
+- (a) Effort that scales with an unknown number: the dispatches (capped in 3D), the log query (5 runs, 3E), and the fixture changes (bounded by the files of section 2). No other.
+- (b) Stricter or broader than the authority. The gate is that of ADR-022 Amendment 4 "Load" ([#1065 decision 8148360020](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1065#issuecomment-8148360020) point 4). It is stricter than criterion 1 in one way: it needs 21 successful calls within 10 s, not a short burst. It is looser in another: an uninterrupted `demand_above_limit` opens it without a measured rate above 2 calls per second. No decision on #1066 adopts that, so Q5 asks. It adds `target_partitions`, which "Load" leaves to the item plan (Q1). It runs no C0 and no stop on Azure, which no decision asks of the smoke. Criteria 2, 3, 4, 9 and 10 are deferred, not dropped (section 11).
 - (c) Tests that depend on something neither on `main` nor in the pull requests: the version line and the `GroupCoordinator` entry come from librdkafka 2.16.0, read in its source (L1, L2) and exercised by the rehearsal's real client.
-- (d) Routes: (1) `.NET verification`, `.github/workflows/dotnet-verification.yml`; (2) `Lifecycle verification`, which runs `check-offline.sh`; its lists at lines 58, 166 and 169 are extended by 2.3; (3) the C5 qualification, by 3A.9; (4) `scenario-rehearsal.yml` and `require_rehearsal` (`phase.py` lines 1947 to 1995), extended by 2.3; (5) `dispatch-state.py` line 19, extended by 2.3, so that the sweeper sees the run; (6) the `parchwell-scenarios` environment, which admits only `main` (docs/adr/ADR-023.md); (7) `test_h1_no_smoke_path_remains`, which rejects a smoke path today and changes by 3B.6; (8) `prepare_shared` (`phase.py` lines 494 to 520), which accepts any selected name and a run ID of at most 29 characters. The later scored run also depends on the verifier, `scenario.yml` and `archive.py`, none of which admits C09 today; the run plan changes them (section 11).
+- (d) Routes: (1) `.NET verification`, `.github/workflows/dotnet-verification.yml`; (2) `Lifecycle verification`, which runs `check-offline.sh`; its lists at lines 58, 166 and 169 are extended by 2.3; (3) the C5 qualification, by 3A.9; (4) `scenario-rehearsal.yml` and `require_rehearsal` (`phase.py` lines 1947 to 1995), extended by 2.3; (5) `dispatch-state.py` line 19, extended by 2.3, so that the sweeper sees the run; (6) the `parchwell-scenarios` environment, which admits only `main` (docs/adr/ADR-023.md); (7) `test_h1_no_smoke_path_remains`, which rejects a smoke path today and changes by 3B.6; (8) `prepare_shared` (`phase.py` lines 494 to 520), which accepts any selected name and a run ID of at most 29 characters. (9) `Terraform verification`, covered by A5 and W4; (10) the build-file, verifier-test, wider-test and mutation-input gates of `.NET verification`, which send a finding to Hari (`scripts/gate-route.py`); the new `Content` lines of `c09-member` are such a finding, and that pull request already needs his approval; (11) `scripts/azure-trigger-gate.py`, which accepts a workflow with only `workflow_dispatch`; (12) `test_rehearsal_jobs_render_with_pinned_helm` (`test_rehearsal.py` line 1672), which renders every mode of each supported scenario, `verify` included; C09 adds no input that a mode requires. The plan check of revision 1 read routes 9 to 12 at the base commit and found that they accept. The later scored run also depends on the verifier, `scenario.yml` and `archive.py`, none of which admits C09 today; the run plan changes them (section 11).
 - (e) Inputs of each check. (1) The loader takes its expected values from reader constants and selects the rule by the requested inventory ID. (2) The profile reader's range 0 to 31 is a constant; the topic's partition count is fixed in `infra/ephemeral/eventhubs.tf` line 15. (3) The worker compares the declared mode, from the scenario file, with the effective setting of the client configuration. (4) The chart's list is in the chart. The smoke's rate and throttle rules read the rows they describe, but the limit of 21 calls, the 10 s and the coverage rule are constants from the ADR, and they decide no validity. The log format answer compares with the run ID and the two partitions, both fixed before the logs are read.
 - (f) none.
 
 ## 9. Sources
 
 Read on 2026-12-28 with `curl`. GitHub access in this session covers this repository only, so librdkafka 2.16.0 was read from the source tree inside the npm package `@confluentinc/kafka-javascript` 1.11.1 (`rdkafka.h` line 170, `RD_KAFKA_VERSION 0x021000ff`). The [#1065 plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1065#issuecomment-8147954600) compared that tree's `rdkafka_request.c`, `rdkafka_broker.c`, `STATISTICS.md` and others with tag v2.16.0 and found them identical. It did not compare `rdkafka_range_assignor.c`.
-- L1: `rdkafka_request.c` lines 3304 to 3318 (the `ApiKey` lines, debug context `feature`), line 1819 (OffsetCommit versions 0 to 9), lines 1713 and 1714 (throttle time from version 3); `rdkafka_conf.c` line 559 (`feature`); `rdkafka_cgrp.c` line 550 (`GroupCoordinator`); `rdkafka_broker.c` lines 5349 to 5358 (a logical handle's name).
+- L1: `rdkafka_request.c` lines 3304 to 3318 (the `ApiKey` lines, debug context `feature`), line 1819 (OffsetCommit versions 0 to 9), lines 1713 and 1714 (throttle time from version 3); `rdkafka_conf.c` line 559 (`feature`); `rdkafka_cgrp.c` line 550 (`GroupCoordinator`); `rdkafka_broker.c` lines 5349 to 5358 (a logical handle's name) and 5686 to 5691 (the node ID in its log name); `rdkafka_request.c`, comment "If all partitions failed use error code from last partition as the global error".
 - L2: `STATISTICS.md` lines 56 (`time`), 84 (`name`), 106 (`req`), 115 (`throttle`, in milliseconds) and 119 to 129 (`max`, `cnt`); `rdkafka_op.c` lines 1022 to 1031 (only values above 0 are added).
 - L3: Confluent.Kafka 2.16.0, `lib/net8.0/Confluent.Kafka.xml` in its NuGet package: `IConsumer.Commit(ConsumeResult)` ("commits an offset of result.Offset + 1", `KafkaException` "if the request failed", `TopicPartitionOffsetException` "if the result is in error"), `TopicPartitionOffsetException.Results`, and `IProducer.Produce(TopicPartition, ...)`.
 - L4: `rdkafka_range_assignor.c`, header comment: partitions "in numeric order", consumers "in lexicographic order".
 - L5: Microsoft, [Event Hubs monitoring data reference](https://learn.microsoft.com/en-us/azure/event-hubs/monitor-event-hubs-reference): the table for each log category, and "Consumer lag is reported per partition and per consumer group". It shows no example lag row and lists no partition or group column for application metrics logs.
 - L6: AzureRM provider, [azurerm_monitor_diagnostic_setting](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/monitor_diagnostic_setting.html.markdown), `log_analytics_destination_type`: "Possible values are `AzureDiagnostics` and `Dedicated`". Read on branch `main`, not at the pinned version; the offline Terraform test A5 validates the value with the pinned provider.
-- L7: Microsoft, Kusto: [pack_all()](https://learn.microsoft.com/en-us/kusto/query/pack-all-function), [bag_keys()](https://learn.microsoft.com/en-us/kusto/query/bag-keys-function), [mv-expand](https://learn.microsoft.com/en-us/kusto/query/mv-expand-operator), [make_set()](https://learn.microsoft.com/en-us/kusto/query/make-set-aggregation-function).
+- L7: Microsoft, Kusto: [pack_all()](https://learn.microsoft.com/en-us/kusto/query/pack-all-function), [bag_keys()](https://learn.microsoft.com/en-us/kusto/query/bag-keys-function), [mv-expand](https://learn.microsoft.com/en-us/kusto/query/mv-expand-operator), [make_set()](https://learn.microsoft.com/en-us/kusto/query/make-set-aggregation-function), [replace_regex()](https://learn.microsoft.com/en-us/kusto/query/replace-regex-function).
 - L8: Microsoft, [AzureDiagnostics table](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/azurediagnostics).
 - L9: Microsoft, [Kafka troubleshooting guide](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide): "Offset commits are throttled to 2 calls/second per partition with a maximum internal log size of 1 MB".
 
@@ -419,6 +430,7 @@ Read on 2026-12-28 with `curl`. GitHub access in this session covers this reposi
 - **Q2. Who reads the log?** Recommended: Hari runs the one query of 3E and posts its result, as he did for the step 0 check. Alternative: a workflow that queries the workspace. That needs a new workflow, and probably a read role that Hari would add in `infra/persistent`, for a single yes or no. If H02 goes ahead, its own plan builds that workflow.
 - **Q3. May `test_h1_no_smoke_path_remains` admit one smoke method?** Recommended: yes, as 3B.6 sets, until the run plan removes it again. Without it, the smoke cannot be rehearsed and criterion 8 cannot be met.
 - **Q4. Does Hari accept D1 to D5 of section 7 by name, for this smoke only?** Recommended: yes. D3 is the one with a lasting effect: new, empty columns stay in a shared table.
+- **Q5. Does the ADR's gate satisfy criterion 1?** Recommended: yes. If Event Hubs throttles by delaying its answers, the measured rate falls to about 2 per second, and a smoke could then never show more. The ADR accepts an uninterrupted `demand_above_limit` for that reason. The scored result would still publish the measured rate and say which state it reached. Alternative: require `above_limit`, and stop C09 for a new decision when the smoke does not reach it.
 
 ## 11. Deferred work
 
@@ -507,6 +519,8 @@ section charts/parchwell/tests/check.sh lines 1-16
 section infra/ephemeral/network.tf lines 1-1
 section scripts/decision-log.py lines 1-40
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
+section scripts/gate-route.py lines 1-30
+section scripts/azure-trigger-gate.py lines 1-30
 section docs/adr/ADR-022.md lines 184-232
 section docs/adr/ADR-001.md lines 1-18
 section docs/adr/ADR-023.md lines 1-16
