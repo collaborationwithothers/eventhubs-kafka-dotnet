@@ -1,0 +1,58 @@
+schema_version: 1
+id: C05
+subject: >-
+  Microsoft says that when a fetch request's delay exceeds the request
+  timeout, Event Hubs answers with an empty set of records and no error code.
+  C05 asks whether that happens. Nothing runs for C05. It reads the client
+  statistics that the consumers of K03 run 51026268123 left in the evidence
+  archive, and asks only whether they recorded a throttle time.
+
+assessment_rules:
+  evidence: >-
+    The reports of the 15 members that left statistics: the subject and the
+    witness of C0 repeats 1 to 5, and the witness of C1 repeats 1 to 5. The
+    five C1 subjects were killed for memory and left none.
+  recorded_value: >-
+    librdkafka 2.16.0 adds a throttle time to a report only when it is above
+    zero. A count of 0 therefore means that no throttle time above zero was
+    recorded. It is not a measured zero.
+  attribution: >-
+    The throttle window of a broker handle also takes values from responses
+    other than Fetch, so a value is not proof that a fetch was throttled.
+  covered_member: >-
+    The first report's age and each step in age between reports are at most
+    22500000 microseconds, and the member sent at least one Fetch request and
+    received message bytes. Each broker handle that shows a Fetch request in
+    one report is in every later report of the member, and its count of Fetch
+    requests does not fall. 22500000 is a policy value, 1.5 times the
+    statistics interval.
+  load: >-
+    The run was built to test a memory limit, not to stress fetching. It
+    supports no statement about where throttling starts.
+
+hypotheses:
+  H1_throttle_time_recorded:
+    question: Did any of the 15 members record a throttle time above zero?
+    recorded_when: some broker entry has a throttle count and maximum of at least 1
+    zero_recorded_when: no value above zero, and some broker entry has a throttle count of at least 1
+    inconclusive_when: neither of the above, and at least one of the 15 members is not covered
+    none_recorded_when: all 15 members are covered and every throttle count is 0
+
+not_tested:
+  H2_throttled_fetch_response:
+    question: Does a throttled fetch return an empty record set and no error code?
+    reason: >-
+      Client statistics do not hold the record set or the error code of a
+      single fetch response, so no value of H1 can answer this.
+
+verdict:
+  untestable_when: H1 is none_recorded
+  no_verdict_when: H1 is recorded, zero_recorded or inconclusive; the evidence goes to Hari first
+  confirmed_when: never from this evidence
+  contradicted_when: never from this evidence
+
+sources:
+  microsoft_throttling: https://github.com/MicrosoftDocs/azure-docs/blob/1c70df976690543481b719cf55038106e6eb177b/articles/event-hubs/apache-kafka-troubleshooting-guide.md
+  native_throttle: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_op.c
+  native_fetch: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_fetcher.c
+  native_statistics: https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md
