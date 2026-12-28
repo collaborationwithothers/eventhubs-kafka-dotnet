@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Numbers behind items/1056/eval-design.md. Standard library only.
+"""Numbers behind evals/repo-reviewer/eval-design.md. Standard library only.
 
 The rule: run all cases once with the new version, and compare with one earlier run of
 the old version. Where the two differ, run that case 3 more times with both. A loss is

@@ -1,6 +1,6 @@
 """Build version 1 of the reviewer's test cases: 49 past mistakes and 20 clean changes. No model is run.
 
-Usage: python3 -I items/1056/build-cases.py <evidence folder of issue 1053> <output folder>
+Usage: python3 -I evals/repo-reviewer/build-cases.py <evidence folder of issue 1053> <output folder>
 It writes the folder, and beside it <output folder>.tar.xz with the same files.
 """
 import hashlib, json, os, random, re, shutil, subprocess, sys, tarfile

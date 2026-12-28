@@ -1,6 +1,6 @@
 """Check the case set, from its folder or its .tar.xz. Run it from the repository root.
 
-Usage: python3 -I items/1056/check-cases.py <set folder or archive> [<evidence folder of issue 1053>]
+Usage: python3 -I evals/repo-reviewer/check-cases.py <set folder or archive> [<evidence folder of issue 1053>]
 Without the evidence folder, the 49 mistakes are not compared with the copies that were reviewed.
 """
 import collections, hashlib, json, os, re, statistics, subprocess, sys, tarfile, tempfile
