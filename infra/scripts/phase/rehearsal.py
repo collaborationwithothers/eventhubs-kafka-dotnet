@@ -20,6 +20,8 @@ K04 (plan k04-run 3D.1) runs repeat 1 of C0 and of C1 as the other scenarios do,
 storage check, confirmed after it and turned off after the repeat. The members run the real worker and librdkafka against the local
 broker, so their pauses, idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS
 query line is synthetic.
+
+C09 (plan c09-commit-smoke 3B.6) runs no repeat: it runs the offset commit smoke's two trials of C1 against the local broker.
 """
 import importlib.util
 import json
@@ -39,7 +41,7 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit", "C09")
 DNS_SCENARIO = "K04"
 # The synthetic namespace of write_inputs, and the two hosts the emulated CoreDNS log names.
 NAMESPACE_NAME = "rehearsal"
@@ -56,6 +58,9 @@ DNS_PAUSES = 5  # the subject's declared idle pauses, each of which gives at lea
 PRODUCER_SCENARIO = "K03-producer"
 PRODUCER_TOPIC = "k03-producer"
 HEAP_SCENARIO = "K03-heap-limit"
+# C09 rehearses its offset commit smoke until the C09 run plan gives it a scenario rehearsal (plan c09-commit-smoke 3B.6).
+COMMIT_SCENARIO = "C09"
+COMMIT_PARTITIONS = [0, 16]  # scenarios/profiles/c09-consumer.yaml target_partitions, one for each member
 # The scenarios whose subject Job is the two-container producer subject, with a paused broker for the NetworkPolicy.
 PRODUCER_SCENARIOS = (PRODUCER_SCENARIO, HEAP_SCENARIO)
 HEAP_VARIABLE = "DOTNET_GCHeapHardLimitPercent"
@@ -1036,6 +1041,8 @@ class Rehearsal:
                 return self.entry(phase_name, "not_run")
             if selected in PRODUCER_SCENARIOS:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
+            if selected == COMMIT_SCENARIO:
+                return self.rehearse_commit_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1177,6 +1184,43 @@ class Rehearsal:
             reasons.append("queue_never_full")
         if first.get("ending") != PRODUCER_ENDINGS[selected][phase_name.upper()]:
             reasons.append(f"ending_{first.get('ending')}")
+        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
+
+    def rehearse_commit_smoke(self, selected, phase_name, directory, run_id, emulator):
+        """Run the C09 smoke's `run` and `collect` against the emulator (plan c09-commit-smoke 3B.6). It shows no Event Hubs limit."""
+        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
+        source = Path(__file__).with_name("c09_commit_smoke.py")
+        spec = importlib.util.spec_from_file_location("parchwell_c09_commit_smoke", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
+        ran = collected = None
+        try:
+            ran = smoke.run()
+            collected = smoke.collect()
+        except Aborted:
+            pass  # the emulator met an argv it does not handle; the failure is recorded below
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
+        evidence = directory / "artifacts" / "c09-commit-smoke" / "c09-commit-smoke.json"
+        if collected != 0 or not evidence.is_file():
+            return self.entry(phase_name, "not_counted", reasons=["evidence_missing"])
+        document = json.loads(evidence.read_text(encoding="utf-8"))
+        reasons = [] if ran == 0 else ["run_failed"]
+        if document["gate"] != "open":
+            reasons.append("gate_shut")
+        for trial in document["trials"]:
+            members = [member for member in trial["members"].values() if member is not None]
+            prefix = f"trial_{trial['trial']}_"
+            if trial["throttle_time_ms"] == "unavailable":
+                reasons.append(prefix + "throttle_time_unavailable")
+            if len(members) != 2 or any(member["offset_commit_version"] is None for member in members):
+                reasons.append(prefix + "offset_commit_version_missing")
+            found = sorted([entry["partition"] for entry in member["partitions"]] for member in members)
+            if found != [[partition] for partition in COMMIT_PARTITIONS]:
+                reasons.append(prefix + "commit_partitions")
+            print(f"rehearsal {selected} trial={trial['trial']} outcome={trial['outcome']} rate_state={trial['rate_state']} "
+                  f"demand_uninterrupted={trial['demand_uninterrupted']} throttle_time_ms={trial['throttle_time_ms']}", flush=True)
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
     def repeat(self, selected, phase_name, directory, run_id, emulator):

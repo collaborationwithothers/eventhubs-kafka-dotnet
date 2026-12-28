@@ -39,9 +39,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "K03": {"C0": "C0", "C1": "C1"},
              "K03-producer": {"C0": "C0", "C1": "C1"},
              "K04": {"C0": "C0", "C1": "C1"},
-             "K03-heap-limit": {"C0": "C0", "C1": "C1"}}
+             "K03-heap-limit": {"C0": "C0", "C1": "C1"},
+             "C09": {"C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04", "C09")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -2017,6 +2018,8 @@ def main(argv):
                  "collect-k02-cpu-smoke": ("k02_cpu_smoke.py", "collect"),
                  "prepare-k03-memory-smoke": ("k03_memory_smoke.py", "prepare"), "run-k03-memory-smoke": ("k03_memory_smoke.py", "run"),
                  "collect-k03-memory-smoke": ("k03_memory_smoke.py", "collect"),
+                 "prepare-c09-commit-smoke": ("c09_commit_smoke.py", "prepare"), "run-c09-commit-smoke": ("c09_commit_smoke.py", "run"),
+                 "collect-c09-commit-smoke": ("c09_commit_smoke.py", "collect"),
                  "prepare-k03-producer-smoke": ("k03_producer_smoke.py", "prepare"), "run-k03-producer-smoke": ("k03_producer_smoke.py", "run"),
                  "collect-k03-producer-smoke": ("k03_producer_smoke.py", "collect"),
                  "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup"),
