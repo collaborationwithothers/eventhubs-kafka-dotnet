@@ -233,7 +233,7 @@ public sealed record ConsumerIdlePauseDeclaration(int Count, int EveryMs, int Du
 /// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>
 public sealed record ConsumerStaticMembershipDeclaration(string SubjectInstanceId, string WitnessInstanceId);
 
-/// <summary>The stop of a configuration of C18, C02, C07 or C06: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
+/// <summary>The stop of a configuration of C18, C02, C07, C06 or C09: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
 public sealed record ConsumerStopDeclaration(int AfterStartLineMs, string ShutdownMode);
 
 /// <summary>The one slow message of a configuration: its ordinal in the subject's processing order, how long it takes, and whether the subject keeps calling Consume (<c>pause</c>) or not (<c>inline</c>).</summary>

@@ -390,13 +390,14 @@ internal static class ConsumerProcessingDefinitionReader
     {
         if (entry is not MapNode entryMap || entryMap.Fields.Count != 4 ||
             !entryMap.Fields.TryGetValue("stop", out var stopNode) || stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
-            !stopMap.Fields.TryGetValue("after_start_line_ms", out var afterNode) || !stopMap.Fields.TryGetValue("shutdown_mode", out var shutdownNode) ||
+            !TryPlainInteger(stopMap, "after_start_line_ms", out var after) ||
+            !stopMap.Fields.TryGetValue("shutdown_mode", out var shutdownNode) || shutdownNode is not ScalarNode shutdown || IsNonString(shutdown) ||
             !entryMap.Fields.TryGetValue("commit_mode", out var modeNode) || modeNode is not ScalarNode mode || IsNonString(mode) ||
             !entryMap.Fields.TryGetValue("record_commit_statistics", out var recordNode) ||
             recordNode is not ScalarNode { IsPlain: true, Value: "true" or "True" or "TRUE" or "false" or "False" or "FALSE" } record ||
             !entryMap.Fields.TryGetValue("debug", out var debugNode) || debugNode is not ScalarNode debug || IsNonString(debug))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the commit_mode and debug fields, strings, record_commit_statistics, a boolean, and one stop with the after_start_line_ms and shutdown_mode fields.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the commit_mode and debug fields, strings, record_commit_statistics, a boolean, and one stop with the after_start_line_ms field, an integer, and the shutdown_mode field, a string.");
             return;
         }
         var expectedMode = id == "C0" ? "auto" : "explicit";
@@ -406,10 +407,10 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(recordNode, path + ".record_commit_statistics", "consumer_processing_literal", "The record_commit_statistics declaration must be true.");
         if (!StringComparer.Ordinal.Equals(debug.Value, C09DebugContexts))
             validation.Error(debugNode, path + ".debug", "consumer_processing_literal", "The debug contexts must be feature.");
-        if (afterNode is not ScalarNode { IsPlain: true, Value: "60000" })
-            validation.Error(afterNode, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
-        if (shutdownNode is not ScalarNode { IsPlain: true, Value: "close" })
-            validation.Error(shutdownNode, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
+        if (after.Value != "60000")
+            validation.Error(after, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
+        if (shutdown is not { IsPlain: true, Value: "close" })
+            validation.Error(shutdown, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
         stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, "close");
         commitModes[id] = expectedMode;
         recordsCommitStatistics.Add(id);
