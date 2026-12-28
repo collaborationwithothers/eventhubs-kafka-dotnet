@@ -4,7 +4,8 @@
 Run it from the repository root: python3 evals/repo-reviewer/test_exam.py
 It writes only to temporary folders and starts no agent.
 """
-import contextlib, io, json, os, subprocess, sys, tempfile, unittest
+import ast, contextlib, io, json, os, re, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,11 +21,11 @@ def quiet(call, *given):
 class Run:
     """A run whose reviews catch exactly the findings that `new` and `old` are told to catch."""
 
-    def __init__(self, model="claude-opus-5-6", effort="high", skill=None):
+    def __init__(self, model="claude-opus-5-6", effort="high", skill=None, cases="first"):
         self.box = tempfile.TemporaryDirectory()
         self.top = os.path.realpath(self.box.name)
         self.run, self.transcripts = self.top + "/run", self.top + "/transcripts"
-        quiet(exam.prepare, self.run, "test version", skill, model, effort)
+        quiet(exam.prepare, self.run, "test version", skill, model, effort, cases)
         self.key = exam.load(self.run, "set", "answers.json")
 
     def stage(self, name):
@@ -52,24 +53,25 @@ class Run:
         if change.get("agent", "") is not None:
             exam.write({"agentType": change.get("agent", "repo-reviewer")}, self.transcripts, name + ".meta.json")
 
-    def finish(self, stage, catches, verdict="false"):
+    def finish(self, stage, catches, verdict="false", level=lambda finding: "P2"):
         """Review, check, pack, grade and lock a stage. catches(version, finding, attempt) says what is caught."""
         plan = exam.load(self.stage(stage), "map.json")
         for number in plan:
             self.review(stage, number)
         quiet(exam.check, self.stage(stage), self.transcripts)
         quiet(exam.packets, self.stage(stage), False)
-        self.grade(stage, catches, verdict)
+        self.grade(stage, catches, verdict, level)
         quiet(exam.lock, self.stage(stage))
 
-    def grade(self, stage, catches, verdict="false"):
+    def grade(self, stage, catches, verdict="false", level=lambda finding: "P2"):
         plan, labels = exam.load(self.stage(stage), "map.json"), exam.load(self.stage(stage), "labels.json")
         packets, clean = {}, []
         for label, where in labels.items():
             review = plan[where["review"]]
             if "packet" in where:
-                hit = bool(catches(review["version"], self.key[review["case"]]["finding"], review["attempt"]))
-                packets.setdefault(where["packet"], []).append({"case": label, "caught": hit, "severity": "P2" if hit else None})
+                finding = self.key[review["case"]]["finding"]
+                hit = bool(catches(review["version"], finding, review["attempt"]))
+                packets.setdefault(where["packet"], []).append({"case": label, "caught": hit, "severity": level(finding) if hit else None})
             else:
                 clean.append({"id": label, "verdict": verdict})
         for side in "ab":
@@ -452,6 +454,80 @@ class Grades(unittest.TestCase):
             exam.packets(self.run_.stage("one"), False)
 
 
+class DotnetCases(unittest.TestCase):
+    """The second set: first the old version alone, then a comparison with the result it gave."""
+
+    def test_the_first_score_is_what_the_comparison_then_uses(self):
+        run = Run(cases="dotnet")
+        self.assertEqual({k["group"] for k in run.key.values()}, {"mistake"})
+        level = lambda finding: {102: "P0", 103: "P1", 104: "P1"}.get(finding, "P2")
+        run.finish("one", lambda v, f, a: f not in (101, 115, 120), level=level)
+        # Give the reviews known costs: a mean that differs from the median, and one review accepted by hand.
+        valid = exam.load(run.stage("one"), "valid.json")
+        for index, review in enumerate(valid.values()):
+            review.update(minutes=1.26, new_input=100, reread=200, written=300 if index else 2300, by_hand=index == 0)
+        exam.write(valid, run.stage("one"), "valid.json")
+        with self.assertRaisesRegex(SystemExit, "nothing to compare with"):
+            exam.again(run.run)
+        page = quiet(exam.page, run.run)
+        for text in ("# First score: test version", "caught 17 of 20 past mistakes, 3 of them at P0 or P1", "1 reviews were accepted", "- missing test: 4 of 6", "- wrong code: 13 of 14", "finding 115)"):
+            self.assertIn(text, page)
+        self.assertNotIn("finding 102)", page)
+        self.assertNotIn("Gaps", page)
+        given = re.search(r"`missed`: (.*), `serious`: (.*), `use`: (.*)\n", page)
+        result = dict(zip(("missed", "serious", "use"), map(ast.literal_eval, given.groups())))
+        self.assertEqual((result["missed"], result["serious"]), ({101, 115, 120}, 3))
+
+        self.assertEqual(result["use"], {"minutes": 1.3, "new_input": 100, "reread": 200, "written": 400})
+        result.update(serious=7, use=result["use"] | {"written": 4321})
+        with mock.patch.dict(exam.SETS["dotnet"], result):
+            new = Run(cases="dotnet", effort="medium")
+            new.finish("one", lambda v, f, a: f not in (102, 115, 120), level=level)
+            quiet(exam.again, new.run)
+            self.assertEqual(len(exam.load(new.run, "again", "map.json")), 2 * 6)
+            new.finish("again", lambda v, f, a: (f == 101) == (v == "new"))
+            page = quiet(exam.page, new.run)
+        for text in ("**1 confirmed losses. No estimate says", "Confirmed losses: 1", "Confirmed gains: 1", "| 17 of 20 | 17 of 20 |", "| Of these, reported at P0 or P1 | 7 | 2 |", "| Tokens written | 4,321 | "):
+            self.assertIn(text, page)
+        for text in ("lean change", "% of the time", "simulation"):
+            self.assertNotIn(text, page)
+
+    def test_an_unchanged_reviewer_loses_nothing(self):
+        with mock.patch.dict(exam.SETS["dotnet"], missed={101}, serious=0, use=exam.OLD_USE):
+            run = Run(cases="dotnet")
+            run.finish("one", lambda v, f, a: f != 101)
+            self.assertIn("No loss is confirmed", quiet(exam.page, run.run))
+
+    def test_a_new_version_waits_for_the_first_score(self):
+        for change in ({"skill": os.path.join(exam.HERE, "cases.md")}, {"model": "claude-sonnet-5-6"}, {"effort": "medium"}):
+            with self.assertRaisesRegex(SystemExit, "run it first"):
+                Run(cases="dotnet", **change)
+
+    def test_a_first_score_with_gaps_is_not_offered_for_use(self):
+        for broken in (1, 20):
+            run = Run(cases="dotnet")
+            for number in exam.load(run.run, "one", "map.json"):
+                if broken == 20 or number != "001":  # one review without a transcript, or 20 that did not read a file
+                    run.review("one", number, **({"skip": "02.txt"} if broken == 20 else {}))
+            quiet(exam.check, run.stage("one"), run.transcripts)
+            quiet(exam.packets, run.stage("one"), True)
+            run.grade("one", lambda v, f, a: True)
+            quiet(exam.lock, run.stage("one"))
+            page = quiet(exam.page, run.run)
+            self.assertIn("## Gaps", page)
+            self.assertIn("Not usable", page)
+            self.assertNotIn("`missed`", page)
+            self.assertIn("caught 19 of 19" if broken == 1 else "no review was valid", page)
+
+    def test_a_run_from_before_the_second_set_is_a_first_set_run(self):
+        run = Run()
+        versions = exam.load(run.run, "versions.json")
+        del versions["new"]["cases"]
+        exam.write(versions, run.run, "versions.json")
+        run.finish("one", as_old)
+        self.assertIn("Nothing large broke", quiet(exam.page, run.run))
+
+
 class Prepare(unittest.TestCase):
     def test_a_changed_skill_reaches_only_the_new_version(self):
         skill = os.path.join(exam.HERE, "cases.md")  # any committed file serves
@@ -491,12 +567,9 @@ class Prepare(unittest.TestCase):
         with tempfile.TemporaryDirectory() as box:
             with self.assertRaisesRegex(SystemExit, "exists"):
                 exam.prepare(box, "x", None, "m", "high")
-            real, exam.ARCHIVE = exam.ARCHIVE, exam.write("not the archive", box, "a.tar.xz")
-            try:
-                with self.assertRaisesRegex(SystemExit, "not version 1"):
-                    exam.prepare(box + "/run", "x", None, "m", "high")
-            finally:
-                exam.ARCHIVE = real
+            for cases in exam.SETS:
+                with mock.patch.dict(exam.SETS[cases], sha256="0" * 64), self.assertRaisesRegex(SystemExit, "not version 1"):
+                    exam.prepare(box + "/run", "x", None, exam.OLD["model"], exam.OLD["effort"], cases)
 
     def test_the_old_result_is_36_of_49(self):
         self.assertEqual(49 - len(exam.OLD_MISSED), 36)

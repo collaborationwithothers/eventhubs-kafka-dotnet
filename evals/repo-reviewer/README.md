@@ -1,6 +1,6 @@
 # The code reviewer's exam
 
-This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained.
+This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained. A second set adds 20 past mistakes in .NET product code; the reviewer has no score on it yet.
 
 ## Files
 
@@ -9,8 +9,11 @@ This is a fixed exam for the agent that reviews code in this repository. It has 
 | [eval-design.md](eval-design.md) | Why the exam looks like this, and how to read a result |
 | [cases.md](cases.md) | The cases, how they were chosen, and their limits |
 | `reviewer-cases-v1.tar.xz` | The cases and the answers |
+| [dotnet-cases.md](dotnet-cases.md) | The same for the second set, the .NET cases |
+| `reviewer-dotnet-cases-v1.tar.xz` | The .NET cases and their answers |
 | `exam.py`, `test_exam.py` | Everything in a run that needs no agent, and its tests |
 | `build-cases.py`, `check-cases.py`, `small-checks.py` | Build the archive, check it, and simulate luck |
+| `build-dotnet-cases.py`, `check-dotnet-cases.py` | Build and check the archive of the .NET cases |
 
 ## What it costs
 
@@ -64,9 +67,18 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
    python3 -I evals/repo-reviewer/exam.py page "$RUN"
    ```
 
+## The .NET cases
+
+`prepare --cases dotnet` uses the second set. It is a run of its own, with the same steps. Hari approves it like any other run.
+
+- **First, today's reviewer alone.** That is 20 reviews, with no `--skill`, `--model` or `--effort`. `prepare` refuses a changed version until this is done. Skip step 7. The page then gives the first score and a line of values for `SETS` in `exam.py`; put them there and link the page beside them.
+- **After that, a comparison.** Steps 1 to 8 apply. It needs 20 reviews, and 6 more for each case that differs.
+- **It has no clean changes.** So it cannot show false alarms, and there is nothing for the checkers in step 5.
+- **Its page gives no odds of luck.** The estimates of the first set do not hold for 20 other cases.
+
 ## When a new version is kept
 
-The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The old skill text is inside the archive, so a changed skill also needs a new version of the archive, which Hari approves.
+The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The .NET values in `SETS` belong to the same version, so replace them in the same change. If the new version has no result on the .NET cases, set `missed`, `serious` and `use` back to `None`, and run its first score there. The old skill text is inside both archives, so a changed skill also needs a new version of each, which Hari approves.
 
 ## How it was checked
 
@@ -75,4 +87,4 @@ The old version's result stands at the top of `exam.py`: round 2 of the first sc
 - **The validity check.** Of the 422 commands in the 158 reviews of the first score, it flags 3. All 3 stayed in their folders. Expect to read a few by hand in each run.
 - **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
 - **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
-- **Not checked:** a whole real comparison, from `prepare` to `page`. None has been approved.
+- **Not checked:** a whole real comparison, from `prepare` to `page`, and any real run on the .NET cases.
