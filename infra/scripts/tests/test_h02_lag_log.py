@@ -141,11 +141,17 @@ class LagLogTest(unittest.TestCase):
     def test_source_run_id(self):
         self.assert_passes(Fixture())
         scenario = Fixture()
-        scenario.run_id = 'h02-1-1'
+        scenario.run_id = 'h02-1-2'
         scenario.record['path'] = '.github/workflows/scenario.yml'
         scenario.answer = {'tables': [table([row('2026-12-28T20:19:01Z', '8', '0', 1)])]}
-        scenario.answer['tables'][0]['rows'][0][4] = 'h02-1-1-c1-r1-consumers'
+        scenario.answer['tables'][0]['rows'][0][4] = 'h02-1-2-c1-r1-consumers'
         self.assert_passes(scenario)
+        # An ID names one attempt, so the script must read that attempt's times and not the latest one's.
+        self.assertEqual(scenario.requests, [
+            'https://api.github.com/repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/1/attempts/2'])
+        other = Fixture()
+        other.run_id = 'h02-1-2'
+        self.assert_fails(other, 'source_run_invalid')
         for run_id in ('c09s-52369573744-2', 'c09-52369573744-1', 'h02-1-0', 'h02-1-1000', 'h02-1-1\n',
                        'h02-1-1" or "1', ''):
             with self.subTest(run_id=run_id):
@@ -304,9 +310,12 @@ class LagLogTest(unittest.TestCase):
     def test_repeated_row(self):
         fixture = Fixture()
         rows = table()['rows']
-        fixture.answer = {'tables': [table(rows + rows[:1])]}
+        # The same partition and event time in another group is not a repeat: the smoke has two groups.
+        other_group = list(rows[0])
+        other_group[4] = RUN + '-c1-r2-consumers'
+        fixture.answer = {'tables': [table(rows + rows[:1] + [other_group])]}
         receipt = self.assert_passes(fixture)['read-receipt.json']
-        self.assertEqual((receipt['rows'], receipt['repeated_rows']), (4, 1))
+        self.assertEqual((receipt['rows'], receipt['repeated_rows']), (5, 1))
 
     def test_no_names(self):
         failing = Fixture()

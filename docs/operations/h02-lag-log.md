@@ -77,10 +77,12 @@ The first read is of the smoke, `source_run_id` `c09s-52369573744-1`. The cap is
 - After any other reason, no run follows without a new decision by Hari.
 - When the cap is used up, the gap is recorded with the failure names and goes to Hari, and other work continues.
 
-After the first successful run, the control session posts these answers on issue 1078, each with its rows or counts. In the smoke, each of two trials put 590 messages on partition 0 and 610 on partition 16, with one commit per message.
+After the first successful run, the control session posts these answers on issue 1078, each with its rows or counts.
+
+The smoke's figures below come from artifact `c09-commit-smoke-52369573744-1` of [run 52369573744](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52369573744). In each of its two trials, partition 0 got 590 messages and partition 16 got 610, with one commit per message. Trial 1's load ran from 20:08:29Z to 20:09:33Z and trial 2's from 20:16:49Z to 20:17:52Z, on 2026-12-28. Trial 1's members sent their last statistics reports at 20:16:11Z (subject) and 20:15:57Z (witness). By an estimate of 2026-12-28 (load end plus messages times the artifact's median cycle time), the two groups had committed everything by about 20:10:46Z and 20:19:04Z.
 
 1. Time. How precise is `event_timestamp`, and how far is it from `time_generated`? Give the largest and smallest difference when both can be read as times.
-2. Definition. What does the log give for trial 1's group (`...-c1-r1-consumers`) in rows from 20:19:00Z on 2026-12-28? 589 and 609 mean one less than the client's definition. 590 and 610 mean equal. Any other value, or no such row, is recorded as it is.
+2. Definition. What does the log give for trial 1's group (`...-c1-r1-consumers`) in rows whose `time_generated` is 20:19:00Z or later? 589 and 609 mean one less than the client's definition. 590 and 610 mean equal. Any other value, or no such row, is recorded as it is, and neither is concluded.
 3. Caught up. What does the log give for a group that has committed every message: 0, -1 or something else? Read trial 1's group from 20:12:00Z to 20:16:48Z, and trial 2's group (`...-c1-r2-consumers`) from 20:20:00Z.
 4. Coverage. For each group and partition, give the first and last row, and every gap of more than 90 s between two rows. The 90 s is a policy value.
 5. After the stop. Did rows for trial 1's group continue after 20:16:12Z, and until when?
