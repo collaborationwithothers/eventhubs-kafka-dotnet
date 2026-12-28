@@ -371,7 +371,7 @@ section docs/blueprint.md line 652
 section docs/blueprint.md line 770
 section docs/blueprint.md lines 864-870
 section docs/blueprint.md lines 917-938
-section docs/adr/ADR-005.md lines 1-24
+section docs/adr/ADR-005.md lines 1-18
 section docs/adr/ADR-020.md lines 19-20
 section .github/CODEOWNERS lines 1-8
 section .github/workflows/dotnet-verification.yml lines 15-50
@@ -380,17 +380,19 @@ section .github/workflows/docs-advisory.yml lines 1-23
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
 section scripts/adr-reading.py lines 173-200
 section scripts/docs-rules.mjs lines 1-80
+section scripts/decision-log.py lines 1-40
+section AGENTS.md lines 40-75
 section docs/agents/factory-implementation.md line 36
 section docs/agents/factory-planning.md lines 1-33
 section docs/agents/factory-control.md lines 13-42
 section docs/agents/pull-requests.md lines 1-20
-section .agents/skills/plan-pr/SKILL.md lines 1-60
+section .agents/skills/plan-pr/SKILL.md lines 1-44
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 150-300
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 470-512
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs lines 58-80
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs lines 255-280
 section src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs lines 78-92
 section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 140-188
-section infra/ephemeral/eventhubs.tf line 15
+section infra/ephemeral/eventhubs.tf lines 15-15
 section results/C18/2026-11-29.md lines 9-17
 ```
