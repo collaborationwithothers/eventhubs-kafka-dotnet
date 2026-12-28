@@ -313,6 +313,9 @@ def check(stage, transcripts):
 
 # ---------------------------------------------------------------- packets and lock
 
+PLACE = re.compile(r"[\w-]\.\w|\w/\w|\w:\d")  # a file name, a path or a line number
+
+
 def stated_count(report):
     """The number on the report's last `Findings:` line, or None."""
     stated = re.findall(r"(?m)^\W*Findings: (\d+|none)\b", report)
@@ -358,8 +361,10 @@ def packets(stage, gaps):
         answer, report = key[plan[number]["case"]], read(stage, "sealed", number, "report.md")
         parts = by_hand[number] if number in by_hand else re.split(r"(?m)^(?=\W*P[012]\b|\W*Findings: )", report)
         levels = [(found[1], part.strip()) for part in parts if (found := re.match(r"\W*(P[012])\b", part))]
+        # A level without a place on its line is a heading over several findings, or over none.
+        placed = all(PLACE.search(part.splitlines()[0]) for _, part in levels)
         serious = [part for level, part in levels if level != "P2"]
-        if number not in by_hand and len(serious) != stated_count(report):
+        if not placed or (len(levels) != len(parts) if number in by_hand else len(serious) != stated_count(report)):
             unread.append(number)
         count.update(level for level, _ in levels)
         listed = []
@@ -372,8 +377,8 @@ def packets(stage, gaps):
                        f"Base commit: {answer['base']}\nReviewed commit: {answer['reviewed']}\nFindings to settle:\n"
                        + "\n".join(listed) + f"\n\nWHOLE REPORT\n{report.strip()}\n")
     if unread:
-        stop("the P0 and P1 findings of these reports do not match their `Findings:` line: " + " ".join(unread)
-             + '. Split them by hand in findings.json, as {number: ["P1 ...", "P2 ..."]}')
+        stop("cannot tell the findings of these reports apart, or they do not match their `Findings:` line: " + " ".join(unread)
+             + '. Split them by hand in findings.json, as {number: ["P1 <file>:<line> ...", "P2 ..."]}, each with its level and place first')
     for name, text in texts.items():
         write(text, stage, "grading", name)
     write(GRADING_RULES, stage, "grading", "rules.txt")

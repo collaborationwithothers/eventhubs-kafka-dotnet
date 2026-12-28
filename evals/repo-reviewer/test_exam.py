@@ -200,10 +200,11 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(page.count("The old version also raised a serious finding"), 4)
 
     def test_reports_on_clean_changes_must_match_their_count(self):
-        good = {"P1  a\nP2  b\n\nFindings: 1 at P0 or P1\n": (1, 1), "P2  b\n\nFindings: none at P0 or P1\n": (0, 1),
-                "**P0** a\nP1  b\nFindings: 2 at P0 or P1\n": (2, 0)}
-        bad = ("1. P1  a\n\nFindings: 1 at P0 or P1\n", "P0: none\nP1: none\n\nFindings: none at P0 or P1\n",
-               "P2  a\n\nFindings: 1 at P0 or P1\n", "P2  a\n\nFindings: several\n")
+        good = {"P1  a.md:1\nP2  b/c\n\nFindings: 1 at P0 or P1\n": (1, 1), "P2  Dockerfile:3\n\nFindings: none at P0 or P1\n": (0, 1),
+                "**P0** a.md\nP1  b.md\nFindings: 2 at P0 or P1\n": (2, 0)}
+        bad = ("## P2 findings\n- a.md:1\n- b.md:1\n\nFindings: none at P0 or P1\n", "### P1\na.md:1\n\nFindings: 1 at P0 or P1\n",
+               "## P0\nNone.\n\nFindings: 1 at P0 or P1\n", "1. P1  a.md:1\n\nFindings: 1 at P0 or P1\n", "P0: none\nP1: none\n\nFindings: none at P0 or P1\n",
+               "P2  a.md:1\n\nFindings: 1 at P0 or P1\n", "P2  a.md:1\n\nFindings: several\n")
         for text in (*good, *bad):
             run = Run()
             plan = exam.load(run.stage("one"), "map.json")
@@ -214,8 +215,14 @@ class WholeRun(unittest.TestCase):
             if text in bad:
                 with self.assertRaisesRegex(SystemExit, "findings.json"):
                     exam.packets(run.stage("one"), False)
-                exam.write({clean[0]: ["P1  a", "P2  b"] if "1 at" in text else ["P2  b"]}, run.stage("one"), "findings.json")
+                for wrong in (["a.md:1 has no level"], ["P1  has no place"], ["P1  a.md:1", "b.md:1"]):
+                    exam.write({clean[0]: wrong}, run.stage("one"), "findings.json")
+                    with self.assertRaisesRegex(SystemExit, "findings.json"):
+                        exam.packets(run.stage("one"), False)
+                exam.write({clean[0]: ["P1  a.md:1", "P2  b.md:1"] if "1 at" in text else ["P2  b.md:1"]}, run.stage("one"), "findings.json")
             quiet(exam.packets, run.stage("one"), False)
+            settle = exam.read(run.stage("one"), "grading", "clean-findings.txt")
+            self.assertEqual(settle.count("===== REPORT WITH"), int(good.get(text, (int("1 at" in text), 1))[0] > 0))
             serious = sum("packet" not in where for where in exam.load(run.stage("one"), "labels.json").values())
             self.assertEqual((serious, exam.load(run.stage("one"), "counts.json")["p2"]), good.get(text, (int("1 at" in text), 1)))
 

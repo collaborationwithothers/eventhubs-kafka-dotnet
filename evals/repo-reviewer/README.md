@@ -43,7 +43,7 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
    python3 -I evals/repo-reviewer/exam.py packets "$RUN/one"
    ```
 
-   It stops when it cannot read the findings of a report on a clean change, for example because a new skill changes the report's layout. Split those by hand as it says.
+   It stops when it cannot tell apart the findings of a report on a clean change, for example because a new skill groups them under headings. Split those by hand as it says.
 
 5. **Grade.** Start two graders for each packet, one on Opus and one on Sonnet. Each reads `grading/rules.txt` and one `packetN.txt`, opens nothing else, and writes `grading/a/packetN.json` or `grading/b/packetN.json`. Two checkers, again one on each model, settle `clean-findings.txt` by `clean-rules.txt`, and write `clean.json` in the same two folders. The checkers may run things and read this repository, as their rules say.
 6. **Lock.** Where the graders differ, `lock` stops and lists the cases. Settle them in `settled.json` from the packet, before you open `labels.json`.
@@ -74,4 +74,5 @@ The old version's result stands at the top of `exam.py`: round 2 of the first sc
 - **The grading.** Two graders read the 49 reports of round 2 again, with the packets and rules that `exam.py` writes. 97 of their 98 grades matched the first score, severity included. The other is finding 20, on which the graders of the first score also split.
 - **The validity check.** Of the 422 commands in the 158 reviews of the first score, it flags 3. All 3 stayed in their folders. Expect to read a few by hand in each run.
 - **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
+- **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
 - **Not checked:** a whole real comparison, from `prepare` to `page`. None has been approved.
