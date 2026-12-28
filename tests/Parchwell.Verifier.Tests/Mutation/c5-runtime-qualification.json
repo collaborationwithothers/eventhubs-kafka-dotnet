@@ -376,7 +376,7 @@
     "tests/Parchwell.Verifier.Tests/Phase/PhaseWireCodecTests.cs": "2665e7f8b45a71ce7feb376eab80671f6386d0706033d20b6b4b603dcce7b2c5",
     "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateEvaluatorTests.cs": "d4c79c03d019ccf4c66105c19c8fd612ae991ea731682635c9c9638bcae91d11",
     "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectFixture.cs": "3091b9283418f185e8926f282298fe46f9a3c0ae86593b7492d079efa45286e3",
-    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7",
+    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": "5e86e9b3fd5a0240c08e1c2aff784c3335753e47fd58dfc5135161066a841b5f",
     "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": "e233b4b912cd28f379e466399038b82f850478d8b845b123d3d793d3a6696f70",
     "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeOptionsTests.cs": "586e5bce82d6fe60b4736a0600dcff46b9c69cd0e3acb7321248474882bbd14f",
     "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgementTests.cs": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419",
@@ -3281,9 +3281,10 @@
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": {
             "basis": [
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
-              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S.",
+              "Issue #1049: add 30-second published-object read timeout test in ProducerSubjectJudgeHandlerTests"
             ],
-            "current_sha256": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7"
+            "current_sha256": "5e86e9b3fd5a0240c08e1c2aff784c3335753e47fd58dfc5135161066a841b5f"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": {
             "basis": [
@@ -4257,9 +4258,10 @@
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": {
             "basis": [
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
-              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S.",
+              "Issue #1049: add 30-second published-object read timeout test in ProducerSubjectJudgeHandlerTests"
             ],
-            "current_sha256": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7"
+            "current_sha256": "5e86e9b3fd5a0240c08e1c2aff784c3335753e47fd58dfc5135161066a841b5f"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": {
             "basis": [
@@ -4805,7 +4807,14 @@
     },
     "dc87915d618afb3f3ec40a47ac724766b84aa4bf8325b9e6af5b47c18399808e": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": {
+            "basis": [
+              "Issue #1049: add 30-second published-object read timeout test in ProducerSubjectJudgeHandlerTests"
+            ],
+            "current_sha256": "5e86e9b3fd5a0240c08e1c2aff784c3335753e47fd58dfc5135161066a841b5f"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {

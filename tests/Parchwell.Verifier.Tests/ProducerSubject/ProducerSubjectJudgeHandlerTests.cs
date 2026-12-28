@@ -160,6 +160,24 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal(["publication_incomplete"], fixture.Candidate.GetProperty("repeats")[1].GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
     }
 
+    // A read that never returns is cancelled at 30 seconds; observations are recorded outside ReadAsync's catch block.
+    [Theory]
+    [InlineData("manifest.json")]
+    [InlineData("completion.json")]
+    [InlineData("journal.jsonl")]
+    public async Task Given_AReadThatNeverReturns_When_HostRuns_Then_TheReadIsCancelledAtThirtySeconds(string name)
+    {
+        var fixture = new Fixture();
+        var observations = new List<StalledReadObservation>();
+        Assert.Equal(1, await fixture.RunWithStallingReadAsync($"{Run}/C1/r2/producer-subject/{PodName(2)}/{name}", observations));
+        Assert.Equal("invalid", fixture.Receipt.GetProperty("status").GetString());
+        Assert.Equal(["complete_valid", "invalid", "complete_valid", "complete_valid", "complete_valid"], fixture.Statuses);
+        Assert.Equal(["publication_incomplete"], fixture.Candidate.GetProperty("repeats")[1].GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
+        StalledReadObservation observation = Assert.Single(observations);
+        Assert.False(observation.CancelledBeforeDeadline);
+        Assert.True(observation.CancelledAtDeadline);
+    }
+
     [Fact]
     public async Task Given_AnObservedRepeatWithoutAPodName_When_HostRuns_Then_ItsPublicationIsIncomplete()
     {
@@ -302,6 +320,13 @@ public sealed class ProducerSubjectJudgeHandlerTests
                 .AddSingleton<IHostApplicationLifetime>(new Lifetime()).AddSingleton(handler).BuildServiceProvider(), Events, failStop);
         });
 
+        internal Task<int> RunWithStallingReadAsync(string targetPath, List<StalledReadObservation> observations) => ProducerSubjectJudgeHost.RunAsync(() =>
+        {
+            var handler = new ProducerSubjectJudgeHandler(options, new StallingLedger(Ledger, clock, targetPath, observations), Store, Loader(options), new(options), clock);
+            return new TestHost(new ServiceCollection().AddSingleton(options).AddSingleton<TimeProvider>(clock).AddSingleton<IVerifierArtifactStore>(Store)
+                .AddSingleton<IHostApplicationLifetime>(new Lifetime()).AddSingleton(handler).BuildServiceProvider(), Events, failStop);
+        });
+
         private JsonElement Read(string name)
         {
             using JsonDocument document = JsonDocument.Parse(Store.Files[$"{Run}/{options.Phase}/{name}"]);
@@ -332,6 +357,22 @@ public sealed class ProducerSubjectJudgeHandlerTests
                     return new TaskCompletionSource<byte[]?>().Task;
                 default: return Task.FromResult(Files.GetValueOrDefault(path));
             }
+        }
+    }
+
+    internal sealed record StalledReadObservation(bool CancelledBeforeDeadline, bool CancelledAtDeadline);
+
+    private sealed class StallingLedger(IProducerSubjectLedger inner, ManualKafkaTimeProvider clock, string targetPath, List<StalledReadObservation> observations) : IProducerSubjectLedger
+    {
+        public Task<byte[]?> ReadAsync(string path, long maximum, CancellationToken token)
+        {
+            if (!string.Equals(path, targetPath, StringComparison.Ordinal)) return inner.ReadAsync(path, maximum, token);
+            clock.Advance(29999);
+            bool cancelledBeforeDeadline = token.IsCancellationRequested;
+            clock.Advance(1);
+            bool cancelledAtDeadline = token.IsCancellationRequested;
+            observations.Add(new(cancelledBeforeDeadline, cancelledAtDeadline));
+            return cancelledAtDeadline ? new TaskCompletionSource<byte[]?>().Task : Task.FromResult<byte[]?>(null);
         }
     }
 
