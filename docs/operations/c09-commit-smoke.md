@@ -60,6 +60,42 @@ With `debug` `feature`, librdkafka logs `ApiKey OffsetCommit (8) Versions <min>.
 
 `PARCHWELL_SCENARIO=C09 python3 infra/scripts/phase/phase.py rehearse` runs this smoke against a local Apache Kafka broker; [rehearsal](rehearsal.md#the-c09-commit-smoke-rehearsal) says when it counts and what it cannot show.
 
+## Workflow
+
+`.github/workflows/c09-commit-smoke.yml` runs the smoke. It is the [K02 CPU smoke](k02-cpu-smoke.md) workflow with its own name, input, phase, commands and artifact, and with one more variable in job `smoke`. Its only trigger is `workflow_dispatch`, with the input `confirm_commit_smoke`. Only `main` is accepted. The job first requires a passing run titled `Rehearsal C09` of the same commit ([rehearsal](rehearsal.md#the-gate)). The evidence is uploaded as the artifact `c09-commit-smoke-<run id>-<attempt>`.
+
+Job `smoke` sets `TF_VAR_eventhubs_legacy_log_format_enabled` to `true`, so this run sends its Event Hubs logs in the older `AzureDiagnostics` format. Each run creates and destroys the namespace and its diagnostic setting, and no other workflow sets the variable. So any other run applies the resource-specific format, also when this smoke failed or did not destroy its environment.
+
+The runs are limited by plan section 3D: at most 2 runs of the rehearsal and 1 run of this workflow. A second smoke needs a new decision by Hari.
+
+## Log format query
+
+The smoke also tests whether the older format lets a consumer lag row be matched to a partition and a consumer group. Hari runs this query in the Log Analytics workspace, at least 2 hours after the smoke ends. `START` and `END` are the start and end of job `smoke`, and `RUN_ID` is the smoke's run ID, `c09s-<GitHub run id>-<attempt>`. The two consumer group IDs of the run are `<RUN_ID>-c1-r1-consumers` and `<RUN_ID>-c1-r2-consumers`. The query has not been run.
+
+```kusto
+AzureDiagnostics
+| where TimeGenerated between (datetime(START) .. datetime(END))
+| extend row = pack_all(true)
+| where tostring(row) has "ConsumerLag"
+| mv-expand key = bag_keys(row) to typeof(string)
+| where key !in~ ("TenantId", "SubscriptionId", "_SubscriptionId")
+| extend value = replace_regex(tostring(row[key]), "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", "GUID")
+| summarize Rows = count(), RowsWithGroup = countif(value contains "RUN_ID-c1-r"), DistinctValues = dcount(value), Sample = make_set(value, 16) by key
+| order by key asc
+```
+
+The query is capped at 5 runs, failed and corrected ones included. When the cap is reached without an answer, the gap is recorded and goes to Hari.
+
+The answers are read over every column that the query lists, resource columns included:
+
+- Consumer group: yes when some column has `RowsWithGroup` above 0.
+- Partition: yes when the values of some column name partitions 0 and 16 and no other partition. A lag value that happens to be 0 or 16 does not count.
+- When a column clearly names partitions but not exactly 0 and 16, the values go to Hari and neither yes nor no is recorded.
+- No: only when lag rows exist and every listed column was looked at without a yes. When `AdditionalFields` is listed, or a column has more than 16 distinct values and its name does not settle what it holds, its values are looked at first, in one more query within the cap.
+- When there is no lag row, the query runs once more at least 24 hours after the smoke. When there is still none, neither question has an answer.
+
+Hari posts the rows for columns that name a partition or a group, without resource names, and the list of all `key` values. The two answers are recorded on issue 1066 and linked on issue 1061.
+
 ## Offline checks
 
-`infra/scripts/phase/tests/test_c09_commit_smoke.py` runs the module against stub commands and a fake clock, and `infra/scripts/phase/tests/test_rehearsal.py` covers the rehearsal of C09.
+`infra/scripts/phase/tests/test_c09_commit_smoke.py` runs the module against stub commands and a fake clock, and `infra/scripts/phase/tests/test_rehearsal.py` covers the rehearsal of C09. `infra/scripts/tests/test_c09_commit_smoke_workflow.py` compares the workflow with the K02 smoke workflow and checks that no other workflow sets the log format variable.

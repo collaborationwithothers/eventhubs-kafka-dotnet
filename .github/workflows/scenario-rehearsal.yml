@@ -21,6 +21,7 @@ on:
           - K03-producer
           - K04
           - K03-heap-limit
+          - C09
 permissions:
   contents: read
 jobs:
