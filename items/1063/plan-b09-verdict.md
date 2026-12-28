@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`24676a1bb72630accab5b241176208e4f6d3d50e`), for [plan check 8147393236](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1063#issuecomment-8147393236):
+
+- Finding 1: the report no longer says that only two values are unavailable in A01's evidence. It names the two that an evidence pack must hold, and points to A01's list of other outputs that were not retained. Q1 says which two it asks about.
+- Finding 2: the report no longer says that the producer count and `request.timeout.ms` are in A01's two files.
+- Finding 3: Q1 still waits for Hari.
+- Section 13 (d) names `npm run check:docs`.
+
+Findings 1 and 2 change published wording, so this revision gets a new check.
 
 # b09-verdict: B09 report and proposed verdict from A01's final run
 
@@ -72,7 +81,7 @@ The [Kafka troubleshooting guide](https://learn.microsoft.com/en-us/azure/event-
 ## Basis
 
 - Inventory: [docs/blueprint.md](../../docs/blueprint.md) section 12 "Frozen inventory", row B09, type T.
-- Evidence: [A01's report](../A01/2026-10-25.md) and its [committed result data](../A01/2026-10-25.json), from [final run 40227770436](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/40227770436). Every run value below is in those two files, so no workflow artifact is needed to check this report.
+- Evidence: [A01's report](../A01/2026-10-25.md) and its [committed result data](../A01/2026-10-25.json), from [final run 40227770436](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/40227770436). Every measured value below is in those two files; the producer count and `request.timeout.ms` have their own links. No workflow artifact is needed to check this report.
 - Authority: [#155 decision 6442094735](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/155#issuecomment-6442094735) parks the throttling items and lets B09 cite A01's final run with no new run. [#1063 decision 8147202810](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1063#issuecomment-8147202810) adopts it for B09.
 
 No run was made for B09.
@@ -102,12 +111,14 @@ A throttled run might still not settle the third point. A01's [expected outcome]
 
 B09 has no scenario definition, expected outcome or result data of its own. A01's files hold the scenario, the expected outcome, the results and validity of each repeat, the message counts, the versions and the environment. The message counts belong to A01 and are not B09 findings.
 
-Two values are unavailable in A01's evidence, and unavailable is not zero:
+Two values that an evidence pack must hold are unavailable in A01's evidence, and unavailable is not zero:
 
 - The broker connection count of each client. Publishing without it is a deviation from [ADR-019](../../docs/adr/ADR-019.md) check 2.
 - The Confluent.Kafka runtime version. The recorded librdkafka version is 2.16.0.
 
-Hari accepted this form of evidence pack and both gaps for B09 in [<COMMENT-KIND> <DECISION>](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1063#issuecomment-<DECISION>). The checks on the verifier behind A01's result, and their limits, are in A01's report under "Mutation publication gate" and "Correction note, 2026-11-03".
+A01's report lists further verifier outputs that were not retained, under "Retained verifier-output limits". One is the literal configuration comparison, so the pass of the producer configuration check is inferred there from the usable probe observations.
+
+Hari accepted this form of evidence pack, without the broker connection count and the Confluent.Kafka runtime version, for B09 in [<COMMENT-KIND> <DECISION>](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1063#issuecomment-<DECISION>). The checks on the verifier behind A01's result, and their limits, are in A01's report under "Mutation publication gate" and "Correction note, 2026-11-03".
 ````
 
 ### 3.2 README.md, the B09 row
@@ -230,7 +241,9 @@ A cold review or Codex review may flag the new file under `results/`. The verdic
 
 ## 10. Open questions for Hari
 
-**Q1. May B09's evidence pack be this report plus links to A01's committed files, with A01's two evidence gaps accepted for B09 as well?**
+**Q1. May B09's evidence pack be this report plus links to A01's committed files, without the broker connection count and the Confluent.Kafka runtime version?**
+
+Q1 asks about these two values because the evidence pack rules require them. A01's report lists other outputs that were not retained, but no pack rule asks for those.
 
 Why it is open:
 
@@ -239,8 +252,8 @@ Why it is open:
 
 Options:
 
-- (a) Yes to both, for B09 only. Recommended. The verdict rests on the absence of a positive throttle sample, and neither gap touches that. A copy of A01's data under `results/B09/` would add a second source for the same run.
-- (b) Require a B09 JSON file that copies A01's values. This needs a plan revision, and the two gaps would still need acceptance.
+- (a) Yes to both, for B09 only. Recommended. The verdict rests on the absence of a positive throttle sample, and neither missing value touches that. A copy of A01's data under `results/B09/` would add a second source for the same run.
+- (b) Require a B09 JSON file that copies A01's values. This needs a plan revision, and the two missing values would still need acceptance.
 - (c) Reclassify B09 to type D through an inventory amendment. This needs a docs/blueprint.md change and a write-up under `docs/traces/`.
 
 The verdict word and the published wording in section 3 are proposals. Hari decides them on the pull request, not here.
@@ -263,6 +276,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
   - `.NET verification`: G2 reads only `tests/Parchwell.Verifier*` (`scripts/check-verifier-tests.py` lines 148 to 150). G5 reads only `tests/` (`path_class` in `scripts/check-tests.py`). G4 returns 0 when no build file changed (`check` in `scripts/build-file-gate.py`). G3 compares three mutation data files and the Verifier test project (rules R1 to R10 in `scripts/mutation-gate-inputs.py`). The remaining jobs build and test code that this pull request does not change.
   - Mutation acceptance: `input_maps` in `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` selects neither `results/` nor README.md, and docs/agents/factory-scenarios.md "Evidence pack" names `results/` as not a mutation input. No mutation run is needed.
   - `Lifecycle verification`: a job of `.github/workflows/dotnet-verification.yml` that tests infrastructure code this pull request does not change.
+  - `npm run check:docs`, run in section 8: `scripts/check-docs.mjs` sets `frail: false`, so warnings alone exit 0. It is not a required check.
   - Precedent for all required checks: [pull request 910](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/910) changed only README.md and two reports under `results/`. Its required checks succeeded on head `e10622f0342ec0bfd2efd67a34d5c932485589a2`, and Hari merged it (`GET pulls/910` and `GET commits/<head>/check-runs`, read 2026-12-28).
   - `Codex review gate` depends on a review outcome, so it is not a route.
 - (e) Inputs of checks the plan defines: `none`. The script in section 8 is an acceptance command.
@@ -270,7 +284,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 ## 14. Size estimate
 
-Estimate, 2026-12-28: 2 files and about 55 changed lines. Basis: the text in section 3.
+Estimate, 2026-12-28: 2 files and about 60 changed lines. Basis: the text in section 3.
 
 ## Reading list
 
@@ -295,6 +309,7 @@ section docs/agents/factory-implementation.md heading Ruleset
 section docs/agents/pull-requests.md heading Rules
 section docs/adr/ADR-019.md lines 25-25
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
+section scripts/check-docs.mjs lines 30-39
 section scripts/check-verifier-tests.py symbol in_scope
 section scripts/check-tests.py symbol path_class
 section scripts/build-file-gate.py symbol check
