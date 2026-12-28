@@ -37,6 +37,8 @@ Authorities in creation order:
 
 Approval note: `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` is a Hari-only path (`Parchwell.Verifier*/` in `.github/CODEOWNERS`), and plans checked by an Antigravity subagent require Hari's `## Approval` under `docs/agents/antigravity.md` "Plan check".
 
+Downstream dependency: because `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` is a mutation input (`shared_inputs`), `docs/agents/factory-scenarios.md` "Evidence pack" line 20 requires a passing applicable `verifier-c5-mutation.yml` (or eligible scoped) run on `main` covering the merge commit before future evidence-pack publication (not a blocker to this PR's merge or issue #1051's outcome).
+
 ## Scope
 
 ### Files allowed to change
@@ -81,7 +83,7 @@ No wire format, JSON schema, CLI flag, configuration key, or Kafka client settin
 - **R6 (K04 `consumer_errors` rejects extra key).** WHEN `JudgeK04("C1", ...)` judges a repeat-2 K04 block whose `subject.consumer_errors` or `witness.consumer_errors` gains an extra key `"extra": 1` while `rows`, `fatal_rows`, `codes`, and all other fields remain valid, THEN repeat `2` has `checks.j3_verifier_receipt == false` and repeat `1` has `checks.j3_verifier_receipt == true`.
 - **R7 (Chart refuses `runtime.producer_subject` on unrelated scenario).** WHEN `charts/parchwell/tests/test_producer_subject_chart.py` renders a copy of `FIXTURE` (`scenario_id: "A01"`, `configuration_id: "C0"`, `runtime.mode: "loadgen"`, `runtime.phase: "C0"`, `runtime.repeat: 1`, `runtime.bounds: DEFAULTS`) with `runtime.producer_subject: {"memory_limit_mib": 512, "stall_mode": "after_warmup"}`, THEN `helm template` exits with nonzero return code and empty stdout.
 - **R8 (Single-rule fault-injection proof in PR description).** WHEN each of the seven rules is broken alone on a temporary uncommitted working copy (matching the seven mutations in issue #1051's table), THEN the corresponding named test from the test map fails; each temporary mutation is reverted immediately after recording the failing test name, and the PR description records each proof (file/line, mutation, command, failing test name) under `docs/agents/pull-requests.md` rule 8.
-- **R9 (Renew C5 runtime qualification).** WHEN `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` is updated with the new R5 and R6 tests, THEN `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` is renewed by running `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes."` and committed, keeping `budget_seconds` unchanged so both `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base origin/main --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` and `python3 -I scripts/mutation-gate-inputs.py check --base origin/main --head HEAD` pass.
+- **R9 (Renew C5 runtime qualification).** WHEN `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` is updated with the new R5 and R6 tests and committed, THEN `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` is renewed by running `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes."` and committed, keeping `budget_seconds` unchanged, before running `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base origin/main --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` and `python3 -I scripts/mutation-gate-inputs.py check --base origin/main --head HEAD` so both pass.
 
 ## Invariants and safety rules
 
@@ -111,7 +113,7 @@ None.
 
 On macOS (partial runs, cited as partial runs under `docs/agents/session-rules.md` rule 13):
 
-- `./scripts/mac-checks.sh --project Parchwell.LoadGen.Tests --project Parchwell.Verifier.Tests` (all tests in both projects pass with zero failures and zero skips).
+- `./scripts/mac-checks.sh --project Parchwell.LoadGen.Tests --project Parchwell.Verifier.Tests` (the fast tier of both projects passes with zero failures and zero skips; none of the four modified C# test files carries a `Trait` attribute, so the new tests run in this tier).
 - `./scripts/mac-checks.sh --group chart` (`check-offline.sh`, including `test_producer_subject_chart.py` and `kubeconform`, passes).
 
 On Linux / hosted CI (final pre-merge gates):
@@ -121,7 +123,7 @@ On Linux / hosted CI (final pre-merge gates):
   - `Parchwell.Verifier.Tests--rest`
   - `Check verifier tests against main` (`python3 -I scripts/check-verifier-tests.py`, 0 findings)
   - `Check other tests against main` (`python3 -I scripts/check-tests.py`, 0 findings)
-  - `Mutation runtime qualification` (`scripts/mutation-gate-inputs.py`, pass)
+  - `Mutation runtime qualification` (`scripts/mutation-gate-inputs.py`, `test_c5_*.py`, and `c5_runtime.py check`, pass)
   - `Lifecycle verification` (`bash infra/scripts/lifecycle/check-offline.sh`, including `charts/parchwell/tests/check.sh`)
 - `Codex review gate` passes on the final PR head.
 
@@ -141,14 +143,15 @@ Local checks before PR / cold review:
 - **(b) Stricter or broader than authority:** None. Every requirement maps directly to one bullet in issue #1051's `Acceptance criteria`. Testing both background writers for R3 (`"sampler"` and `"delivery"`), both roles for R4 (`"publisher"` as `"producer"` and `"producer"` as `"publisher"`), both sides of the boundary for R5 (`57` and `59` around row sum `58`), and both K04 members for R6 (`"subject"` and `"witness"`) exercises the exact seven rules cleanly without broadening the outcome or modifying production code.
 - **(c) Tests or checks depending on code/data not on `main` or in the PR:** None. All seven tests exercise code already on `main` at `03018d5b32483dd1dfa92b47d0f33dddd1443693` and helpers already in the five test files.
 - **(d) Routes the plan depends on:**
-  - `Docs skip gate`: `.github/workflows/dotnet-verification.yml` lines 14-46 and `scripts/docs-skip-gate.py` lines 1-16. Because test files change, `docs_only` is not `true` and test jobs run.
-  - `.NET tests`: `.github/workflows/dotnet-verification.yml` lines 47-105 and `scripts/dotnet-test-shards.tsv` lines 1-19. The new C# tests run in shards `Parchwell.LoadGen.Tests--rest` and `Parchwell.Verifier.Tests--rest`.
-  - `Check verifier tests against main` (Gate G2): `.github/workflows/dotnet-verification.yml` lines 244-247 and `scripts/check-verifier-tests.py` lines 39-55, 134-136, 1040-1088. Adding new test methods in `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` without modifying, renaming, skipping, or deleting any existing test method, `[InlineData]` case, helper, or assertion passes G2.
-  - `Check other tests against main` (Gate G5): `.github/workflows/dotnet-verification.yml` lines 248-251 and `scripts/check-tests.py` lines 64-73, 86-88, 801-844. Adding new C# test methods and one new case in `refusals()` without removing assertions/cases or adding skips passes G5.
-  - `Mutation runtime qualification` / `Reject weakened mutation gate inputs` (Gate G3): `.github/workflows/dotnet-verification.yml` lines 187-245, `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` lines 386-391 (`NON_RENEWABLE` excludes `ConsumerPhaseJudgeTests.cs`), lines 955-1005 (`input_maps` hashes `ConsumerPhaseJudgeTests.cs` as a `shared_input`), lines 2500-2550 (`provenance_errors`), and lines 5584-5700 (`renew` and `renew_v2` renew `shared_inputs` and `timing_inputs.*.assessments.shared_inputs` and run `check` before writing). Requirement R9 renews `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` without changing `budget_seconds`, which Gate G3 (`scripts/mutation-gate-inputs.py` lines 318-353) and Gate G2 (`scripts/check-verifier-tests.py` lines 55-57, allowing files under `tests/Parchwell.Verifier.Tests/Mutation/`) both accept.
-  - `Build-file gate` (Gate G4): `.github/workflows/dotnet-verification.yml` lines 151-186. No `.csproj`, `Directory.*.props`, or lock file is touched.
-  - `Lifecycle verification`: `.github/workflows/dotnet-verification.yml` lines 335-426, `infra/scripts/lifecycle/check-offline.sh` line 210, and `charts/parchwell/tests/check.sh` line 20. Runs `charts/parchwell/tests/test_producer_subject_chart.py`, which picks up the new `refusals()` case.
-  - `Check startup read budgets`: `.github/workflows/dotnet-verification.yml` line 308 and `docs/engineering/startup-budgets.md` lines 1-30. No startup-budget file is modified.
+  - `Docs skip gate`: `.github/workflows/dotnet-verification.yml` lines 15-46 and `scripts/docs-skip-gate.py` lines 136-167 and 190. Because test files are not allowlisted docs, `docs_only` is `false` and test jobs run.
+  - `.NET tests`: `.github/workflows/dotnet-verification.yml` lines 47-141 and `scripts/dotnet-test-shards.tsv` lines 1-19. The new C# tests run in shards `Parchwell.LoadGen.Tests--rest` and `Parchwell.Verifier.Tests--rest`.
+  - `Check verifier tests against main` (Gate G2): `.github/workflows/dotnet-verification.yml` lines 274-277 and `scripts/check-verifier-tests.py` lines 39-58, 136-142, 1040-1088. Adding new test methods in `tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs` without modifying, renaming, skipping, or deleting any existing test method, `[InlineData]` case, helper, or assertion passes G2.
+  - `Check other tests against main` (Gate G5): `.github/workflows/dotnet-verification.yml` lines 278-281 and `scripts/check-tests.py` lines 67-80, 89, 801-844. Adding new C# test methods under `tests/Parchwell.LoadGen.Tests/` without removing assertions/cases or adding skips passes G5. `charts/parchwell/tests/test_producer_subject_chart.py` is outside `tests/`, so `path_class` returns `None` and G5 ignores it.
+  - `Mutation runtime qualification` / `Reject weakened mutation gate inputs` (Gate G3): `.github/workflows/dotnet-verification.yml` lines 199-245 and 263-273, `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` lines 386-391 (`NON_RENEWABLE` excludes `ConsumerPhaseJudgeTests.cs`), lines 955-1005 (`input_maps` hashes `ConsumerPhaseJudgeTests.cs` as a `shared_input`), lines 1412-1416 (`K03H_SHARED_PINS` excludes `ConsumerPhaseJudgeTests.cs`), lines 2500-2550 (`provenance_errors`), and lines 5584-5700 (`renew` and `renew_v2` renew `shared_inputs` and `timing_inputs.*.assessments.shared_inputs` and run `check` before writing). Requirement R9 renews `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` without changing `budget_seconds`, which Gate G3 (`scripts/mutation-gate-inputs.py` lines 341-374) and Gate G2 (`scripts/check-verifier-tests.py` lines 56-58, allowing files under `tests/Parchwell.Verifier.Tests/Mutation/`) both accept.
+  - `Build-file gate` (Gate G4): `.github/workflows/dotnet-verification.yml` lines 159-198. No `.csproj`, `Directory.*.props`, or lock file is touched.
+  - `Lifecycle verification`: `.github/workflows/dotnet-verification.yml` lines 381-467, `infra/scripts/lifecycle/check-offline.sh` line 210, and `charts/parchwell/tests/check.sh` line 20. Runs `charts/parchwell/tests/test_producer_subject_chart.py`, which picks up the new `refusals()` case.
+  - `Check startup read budgets`: `.github/workflows/dotnet-verification.yml` lines 356-357 and `docs/engineering/startup-budgets.md` lines 1-60. No startup-budget file is modified.
+  - `Codex review gate`: `.github/workflows/dotnet-verification.yml` lines 468-486 (`docs/agents/factory-implementation.md` line 36). Required status check; satisfied by Codex review on the final PR head.
 - **(e) Input sources for new/changed checks:** `none`. No validator, verifier predicate, shape/schema check, or gate is added or changed.
 - **(f) Rule text moved out of startup-budget files:** `none`. No rule text is deleted from any startup-budget file.
 
@@ -187,19 +190,24 @@ section charts/parchwell/tests/check.sh lines 1-21
 section infra/scripts/lifecycle/check-offline.sh lines 1-212
 section .github/CODEOWNERS lines 1-19
 section .github/workflows/dotnet-verification.yml lines 1-554
-section scripts/docs-skip-gate.py lines 1-80
+section scripts/docs-skip-gate.py lines 136-195
 section scripts/dotnet-test-shards.tsv lines 1-19
 section scripts/check-verifier-tests.py lines 1-65
 section scripts/check-verifier-tests.py lines 130-150
 section scripts/check-verifier-tests.py lines 1035-1100
 section scripts/check-tests.py lines 60-95
 section scripts/check-tests.py lines 800-850
-section scripts/mutation-gate-inputs.py lines 318-353
+section scripts/mutation-gate-inputs.py lines 341-374
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 386-391
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 955-1005
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 1412-1416
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 2500-2550
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 5584-5700
 section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json lines 340-355
+section scripts/mac-checks.sh lines 1-30
+section package.json lines 1-18
+section docs/agents/factory-implementation.md lines 25-45
+section docs/agents/factory-scenarios.md lines 1-30
 section AGENTS.md heading Handoffs
 section skills-lock.json lines 1-5
 section docs/engineering/startup-budgets.md lines 1-60
