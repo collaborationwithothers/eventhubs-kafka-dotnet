@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 python3 - "$@" <<'PYTHON'
+import importlib.util
 import json
 import math
 import os
@@ -286,6 +287,13 @@ class Lifecycle:
             time.sleep(min(5, remaining))
         raise Failure("Job deadline exceeded", 124)
 
+    def pod_snapshot(self):
+        """The redaction module. This program is read from standard input, so it has no directory of its own to import from."""
+        spec = importlib.util.spec_from_file_location("parchwell_pod_snapshot", self.repo / "infra/scripts/lifecycle/pod_snapshot.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
     def collect_job(self, job, destination_name=None):
         label(job)
         # A C06 successor Job has its first instance's name; its evidence goes to "<job>.successor" so that the first instance's files stay.
@@ -304,16 +312,20 @@ class Lifecycle:
         logs = []
         pods = []
         output = destination / "pods.json"
-        status, _ = self.run(self.kubectl("get", "pods", "-n", "parchwell", "-l", "job-name=" + job, "-o", "json"), 30, output=output, end=end)
+        # The raw read holds the Application Insights connection string, and the destination is uploaded as a public artifact.
+        snapshot = self.pod_snapshot()
+        raw = snapshot.raw_path(self.private, job)
+        output.unlink(missing_ok=True)
+        status, _ = self.run(self.kubectl("get", "pods", "-n", "parchwell", "-l", "job-name=" + job, "-o", "json"), 30, output=raw, end=end)
         if status:
             gaps.append({"kind": "pod_read_failed", "status": status})
         else:
             try:
-                pods = self.read_json(output)["items"]
+                pods = snapshot.publish(raw, output)["items"]
                 if not isinstance(pods, list):
                     raise ValueError()
                 pods = sorted(pods, key=lambda pod: label(pod["metadata"]["name"]))
-            except (Failure, KeyError, TypeError, ValueError):
+            except (Failure, KeyError, OSError, TypeError, ValueError):
                 gaps.append({"kind": "invalid_pod_json"})
                 pods = []
         for pod in pods[4:]:

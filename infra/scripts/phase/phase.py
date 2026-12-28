@@ -174,6 +174,18 @@ def require(name):
     return value
 
 
+def load_pod_snapshot():
+    """The pod snapshot redaction module of the lifecycle scripts, loaded by path, once per process."""
+    module = sys.modules.get("parchwell_pod_snapshot")
+    if module is None:
+        source = Path(__file__).resolve().parents[1] / "lifecycle/pod_snapshot.py"
+        spec = importlib.util.spec_from_file_location("parchwell_pod_snapshot", source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["parchwell_pod_snapshot"] = module
+        spec.loader.exec_module(module)
+    return module
+
+
 def strict_json(value):
     def pairs(items):
         result = {}
@@ -1242,10 +1254,14 @@ class Phase:
             self.command_deadline = min(deadline, began + remaining)
             if query:
                 path.parent.mkdir(exist_ok=True)
+                path.unlink(missing_ok=True)
+                snapshot = load_pod_snapshot()
+                raw = snapshot.raw_path(self.private, record["job"])
                 code = self.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", "job-name=" + record["job"],
-                                 "-o", "json", "--request-timeout=30s"], min(30, remaining), output=path, maximum=4 * MIB)
+                                 "-o", "json", "--request-timeout=30s"], min(30, remaining), output=raw, maximum=4 * MIB)
                 if code:
                     raise ValueError("pod observation failed")
+                snapshot.publish(raw, path)
             if not 0 < path.stat().st_size <= 4 * MIB:
                 raise ValueError("pod size")
             pods = single_action_json(path.read_bytes())["items"]

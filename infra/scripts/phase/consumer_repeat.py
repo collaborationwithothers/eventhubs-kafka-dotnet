@@ -45,6 +45,21 @@ def load_coredns_logging():
 
 dns = load_coredns_logging()
 
+
+def load_pod_snapshot():
+    """The pod snapshot redaction module of the lifecycle scripts, loaded by path, once per process."""
+    module = sys.modules.get("parchwell_pod_snapshot")
+    if module is None:
+        source = Path(__file__).resolve().parents[1] / "lifecycle/pod_snapshot.py"
+        spec = importlib.util.spec_from_file_location("parchwell_pod_snapshot", source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["parchwell_pod_snapshot"] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+pod_snapshot = load_pod_snapshot()
+
 SLOTS = (1, 2, 3, 4, 5)
 BAD_OUTCOMES = frozenset(("render_failed", "apply_failed", "unknown", "collect_error", "not_attempted"))  # equals phase.py BAD_OUTCOMES
 MEMBERS = (("subject", "consumer-subject"), ("witness", "consumer-witness"))
@@ -927,7 +942,8 @@ class ConsumerRepeats:
         stop["written"] = True
         last = [event for event in events if event["type"] != "DELETED"]
         if last:
-            self.write_text(directory / "pods.stop.json", json.dumps({"items": [last[-1]["object"]]}, sort_keys=True, indent=2,
+            stopped = pod_snapshot.redact({"items": [last[-1]["object"]]})  # the directory is uploaded as a public artifact
+            self.write_text(directory / "pods.stop.json", json.dumps(stopped, sort_keys=True, indent=2,
                                                                       allow_nan=False) + "\n")
 
     @staticmethod

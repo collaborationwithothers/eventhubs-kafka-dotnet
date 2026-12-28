@@ -833,6 +833,31 @@ class C18StopTests(unittest.TestCase):
         self.assertEqual(1, len(stopped['items']))
         self.assertEqual('pod-' + self.subject, stopped['items'][0]['metadata']['name'])
 
+    # pods.stop.json is uploaded as a public artifact, so it must not hold the Application Insights connection string.
+    def test_stop_snapshot_holds_no_connection_string(self):
+        key = '00000000-0000-0000-0000-0000000010ab'
+        secret = f'InstrumentationKey={key};IngestionEndpoint=https://telemetry.example.invalid/'
+        environment = [{'name': name, 'value': secret} for name in ('Telemetry__ConnectionString', 'LoadGen__ApplicationInsightsConnectionString')]
+        script = self.terminated_script()
+
+        def events(name):
+            delivered = script(name)
+            for _, item, _ in delivered:
+                item['spec']['containers'] = [{'name': 'enrichment-consumer', 'env': environment}]
+            return delivered
+        self.watch_script = events
+        self.assertEqual(0, self.run_repeats())
+        text = (self.artifacts / self.subject / 'pods.stop.json').read_text()
+        self.assertNotIn('InstrumentationKey', text)
+        self.assertNotIn(key, text)
+        delivered = self.watches[0].events[-2]['object']  # the last event before DELETED
+        self.assertEqual([secret, secret], [entry['value'] for entry in delivered['spec']['containers'][0]['env']])
+        expected = json.loads(json.dumps(delivered))
+        for entry in expected['spec']['containers'][0]['env']:
+            entry['value'] = '[redacted]'
+        self.assertEqual({'items': [expected]}, json.loads(text))
+        self.assertEqual(('pod-' + self.subject, STOP_SUBJECT_UID), (expected['metadata']['name'], expected['metadata']['uid']))
+
     # Decision 7245228638: collect-job must not open the streamed leaf; the marker names it (lifecycle.sh collect_job)
     def test_stream_marker_names_the_streamed_leaf(self):
         self.watch_script = self.terminated_script()
