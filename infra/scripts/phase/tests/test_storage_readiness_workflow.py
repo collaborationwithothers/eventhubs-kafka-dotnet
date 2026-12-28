@@ -39,6 +39,7 @@ class StorageReadinessWorkflowTests(unittest.TestCase):
             ('k03-memory-smoke.yml', 'smoke'): None,
             ('k03-producer-smoke.yml', 'smoke'): None,
             ('k03-heap-cluster-trial.yml', 'smoke'): None,
+            ('c09-commit-smoke.yml', 'smoke'): None,
             ('c18-stop-smoke.yml', 'smoke'): None,
             ('cluster-smoke.yml', 'smoke'): 'no wait',
             ('scenario.yml', 'batch'): None,

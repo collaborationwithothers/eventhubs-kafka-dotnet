@@ -2749,7 +2749,7 @@ class RequireRehearsalTests(unittest.TestCase):
 
     # Plan k03-memory-smoke W2
     def test_k03_needs_a_rehearsal_titled_for_k03(self):
-        self.assertEqual(('K03', 'K03-producer', 'K04', 'K03-heap-limit'), phase.REHEARSAL_GATED[-4:])
+        self.assertEqual(('K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09'), phase.REHEARSAL_GATED[-5:])
         code, output, _ = self.run_gate('K03', {'workflow_runs': [self.run_record(display_title='Rehearsal K03')]})
         self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
         for runs in ([], [self.run_record(display_title='Rehearsal K02')]):
@@ -2781,6 +2781,14 @@ class RequireRehearsalTests(unittest.TestCase):
         for runs in ([], [self.run_record(display_title='Rehearsal K03')]):
             with self.subTest(runs=runs):
                 self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('K04', {'workflow_runs': runs})[:2])
+
+    # Plan c09-commit-smoke W2
+    def test_c09_needs_a_rehearsal_titled_for_c09(self):
+        code, output, _ = self.run_gate('C09', {'workflow_runs': [self.run_record(display_title='Rehearsal C09')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        for runs in ([], [self.run_record(display_title='Rehearsal C07')]):
+            with self.subTest(runs=runs):
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C09', {'workflow_runs': runs})[:2])
 
     def test_empty_run_list_fails(self):
         self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C03', {'workflow_runs': []})[:2])
