@@ -2,7 +2,7 @@
 
 Issue: [#1065](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1065), child of [#1061](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061), split entry 3. Plan name: `adr022-amendment-4`. This is the contract-grade plan for one pull request.
 
-Revision 1. Base: `main` at 03018d5b32483dd1dfa92b47d0f33dddd1443693. Line numbers below are on that commit.
+Revision 2. Base: `main` at 03018d5b32483dd1dfa92b47d0f33dddd1443693. Line numbers below are on that commit.
 
 The pull request adds the design that C09 (offset commit throttling) needs to ADR-022, before any C09 harness work. It changes prose only, and section 3 pins every changed word. Hari decides each protocol sequence, failure name, invalid-run condition and verdict rule: section 3 carries the recommended answer for each, and section 11 asks for it.
 
@@ -10,6 +10,18 @@ Two findings shaped the design:
 
 - **A plain rate check would give the wrong answer.** The explicit commit call blocks until its result arrives. If Event Hubs enforces the limit by delaying the response, the measured rate drops to the limit, and a check for "more than 2 per second" says that the limit was never tested. The design therefore has three rate states, not two.
 - **A backlog at the stop can make every repeat incomplete.** Where a partition had no committed offset when it changed hands in C18, the other member's first message there came after the messages the group had not processed ([results/C18/2026-11-29.md](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/03018d5b32483dd1dfa92b47d0f33dddd1443693/results/C18/2026-11-29.md) line 13). A C09 member that is stopped with a backlog can leave partitions in that state. The design makes the load commit on every loaded partition first.
+
+## Changes since revision 1
+
+Revision 1 is at commit 3297eb3e8ce05c59c8e08f584d626b88583acb34. Its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1065#issuecomment-8147802916) reported seven blocking findings. This revision changes amendment text, so it needs a new check.
+
+1. Finding 1: the unfinished commit at the stop is now exempt from the new invalid-run condition.
+2. Finding 2: "Load" covers only the partitions that each member holds. A repeat with no last-commit evidence is incomplete, with a new reason `consumer_last_commit_unavailable`.
+3. Finding 3: only the `GroupCoordinator` handle counts, the report's own time decides whether it covers the calls, and an unavailable throttle time is never published as "no throttle time".
+4. Finding 4: `demand_above_limit` states how calls for other partitions count.
+5. Finding 5: the wait without a time limit is cited to S50, and S72 names `rd_kafka_commit_queue`.
+6. Finding 6: section 11 now asks about the last-commit evidence (question 14) and the load rule (question 15).
+7. Non-blocking findings: the C09 row no longer credits the decision with the untested parts; section 12 lists the log format test; the amendment orders the incomplete reasons (question 16).
 
 ## 1. Goal and authority
 
@@ -86,7 +98,7 @@ Append:
 
 *Context.* C09 asks what a consumer sees when it commits after every message and goes over the offset commit limit, and what happens to its last commit when it is stopped. It has two configurations. C0 is the baseline: auto-commit every 5000 ms of offsets stored after processing (ADR-005). C1 sets `enable.auto.commit` to `false` and commits explicitly after each message. The decision and Amendment 1 leave four things open that C09 needs: when a member makes an explicit commit and what it does when one fails; how a repeat shows that it went over the limit; where a throttle time would appear; and how a repeat is classed when a slow commit outlasts the stop.
 
-Microsoft states: "Offset commits are throttled to 2 calls/second per partition with a maximum internal log size of 1 MB" (Fact: S2). It gives no averaging interval, and does not say whether the client gets a delay, an error or nothing. The same page says that throttled produce and fetch responses carry the delay in `throttle_time_ms` (Fact: S2); it does not say so for commits. `Commit` of a consume result commits that message's offset plus 1, takes no timeout, and raises an exception when the request or the partition fails (Fact: S73). librdkafka waits for the result of a synchronous commit without a time limit of its own; it can also send a commit again by itself after some errors (Fact: S72). It reads the throttle time of an OffsetCommit response of version 3 or later and adds a value above 0 to the `throttle` statistic of the broker handle that sent the request, and it sends commits on a separate handle named `GroupCoordinator` (Fact: S72). The handler that reports automatic commits is not called for explicit ones (Fact: S50). `Close` commits offsets if auto-commit is enabled (Fact: S52).
+Microsoft states: "Offset commits are throttled to 2 calls/second per partition with a maximum internal log size of 1 MB" (Fact: S2). It gives no averaging interval, and does not say whether the client gets a delay, an error or nothing. The same page says that throttled produce and fetch responses carry the delay in `throttle_time_ms` (Fact: S2); it does not say so for commits. `Commit` of a consume result commits that message's offset plus 1, takes no timeout, and raises an exception when the request or the partition fails (Fact: S73). Confluent.Kafka waits for the result of `Commit` without a time limit (Fact: S50). librdkafka can also send a commit again by itself after some errors (Fact: S72). It reads the throttle time of an OffsetCommit response of version 3 or later and adds a value above 0 to the `throttle` statistic of the broker handle that sent the request, and it sends commits on a separate handle named `GroupCoordinator`; heartbeat, join and sync responses feed the same statistic of that handle (Fact: S72). The handler that reports automatic commits is not called for explicit ones (Fact: S50). `Close` commits offsets if auto-commit is enabled (Fact: S52).
 
 *Options considered.*
 1. Call the limit exceeded only when the measured rate is above 2 calls per second. The commit call blocks. If the service delays its response, the measured rate falls to the limit, and the repeat would look as if it never reached it.
@@ -99,20 +111,21 @@ Microsoft states: "Offset commits are throttled to 2 calls/second per partition 
 - Failed commit. A commit that raises a non-fatal exception gets its commit row with the error, and the member goes on to the next message. The harness does not retry it. The commit of a later message on the same partition covers its offset. A fatal error keeps its present effect.
 - Commit rate. The verifier judges the rate of each C1 repeat from the explicit commit rows, for one member and one partition at a time, by that member's own clock. The limit is 2 calls per second per partition (S2). The interval of 10 s is a policy value, not a measurement. The repeat has the first state that applies:
   - `above_limit`: some member had 21 or more successful commit calls for one partition that started and ended within one interval of 10 s. This state, and only this one, proves that the commit rate exceeded the limit.
-  - `demand_above_limit`: some member made 21 consecutive commit calls for one partition, failed calls included, and spent at most 10 s outside commit calls between the start of the first and the end of the last. The member asked for more than the limit, and the commit calls held it back or failed. This does not prove that the service throttled it.
+  - `demand_above_limit`: some member made 21 commit calls for one partition, failed calls included, with no other call of its own for that partition between them, and spent at most 10 s outside commit calls from the start of the first to the end of the last. Calls for other partitions may fall between the 21. The time outside commit calls is the elapsed time less the duration of every commit call the member made in it, for any partition. The member asked for more than the limit, and the commit calls held it back or failed. This does not prove that the service throttled it.
   - `not_reached`: neither. The repeat is incomplete with reason `consumer_commit_rate_not_reached`. It says nothing about the limit.
 - Published rate. For each C1 repeat the verifier gives its rate state, and the largest number of successful calls in any 10 s for one member and one partition. C0 has no rate state.
-- What the client saw. For each C1 repeat the verifier gives three things: the count of failed explicit commits by error code; the median and the largest duration of an explicit commit call; and the largest throttle time in the commit-statistics rows. No duration counts as throttling on its own. Each item plan's decision rules say how the three are judged.
-- Limit exceeded and nothing seen. A complete, valid repeat with the state `above_limit`, no failed commit and no throttle time above 0 is a result. It is published as: the client committed faster than the documented limit, at the measured rate, and got no error and no throttle time. The commit durations are published beside it. It is not reported as untested or incomplete.
-- Commit-statistics rows. In both configurations each member appends one commit-statistics row for each librdkafka statistics callback it receives before `Close` returns, with its instance ID, row sequence number and time. For each broker handle other than an internal one the row holds the source, the node ID, the count of OffsetCommit requests sent, and the largest value and the sample count of the `throttle` window (Fact: S72). It never holds a broker name. These rows decide no validity on their own. When the member whose calls gave the repeat its rate state has no commit-statistics row after the last of those calls, the repeat's throttle time is published as unavailable, never as 0.
+- What the client saw. For each C1 repeat the verifier gives three things: the count of failed explicit commits by error code; the median and the largest duration of an explicit commit call; and the throttle time. The throttle time is the largest value in the commit-statistics rows of both members when that is above 0; otherwise it is 0 when those rows cover the calls, as "Commit-statistics rows" below sets, and unavailable when they do not. No duration counts as throttling on its own. Each item plan's decision rules say how the three are judged.
+- Limit exceeded and nothing seen. A complete, valid repeat with the state `above_limit`, no failed commit and a throttle time of 0 is a result. It is published as: the client committed faster than the documented limit, at the measured rate, and got no error and no throttle time. When the throttle time is unavailable instead, it is published as: the client got no error, and whether it got a throttle time is not known. The commit durations are published beside either. Neither is reported as untested or incomplete.
+- Commit-statistics rows. In both configurations each member appends one commit-statistics row for each librdkafka statistics callback it receives before `Close` returns, with its instance ID, row sequence number and time. The row holds the report's own `time`, and for the `GroupCoordinator` handle only, the count of OffsetCommit requests sent and the largest value and the sample count of the `throttle` window (Fact: S72). A report without that handle gives a row with those three values null. The row never holds a host name. These rows decide no validity on their own. The rows cover the calls when every member that had a set of 21 calls meeting the repeat's rate state has a row with those values whose report `time` is at or after the end of the last call of its latest such set. The report `time` is in whole seconds, rounded down, so such a report was built after the call ended. A window with no sample above 0 counts as 0.
 - Stop. Both configurations name the same stop time and the shutdown mode `close`, under Amendment 1's "Stop". In C0 the last commit is the one that `Close` makes. In C1 it is the explicit commit of the message in progress, made before the stop-observed row; the member then calls `Close` and makes no further commit, because that would commit the same offset again only to create evidence.
-- Last commit. For each partition that the subject held when it observed the stop and on which it had processed a message, the verifier gives the subject's highest processed offset, its highest successfully committed offset, and the number of messages it had processed at or above that committed offset. In C1 it also gives the duration of the last explicit commit, and the number of successful commits for that partition in the 10 s before the stop-observed row. When that number is 20 or less, the published result says that the last commit was not made while the subject was over the limit.
+- Last commit. For each partition that the subject held when it observed the stop and on which it had processed a message, the verifier gives the subject's highest processed offset, its highest successfully committed offset, and the number of messages it had processed at or above that committed offset. In C1 it also gives the duration of the last explicit commit, and the number of successful commits for that partition in the 10 s before the stop-observed row. When that number is 20 or less, the published result says that the last commit was not made while the subject was over the limit. When no such partition exists, in either configuration, the repeat is incomplete with reason `consumer_last_commit_unavailable`.
 - Unfinished commit at the stop. In C1, when the workflow deleted the subject's pod and the subject ended with a processed row that has no commit row as its last row, the repeat is incomplete with reason `consumer_commit_unresolved_at_stop`, not invalid. A commit that outlasts the termination grace is something C09 may observe, not a harness fault. The number of such repeats is published.
-- Load. The item plan sets one load for both configurations. The load gives every partition that carries messages a successful commit by the subject before the stop time, and leaves the subject a backlog at the stop time. It is sized so that a member whose every commit call takes 500 ms, the pace of 2 calls per second, still finishes before its window and the completion deadline end. The item plan sizes it from a smoke. No full C09 dispatch starts until a smoke repeat of C1 has the state `above_limit` or `demand_above_limit`.
+- Load. The item plan sets one load for both configurations. The load puts messages on partitions of both members. Before the stop time, each member has a successful commit on every partition it holds that carries messages. At the stop time the subject has a backlog. The load is sized so that a member whose every commit call takes 500 ms, the pace of 2 calls per second, still finishes before its window and the completion deadline end. The item plan sizes it from a smoke, and says how the load reaches both members, because this contract does not fix which member gets which partition. No full C09 dispatch starts until a smoke repeat of C1 has the state `above_limit` or `demand_above_limit`.
 - Slow commits. A C1 repeat that is incomplete with reason `consumer_commit_frontier_short` or `consumer_completion_deadline` still has its commit rate and "What the client saw" published, as diagnostics of an incomplete repeat. They support no verdict.
+- Order of incomplete reasons. When more than one applies, the repeat gets the first of: `consumer_commit_unresolved_at_stop`; a reason that the decision or Amendment 1 sets; `consumer_commit_rate_not_reached`; `consumer_last_commit_unavailable`. An invalid-run condition still comes before all of them.
 - Configuration fidelity. Every member's effective settings must match the selected configuration and the baseline.
 - Invalid run. These conditions add to Amendment 1's conditions for C09, each with reason `consumer_explicit_commit_record_invalid`, except that "Unfinished commit at the stop" replaces "ended without a stop-observed row" for a subject that ended that way:
-  - in C1, a processed row is not directly followed, among the member's processed, explicit commit and stop-observed rows, by one explicit commit row for that message's partition and its offset plus 1;
+  - in C1, a processed row is not directly followed, among the member's processed, explicit commit and stop-observed rows, by one explicit commit row for that message's partition and its offset plus 1; the subject's last processed row under "Unfinished commit at the stop" is exempt;
   - in C1, an explicit commit row follows no such processed row, or its end time is before its start time;
   - in C0, a member wrote an explicit commit row.
 
@@ -122,10 +135,11 @@ Microsoft states: "Offset commits are throttled to 2 calls/second per partition 
 - C09 does not test: the 1 MB internal log size; asynchronous commits, or a commit after every several messages; C0's shutdown while over the limit, because one commit from `Close` cannot exceed 2 calls per second (inference); a shutdown without `Close`; several consumer groups that commit to the same partition; or an Event Hubs tier other than the one the run uses.
 - A successful call shows that the service answered at least one commit request. The rows do not count the requests that librdkafka sent again by itself, so the measured rate is a lower bound on requests (inference from S72). The OffsetCommit request count in the commit-statistics rows is per broker handle, not per partition.
 - The 10 s interval is our choice, because Microsoft gives none. A service that allows a longer burst than 10 s could show the state `above_limit` with nothing seen and still throttle a longer run. The published result names the interval.
-- `demand_above_limit` can also come from commit calls that are slow for another reason. Only a throttle time above 0, or an error that says so, ties it to throttling.
-- A throttle time that arrives after a member's last statistics callback is not recorded. The baseline callback interval is 15000 ms.
+- `demand_above_limit` can also come from commit calls that are slow for another reason. Only a throttle time above 0, or an error that says so, points to throttling.
+- A throttle time above 0 on the `GroupCoordinator` handle can come from a heartbeat, join or sync response instead of a commit. The statistics do not separate them (inference from S72), so the published result says that the coordinator returned a throttle time, not that a commit did.
+- A throttle time that arrives after a member's last statistics report is not recorded. The baseline callback interval is 15000 ms.
 - In C1 each message costs two appends and one commit in sequence, and one member commits one message at a time across all its partitions. The rate per partition therefore depends on how few partitions carry the load (inference). No rate is measured yet; the smoke measures it.
-- A partition with no committed offset when the subject stops can leave the witness at the end of that partition, because `auto.offset.reset` is `latest` (inference from S6; the C18 result reports the same pattern). The witness then has nothing to commit there, and the repeat is incomplete with reason `consumer_commit_frontier_short`. This is why "Load" needs a commit on every loaded partition first.
+- A partition with no committed offset when the subject stops can leave the witness at the end of that partition, because `auto.offset.reset` is `latest` (inference from S6; the C18 result reports the same pattern). The witness then has nothing to commit there, and the repeat is incomplete with reason `consumer_commit_frontier_short`. This is why "Load" needs a commit on every loaded partition before the stop.
 - A commit that the service applied but whose response was lost can make a repeat invalid with reason `consumer_commit_record_disagreement`, as for the items above.
 - The worker, verifier, chart, workflow and scenario changes land with C09 (#1066). This amendment records the design before them; it does not claim they work.
 ```
@@ -198,7 +212,7 @@ with auto-commit on (`Close` commits) and off (explicit commit) as separate conf
 with:
 
 ```
-with auto-commit on (`Close` commits) and off (explicit commit) as separate configurations (K-56). Narrowed for #1061 ([decision 8143867528](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8143867528), point 2): only the explicit-commit configuration is driven over the limit; the shutdown with auto-commit on is tested, but not while over the limit; the 1 MB internal log size and asynchronous commits are not tested (ADR-022 Amendment 4) |
+with auto-commit on (`Close` commits) and off (explicit commit) as separate configurations (K-56). Narrowed for #1061 ([decision 8143867528](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1061#issuecomment-8143867528), point 2, for the two configurations; the #1065 approval of the adr022-amendment-4 plan, for the parts not tested): only the explicit-commit configuration is driven over the limit; the shutdown with auto-commit on is tested, but not while over the limit; the 1 MB internal log size and asynchronous commits are not tested (ADR-022 Amendment 4) |
 ```
 
 ### 3.8 Sources (`docs/blueprint.md`)
@@ -206,7 +220,7 @@ with auto-commit on (`Close` commits) and off (explicit commit) as separate conf
 Append:
 
 ```
-| S72 | librdkafka v2.16.0: [rdkafka_request.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_request.c), `rd_kafka_handle_OffsetCommit` (throttle time read at lines 1713 and 1714; retry actions); [rdkafka_op.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_op.c#L1022-L1031), `rd_kafka_op_throttle_time`; [rdkafka_cgrp.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c), the `GroupCoordinator` handle (line 550) and the commit sent on it (line 4705); [rdkafka_offset.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_offset.c), `rd_kafka_commit`; [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md), broker fields `req` (line 106) and `throttle` (line 115) and "Window stats" | tag v2.16.0, read 2026-12-28 |
+| S72 | librdkafka v2.16.0: [rdkafka_request.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_request.c), `rd_kafka_handle_OffsetCommit` (throttle time read at lines 1713 and 1714; retry actions); [rdkafka_op.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_op.c#L1022-L1031), `rd_kafka_op_throttle_time`; [rdkafka_cgrp.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c), the `GroupCoordinator` handle (line 550), the commit sent on it (line 4705) and the heartbeat, join and sync responses (lines 3843, 2322 and 2045); [rdkafka_offset.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_offset.c), `rd_kafka_commit_queue`; [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md), top-level `time` (line 56), broker fields `req` (line 106) and `throttle` (line 115) and "Window stats" | tag v2.16.0, read 2026-12-28 |
 | S73 | Confluent.Kafka v2.16.0: [IConsumer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/IConsumer.cs), XML documentation of `Commit(ConsumeResult)` | version 2.16.0, read 2026-12-28 in the NuGet package's documentation file |
 ```
 
@@ -216,7 +230,7 @@ In the row of record 022, replace `C07, C10` with `C07, C09, C10`. In the rows o
 
 ```
 019 e22e6e0c0287ac7644c885946fb5eafd691b2f68
-022 555855231d76173aa4486c1f6161e96a98510280
+022 fa366285e5208f9cb607286a6a0b7b62ef8e1b16
 ```
 
 ## 4. Requirements
@@ -272,15 +286,15 @@ Run on the pull request's branch before its cold review.
 5. A5: `git diff origin/main...HEAD | grep '^+' | LC_ALL=C grep -nP '[^\x09\x20-\x7E]'`. Evidence: no output.
 6. The cold review under docs/agents/pull-requests.md rule 8, and the required checks on the final head.
 
-This session applied section 3 to a scratch worktree of the base on 2026-12-28. Every anchor occurred once. `git diff --shortstat` printed `4 files changed, 58 insertions(+), 7 deletions(-)`. `npm run check:docs` gave the same 5 warnings as the base, and check A5 printed nothing.
+This session applied section 3 to a scratch worktree of the base on 2026-12-28. Every anchor occurred once. `git diff --shortstat` printed `4 files changed, 60 insertions(+), 7 deletions(-)`. `npm run check:docs` gave the same 5 warnings as the base, and check A5 printed nothing.
 
 ## 9. Sources
 
 External behaviour (plan rule 1). Tools: `curl` in this session on 2026-12-28, of learn.microsoft.com, the NuGet registry and the npm registry. GitHub access in this session covers this repository only, so the client sources were read from packages, not from GitHub: librdkafka 2.16.0 from the source tree inside the npm package `@confluentinc/kafka-javascript` 1.11.1 (`rdkafka.h` line 170, `RD_KAFKA_VERSION 0x021000ff`), and Confluent.Kafka 2.16.0 from `lib/net8.0/Confluent.Kafka.xml` in its NuGet package. That those package files equal the tagged GitHub files is an inference from the version numbers.
 
 1. Microsoft, [Apache Kafka troubleshooting guide for Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide): the commit limit sentence; `throttle_time_ms` in "the produce/fetch response". The [quotas page](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas) has no text on offset commits. Blueprint S2 is the troubleshooting guide.
-2. librdkafka 2.16.0: `src/rdkafka_request.c` lines 1713 and 1714 (throttle time from version 3) and `rd_kafka_handle_OffsetCommit_error` (which errors are sent again); `src/rdkafka_op.c` lines 1022 to 1031 (only values above 0 are added); `src/rdkafka_cgrp.c` line 550 (`GroupCoordinator`), line 4705 (commit sent on that handle) and lines 4213 to 4244 (a commit waits for a missing coordinator for up to the session timeout); `src/rdkafka_offset.c`, `rd_kafka_commit` (waits with `RD_POLL_INFINITE`); `src/rdkafka_broker.c` line 2976 (request counter); `STATISTICS.md` lines 106, 115 and 119 to 129; `CONFIGURATION.md` lines 138, 139 and 206.
-3. Confluent.Kafka 2.16.0 XML documentation: `IConsumer.Commit(ConsumeResult)`, `IConsumer.Close`, `ConsumerBuilder.SetOffsetsCommittedHandler` ("It is not called as a result of the use of the Commit method").
+2. librdkafka 2.16.0: `src/rdkafka_request.c` lines 1713 and 1714 (throttle time from version 3) and `rd_kafka_handle_OffsetCommit_error` (which errors are sent again); `src/rdkafka_op.c` lines 1022 to 1031 (only values above 0 are added); `src/rdkafka_cgrp.c` line 550 (`GroupCoordinator`), line 4705 (commit sent on that handle) and lines 4213 to 4244 (a commit waits for a missing coordinator for up to the session timeout); `src/rdkafka_cgrp.c` lines 2045, 2322 and 3843 (sync, join and heartbeat responses also read a throttle time); `src/rdkafka_offset.c`, `rd_kafka_commit_queue`; `src/rdkafka.c` lines 1946 to 1948 (each handle reports its own fields); `src/rdkafka_broker.c` line 2976 (request counter); `STATISTICS.md` lines 56, 106, 115 and 119 to 129; `CONFIGURATION.md` lines 138, 139 and 206.
+3. Confluent.Kafka 2.16.0 XML documentation: `IConsumer.Commit(ConsumeResult)`, `IConsumer.Close`, `ConsumerBuilder.SetOffsetsCommittedHandler` ("It is not called as a result of the use of the Commit method"). The wait without a time limit is `SafeKafkaHandle.cs` lines 941 and 953 at v2.16.0 (`commit_queue`, then `queue_poll` with -1), a file that blueprint S50 lists. The [revision 1 plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1065#issuecomment-8147802916), finding 5, read those lines; this session could not, because the package holds no source.
 
 Repository, at the base commit:
 
@@ -296,12 +310,12 @@ The threshold of 21 calls is arithmetic: 2 calls per second for 10 s is 20 calls
 
 (a) Steps whose effort scales with a number unknown at planning time: none. The pull request changes pinned places in four files.
 
-(b) Where the plan is stricter or broader than its authority. The decisions settle the two configurations, the shutdown in both and K-56. They settle no ADR text. Every point beyond them is in section 11 as a question. The plan departs from the proposal's table in one place: the table says "A last explicit `Commit`, then `Close`" for C1, and the plan makes the commit of the message in progress that last commit, with no extra one (question 3). The review-map change is not in the issue; the map itself requires it when a record changes.
+(b) Where the plan is stricter or broader than its authority. The decisions settle the two configurations, the shutdown in both and K-56. They settle no ADR text. Every protocol sequence, failure name, invalid-run condition and verdict rule beyond them is in section 11 as a question. The plan departs from the proposal's table in one place: the table says "A last explicit `Commit`, then `Close`" for C1, and the plan makes the commit of the message in progress that last commit, with no extra one (question 3). The review-map change is not in the issue; the map itself requires it when a record changes.
 
 (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none.
 
 (d) Routes. The goal is reached when the pull request merges. The C09 plan then reads the text, which no script on `main` has to accept. All lines are at the base commit.
-- `.NET verification`, `Lifecycle verification` and `Codex review gate` are the required checks (docs/agents/factory-implementation.md line 36). `scripts/docs-skip-gate.py`, `is_allowlisted_doc`, accepts a path under `docs/` that ends in `.md` and is outside `docs/operations/workflows/`. All four files match, so the change is docs-only and the test and image jobs are skipped (`.github/workflows/dotnet-verification.yml` lines 50, 145 and 162). `Codex review gate` judges a review, which is a judgement, not a route.
+- `.NET verification`, `Lifecycle verification` and `Codex review gate` are the required checks (docs/agents/factory-implementation.md line 36). `scripts/docs-skip-gate.py`, `is_allowlisted_doc`, accepts a path under `docs/` that ends in `.md` and is outside `docs/operations/workflows/`. All four files match, so the change is docs-only and the test, image and build-file jobs are skipped (`.github/workflows/dotnet-verification.yml` lines 50, 145 and 162). The script tests that still run include `scripts/tests/test_review_reading.py`, which reads the real review map and needs what the next bullet states. `Lifecycle verification` reports a docs-only skip (the same file, lines 395 to 399). `Codex review gate` judges a review, which is a judgement, not a route.
 - `scripts/adr-reading.py` lines 173 to 193 read the review map on `main`: each version must be a blob ID, and the quoted sentence must occur in the record at that version. The sentences quoted for 019 and 022 are not changed, and 3.9 sets the versions.
 - `npm run check:docs` is advisory (`.github/workflows/docs-advisory.yml`). `scripts/docs-rules.mjs` needs every `S<n>` to be defined; 3.8 defines S72 and S73.
 
@@ -310,7 +324,8 @@ The threshold of 21 calls is arithmetic: 2 calls per second for 10 s is 20 calls
 - Explicit commit record: the expected order and the offset plus 1 come from the ADR and from the processed row, which the join to the produce ledger checks separately. The configuration decides whether explicit rows are expected, not the rows.
 - Unfinished commit at the stop: the workflow's record of the pod delete, which is independent of the member's record, and the member's last row.
 - Configuration fidelity: the scenario file and the baseline, against the registration marker.
-- Throttle time available or not: the time order of the member's own rows. Missing rows can only give "unavailable", never 0.
+- Throttle time available or not: the report's own `time` and the end of the last call, both from the member. A missing, stale or empty report can only give "unavailable", never 0.
+- Last commit: the partitions the subject held and the rows it wrote. No row can only give `consumer_last_commit_unavailable`, never a passing repeat.
 
 (f) none. The plan deletes no rule text from a startup file.
 
@@ -322,25 +337,29 @@ Section 3 carries the recommended answer to each. "Approve as recommended" answe
 2. **What does a member do when an explicit commit fails?** Recommended: record it, go on, and do not retry. Alternative: end the member, which would lose the rest of the evidence.
 3. **What is the last commit in C1?** Recommended: the commit of the message in progress, then `Close`, with no extra commit. Alternative: one more explicit commit before `Close`, as the proposal's table can be read. It would commit an offset that is already committed.
 4. **What proves that the limit was exceeded?** Recommended: 21 successful calls for one partition by one member within 10 s. Alternative: 61 calls within 30 s. That is stronger evidence against a burst allowance, but needs a longer backlog on one partition.
-5. **Does a repeat count when the commits themselves kept the rate down?** Recommended: yes, as the separate state `demand_above_limit`. Without it, a service that throttles by delay would always look untested.
+5. **Does a repeat count when the commits themselves kept the rate down?** Recommended: yes, as the separate state `demand_above_limit`: 21 calls for one partition with at most 10 s spent outside commit calls. Without it, a service that throttles by delay would always look untested.
 6. **What does a repeat count as when it reached neither state?** Recommended: incomplete, reason `consumer_commit_rate_not_reached`. Alternative: complete, with the rate state published and no answer on the limit. That keeps its shutdown evidence.
-7. **What is published when the limit is exceeded and the client sees nothing?** Recommended: that finding, with the measured rate and the commit durations, and not "untested".
-8. **How is a throttle time recorded?** Recommended: a commit-statistics row for each statistics callback, with no broker name. "Unavailable" is published when no row follows the calls that matter.
-9. **Which record faults make a repeat invalid?** Recommended: the three under "Invalid run", with the one reason `consumer_explicit_commit_record_invalid`. An automatic commit row in C1 is evidence, not a fault.
+7. **What is published when the limit is exceeded and the client sees nothing?** Recommended: that finding, with the measured rate and the commit durations, and not "untested". When no report covers the calls, the result says that the throttle time is not known.
+8. **How is a throttle time recorded?** Recommended: a commit-statistics row for each statistics callback, for the `GroupCoordinator` handle only. The result says that the coordinator returned a throttle time, because heartbeats share that handle. It is available only when a report was built after the calls that matter.
+9. **Which record faults make a repeat invalid?** Recommended: the three under "Invalid run", with the one reason `consumer_explicit_commit_record_invalid`, except for the case in question 10. An automatic commit row in C1 is evidence, not a fault.
 10. **What if the last commit outlasts the pod's grace period?** Recommended: incomplete, reason `consumer_commit_unresolved_at_stop`, with the count published. Amendment 1 would call it invalid.
 11. **What if slow commits stop a repeat from finishing?** Recommended: size the load for 500 ms per commit, keep the existing incomplete reasons, and publish the commit evidence as diagnostics that support no verdict.
 12. **Is there a gate between the smoke and the full dispatch?** Recommended: yes. A smoke repeat of C1 must reach `above_limit` or `demand_above_limit` first.
 13. **Is the not-tested list right, and may the C09 row of "Folded into existing items" be narrowed to match?** Recommended: yes, as 3.2 (first consequence) and 3.7 state.
+14. **What is published about the last commit?** Recommended: for each partition the subject had processed from, how far it had processed, how far it had committed, and the difference. In C1, also the duration of the last commit, and a statement when it was not made while over the limit (20 or fewer commits in the 10 s before the stop). A repeat with no such partition is incomplete, reason `consumer_last_commit_unavailable`.
+15. **What must the load do?** Recommended: reach both members, give each loaded partition a commit before the stop, and leave the subject a backlog at the stop. Without the early commits, the other member can start at the end of a partition and the repeat stays incomplete.
+16. **Which reason does a repeat get when several make it incomplete?** Recommended: the order in "Order of incomplete reasons": the unfinished commit, then the existing reasons, then the rate, then the last commit.
 
 ## 12. Deferred work
 
-All of it belongs to the C09 plan (#1066), which waits for this pull request. None of it can be settled by prose, and none blocks this merge. Each item is on C09's verdict path and blocks approval of the C09 run plan or its full dispatch.
+All of it belongs to the C09 plan (#1066), which waits for this pull request. None of it can be settled by prose, and none blocks this merge. Each item, except the log format test, is on C09's verdict path and blocks approval of the C09 run plan or its full dispatch.
 
 | Work | Settled by | Evidence of completion |
 |---|---|---|
 | Worker, verifier, scenario, chart and workflow support for Amendment 4, with the field names of the new rows | C09 implementation | merged pull requests with their tests |
 | The commit rate a member reaches on one partition | C09 smoke, under its own approved plan | a C1 smoke repeat's rate state |
 | The load: few enough partitions, a commit on each before the stop, a backlog at the stop, 500 ms per commit | C09 plan, from the smoke | the plan's `Repeat timeline:` |
+| Whether the `AzureDiagnostics` log format names the partition and the consumer group of a lag row (authority 3, point 3). This decides H02, not C09, so it does not block C09's verdict | C09 smoke | the log rows, or a recorded gap |
 | Whether Event Hubs answers OffsetCommit at version 3 or later, so that a throttle time can exist | C09 smoke | the version in the client's debug log, or a recorded gap |
 
 ## 13. Stop rule
@@ -349,7 +368,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when a
 
 ## 14. Size estimate
 
-Estimate, from the scratch application of section 3 on 2026-12-28: `4 files changed, 58 insertions(+), 7 deletions(-)`.
+Estimate, from the scratch application of section 3 on 2026-12-28: `4 files changed, 60 insertions(+), 7 deletions(-)`.
 
 ## Reading list
 
@@ -376,6 +395,8 @@ section docs/adr/ADR-020.md lines 19-20
 section .github/CODEOWNERS lines 1-8
 section .github/workflows/dotnet-verification.yml lines 15-50
 section .github/workflows/dotnet-verification.yml lines 142-166
+section .github/workflows/dotnet-verification.yml lines 380-400
+section scripts/tests/test_review_reading.py lines 1315-1345
 section .github/workflows/docs-advisory.yml lines 1-23
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
 section scripts/adr-reading.py lines 173-200
