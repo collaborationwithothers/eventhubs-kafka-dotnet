@@ -373,7 +373,7 @@ change docs/adr/ADR-020.md
 change docs/adr/ADR-007.md
 change docs/blueprint.md
 section docs/adr/ADR-020.md line 29
-section docs/adr/ADR-007.md lines 1-19
+section docs/adr/ADR-007.md lines 1-18
 section docs/blueprint.md line 179
 section docs/adr/review-map.md heading Records
 section scripts/azure-cli-session/az lines 20-30
