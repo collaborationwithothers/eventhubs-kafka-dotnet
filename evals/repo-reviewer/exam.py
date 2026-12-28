@@ -4,7 +4,7 @@
 README.md in this folder gives the steps. The reviews and the grading are done by agents;
 this script does everything else:
 
-  exam.py prepare <run> --name <version> [--skill <file>] [--model <id>] [--effort <level>]
+  exam.py prepare <run> --name <version> [--skill <file>] [--model <id>] [--effort <level>] [--cases dotnet]
   exam.py check   <run>/<stage> <transcripts>   is each review valid?
   exam.py packets <run>/<stage> [--gaps]        write the texts for the graders
   exam.py lock    <run>/<stage>                 compare the two graders, fix the grades
@@ -20,8 +20,6 @@ if sys.version_info < (3, 12):
     sys.exit("exam: needs Python 3.12 or later")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARCHIVE = os.path.join(HERE, "reviewer-cases-v1.tar.xz")
-ARCHIVE_SHA256 = "922d50064d517583f4394f21709ba6538d57fbed6cb7cf47ed93d44cf6fbe46e"
 SEED = 1056
 REPEATS = 3
 PACKET_SIZE = 21  # cases for one grader at a time, as in the first score
@@ -37,6 +35,15 @@ OLD_CLEAN = {"changes": 4, "serious": 4, "p2": 24}
 # https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8143476467
 OLD_USE = {"minutes": 1.4, "new_input": 75125, "reread": 164588, "written": 9844}
 OLD_CLEAN_PRS = {460, 557, 656, 892}
+
+# The sets of cases. `missed` is None while the old version has no result on the set.
+# To record one: the finding numbers it missed, its catches at P0 or P1, and its means per review.
+SETS = {
+    "first": {"folder": "reviewer-cases-v1", "sha256": "922d50064d517583f4394f21709ba6538d57fbed6cb7cf47ed93d44cf6fbe46e",
+              "missed": OLD_MISSED, "serious": OLD_SERIOUS, "use": OLD_USE, "clean": OLD_CLEAN},
+    "dotnet": {"folder": "reviewer-dotnet-cases-v1", "sha256": "075eaa1795e2660b0cad75188c65c77af985d7b51d8e9bc7afd7523d733be1d0",
+               "missed": None, "serious": None, "use": None, "clean": None},  # it holds no clean changes
+}
 
 DESIGN = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/main/evals/repo-reviewer/eval-design.md"
 BY_HAND = "command to read by hand: "
@@ -98,6 +105,11 @@ def exists(*path):
     return os.path.exists(os.path.join(*path))
 
 
+def cases_of(run):
+    """The set that this run uses. A run prepared before there were two sets does not name it."""
+    return SETS[load(run, "versions.json")["new"].get("cases", "first")]
+
+
 # ---------------------------------------------------------------- prepare and again
 
 def seal(run, stage, jobs):
@@ -139,39 +151,46 @@ def committed(path):
     return git("rev-parse", "HEAD")
 
 
-def prepare(run, name, skill, model, effort):
+def prepare(run, name, skill, model, effort, cases="first"):
+    facts = SETS[cases]
     if exists(run):
         stop(f"{run} exists; give a new folder")
     repository = os.path.dirname(os.path.dirname(HERE))
     if os.path.commonpath([os.path.realpath(run), os.path.realpath(repository)]) == os.path.realpath(repository):
         stop("the run folder must be outside the repository, or a reviewer could read the answers")
-    with open(ARCHIVE, "rb") as f:
-        if hashlib.sha256(f.read()).hexdigest() != ARCHIVE_SHA256:
+    if facts["missed"] is None and (skill or (model, effort) != (OLD["model"], OLD["effort"])):
+        stop("the old version has no result on these cases yet; run it first, with no --skill, --model or --effort")
+    archive = os.path.join(HERE, facts["folder"] + ".tar.xz")
+    with open(archive, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != facts["sha256"]:
             stop("the archive is not version 1 of the case set")
     new_skill = read(skill) if skill else None
     if new_skill is not None and not 0 < len(new_skill) < 60000:
         stop("the skill must hold text that one read can return (under 60,000 characters)")
     commit = committed(skill) if skill else None
     os.makedirs(run)
-    with tarfile.open(ARCHIVE) as tar:
+    with tarfile.open(archive) as tar:
         tar.extractall(run, filter="data")
-    os.rename(os.path.join(run, "reviewer-cases-v1"), os.path.join(run, "set"))
+    os.rename(os.path.join(run, facts["folder"]), os.path.join(run, "set"))
     if new_skill is not None:
         write(new_skill, run, "skill.md")
-    write({"old": OLD, "new": {"name": name, "model": model, "effort": effort, "commit": commit,
+    write({"old": OLD, "new": {"name": name, "model": model, "effort": effort, "commit": commit, "cases": cases,
                                "skill": hashlib.sha256(new_skill.encode()).hexdigest() if new_skill is not None else None}}, run, "versions.json")
     seal(run, "one", [("new", case, 1) for case in load(run, "set", "answers.json")])
 
 
 def differences(run):
     """Cases whose single run differs from the old version, and cases with no valid run."""
+    missed = cases_of(run)["missed"]
+    if missed is None:
+        stop("the old version has no result on these cases yet, so there is nothing to compare with")
     key, grades = load(run, "set", "answers.json"), by_case(os.path.join(run, "one"))
     lost, gained, gaps = [], [], []
     for case, answer in key.items():
         if answer["group"] != "mistake":
             continue
         result = grades.get(("new", case), [])
-        old = answer["finding"] not in OLD_MISSED
+        old = answer["finding"] not in missed
         if not result:
             gaps.append(case)
         elif result[0]["caught"] != old:
@@ -478,13 +497,55 @@ def by_case(stage):
 
 # ---------------------------------------------------------------- page
 
+def first_score(run):
+    """The page for a set on which the old version had no result: what it caught, and what SETS needs."""
+    key, one = load(run, "set", "answers.json"), os.path.join(run, "one")
+    grades = {case: g[0] for (_, case), g in by_case(one).items()}
+    reviews = [review for review in load(one, "valid.json").values() if review["valid"]]
+    number = lambda case: key[case]["finding"]
+    missed = sorted((case for case, grade in grades.items() if not grade["caught"]), key=number)
+    gaps = sorted(set(key) - set(grades), key=number)
+    serious = sum(g["caught"] and g["severity"] in ("P0", "P1") for g in grades.values())
+    out = [f"# First score: {load(run, 'versions.json')['new']['name']}", "",
+           f"**It caught {len(grades) - len(missed)} of {len(grades)} past mistakes, {serious} of them at P0 or P1.**" if grades
+           else "**This exam has no result: no review was valid.**", "",
+           "This is one run, and one run moves through luck.", ""]
+    for kind in sorted({answer["kind"] for answer in key.values()}):
+        mine = [case for case in grades if key[case]["kind"] == kind]
+        out.append(f"- {kind}: {sum(grades[case]['caught'] for case in mine)} of {len(mine)}")
+    out += ["", "## Missed", "", *(say(key[case]) for case in missed)]
+    if gaps:
+        out += ["", "## Gaps", "", *(say(key[case]) for case in gaps)]
+    by_hand = sum(review["by_hand"] for review in reviews)
+    out += ["", f"{by_hand} reviews were accepted after their commands were read by hand."]
+    use = {what: round(statistics.mean(review[what] for review in reviews), 1 if what == "minutes" else None) for what in OLD_USE} if reviews else None
+    out += ["", "## For `SETS` in exam.py", ""]
+    out += ["Not usable: some cases have no valid review."] if gaps else [f"`missed`: {set(map(number, missed)) or 'set()'}, `serious`: {serious}, `use`: {use}"]
+    publish(out, run)
+
+
+def say(answer):
+    return (f"- `{answer['path']}` (pull request {answer['pr']}, finding {answer['finding']}): "
+            + re.sub(r"\s+", " ", re.sub(r"<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*", "", answer["text"])).strip()[:200])
+
+
+def publish(lines, run):
+    """Write the page. It is posted on an issue, where a mention copied from an old finding would call someone."""
+    text = "\n".join(lines).replace("@", "(at)") + "\n"
+    write(text, run, "page.md")
+    print(text)
+
+
 def page(run):
+    facts = cases_of(run)
+    if facts["missed"] is None:
+        first_score(run)
+        return
     key, versions, one = load(run, "set", "answers.json"), load(run, "versions.json"), os.path.join(run, "one")
     lost, gained, gaps = differences(run)
     grades = [g[0] for (version, _), g in by_case(one).items()]
     total = sum(answer["group"] == "mistake" for answer in key.values())
-    say = lambda case: (f"- `{key[case]['path']}` (pull request {key[case]['pr']}, finding {key[case]['finding']}): "
-                        + re.sub(r"\s+", " ", re.sub(r"<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*", "", key[case]["text"])).strip()[:200])
+    tell = lambda case: say(key[case])
     confirmed = {"loss": [], "gain": [], "luck": [], "gap": []}
     if lost + gained:
         if not exists(run, "again", "locked.json"):
@@ -497,7 +558,9 @@ def page(run):
             confirmed[kind].append(case)
     losses = len(confirmed["loss"])
     unfinished = gaps + confirmed["gap"]
-    if losses >= 3:
+    if not facts["clean"]:
+        verdict = f"{losses} confirmed losses. No estimate says how often luck alone gives that on these cases." if losses else "No loss is confirmed. A small drop is still possible."
+    elif losses >= 3:
         verdict = "Something probably broke. An unchanged reviewer shows 3 or more confirmed losses about 2% of the time (estimate)."
     elif losses:
         verdict = "This may be luck. An unchanged reviewer shows at least one confirmed loss 46% of the time (estimate). Read the cases below before deciding."
@@ -518,38 +581,37 @@ def page(run):
     out = [f"# Exam result: {new['name']}", "", f"**{verdict}**", "",
            f"New version: `{new['model']}`, effort {new['effort']}, " + (f"review skill changed, SHA-256 `{new['skill'][:12]}` at commit `{new['commit'][:12]}`." if new["skill"] else "same review skill.")
            + f" Compared with {versions['old']['name']}: `{versions['old']['model']}`, effort {versions['old']['effort']}.", "",
-           f"The percentages are estimates of 2026-12-27, from a simulation that assumes how easy each case is ([design]({DESIGN})).", "",
+           *([f"The percentages are estimates of 2026-12-27, from a simulation that assumes how easy each case is ([design]({DESIGN})).", ""] if facts["clean"] else []),
            "| | Old | New |", "|---|---|---|",
-           f"| Past mistakes caught, one run each | {total - len(OLD_MISSED)} of {total} | {sum(g['caught'] for g in grades)} of {total - len(gaps)} |",
-           f"| Of these, reported at P0 or P1 | {OLD_SERIOUS} | {sum(g['caught'] and g['severity'] in ('P0', 'P1') for g in grades)} |",
-           f"| Clean changes with a P0 or P1 finding | {OLD_CLEAN['changes']} of 20 | {len(noisy)} of {counts['clean']} |",
-           f"| P0 or P1 findings on clean changes | {OLD_CLEAN['serious']} | {len(verdicts)} |",
-           f"| P2 findings on clean changes | {OLD_CLEAN['p2']} | {counts['p2']} |", "",
-           "One run moves by several cases through luck: the old version caught 41 and then 36 with nothing changed. Decide on the confirmed cases.", ""]
+           f"| Past mistakes caught, one run each | {total - len(facts['missed'])} of {total} | {sum(g['caught'] for g in grades)} of {total - len(gaps)} |",
+           f"| Of these, reported at P0 or P1 | {facts['serious']} | {sum(g['caught'] and g['severity'] in ('P0', 'P1') for g in grades)} |"]
+    if facts["clean"]:
+        out += [f"| Clean changes with a P0 or P1 finding | {facts['clean']['changes']} of 20 | {len(noisy)} of {counts['clean']} |",
+                f"| P0 or P1 findings on clean changes | {facts['clean']['serious']} | {len(verdicts)} |",
+                f"| P2 findings on clean changes | {facts['clean']['p2']} | {counts['p2']} |"]
+    out += ["", "One run moves by several cases through luck: on the first set, the old version caught 41 and then 36 with nothing changed. Decide on the confirmed cases.", ""]
     for kind, title in (("loss", "Confirmed losses"), ("gain", "Confirmed gains")):
-        out += [f"## {title}: {len(confirmed[kind])}", "", *map(say, confirmed[kind]), *([""] if confirmed[kind] else [])]
-    out += [f"{len(lost)} cases were lost and {len(gained)} gained in the single run. {len(confirmed['luck'])} of these were not confirmed by the repeats.", "",
-            "## Serious findings on clean changes", "",
-            f"Real and serious: {tally['real_serious']}. Real but minor: {tally['real_minor']}. False: {tally['false']}. "
-            f"For Hari to settle: {tally['split'] + tally['unclear']}.", ""]
+        out += [f"## {title}: {len(confirmed[kind])}", "", *map(tell, confirmed[kind]), *([""] if confirmed[kind] else [])]
+    out += [f"{len(lost)} cases were lost and {len(gained)} gained in the single run. {len(confirmed['luck'])} of these were not confirmed by the repeats.", ""]
+    if facts["clean"]:
+        out += ["## Serious findings on clean changes", "",
+                f"Real and serious: {tally['real_serious']}. Real but minor: {tally['real_minor']}. False: {tally['false']}. "
+                f"For Hari to settle: {tally['split'] + tally['unclear']}.", ""]
     for label, value in verdicts.items():
         number = key[plan[labels[label]["review"]]["case"]]["pr"]
         seen = " The old version also raised a serious finding on this change." if number in OLD_CLEAN_PRS else ""
         out.append(f"- **{value.replace('_', ' ')}**, pull request {number}:{seen} " + re.sub(r"\s+", " ", labels[label]["text"])[:300])
     if unfinished:
-        out += ["", "## Gaps", "", *map(say, unfinished)]
-    if counts["clean"] < 20:
+        out += ["", "## Gaps", "", *map(tell, unfinished)]
+    if facts["clean"] and counts["clean"] < 20:
         out += ["", f"{20 - counts['clean']} clean changes have no valid review."]
     out += ["", "## Use per review", "", "Every case once. The repeats and the grading are not in it.", "", "| Mean | Old | New |", "|---|---|---|"]
     for what, title in (("minutes", "Minutes"), ("new_input", "Input tokens read for the first time"),
                         ("reread", "Input tokens read again from the cache"), ("written", "Tokens written")):
         digits = 1 if what == "minutes" else 0
-        out.append(f"| {title} | {OLD_USE[what]:,.{digits}f} | {mean(what, digits)} |")
+        out.append(f"| {title} | {facts['use'][what]:,.{digits}f} | {mean(what, digits)} |")
     out += ["", f"{by_hand} reviews were accepted after their commands were read by hand."]
-    # The page is posted on an issue. A mention copied from an old finding would call someone.
-    text = "\n".join(out).replace("@", "(at)") + "\n"
-    write(text, run, "page.md")
-    print(text)
+    publish(out, run)
 
 
 def main():
@@ -562,12 +624,13 @@ def main():
     sub["prepare"].add_argument("--skill")
     sub["prepare"].add_argument("--model", default=OLD["model"])
     sub["prepare"].add_argument("--effort", default=OLD["effort"])
+    sub["prepare"].add_argument("--cases", choices=list(SETS), default="first")
     sub["check"].add_argument("transcripts")
     sub["packets"].add_argument("--gaps", action="store_true")
     given = parser.parse_args()
     folder = os.path.abspath(given.folder)
     if given.command == "prepare":
-        prepare(folder, given.name, given.skill, given.model, given.effort)
+        prepare(folder, given.name, given.skill, given.model, given.effort, given.cases)
     elif given.command == "check":
         sys.exit(not check(folder, os.path.abspath(given.transcripts)))
     elif given.command == "packets":
