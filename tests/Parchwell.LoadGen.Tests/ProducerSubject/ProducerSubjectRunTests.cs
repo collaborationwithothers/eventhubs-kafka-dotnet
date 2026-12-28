@@ -318,5 +318,60 @@ public sealed class ProducerSubjectRunTests : IDisposable
         Assert.Equal("1", record.GetProperty("gc_environment").Text("DOTNET_gcServer"));
         Assert.Equal(["queue.buffering.max.kbytes"], record.GetProperty("effective_settings").EnumerateObject().Select(property => property.Name));
     }
+
+    // Issue #1051 (R2): prepared is already written to the journal before Produce is called, and accepted is not.
+    [Fact]
+    public void Given_ThreeMessages_When_ProduceIsCalled_Then_PreparedIsAlreadyInTheJournalBeforeAccepted()
+    {
+        var seen = new List<string[]>();
+        (int exit, _) = Execute(arrange: fake => fake.OnProduce = _ => seen.Add(MainKinds()));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(3, seen.Count);
+        Assert.Equal(["registration", "window_start", "prepared 0"], seen[0]);
+        Assert.Equal(["registration", "window_start", "prepared 0", "accepted 0", "prepared 1"], seen[1]);
+        Assert.Equal(["registration", "window_start", "prepared 0", "accepted 0", "prepared 1", "accepted 1", "prepared 2"], seen[2]);
+    }
+
+    // Issue #1051 (R3): a journal writer failure on a background thread ends the run with an error and writes no producer_end.
+    [Theory]
+    [InlineData("sampler")]
+    [InlineData("delivery")]
+    public void Given_ABackgroundWriterFails_When_Run_Then_RunThrowsWriterFailedAndWritesNoProducerEnd(string failingWriter)
+    {
+        ProducerSubjectOptions options = ProducerSubjectFixture.Options();
+        using var faulted = new ManualResetEventSlim();
+        using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, _ => { },
+            beforeLock: (writer, _) =>
+            {
+                if (writer == failingWriter)
+                {
+                    faulted.Set();
+                    throw new IOException("synthetic_writer_failure");
+                }
+            });
+        (IProducer<byte[], byte[]> client, FakeProducer producer) = FakeProducer.Create(clock);
+        bool delivered = false;
+        var run = new ProducerSubjectRun(options, Load(), journal, new ProducerSubjectCgroup(directory), clock, wait =>
+        {
+            clock.Advance(wait);
+            if (failingWriter == "delivery" && !delivered && producer.Calls.Count >= 1)
+            {
+                delivered = true;
+                producer.Deliver(0);
+            }
+            if (failingWriter == "sampler")
+                Assert.True(faulted.Wait(TimeSpan.FromSeconds(30)));
+        });
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() =>
+            run.Execute(_ => client, json => json.WriteString("run_id", options.RunId), clock.GetTimestamp()));
+
+        Assert.Equal("k03_producer_subject_writer_failed", failure.Message);
+        IOException inner = Assert.IsType<IOException>(failure.InnerException);
+        Assert.Equal("synthetic_writer_failure", inner.Message);
+        Assert.True(producer.Disposed);
+        Assert.DoesNotContain("producer_end", MainKinds());
+    }
 }
 #pragma warning restore CA1707

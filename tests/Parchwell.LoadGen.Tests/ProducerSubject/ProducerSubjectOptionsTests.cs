@@ -169,5 +169,18 @@ public sealed class ProducerSubjectOptionsTests
 
         Assert.Equal("k03_producer_subject_configuration_invalid:" + prefix + "Anything", failure.Message);
     }
+
+    // Issue #1051 (R4): a valid environment for the other role is refused specifically as Role.
+    [Theory]
+    [InlineData("publisher", "producer")]
+    [InlineData("producer", "publisher")]
+    public void Given_ValidSettingsForTheOtherRole_When_Read_Then_RefusedAsRole(string environmentRole, string commandRole)
+    {
+        Dictionary<string, string> environment = ProducerSubjectFixture.Environment(environmentRole);
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => ProducerSubjectOptions.Read(environment, commandRole));
+
+        Assert.Equal(Failure + "Role", failure.Message);
+    }
 }
 #pragma warning restore CA1707

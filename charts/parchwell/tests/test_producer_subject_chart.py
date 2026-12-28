@@ -288,6 +288,10 @@ def refusals():
     values = case()
     values['runtime']['bounds']['producer_subject']['RatePerSecond'] = 201
     yield values
+    values = deepcopy(FIXTURE)
+    values['runtime']['bounds'] = deepcopy(DEFAULTS)
+    values['runtime']['producer_subject'] = {'memory_limit_mib': 512, 'stall_mode': 'after_warmup'}
+    yield values
 
 
 def main():

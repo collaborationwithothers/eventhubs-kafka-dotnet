@@ -1617,6 +1617,33 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // Issue #1051 (R5): absolute_a must match its rows even when resolutions equals absolute_a.
+    [Theory]
+    [InlineData(57)]
+    [InlineData(59)]
+    public async Task Given_AK04BlockWhoseAbsoluteAAndResolutionsDifferFromTheRows_When_Judged_Then_J3FailsForThatSlot(int total)
+    {
+        (_, JsonNode candidate) = await JudgeK04("C1", block =>
+        {
+            JsonObject dns = block["k04"]!["subject"]!["dns"]!.AsObject();
+            dns["absolute_a"] = total;
+            dns["resolutions"] = total;
+        });
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    // Issue #1051 (R6): consumer_errors rejects any key beyond rows, fatal_rows, and codes.
+    [Theory]
+    [InlineData("subject")]
+    [InlineData("witness")]
+    public async Task Given_AK04ConsumerErrorsWithAnExtraKey_When_Judged_Then_J3FailsForThatSlot(string member)
+    {
+        (_, JsonNode candidate) = await JudgeK04("C1", block => block["k04"]![member]!["consumer_errors"]!["extra"] = 1);
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     // R4-5
     [Theory]
     [InlineData("C0", C14ZombieObject, C14ZombieErrors)]
