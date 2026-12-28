@@ -104,6 +104,9 @@ internal static class ConsumerPlanValidation
     /// <summary>True for the scenario whose members' records hold <c>pause</c>, <c>connections</c> and <c>window_ended</c> rows and whose verify run is given the DNS query counts: K04.</summary>
     internal static bool IsDnsScenario(string? scenario) => scenario == "K04";
 
+    /// <summary>True for the scenario whose records hold timed explicit commit rows, <c>commit_statistics</c> rows and <c>consumer_error</c> rows: C09.</summary>
+    internal static bool IsCommitRecordScenario(string? scenario) => scenario == "C09";
+
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
     internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C07" or "C02";
 

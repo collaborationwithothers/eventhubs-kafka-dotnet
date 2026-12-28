@@ -29,7 +29,9 @@ internal sealed record ConsumerRow(string Kind, string InstanceId, long RowSeque
     long? RebalanceCount = null, string? RebalanceReason = null,
     long? MemoryCurrent = null, long? MemoryPeak = null, long? MemoryEventsMax = null, long? MemoryEventsOom = null, long? MemoryEventsOomKill = null,
     long? GcTotalMemoryBytes = null, long? GcHeapSizeBytes = null, long? GcCommittedBytes = null,
-    int PauseNumber = 0, IReadOnlyList<ConsumerBrokerStats>? Brokers = null);
+    int PauseNumber = 0, IReadOnlyList<ConsumerBrokerStats>? Brokers = null,
+    DateTimeOffset? CommitStartedUtc = null, DateTimeOffset? CommitEndedUtc = null,
+    long? ReportTime = null, long? OffsetCommitRequests = null, long? ThrottleMaxMs = null, long? ThrottleCount = null);
 /// <summary>One broker handle of a K04 member's <c>connections</c> row: the librdkafka statistics fields, each null when the statistics lacked it (plan k04-dns-smoke 3A.5).</summary>
 internal sealed record ConsumerBrokerStats(string? Source, long? NodeId, string? State, long? Connects, long? Disconnects, long? TxIdleUs, long? RxIdleUs);
 internal sealed record ConsumerStartSnapshot(string GroupId, DateTimeOffset FirstReadStartedUtc,
