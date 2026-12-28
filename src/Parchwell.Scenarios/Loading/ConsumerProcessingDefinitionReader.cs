@@ -37,6 +37,8 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K03C0SubjectMemoryLimitMib = 4096;
     private const int K03C1SubjectMemoryLimitMib = 192;
     private const int K04WindowMs = 480000;
+    private const int C09WindowMs = 480000;
+    private const string C09DebugContexts = "feature";
     private const int K04PauseCount = 5;
     private const int K04PauseEveryMs = 60000;
     private const int K04PauseDurationMs = 20000;
@@ -44,7 +46,7 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses), and C09 (commit mode, commit statistics and debug contexts).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
@@ -54,8 +56,9 @@ internal static class ConsumerProcessingDefinitionReader
         var isCpuItem = definition.Id == "K02";
         var isMemoryItem = definition.Id == "K03";
         var isConnectionItem = definition.Id == "K04";
+        var isCommitItem = definition.Id == "C09";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || isMemoryItem || isConnectionItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || isMemoryItem || isConnectionItem || isCommitItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -79,7 +82,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : isMemoryItem ? K03WindowMs : isConnectionItem ? K04WindowMs : WindowMs;
+        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : isMemoryItem ? K03WindowMs : isConnectionItem ? K04WindowMs : isCommitItem ? C09WindowMs : WindowMs;
         if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
@@ -105,6 +108,8 @@ internal static class ConsumerProcessingDefinitionReader
         var subjectMemoryLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var recordsConnections = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         var idlePauses = ImmutableDictionary.CreateBuilder<string, ConsumerIdlePauseDeclaration>(StringComparer.Ordinal);
+        var commitModes = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        var recordsCommitStatistics = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -148,6 +153,11 @@ internal static class ConsumerProcessingDefinitionReader
                 ReadConnectionEntry(validation, id, entry, path, recordsConnections, idlePauses);
                 continue;
             }
+            if (isCommitItem)
+            {
+                ReadCommitEntry(validation, id, entry, path, commitModes, recordsCommitStatistics, debugContexts);
+                continue;
+            }
             if (isStaticItem)
             {
                 ReadStaticEntry(validation, id, entry, path, stops, subjectInstances, staticMemberships, debugContexts);
@@ -177,7 +187,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_experiment", "Repeats, faults, gate, roles, measures and overrides must equal the fixed experiment.");
         return new ConsumerProcessingDefinition(windowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
         {
-            EveryMemberSettings = definition.Id is "C02" or "C07",
+            EveryMemberSettings = definition.Id is "C02" or "C07" or "C09",
             Stops = stops.ToImmutable(),
             Overlaps = overlaps.ToImmutable(),
             SubjectInstances = subjectInstances.ToImmutable(),
@@ -190,7 +200,9 @@ internal static class ConsumerProcessingDefinitionReader
             SubjectCpuLimitsMillicores = subjectCpuLimits.ToImmutable(),
             SubjectMemoryLimitsMib = subjectMemoryLimits.ToImmutable(),
             RecordsConnections = recordsConnections.ToImmutable(),
-            IdlePauses = idlePauses.ToImmutable()
+            IdlePauses = idlePauses.ToImmutable(),
+            CommitModes = commitModes.ToImmutable(),
+            RecordsCommitStatistics = recordsCommitStatistics.ToImmutable()
         };
     }
 
@@ -228,6 +240,7 @@ internal static class ConsumerProcessingDefinitionReader
         ("C02", "C1") => ["EnrichmentConsumer:heartbeat.interval.ms=10000"],
         ("C07", "C1") => ["EnrichmentConsumer:partition.assignment.strategy=cooperative-sticky"],
         ("C14", "C1") => ["EnrichmentConsumer:session.timeout.ms=120000"],
+        ("C09", "C1") => ["EnrichmentConsumer:enable.auto.commit=false"],
         ("K04", "C0") => ["EnrichmentConsumer:connections.max.idle.ms=10000"],
         ("K04", "C1") => ["EnrichmentConsumer:broker.address.ttl=0", "EnrichmentConsumer:connections.max.idle.ms=10000"],
         _ => []
@@ -368,6 +381,31 @@ internal static class ConsumerProcessingDefinitionReader
             if (node.Value != expected.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 validation.Error(node, path + ".idle_pauses." + key, "consumer_processing_literal", $"The idle pause {key} must be {expected}.");
         }
+    }
+
+    // C09: an entry holds exactly commit_mode, record_commit_statistics and debug (plan c09-commit-smoke 3A.4). The expected values are constants of the reader keyed by configuration ID, not read from the entry they judge.
+    private static void ReadCommitEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, string>.Builder commitModes,
+        ImmutableHashSet<string>.Builder recordsCommitStatistics, ImmutableDictionary<string, string>.Builder debugContexts)
+    {
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 3 ||
+            !entryMap.Fields.TryGetValue("commit_mode", out var modeNode) || modeNode is not ScalarNode mode || IsNonString(mode) ||
+            !entryMap.Fields.TryGetValue("record_commit_statistics", out var recordNode) ||
+            recordNode is not ScalarNode { IsPlain: true, Value: "true" or "True" or "TRUE" or "false" or "False" or "FALSE" } record ||
+            !entryMap.Fields.TryGetValue("debug", out var debugNode) || debugNode is not ScalarNode debug || IsNonString(debug))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the commit_mode and debug fields, strings, and record_commit_statistics, a boolean.");
+            return;
+        }
+        var expectedMode = id == "C0" ? "auto" : "explicit";
+        if (!StringComparer.Ordinal.Equals(mode.Value, expectedMode))
+            validation.Error(modeNode, path + ".commit_mode", "consumer_processing_literal", $"The commit mode must be {expectedMode}.");
+        if (record.Value != "true")
+            validation.Error(recordNode, path + ".record_commit_statistics", "consumer_processing_literal", "The record_commit_statistics declaration must be true.");
+        if (!StringComparer.Ordinal.Equals(debug.Value, C09DebugContexts))
+            validation.Error(debugNode, path + ".debug", "consumer_processing_literal", "The debug contexts must be feature.");
+        commitModes[id] = expectedMode;
+        recordsCommitStatistics.Add(id);
+        debugContexts[id] = C09DebugContexts;
     }
 
     private static bool TryPlainInteger(MapNode map, string key, out ScalarNode scalar)

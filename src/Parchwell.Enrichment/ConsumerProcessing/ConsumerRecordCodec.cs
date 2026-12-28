@@ -271,6 +271,71 @@ internal static class ConsumerRecordCodec
         event_utc = Time(time)
     });
 
+    // One Commit(ConsumeResult) call of a C09 member (ADR-022 Amendment 4, "Explicit commit" and "Failed commit"). Without a failure the submitted entry is
+    // reported back with error code 0; a TopicPartitionOffsetException gives its own results; any other KafkaException gives the request's error and no offsets.
+    public static byte[] ExplicitCommit(string instanceId, long rowSequence, TopicPartitionOffset submitted, KafkaException? failure,
+        DateTimeOffset started, DateTimeOffset ended, DateTimeOffset time)
+    {
+        TopicPartitionOffsetException? partition = failure as TopicPartitionOffsetException;
+        Error? request = partition is null ? failure?.Error : null;
+        IEnumerable<(string Topic, int Partition, long Offset, int ErrorCode)> offsets =
+            partition is not null ? partition.Results.Select(result => (result.Topic, result.Partition.Value, result.Offset.Value, (int)result.Error.Code))
+            : request is not null ? []
+            : [(submitted.Topic, submitted.Partition.Value, submitted.Offset.Value, (int)ErrorCode.NoError)];
+        return Line(new
+        {
+            schema_version = 1, kind = "commit", instance_id = instanceId, row_sequence = rowSequence,
+            source = "explicit", outcome = partition is not null ? "partition_exception" : request is not null ? "request_exception" : "returned",
+            error_code = request is null ? 0 : (int)request.Code, error_reason = request is null ? null : CutReason(request.Reason),
+            submitted = new { topic = submitted.Topic, partition = submitted.Partition.Value, offset = submitted.Offset.Value },
+            offsets = offsets.OrderBy(entry => entry.Topic, StringComparer.Ordinal).ThenBy(entry => entry.Partition)
+                .Select(entry => new { topic = entry.Topic, partition = entry.Partition, offset = entry.Offset, error_code = entry.ErrorCode }).ToArray(),
+            commit_started_utc = Time(started), commit_ended_utc = Time(ended), event_utc = Time(time)
+        });
+    }
+
+    // One librdkafka statistics callback of a C09 member (ADR-022 Amendment 4, "Commit-statistics rows"): the report's time and, from the GroupCoordinator broker entry,
+    // the OffsetCommit request count and the throttle time. Without that entry the last three are null. The row never holds a broker or host name.
+    public static byte[] CommitStatistics(string instanceId, long rowSequence, string raw, DateTimeOffset time)
+    {
+        long? reportTime = null, requests = null, throttleMax = null, throttleCount = null;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(raw);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                reportTime = Integer(document.RootElement, "time");
+                if (document.RootElement.TryGetProperty("brokers", out JsonElement brokers) && brokers.ValueKind == JsonValueKind.Object)
+                {
+                    JsonElement coordinator = brokers.EnumerateObject().Select(entry => entry.Value)
+                        .FirstOrDefault(broker => broker.ValueKind == JsonValueKind.Object && broker.TryGetProperty("name", out JsonElement name) &&
+                            name.ValueKind == JsonValueKind.String && name.ValueEquals("GroupCoordinator"));
+                    if (coordinator.ValueKind == JsonValueKind.Object)
+                    {
+                        if (coordinator.TryGetProperty("req", out JsonElement req) && req.ValueKind == JsonValueKind.Object) requests = Integer(req, "OffsetCommit");
+                        if (coordinator.TryGetProperty("throttle", out JsonElement throttle) && throttle.ValueKind == JsonValueKind.Object)
+                        {
+                            throttleMax = Integer(throttle, "max");
+                            throttleCount = Integer(throttle, "cnt");
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+        {
+            reportTime = requests = throttleMax = throttleCount = null;
+        }
+        return Line(new
+        {
+            schema_version = 1, kind = "commit_statistics", instance_id = instanceId, row_sequence = rowSequence,
+            report_time = reportTime, offset_commit_requests = requests, throttle_max_ms = throttleMax, throttle_count = throttleCount, event_utc = Time(time)
+        });
+
+        static long? Integer(JsonElement parent, string name) =>
+            parent.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+    }
+
     public static byte[] KillIntent(string instanceId, long rowSequence, int partition, long offset, DateTimeOffset time) => Line(new
     {
         schema_version = 1, kind = "kill_intent", instance_id = instanceId, row_sequence = rowSequence,

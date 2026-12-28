@@ -26,6 +26,7 @@ public sealed class EnrichmentScenarioPackagingTests
     [InlineData("K02")]
     [InlineData("K03")]
     [InlineData("K04")]
+    [InlineData("C09")]
     public void Given_EnrichmentProject_When_ContentIsRead_Then_EveryConsumerScenarioIsPublished(string scenario)
     {
         XElement project = XDocument.Load(Path.Combine(RepositoryRoot, "src/Parchwell.Enrichment/Parchwell.Enrichment.csproj")).Root!;

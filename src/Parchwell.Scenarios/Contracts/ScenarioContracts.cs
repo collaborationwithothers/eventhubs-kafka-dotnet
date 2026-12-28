@@ -169,13 +169,13 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14, K02, K03 or K04, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14, K02, K03, K04 or C09, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18, C02, C07, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
 /// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07 and C06 and is empty for C03, C10, C01 and C04;
 /// <c>SubjectInstances</c> holds the count of C06, C07, C04 and C14 (C1 only) for each configuration; <c>Overlaps</c> holds the overlap of each configuration of C07 and of C14's C1; <c>StaticMemberships</c> holds C06's C1 entry and C14's C1 entry;
 /// <c>Zombies</c> holds the configuration IDs that name a zombie member, C14's C0 only;
-/// <c>DebugContexts</c> holds the librdkafka debug contexts of C06 and C04 for each configuration, applied to every member. <c>StaticMemberships</c> is empty for C04 as well. <c>StaticMemberships</c>, <c>DebugContexts</c> and <c>Overlaps</c>
+/// <c>DebugContexts</c> holds the librdkafka debug contexts of C06, C04 and C09 for each configuration, applied to every member. <c>StaticMemberships</c> is empty for C04 as well. <c>StaticMemberships</c>, <c>DebugContexts</c> and <c>Overlaps</c>
 /// are empty for C03, C10, C01, C18 and C02, <c>StaticMemberships</c> and <c>DebugContexts</c> are empty for C07, and <c>DebugContexts</c> is empty for C14.
 /// </summary>
 public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDeadlineMs, ImmutableDictionary<string, ConsumerSlowMessageDeclaration> Configurations,
@@ -208,7 +208,13 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     /// <summary>The pauses the subject of each configuration makes so that its broker connections go idle (plan k04-run 3A.2). Holds K04's C0 and C1 and is empty for every other item. The witness never pauses.</summary>
     public ImmutableDictionary<string, ConsumerIdlePauseDeclaration> IdlePauses { get; init; } = ImmutableDictionary<string, ConsumerIdlePauseDeclaration>.Empty;
 
-    /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
+    /// <summary>How the members of a configuration commit offsets: <c>auto</c> or <c>explicit</c> (ADR-022 Amendment 4, "Explicit commit"). Holds C09's C0 and C1 and is empty for every other item.</summary>
+    public ImmutableDictionary<string, string> CommitModes { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>The IDs of the configurations whose members record offset commit statistics (ADR-022 Amendment 4, "Commit-statistics rows"). Holds C09's C0 and C1 and is empty for every other item.</summary>
+    public ImmutableHashSet<string> RecordsCommitStatistics { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// <summary>True for C02, C07 and C09: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (for C02 and C07, ADR-022 Amendment 2, "Group settings"; for C09, Amendment 4, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }
 
     /// <summary>The overlap of each configuration of C07: how long after the start line the workflow starts the second subject instance while the first runs (ADR-022 Amendment 2, "Overlap"). Empty for every other item.</summary>
@@ -263,11 +269,14 @@ public sealed record LoadStage(string Id, int OfferedAttemptsPerSecond, int Dura
 /// The seed, tenant weights, burst size and payload sizes make the input reproducible, and the stages
 /// fix the offered load in advance (ADR-008). Payload keys are the five document lifecycle events in
 /// docs/blueprint.md section 2, "Workload". The values are synthetic planning inputs, not measurements.
+/// <c>TargetPartitions</c>, when the profile declares it, lists in file order the partitions the load generator sends to;
+/// when null, the client's partitioner chooses.
 /// </remarks>
 public sealed record WorkloadProfile(int SchemaVersion, string Id, int Seed,
     ImmutableArray<TenantWeight> Tenants, int DocumentsPerBurst,
     ImmutableDictionary<string, ImmutableArray<PayloadBucket>> Payloads,
-    ImmutableArray<LoadStage> Stages, SourceLocation Source, ConsumerProfile? Consumer = null);
+    ImmutableArray<LoadStage> Stages, SourceLocation Source, ConsumerProfile? Consumer = null,
+    ImmutableArray<int>? TargetPartitions = null);
 
 /// <summary>The optional consumer section of a workload profile: how long a consumer takes to process each message, in milliseconds.</summary>
 public sealed record ConsumerProfile(int ProcessingDelayMs);
