@@ -371,11 +371,11 @@ public sealed class C09JudgementTests
 
     // An invalid record without a stop row: C09's own reasons read that row, so they must not run.
     [Fact]
-    public void Given_ASubjectWithAReceiptAndNoRows_When_Judged_Then_TheRepeatIsInvalid()
+    public void Given_AStopReceiptWithoutAStopRow_When_Judged_Then_TheRepeatIsInvalid()
     {
-        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
-        request = F.SetMember(request, Subject, member => member with { Rows = [], RecordInvalid = true });
-        Assert.Contains("consumer_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small("C0");
+        request = Rows(request, Subject, rows => rows.RemoveAll(r => r.Kind == "stop_observed"));
+        Assert.Contains("consumer_stop_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
     }
 
     // The verifier's own block: an invalid repeat has no c09 key, also when the read was not attempted.
