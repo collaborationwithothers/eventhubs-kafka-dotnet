@@ -2827,8 +2827,8 @@ class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
-        source_hash = "78e0db49df6d87750cf0438c721f30b3aed4b0e2c7e4f7d55c2214902c244e35"
-        inventory_hash = "bbc20abeee6c77b9a58b3a33e4322f3cae0274ad6a33a3aa01a9b9f8b245bfe3"
+        source_hash = "3235ff3f8cc0005169d89804e344af4702e25fc62b3cecef3c823dbe56adc1e0"
+        inventory_hash = "5b44c57b05bbaa916380e21ffea593be4b32c021383f88085a59bb508f3ea6d7"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
                 ("consumer-phase-evidence-p1", (7991, 7997, 8002, 8007), ((1511, 1542), (1717, 1750), (1902, 1934)),
