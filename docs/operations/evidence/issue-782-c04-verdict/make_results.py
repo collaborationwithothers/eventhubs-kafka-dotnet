@@ -189,9 +189,17 @@ PLAIN_WORDS = [
     "had them revoked 4 times, within 420 s of the first member joining. No member recorded a consumer error in any "
     "repeat. Each repeat sent 1320 synthetic messages over 330 s.",
     "**Messages marked done without being processed.** In C0, 366 to 396 messages per repeat were marked done "
-    "without being processed, 1925 in all; in C1, 0 to 5 per repeat, 16 in all. That this follows from "
-    "`auto.offset.reset` `latest` on partitions that had no committed offset when their owner ended is an inference "
-    "from the client's documented reset rule, as for C01, C18 and C06; the run does not record the reset. See "
+    'without being processed, 1925 in all; in C1, 0 to 5 per repeat, 16 in all. For each of these messages, the '
+    'log of the member that took the partition over records the reply `INVALID` to its request for the committed '
+    'offset (measured: '
+    '[analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545), '
+    '[second '
+    'reading](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186481638)), '
+    'which means that the group had none for that partition (cited: [librdkafka '
+    'v2.16.0](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_assignment.c#L215-L220)). That '
+    'the member then started at the end of the partition, because of `auto.offset.reset` `latest`, is an '
+    "inference from the client's documented reset rule, as for C01, C18 and C06; the run does not record the "
+    'reset. See '
     "\"Messages marked done without being processed\".",
     "**What the verdict means and does not mean.** The rebalances in C1 were induced by stopping the subject's "
     "process; the run does not show that a low session timeout alone causes a self-sustaining loop. A confirmed "
@@ -266,14 +274,39 @@ DONE_2 = (
     "each repeat's total equalling the verifier's count, and this pull request checks only that agreement."
 )
 DONE_3 = (
-    "Inferred, not measured: a member assigned a partition with no committed offset starts where "
-    "`auto.offset.reset` says (librdkafka v2.16.0 `INTRODUCTION.md` lines 1648 to 1651), here `latest` "
-    "(`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 185), \"the next message to be produced\" "
-    "(`INTRODUCTION.md` line 1655), so messages written between the owner's end and the next member's start position "
-    "are skipped. In C0 each subject instance processes only 19 messages before it kills itself "
-    "(`docs/operations/verifier-contract.md` line 128: a C0 instance ends at its `kill_intent` row with `kill_count` "
-    "less 1 `processed` rows); that this leaves many of its partitions with no committed offset is inferred and not "
-    "measured here."
+    'Inferred, not measured: a member assigned a partition with no committed offset starts where '
+    '`auto.offset.reset` says (librdkafka v2.16.0 `INTRODUCTION.md` lines 1648 to 1651), here `latest` '
+    '(`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 185), "the next message to be '
+    'produced" (`INTRODUCTION.md` line 1655). So every message before that start position that no member had '
+    'processed is skipped: messages already waiting when the previous owner ended or lost the partition, and '
+    "messages written between then and the next member's start. The evidence for waiting messages is from K03; "
+    'this run has no count of them. In K03 C1 repeats 1 to 3, 14, 11 and 13 of the skipped messages were due '
+    "before the killed member's last recorded row (inferred from the load schedule, if each message was sent "
+    'when due: '
+    '[analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)).'
+)
+DONE_4 = (
+    "Measured: for each of the 1941 messages (1925 in C0, 16 in C1), no member's commit row held an offset of 0 "
+    'or more on the partition before the next member took it over '
+    '([analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545), '
+    'reproduced by the [plan '
+    'check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046)). '
+    "For each of them, the next member's log also holds a committed-offset reply between that takeover and the "
+    'next message it processed on the partition, and every such reply is `INVALID` ([second '
+    'reading](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186481638)). '
+    'librdkafka v2.16.0 says that this reply means "there was no committed offset for this partition" (cited: '
+    '[`src/rdkafka_assignment.c` lines 215 to '
+    '220](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_assignment.c#L215-L220)). The '
+    "broker's answer to the query for the end of the partition is not recorded "
+    '([analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)), '
+    'so the start at the end stays inferred.'
+)
+DONE_5 = (
+    'In C0 each subject instance processes only 19 messages before it kills itself '
+    '(`docs/operations/verifier-contract.md` line 128: a C0 instance ends at its `kill_intent` row with '
+    '`kill_count` less 1 `processed` rows). That this early kill is why these partitions had no committed offset '
+    'is inferred. The measurements above cover the partitions that lost messages, not every partition that a '
+    'killed member held.'
 )
 REBALANCE_SENTENCE = (
     "In C0 the witness's three revocations and three assignments per repeat are reported and not judged; the verifier "
@@ -752,7 +785,7 @@ def render_md(ctx, document):
     body = [[phase, n, ctx.rows[(phase, n)]["total"], rows_text((phase, n), ctx)]
             for phase in CONFIGS for n in REPEATS if ctx.rows[(phase, n)]["partitions"]]
     out += [table(["Configuration", "Repeat", "Total", "Partitions (partition: messages)"], body), "",
-            "C1 repeat 5 has no row because its count is 0.", "", DONE_3, ""]
+            "C1 repeat 5 has no row because its count is 0.", "", DONE_3, "", DONE_4, "", DONE_5, ""]
 
     out += ["## Rebalance and error counts", ""]
     body = []
@@ -849,6 +882,16 @@ def sources():
         f"- C5 mutation run [{MUTATION_RUN}]({REPO}/actions/runs/{MUTATION_RUN}) and its `summary.json`, as in Mutation acceptance.",
         "- Generator and receipt: [make_results.py](../../docs/operations/evidence/issue-782-c04-verdict/make_results.py) and "
         "[receipt.md](../../docs/operations/evidence/issue-782-c04-verdict/receipt.md).",
+        '- Evidence on the skipped messages, added after publication under [issue '
+        '989](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989): the issue 977 '
+        '[analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545) '
+        'and [plan '
+        'check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046), '
+        'the [second '
+        'reading](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186481638) '
+        'of the consumer logs, and librdkafka v2.16.0 '
+        '[`src/rdkafka_assignment.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_assignment.c#L215-L220) '
+        '(SHA-256 `315e5b2a8ca68c974c9048ac8647aee6202d2e84a3c5215b05871a2d49fecb6f`) lines 215 to 220.',
     ]
 
 
@@ -972,7 +1015,7 @@ def check_g9(ctx, md, row, json_text):
         position = at + len(text)
     assess = ctx.expected_yaml["assessment_rules"]
     required = [WHAT_TESTED_1, WHAT_TESTED_2, fill(WHAT_TESTED_3, values), "> " + assess["crash_point"], "> " + assess["low_timeout"],
-                DONE_1, DONE_2, DONE_3, ARCHIVE_SENTENCE, MUTATION_SENTENCE, REBALANCE_SENTENCE, BROKER_SENTENCE,
+                DONE_1, DONE_2, DONE_3, DONE_4, DONE_5, ARCHIVE_SENTENCE, MUTATION_SENTENCE, REBALANCE_SENTENCE, BROKER_SENTENCE,
                 "> " + ctx.expected_yaml["configurations"]["both"]["committed_never_processed"]["text"]]
     required += MS_ITEMS + [fill(h, values) for h in HYPOTHESES] + NOT_TESTED
     for text in required:

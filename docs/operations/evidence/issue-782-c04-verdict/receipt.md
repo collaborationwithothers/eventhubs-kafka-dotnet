@@ -87,3 +87,19 @@ print("derived", len(want), "listed", len(got), "bytes", sum(b for _, b in want.
 ## Limits
 
 The partition rows are constants taken from control action 7456994684. This pull request did not read the private archive objects, so G11 shows that the rows agree with the candidate counts and their pinned totals, not that a partition is right. The report says so.
+
+## Wording correction (issue 989)
+
+The sentence about the reset in "In plain words", the paragraph on the cause and one new item in "Sources" follow section 4 of the plan at `755faab8c98cad43f9a1eeec5e2942b77e6cb606`, variant A. No verdict, expected outcome or previously published number changed. Check G9 requires each of the three paragraphs that replaced the one it required before.
+
+Typed numbers added to the report, none guarded by the inputs of this generator:
+
+- 1941, 1925 and 16 skipped messages with no earlier commit, from the issue 977 [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545) and [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046), and the [second reading](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186481638).
+- 14, 11 and 13 messages of K03 C1 repeats 1 to 3, from the same analysis.
+
+The second reading used a rebuilt `c04-archive.zip`, accepted by [decision 8186431093](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186431093).
+
+Run on 2026-12-29 with inputs that matched their pins:
+
+- Before the change, on `main` at `5299ee53`: `--check` printed `PASS check`.
+- After the change: `--check` printed `PASS check`, and `--self-test` printed `PASS real_inputs` and 51 `PASS` case lines.
