@@ -220,16 +220,22 @@ class ExtractTest(unittest.TestCase):
 
     def test_projection(self):
         partitions = {
-            '0': partition(0, 50, 20, 30), '1': partition(1, 50, -1001, -1), '2': partition(2, 20, 25, -1),
+            '0': partition(0, 50, 20, 30), '1': partition(1, 50, -1001, -1), '2': partition(2, 20, 21, -1),
+            '4': partition(4, 20, 25, -1),
             '-1': partition(-1, 5, 5, 0), '3': partition(3, state='stopped')}
         fixture = Fixture(raw([report(partitions=partitions), {'type': 'consumer', 'time': 1000}]))
         files = self.assert_passes(fixture)
         rows, receipt = files['h02-client-lag-rows.json'], files['extract-receipt.json']
         self.assertEqual(list(rows), ['schema_version', 'kind', 'run_id', 'missing_members', 'members'])
+        self.assertEqual(rows['run_id'], RUN)
+        self.assertEqual([(item['repeat'], item['role']) for item in rows['members']],
+                         [(repeat, role) for repeat in module.REPEATS for role in module.ROLES])
+        self.assertEqual([(item['destination_name'], item['bytes'], item['sha256']) for item in receipt['objects']],
+                         [(item['destination_name'], item['bytes'], item['sha256']) for item in fixture.objects])
         self.assertEqual(list(rows['members'][0]), ['repeat', 'role', 'reports'])
         first, second = rows['members'][0]['reports']
         self.assertEqual(second, {'report_ordinal': 2, 'time': 1000, 'partitions': []})
-        self.assertEqual([item['partition'] for item in first['partitions']], [0, 1, 2])
+        self.assertEqual([item['partition'] for item in first['partitions']], [0, 1, 2, 4])
         self.assertEqual(first['partitions'][0], {'partition': 0, 'ls_offset': 50, 'hi_offset': 50,
                                                   'committed_offset': 20, 'consumer_lag': 30})
         self.assertEqual(list(receipt), ['schema_version', 'kind', 'github_run_id', 'github_run_attempt',

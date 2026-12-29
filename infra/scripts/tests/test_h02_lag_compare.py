@@ -252,6 +252,19 @@ class StoppedRowTest(unittest.TestCase):
                 self.assertEqual((block['steady'], block[outcome], block['difference_counts']),
                                  (1, 1, {str(difference): 1}))
 
+    def test_each_partition_has_its_own_offsets_and_block(self):
+        items = reports({0: (180, 0)}, first=900, last=1200)
+        for item in items:
+            item['partitions'].append({'partition': 16, 'ls_offset': 90, 'hi_offset': 90, 'committed_offset': 0,
+                                       'consumer_lag': 90})
+        value = candidate()
+        for repeat in value['repeats']:
+            repeat['consumer']['offset_read']['offsets'][1]['offset'] = 50
+        result = module.compare(value, client([member(2, items)]),
+                                log(row(1100.5, 39, partition=16)))['repeats'][0]['stopped']
+        self.assertEqual((result['16']['equal'], result['16']['rows'][0]['verifier_committed_offset']), (1, 50))
+        self.assertEqual(result['0']['rows'], [])
+
     def test_moving(self):
         block = self.judge(78, {0: (178, 0), 1095: (180, 0)})
         self.assertEqual((block['moving'], block['moving_in_range'], block['rows'][0]['range']), (1, 1, [77, 79]))
