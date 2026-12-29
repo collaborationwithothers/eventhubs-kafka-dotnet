@@ -1,10 +1,10 @@
-Revision: 1
+Revision: 2
 
 # Plan: correct the token audience of the H02 log read, and name the failing command (h02-lag-log-audience)
 
-The first read of the Azure lag log failed, and its log does not say why. One small pull request asks for the access token that Microsoft documents for this API, and makes a failed read name the command, its exit status and a known error code. Two of the three approved reads are left, and this plan sets how they are used.
+The first read of the Azure lag log failed, and its log does not say why. One small pull request asks for the token audience that Microsoft's REST API index names, and makes a failed read name the command, its exit status and a known error code. Two of the three approved reads are left, and this plan sets how they are used.
 
-**Read this first.** The wrong audience is a proven defect against Microsoft's current reference (S1). That it caused the failure is an inference. A second risk stays: one Microsoft page warns that this API can refuse a service principal (section 7, N2). If that happens, the next read says so by name, and Hari then chooses another route.
+**Read this first.** Microsoft's pages disagree about the token audience. S1 names the new value, and S2 names the old one for this kind of login. That the old value caused the failure is an inference. A second risk stays: one Microsoft page warns that this API can refuse a service principal (section 7, N2). If that happens, the next read says so by name, and Hari then chooses another route.
 
 Base commit: `main` at `2454e7cda54031827f96bc190cbad57d1d8bea95`. Every repository citation is read at that commit. Plan branch `claude/1078-plan`. "Log plan" means `items/1078/plan-h02-lag-log.md` at `dfba1bf6826103ffb20a33b2f01b15e1003fe24e`, as [approval 8166251036](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8166251036) changes it.
 
@@ -63,7 +63,7 @@ Expected outcome file: none.
 - The script reads the workspace ID before it calls `az`, and stops with `workspace_id_invalid` when the ID is absent or malformed (`extract`, `workspace_resource_id`). It got past that. So the secret holds a workspace ID of the right form, and risk D3 of the log plan is settled.
 - It does not show which `az` command failed, or why. `query_failed` covers both commands (`az`). It also covers a failed login renewal in the `az` wrapper, which exits 1 and prints a fixed label that the script hides (`scripts/azure-cli-session/az`, `main`).
 
-Likely cause (inference): the token request for `https://api.loganalytics.azure.com`. Microsoft's REST API index, S1, says of both query hosts: "The token audience stays `https://api.loganalytics.io` for both." The page the log plan used, S2, names the `.azure.com` value in one section and the `.io` value in its request examples.
+Likely cause (inference): the token request for `https://api.loganalytics.azure.com`. Microsoft's REST API index, S1, says of both query hosts: "The token audience stays `https://api.loganalytics.io` for both." The page the log plan used, S2, says under "Client credentials flow", the flow this workflow uses, to use the `.azure.com` value, but its request examples use the `.io` value. Both pages were updated on 2026-11-19.
 
 ## 2. Scope
 
@@ -190,7 +190,7 @@ No offline test covers these. Each one that fails ends the job with a named fail
 
 Already accepted in approval 8166251036 for the reads of the smoke, and unchanged: D1 (the identity may read the workspace) and D2 (the runner reaches `api.loganalytics.azure.com`). D3 is settled (1b).
 
-**Why not the Azure Resource Manager endpoint now.** It would use a token that this identity already gets in every run. But Microsoft tells its users to move log queries away from it, to the endpoint this script uses, and shows it only with the version `2017-01-01-preview` (S8). It stays the fallback if N2 fails, by a new decision.
+**Why not the Azure Resource Manager endpoint now.** It would use a token that this identity already gets in every run. But Microsoft tells users of that route to migrate to the `v1` request format, which means the endpoint this script uses (inference), and the pages read show the route only with the version `2017-01-01-preview` (S8). It stays the fallback if N2 fails, by a new decision.
 
 ## 8. Acceptance commands
 
@@ -212,7 +212,7 @@ Already accepted in approval 8166251036 for the reads of the smoke, and unchange
   4. `.github/CODEOWNERS`: covers none of the three files. `/docs/operations/` has no owner, and no line names `infra/scripts/`. The merge follows docs/agents/merge-procedure.md "Merge rule".
   5. `scripts/azure-cli-session/az`, on the runner: rejects only `login`, `logout`, `account set` and `cloud set`, so both commands pass.
   6. The `parchwell-scenarios` environment: read 1 passed it from `main`.
-  7. The H02 run and `h02_lag_compare.py`: read the rows file, whose format does not change.
+  7. The H02 run and its comparison script: read the rows file, whose format does not change (`extract`). The script is not on `main`; the h02-run plan, 2.1, adds it.
 - (e) none. The plan defines no check. The failure line reports a result and decides nothing in code. Its code list is a constant.
 - (f) none.
 
@@ -227,11 +227,11 @@ Read with `curl` on 2026-12-29.
 - S5: Microsoft, [Entra error codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes): the seven `AADSTS` codes. `AADSTS500011` means that the resource principal was not found in the tenant.
 - S6: Microsoft, [common deployment errors](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/common-deployment-errors): the four Azure Resource Manager codes.
 - S7: urllib3, [exceptions.py](https://github.com/urllib3/urllib3/blob/main/src/urllib3/exceptions.py), branch `main`: the six network error names. Azure CLI, [util.py](https://github.com/Azure/azure-cli/blob/dev/src/azure-cli-core/azure/cli/core/util.py), branch `dev`: `send_raw_request` passes `--resource` to the token request and puts the body of an HTTP error in its message. [cloud.py](https://github.com/Azure/azure-cli/blob/dev/src/azure-cli-core/azure/cli/core/cloud.py) line 379: the CLI's own value for the public cloud is `https://api.loganalytics.io`. The runner's CLI version is not recorded in the run's log, so these branches may differ from it.
-- S8: Microsoft, [migrate from batch and beta](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/migrate-batch-and-beta), footnote 1: "Log Analytics queries via ARM should migrate to the Logs Query API `v1`".
+- S8: Microsoft, [migrate from batch and beta](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/migrate-batch-and-beta), footnote 1: "Log Analytics queries via ARM should migrate to the Logs Query API `v1` request format." That this means the direct endpoint is an inference from the page it links.
 
 ## 10. Open questions for Hari
 
-1. **Risks.** Do you accept N1 and N2 of section 7 by name, for the two reads of 3.4? Recommended: yes. Each failure is named and publishes nothing. The two token checks of handoff 8175972629 are still worth a minute before read 2: if the second one fails, read 2 is held and not wasted. The change of audience is right whatever the first one shows (S1).
+1. **Risks.** Do you accept N1 and N2 of section 7 by name, for the two reads of 3.4? Recommended: yes. Each failure is named and publishes nothing. The two token checks of handoff 8175972629 are still worth a minute before read 2: if the second one fails, read 2 is held and not wasted. If the first one works, the audience was probably not the cause, and read 2 then mainly serves to name the failing command.
 2. **The reads that are left.** Do you approve the rules of 3.4? Recommended: yes. The cap stays 3. Read 2 follows the merge. Read 3 follows at once only after a fault that can pass by itself, and otherwise waits for you.
 
 ## 11. Deferred work
