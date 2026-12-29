@@ -5,16 +5,22 @@ Run it with `python3 -I`. The inputs are the six artifact ZIPs and two job logs 
 two C5 mutation runs of the publication gates, all downloaded to one directory outside the repository (INPUT_FILES
 names the files).
 
-  make_results.py --inputs DIR               check everything, write results/K03/2026-12-22.json and .md and
-                                             README.md line 81, and print the README row
-  make_results.py --inputs DIR --check       re-render and require byte equality with the committed files
-  make_results.py --self-test                check the rule predicates at, below and above each boundary
+  make_results.py --inputs DIR               check everything, write results/K03/2026-12-22.json and .md, and print
+                                             the consumer text of the K03 row of README.md
+  make_results.py --inputs DIR --check       re-render, require byte equality with those two files, and check the parts
+                                             of README.md line 81 that belong to this dispatch
+  make_results.py --self-test                check the rule predicates and the README.md line 81 checks
+
+This script never writes README.md. Later K03 dispatches share line 81 and add their own results to it. `--check`
+requires only that the line starts with the consumer text, that its verdict cell has the entry `consumer: confirmed`
+and that its report cell links results/K03/2026-12-22.md. It does not judge the rest of the line.
 
 Every measured number in the files is computed here from the pinned inputs and the rules of scenarios/K03/expected.yaml.
 Typed values are not guarded by --check: the job windows, the cited line numbers of the sources, the mutation relevance
 result, the `prove` result, and two values that the control session derived from objects Hari downloaded from the
 Azure archive: the partition rows, and the 40 messages between the window start and the witness's first message on
-partition 12. Each was read by hand and is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and
+partition 12. Each was read by hand and is recorded in receipt.md. The counts of skipped messages in the sentence about
+the commit rows (113, and 39, 36 and 38) are also typed, from the issue 977 analysis (issue 989). A failure prints `FAIL <check>: <reason>` and
 exits 1. The generator reads no network and holds no secret.
 """
 
@@ -42,6 +48,8 @@ ARTIFACT_EXPIRY = "2027-03-22T09:48:22Z"
 JSON_PATH = "results/K03/2026-12-22.json"
 MD_PATH = "results/K03/2026-12-22.md"
 README_LINE = 81
+CONSUMER_END = "no other limit was tested."
+VERDICT_ENTRY = "consumer: confirmed"
 ISSUE = f"{REPO}/issues/946"
 READING_URL = f"{ISSUE}#issuecomment-7952327706"
 PARTITIONS_URL = f"{ISSUE}#issuecomment-7954863737"
@@ -257,6 +265,33 @@ def self_test():
                     (262144, "0.3"), (52428, "0.0")):
         check(mib(b) == want, f"3.3.3 {b} bytes")
     check(whole_mib(86507520) == 83, "R5 half up to whole MiB")
+    text = consumer_text({"life": "53 to 61", "rows": "138 to 143", "out1": "82.5 to 136.1", "out0": "129.7 to 139.4",
+                          "hit_repeats": "three", "hit": "36 to 39"})
+    every = ["consumer text", "verdict cell", "report cell"]
+
+    def line(text=text, more=" Producer: other text.", verdicts=VERDICT_ENTRY, report=f"[Report]({MD_PATH})"):
+        return f"{text}{more} | {verdicts} | {report} |"
+
+    today = (ROOT / "README.md").read_text(encoding="utf-8").split("\n")[README_LINE - 1]
+    check(text.startswith("| K03 |") and text.endswith(CONSUMER_END), "989 consumer text bounds")
+    check(readme_problems(today, text) == [], "989 committed README line")
+    check(readme_problems("", text) == every, "989 empty line")
+    check(readme_problems(line(more=""), text) == [], "989 nothing after the consumer text")
+    check(readme_problems(line(more=" Anything | with a pipe."), text) == [], "989 rest of the line not judged")
+    check(readme_problems(line(text=text[:-1]), text) == ["consumer text"], "989 consumer text one character short")
+    check(readme_problems(line(text=text.replace("36 to 39", "36 to 40")), text) == ["consumer text"],
+          "989 consumer number changed")
+    check(readme_problems(" " + line(), text) == ["consumer text"], "989 text before the consumer text")
+    check(readme_problems(line(verdicts=f"producer: confirmed; {VERDICT_ENTRY}; heap limit: confirmed"), text) == [],
+          "989 verdict entry among others")
+    for verdicts in ("", "consumer: contradicted", "consumer: confirmed later", "producer: confirmed"):
+        check(readme_problems(line(more=f" {VERDICT_ENTRY};", verdicts=verdicts), text) == ["verdict cell"],
+              f"989 verdict cell {verdicts!r}")
+    check(readme_problems(line(report=f"[A](results/K03/2026-12-25.md), [B]({MD_PATH})"), text) == [],
+          "989 report link among others")
+    for report in ("", "[Report](results/K03/2026-12-25.md)", MD_PATH):
+        check(readme_problems(line(more=f" [Report]({MD_PATH})", report=report), text) == ["report cell"],
+              f"989 report cell {report!r}")
     print(f"PASS self-test: {n} predicate checks")
 
 
@@ -427,7 +462,7 @@ def span(values):
 
 
 def figures(m):
-    """The variable parts of the README row and the report's opening."""
+    """The variable parts of the README consumer text and the report's opening."""
     k = lambda c: [r["consumer"]["k03"]["subject"] for r in m["cand"][c]["repeats"]]
     hit = [n for n in m["cnp"]["C1"] if n]
     return {"rows": span([x["processed_rows"] for x in k("C1")]),
@@ -438,16 +473,25 @@ def figures(m):
             "hit_repeats": WORDS[len(hit)], "hit": span(hit)}
 
 
-def render_row(m):
-    f = figures(m)
+def consumer_text(f):
+    """The part of the K03 row of README.md that this dispatch owns, from the figures of figures()."""
     return ("| K03 | Native memory and pod limits | Consumer: at a 192 MiB memory limit, a consumer with a backlog of 300000-byte messages, processing "
             f"one at a time with a 200 ms delay, was killed for memory (`OOMKilled`, exit code 137) in all five repeats, {f['life']} s after it started and "
             f"after processing {f['rows']} messages, and recorded no consumer error before the kill; at the chart's 4096 MiB it completed in all five. Its "
             f"cgroup memory use less the GC's committed bytes was {f['out1']} MiB at 192 MiB and {f['out0']} MiB at 4096 MiB; that figure also counts page "
             f"cache, kernel data and socket buffers, so it is not librdkafka's memory alone. In {f['hit_repeats']} of the five repeats at 192 MiB, {f['hit']} "
             "messages were marked done without being processed. Only the subject's limit was lowered; the witness kept 4096 MiB, and no other limit was "
-            "tested. The producer, GC heap hard limit and GC mode dispatches are unpublished. Five repeats each; synthetic workload. | consumer: confirmed "
-            "| [Report](results/K03/2026-12-22.md) |")
+            "tested.")
+
+
+def readme_problems(line, text):
+    """The parts of README.md line 81 that do not hold what this dispatch published; the rest is not judged."""
+    cells = [""] * 3 + line.split("|")  # padded so that a short line fails instead of raising
+    verdicts = [v.strip() for v in cells[-3].split(";")]
+    checks = (("consumer text", line.startswith(text)),
+              ("verdict cell", VERDICT_ENTRY in verdicts),
+              ("report cell", f"]({MD_PATH})" in cells[-2]))
+    return [name for name, ok in checks if not ok]
 
 
 def table(headers, rows):
@@ -674,7 +718,7 @@ The run's public artifacts hold only the counts. Hari downloaded the consumer re
 
 [Control action 7954863737]({PARTITIONS_URL}) also shows where the gap lies. In each of the three repeats the witness started partition 12 at 40 messages past the start of the repeat's window, and every message between the subject's last processed one and that point was never processed.
 
-Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186 at `{HEAD}`). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. This run does not record the reset, and the control session has not analysed the commit rows, so another cause is not excluded.
+Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186 at `{HEAD}`). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. The commit rows support it: for all 113 skipped messages (39, 36 and 38 in C1 repeats 1 to 3), no member's commit row held an offset of 0 or more on partition 12 before the witness took it over (measured: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545), reproduced by the [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046)). They exclude one other cause, that the killed member committed messages it had fetched but not processed (inferred: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)): the worker stores an offset only after it writes the processed row (cited: [`src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs` lines 424 to 429](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/98de1552251e51ebf25544ce02df58135b6c0de8/src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs#L424-L429)), and no commit row goes past the last message its member had processed (measured: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)). This run records neither the reply to the witness's request for the committed offset, because the consumer container logs are empty files (see "Run validity and evidence"), nor the reset. So the cause stays inferred.
 
 ## Producer side, run timestamps and broker connections
 
@@ -741,6 +785,7 @@ Mutation testing changes the verifier's code on purpose and checks that its test
 - The partition rows, [control action 7954863737]({PARTITIONS_URL}), under [approval 7954637933]({APPROVAL_URL}).
 - .NET, [GCMemoryInfo.TotalAvailableMemoryBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalavailablememorybytes) (page text, read 2026-12-22).
 - The sources of "What Kubernetes, the Linux kernel, .NET and librdkafka say", at the versions and lines given there.
+- Evidence on the skipped messages, added after publication under [issue 989](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989): the issue 977 [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545) and [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046).
 """
 
 
@@ -756,22 +801,22 @@ def main():
             return 0
         expect(args.inputs, "R1.1", "--inputs DIR is required")
         m = compute(load_inputs(args.inputs))
-        row, readme = render_row(m), (ROOT / "README.md").read_text(encoding="utf-8").split("\n")
-        expect(readme[README_LINE - 1].startswith("| K03 |"), "R6", f"README.md line {README_LINE} is not the K03 row")
+        text = consumer_text(figures(m))
         outputs = {JSON_PATH: build_json(m), MD_PATH: render_md(m)}
         if args.check:
-            bad = [p for p, text in outputs.items() if not (ROOT / p).is_file() or (ROOT / p).read_bytes() != text.encode("utf-8")]
-            if readme[README_LINE - 1] != row:
-                bad.append(f"README.md line {README_LINE}")
+            readme = (ROOT / "README.md").read_text(encoding="utf-8").split("\n")
+            expect(readme[README_LINE - 1].startswith("| K03 |"), "R6", f"README.md line {README_LINE} is not the K03 row")
+            bad = [p for p, out in outputs.items() if not (ROOT / p).is_file() or (ROOT / p).read_bytes() != out.encode("utf-8")]
+            problems = readme_problems(readme[README_LINE - 1], text)
+            if problems:
+                bad.append(f"README.md line {README_LINE} ({', '.join(problems)})")
             print("FAIL check: differs: " + ", ".join(bad) if bad else "PASS check")
             return 1 if bad else 0
-        readme[README_LINE - 1] = row
-        outputs["README.md"] = "\n".join(readme)
-        for path, text in outputs.items():
+        for path, out in outputs.items():
             (ROOT / path).parent.mkdir(parents=True, exist_ok=True)
-            (ROOT / path).write_bytes(text.encode("utf-8"))
-        print(f"wrote {', '.join(outputs)}")
-        print(row)
+            (ROOT / path).write_bytes(out.encode("utf-8"))
+        print(f"wrote {', '.join(outputs)}; README.md is not written")
+        print(text)
         return 0
     except Fail as e:
         print(e)

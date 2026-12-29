@@ -63,3 +63,14 @@ Read on 2026-12-22 with `curl`; each quote was checked in the downloaded text, a
 - The archive objects behind the partition rows were read by Hari and the control session, not by this pull request. The generator checks only that the rows agree with the candidates.
 - The artifact expiry dates, the job windows and the cited source line numbers are recorded from reads, not recomputed. The Terraform plan lines of the job logs and `aks.tf` line 44 are checked for their tokens.
 - Anything that only the Azure archive holds, such as the commit rows that would show why partition 12 was skipped, is not read here.
+
+## Wording correction (issue 989)
+
+One sentence of the report's partition 12 paragraph was replaced and one item was added to "Sources", as section 4 of the plan at `755faab8c98cad43f9a1eeec5e2942b77e6cb606` gives them. The K03 text is the same in both variants of that section. No verdict, expected outcome or measured number changed. [Decision 8186301202](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989#issuecomment-8186301202) changed how the generator treats README.md: it no longer writes the file, and `--check` judges only the consumer text, verdict entry and report link on line 81.
+
+Typed numbers added to the report: 113 skipped messages, and 39, 36 and 38 per C1 repeat, from the issue 977 [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545). `--check` does not guard them.
+
+Run on 2026-12-29 with inputs that matched their pins:
+
+- Before the change, on `main` at `5299ee53`: `--check` printed `FAIL check: differs: README.md line 81`.
+- After the change: `--check` printed `PASS check`, and `--self-test` printed `PASS self-test: 54 predicate checks`.
