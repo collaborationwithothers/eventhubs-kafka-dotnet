@@ -23,7 +23,7 @@ The numbers in this example are invented.
 | **Past mistakes** | 49 | [Issue 1053](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1053#issuecomment-8120305329), rated P0 or P1 when they were found | Does the reviewer still catch them? |
 | **Clean changes** | 20, listed in [cases.md](cases.md) | Merged changes in which no serious mistake was found | Does it invent problems? |
 
-- **A first score already exists.** In issue 1053 today's kind of reviewer caught 41 of the 49. The ones it caught show whether something breaks. The 8 it missed show whether something improves. This is D10 in its simplest form.
+- **A first score already existed.** In issue 1053 the reviewer of 2026-12-27 caught 41 of the 49. The ones it caught show whether something breaks. The 8 it missed show whether something improves. This is D10 in its simplest form.
 - **The cases are ready-made packets.** Each holds the change and the files needed to see the mistake, a median of about 56,000 tokens of text (estimate, by `check-cases.py`). With the reviewer's own work, a review peaks at about 80,000.
 - **The set grows.** Each serious mistake that reaches finished work becomes a new case, and Hari merges it. The first additions should be product code, because none of the 49 is under `src/`. The [pair test of issue 1052](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8121655441) confirmed 34 serious defects, many in .NET changes.
 - **A changed set gets a new version number.** Scores from different set versions are not compared.

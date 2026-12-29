@@ -2,9 +2,10 @@
 
 Usage: python3 -I evals/repo-reviewer/check-cases.py <set folder or archive> [<evidence folder of issue 1053>]
 Without the evidence folder, the 49 mistakes are not compared with the copies that were reviewed.
+The review skill, 01.txt, is newer than in those copies. It is compared with git instead.
 """
 import collections, hashlib, json, os, re, statistics, subprocess, sys, tarfile, tempfile
-SKILL = '7a92498bf2a332b24cd0cdbbae828c20bdb8ed59'  # the commit whose review skill version 1 holds
+SKILL = '47cb5a4868b7482a0bcb8870aaf41a20b564f574'  # the commit whose review skill version 2 holds
 SET, OLD = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else None)
 if SET.endswith('.tar.xz'):
     tmp = tempfile.TemporaryDirectory()
@@ -42,7 +43,7 @@ for n, k in key.items():
     for f in body: need(len(body[f]) < 60000, n, f, 'too long for one read')
     if k['group'] == 'mistake':
         src = f"{OLD}/rc-small/{k['finding']:03d}"
-        need(not OLD or {f: open(f'{src}/{f}').read() for f in os.listdir(src) if re.fullmatch(r'\d\d\.txt', f)} == body, n, 'differs from the reviewed copy')
+        need(not OLD or {f: open(f'{src}/{f}').read() for f in os.listdir(src) if re.fullmatch(r'\d\d\.txt', f) and f != '01.txt'} == {f: x for f, x in body.items() if f != '01.txt'}, n, 'differs from the reviewed copy')
         need(not OLD or all(k[x] == found[k['finding']].get(x) for x in ('pr', 'url', 'path', 'line', 'text')), n, 'answer differs from the original finding')
         ident = re.findall(r'\d{9,}', k['url'])
         need(ident and not any(i in text + task for i in ident), n, 'comment id of the answer in the packet')

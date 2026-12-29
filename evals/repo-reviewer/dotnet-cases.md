@@ -1,10 +1,11 @@
-# The .NET cases of the reviewer's exam, version 1
+# The .NET cases of the reviewer's exam, version 2
 
 These 20 cases are real past mistakes in the product code under `src/`, which the first 49 do not cover.
 Running code proved each one: 14 are wrong code and 6 are missing tests.
-No model review was run to build them. The reviewer of 2026-12-28 caught 12 of the 20 in its [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599), one run.
+No model review was run to build them. The reviewer of 2026-12-28 caught 12 of the 20 in its [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599), one run. The reviewer of 2026-12-29 [caught 13](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664), also one run.
+Version 2 of 2026-12-29 holds the same cases and answers. Only the review skill in them is newer.
 
-The set is `reviewer-dotnet-cases-v1.tar.xz`. Its layout is that of the [first set](cases.md), and `answers.json` must never reach a reviewer. It is a separate file, so the first set and its scores stay as they are.
+The set is `reviewer-dotnet-cases-v2.tar.xz`. Its layout is that of the [first set](cases.md), and `answers.json` must never reach a reviewer. It is a separate file, so the first set and its scores stay as they are.
 
 ## The cases
 
@@ -75,6 +76,6 @@ To repeat a proof, copy test files from the fix over the reviewed version, run t
 
 ## Build and check
 
-`build-dotnet-cases.py` builds the set and holds the choice of files for each case. It needs two folders that are on one computer, so the archive is the durable copy. Two builds gave the same archive.
+`build-dotnet-cases.py` builds version 1 of the set and holds the choice of files for each case. It needs two folders that are on one computer, so the archive is the durable copy. Two builds gave the same archive. `replace-skill.py` made version 2 from version 1, which is in git history up to `47cb5a48`.
 
 `check-dotnet-cases.py` compares every diff, file and specification section with git, compares the review skill and the closing rules with the first set, and looks for twelve words in a row of the answer in each case. It failed each of five copies broken on purpose: a changed character, a missing file, a pasted answer, two answers swapped and a different closing rule. Some old commits are on no branch of a normal clone. The check then stops and prints the `git fetch` command for them.
