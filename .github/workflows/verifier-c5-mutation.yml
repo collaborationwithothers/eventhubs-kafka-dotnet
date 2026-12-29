@@ -182,6 +182,8 @@ jobs:
             target: VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs
           - shard: consumer-k04
             target: VerifyRun/Consumer/Judgement/K04Judgement.cs
+          - shard: consumer-c09
+            target: VerifyRun/Consumer/Judgement/C09Judgement.cs
     env:
       C5_OUTPUT: ${{ github.workspace }}/.artifacts/c5-mutation/${{ matrix.shard }}
     steps:
