@@ -122,6 +122,7 @@ public sealed class C09JudgementTests
     [Theory]
     [InlineData("processed_after_processed", 1)]
     [InlineData("commit_of_offset_plus_2", 1)]
+    [InlineData("commit_of_offset_plus_2", 2)]
     [InlineData("commit_of_another_partition", 1)]
     [InlineData("commit_of_another_topic", 1)]
     [InlineData("two_commits_after_one_message", 3)]
@@ -316,12 +317,105 @@ public sealed class C09JudgementTests
             .Select(p => p.GetProperty("partition").GetInt32()).ToArray());
     }
 
-    // A call longer than the interval neither starts nor ends inside any one interval of 10 s.
+    // A call longer than the interval does not both start and end inside the same interval of 10 s.
     [Theory]
     [InlineData(10_000_000, 1)]
     [InlineData(10_000_001, 0)]
     public void Given_OneSlowCall_When_Judged_Then_ItCountsOnlyWithinTheInterval(long duration, int maximum) =>
         Assert.Equal(maximum, Block(Repeat([new Message(Subject, 0, duration)])).GetProperty("c09").GetProperty("rate").GetProperty("max_successful_in_10_s").GetInt32());
+
+    // A stop row has partition 0 and offset 0, so a commit of offset 1 matches its numbers without being a commit after a message.
+    [Fact]
+    public void Given_ACommitAfterTheStopRow_When_Judged_Then_ItIsAFault()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = Rows(request, Subject, rows => rows.Add(Explicit(new Message(Subject, 0), 1)));
+        Assert.Contains("consumer_explicit_commit_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    [Fact]
+    public void Given_AnUnfinishedCommitAfterAnEarlierMessageWithoutACommit_When_Judged_Then_TheRepeatIsInvalid()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Unfinished();
+        request = Rows(request, Subject, rows => rows.RemoveAt(2));
+        Assert.Contains("consumer_explicit_commit_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    // The role is a condition of its own: a witness whose pod uid were the one the workflow gave still has no unfinished commit.
+    [Fact]
+    public void Given_AWitnessThatEndsInAProcessedRow_When_Judged_Then_ItIsNotAnUnfinishedCommit()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = Rows(request, Witness, rows => rows.RemoveRange(rows.FindIndex(r => r.Source == "explicit"), rows.Count - rows.FindIndex(r => r.Source == "explicit")));
+        request = request with { SubjectPodUid = request.Artifacts.Members.Single(m => m.Registration!.Role == Witness).Registration!.PodUid };
+        request = F.SetMember(request, Witness, member => member with { Completion = null });
+        Assert.Contains("consumer_explicit_commit_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    [Fact]
+    public void Given_TheSameEndingInAnotherStopScenario_When_Judged_Then_ThereIsNoUnfinishedCommit()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Unfinished();
+        request = request with { ScenarioId = "C18" };
+        foreach (string role in new[] { Subject, Witness })
+            request = F.SetMember(request, role, member => member with { Registration = member.Registration! with { ScenarioId = "C18" } });
+        Assert.DoesNotContain("consumer_commit_unresolved_at_stop", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    [Fact]
+    public void Given_AnUnfinishedCommitBeforeTheFinalJudgement_When_Judged_Then_NoReasonIsGivenYet()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Unfinished();
+        Assert.DoesNotContain("consumer_commit_unresolved_at_stop", Reasons(ConsumerJudgement.Evaluate(request, read, final: false).Consumer));
+    }
+
+    // An invalid record without a stop row: C09's own reasons read that row, so they must not run.
+    [Fact]
+    public void Given_ASubjectWithAReceiptAndNoRows_When_Judged_Then_TheRepeatIsInvalid()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = F.SetMember(request, Subject, member => member with { Rows = [], RecordInvalid = true });
+        Assert.Contains("consumer_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    // The verifier's own block: an invalid repeat has no c09 key, also when the read was not attempted.
+    [Fact]
+    public void Given_AnInvalidRecordAndNoOffsetRead_When_Judged_Then_TheBlockHasNoC09()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = Rows(request, Subject, rows => rows.RemoveAt(2));
+        JsonElement block = ConsumerJudgement.Evaluate(request, read with { Outcome = "not_attempted" }).Consumer;
+        Assert.Equal("invalid", block.GetProperty("status").GetString());
+        Assert.False(block.TryGetProperty("c09", out _));
+    }
+
+    [Fact]
+    public void Given_ADemandSetOfTheWitnessAlone_When_Judged_Then_TheStateIsDemandAboveLimit() =>
+        Assert.Equal("demand_above_limit", State([.. Every(2, 1_000_000), .. Every(21, 600_000, 500_000, Witness, 16)]));
+
+    [Fact]
+    public void Given_FailuresWithTheHigherCodeFirst_When_Judged_Then_TheCodesAreAscending() =>
+        Assert.Equal("""[{"error_code":16,"count":1},{"error_code":25,"count":1}]""", Json(Block(Repeat([
+            new Message(Subject, 0, Outcome: "request_exception", Code: 25), new Message(Subject, 1_000_000, Outcome: "request_exception", Code: 16)])), "c09", "client", "failed"));
+
+    [Fact]
+    public void Given_TheLongestCallFirst_When_Judged_Then_TheDurationsAreOrdered()
+    {
+        JsonElement block = Block(Repeat([new Message(Subject, 0, 100_000), new Message(Subject, 1_000_000, 7_000),
+            new Message(Subject, 2_000_000, 5_000), new Message(Subject, 3_000_000, 6_000)]));
+        Assert.Equal("6500", Json(block, "c09", "client", "duration_microseconds_median"));
+        Assert.Equal("100000", Json(block, "c09", "client", "duration_microseconds_max"));
+    }
+
+    [Fact]
+    public void Given_TheHigherPartitionFirst_When_Judged_Then_EachLastCommitEntryIsItsOwnAndAscending()
+    {
+        JsonElement[] entries = Block(Repeat([new Message(Subject, 0, Partition: 1), new Message(Subject, 1_000_000, 20_000)], stop: 5_000_000))
+            .GetProperty("c09").GetProperty("last_commit").EnumerateArray().ToArray();
+        Assert.Equal([0, 1], entries.Select(e => e.GetProperty("partition").GetInt32()).ToArray());
+        Assert.Equal([20_000, 10_000], entries.Select(e => e.GetProperty("last_commit_microseconds").GetInt32()).ToArray());
+        Assert.Equal([1, 1], entries.Select(e => e.GetProperty("successful_in_last_10_s").GetInt32()).ToArray());
+    }
 
     [Theory]
     [InlineData(63, 63)]
