@@ -126,7 +126,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 90167
+        "budget": 92129
       }
     },
     "plan-check": {
@@ -345,7 +345,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 101594
+        "budget": 103556
       }
     },
     "cold-review": {
@@ -529,7 +529,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 88892
+        "budget": 90854
       }
     }
   }
