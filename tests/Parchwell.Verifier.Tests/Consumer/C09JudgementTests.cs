@@ -337,6 +337,13 @@ public sealed class C09JudgementTests
     }
 
     [Fact]
+    public void Given_TwoPartitions_When_Judged_Then_EachEntryHoldsItsOwnCommittedOffset()
+    {
+        JsonElement block = Block(Repeat([.. Every(21, 100_000), .. Every(30, 100_000, partition: 1, from: 5_000_000)]));
+        Assert.Equal([121L, 130L], block.GetProperty("c09").GetProperty("last_commit").EnumerateArray().Select(e => e.GetProperty("highest_committed_offset").GetInt64()));
+    }
+
+    [Fact]
     public void Given_AMessageProcessedTwice_When_Judged_Then_ItCountsOnce()
     {
         ConsumerRow again = F.Processed(Subject, 104) with { Offset = 104 };
