@@ -5,8 +5,10 @@ Reads local git history and GitHub REST metadata (via `gh api` without `--pagina
 or GraphQL) to report timing, Hari touches, protected-path classes, linked-item
 plan weight, an estimate of the required reading of each plan check, Codex P0/P1
 findings and dispositions, per-layer catch rates, and repo-wide `escape` label
-status. Uses only the Python 3.12 standard library and writes nothing to disk,
-git, or GitHub.
+status. `--format rows` instead prints one row per merged pull request and per
+closed issue, each with faults found after merge, Hari's actions, loops and a
+size group; the constant ROW_DEFINITIONS defines each number. Uses only the
+Python 3.12 standard library and writes nothing to disk, git, or GitHub.
 """
 
 import argparse
@@ -112,6 +114,73 @@ LAYER_REASONS = {
 COLD_REVIEW_CROSS_LAYER_REASON = "cold_review_record_has_no_disposition_or_cross_layer_id"
 CODEX_CROSS_LAYER_REASON = "no_machine_readable_peer_finding_records_with_cross_layer_id"
 
+FIX_TITLE_RE = re.compile(
+    r"(?i)\b(?:fix|fixes|fixed|correct|corrects|corrected|repair|repairs|repaired|revert|reverts|reverted|regression)\b"
+)
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+")
+BLAME_HEADER_RE = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64}) \d+ \d+")
+ROWS_PLAN_CHECK_RE = re.compile(r"^## Plan check(?![^\W\d_])")
+SIZE_MEDIUM_FROM = 100
+SIZE_LARGE_FROM = 2000
+# The one place where each number of the rows output is defined.
+ROW_DEFINITIONS = {
+    "row": (
+        "One row per merged pull request in the window, one per closed issue that a window pull request "
+        "links to, and one per other issue closed at or after the window's earliest merge. The window is "
+        "the newest --limit merges on the first-parent history of --rev. A null linked_issue means that no "
+        "issue is linked, and a null state_reason that GitHub gave none."
+    ),
+    "finished_at": (
+        "A pull request's merge time. For an item, the newest merge time of its window pull requests, "
+        "or its closing time when it has none."
+    ),
+    "size": (
+        "Lines added plus lines removed by the merge (git diff --numstat, renames off); a binary file adds "
+        "no lines and is counted in binary_files. For an item, the sums over its window pull requests. "
+        f"small: under {SIZE_MEDIUM_FROM}; medium: {SIZE_MEDIUM_FROM} to {SIZE_LARGE_FROM - 1}; "
+        f"large: {SIZE_LARGE_FROM} and over."
+    ),
+    "inferred_later_fixes": (
+        "Inferred, not recorded: window pull requests whose title holds one of the words fix, fixes, fixed, "
+        "correct, corrects, corrected, repair, repairs, repaired, revert, reverts, reverted or regression "
+        "and that rewrite or remove a line that this work's merge last changed (git blame --first-parent "
+        "at the fix's first parent). A pull request never counts against itself. For an item, each such "
+        "fix is counted once across its window pull requests, and the item's own pull requests are left out."
+    ),
+    "recorded_escapes": (
+        "Issues with the escape label, from a trusted author, whose body names the pull request by this "
+        "repository's full pull request link or by #N. For an item, each issue that names any of its window "
+        "pull requests is counted once."
+    ),
+    "hari_actions": (
+        "The baseline report's count of Hari's touches: reviews, comments and the merge on a pull request; "
+        "for an item, those of its window pull requests plus direct issue comments, decisions or approvals "
+        "recorded by the agent, ready-for-agent labels and confirmation thumbs-up."
+    ),
+    "loops": (
+        "Repeated steps: cold-review rounds after the first (highest recorded round minus 1) and re-runs of "
+        "pull_request workflow runs on the final head commit only (run_attempt minus 1; a re-run on an "
+        "earlier push is not counted). For an item, those two summed over its window pull requests, plus "
+        "plan revisions after the first and plan checks with blocking findings."
+    ),
+    "tokens": "Always \"not measured\": tokens are not yet attributed to a piece of work.",
+    "not_read": (
+        "In an object that holds a not_read list, a null value was not read and is not zero. Reason codes: "
+        "pull_requests_before_window (an earlier pull request of the item may lie outside the window: the "
+        "pull request selection was capped, or older merges exist and the issue was not created after the "
+        "window's earliest merge); no_pull_request (the item has no window pull request to measure or "
+        "charge); escape_label_missing (the repository has no escape label); no_cold_review_record; "
+        "no_head_commit (GitHub gives no head commit); no_workflow_runs (the head commit has no "
+        "pull_request workflow run); plan_check_unclassified (a plan check states neither a blocking list "
+        "nor none, or both); plan_revision_unlabelled (a plan comment has no revision label)."
+    ),
+    "provisional": (
+        "Both fault counts of a row can rise after the row is first printed, because a fix or an escape "
+        "issue can arrive later."
+    ),
+    "validity": "Rows are valid only when --rev is the current head of main.",
+}
+
 GOVERNANCE_EXACT_PATHS = frozenset({"AGENTS.md", "CLAUDE.md"})
 GOVERNANCE_PREFIXES = (
     "docs/agents/",
@@ -154,7 +223,7 @@ def parse_args(argv):
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="Merged PR limit (1..200, default 50)")
     parser.add_argument("--rev", default="HEAD", help="Git revision to inspect (default HEAD)")
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repository OWNER/NAME")
-    parser.add_argument("--format", choices=("json", "markdown"), default="json", help="Output format")
+    parser.add_argument("--format", choices=("json", "markdown", "rows"), default="json", help="Output format")
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES, help="Max REST pages (1..100, default 20)")
     parser.add_argument(
         "--disposition-cutoff",
@@ -842,6 +911,7 @@ def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
             )
     instrumentation = {
         "instrumented": 1 if parsed_rounds else 0,
+        "highest_round": max(seen_rounds, default=None),
         "rounds_recorded": len(parsed_rounds),
         "rounds_with_p0_p1": rounds_with_p0_p1,
         "rounds_clean": rounds_clean,
@@ -1112,11 +1182,15 @@ def estimate_check_reading(repo, comment, body, reading_cache):
     return record
 
 
-def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents_cache, reading_cache):
+def analyze_issue(
+    repo, issue_number, issue_obj, linked_prs, max_pages, contents_cache, reading_cache, comments_read=None
+):
     comments = gh_api_list(f"repos/{repo}/issues/{issue_number}/comments", max_pages)
     events = gh_api_list(f"repos/{repo}/issues/{issue_number}/events", max_pages)
 
     trusted_comments = [c for c in comments if is_trusted_item(c)]
+    if comments_read is not None:
+        comments_read[issue_number] = trusted_comments
     hari_direct = 0
     dec_by_hari = 0
     dec_by_bot = 0
@@ -1183,6 +1257,7 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
     latest_pr_merged_at = max(
         (pr["merged_at"] for pr in linked_prs),
         key=lambda ts: parse_utc(ts),
+        default=None,
     )
     issue_created_at = issue_obj["created_at"]
     issue_state = issue_obj["state"]
@@ -1269,12 +1344,14 @@ def summarize_plan_check_reading(issues):
     }
 
 
-def check_escape_label(repo, max_pages):
+def check_escape_label(repo, max_pages, items_read=None):
     labels = gh_api_list(f"repos/{repo}/labels", max_pages)
     has_escape = any(lbl.get("name") == "escape" for lbl in labels)
     if not has_escape:
         return {"post_merge_escape_status": "label_missing", "post_merge_escape_issues": None}
     escape_items = gh_api_list(f"repos/{repo}/issues?labels=escape&state=all", max_pages)
+    if items_read is not None:
+        items_read.extend(escape_items)
     count = sum(1 for item in escape_items if "pull_request" not in item)
     return {"post_merge_escape_status": "measured", "post_merge_escape_issues": count}
 
@@ -1382,7 +1459,8 @@ def build_per_layer_catch_rate(
     }
 
 
-def build_report(args, resolved_rev, resolved_cutoff):
+def build_report(args, resolved_rev, resolved_cutoff, collected=None):
+    """Build the baseline report. `collected`, when given, keeps what was read so build_rows can use it."""
     selected_merges, capped, has_older_merges_beyond_limit = select_merged_prs(resolved_rev, args.limit)
     issue_cache = {}
     contents_cache = {}
@@ -1390,6 +1468,9 @@ def build_report(args, resolved_rev, resolved_cutoff):
     pull_requests = []
     linked_issue_prs = {}
     per_layer_findings = []
+    pr_inputs = {}
+    issue_comments = {}
+    escape_items = []
     cold_inst = {
         "instrumented_pull_requests": 0,
         "pre_feature_uninstrumented": 0,
@@ -1489,6 +1570,11 @@ def build_report(args, resolved_rev, resolved_cutoff):
             "codex_p0_p1_findings": codex_findings,
         }
         pull_requests.append(pr_record)
+        pr_inputs[pr_number] = {
+            "pr_data": pr_data,
+            "parent1": parent1,
+            "highest_cold_review_round": pr_cold_inst["highest_round"],
+        }
         if linked_issue_num is not None:
             linked_issue_prs.setdefault(linked_issue_num, []).append(pr_record)
 
@@ -1503,6 +1589,7 @@ def build_report(args, resolved_rev, resolved_cutoff):
             args.max_pages,
             contents_cache,
             reading_cache,
+            issue_comments,
         )
         for issue_num in sorted(linked_issue_prs)
     ]
@@ -1622,7 +1709,19 @@ def build_report(args, resolved_rev, resolved_cutoff):
         codex_totals=codex_totals,
         findings=per_layer_findings,
     )
-    escapes_summary = check_escape_label(args.repo, args.max_pages)
+    escapes_summary = check_escape_label(args.repo, args.max_pages, escape_items)
+    if collected is not None:
+        collected.update(
+            has_older_merges_beyond_limit=has_older_merges_beyond_limit,
+            pr_inputs=pr_inputs,
+            issue_objects=issue_cache,
+            linked_issue_prs=linked_issue_prs,
+            issue_records={item["number"]: item for item in issues},
+            issue_comments=issue_comments,
+            contents_cache=contents_cache,
+            reading_cache=reading_cache,
+            escape_items=None if escapes_summary["post_merge_escape_status"] == "label_missing" else escape_items,
+        )
 
     return {
         "schema": "factory-baseline-v1",
@@ -1644,6 +1743,370 @@ def build_report(args, resolved_rev, resolved_cutoff):
         },
         "pull_requests": pull_requests,
         "issues": issues,
+    }
+
+
+def with_not_read(obj, reasons):
+    if reasons:
+        obj["not_read"] = sorted(set(reasons))
+    return obj
+
+
+def numstat_for_merge(parent1, merge_sha):
+    """Return [(added, removed, path)] for one merge; added and removed are None for a binary file."""
+    diff = run_git(["diff", "--numstat", "--no-renames", "-z", parent1, merge_sha])
+    entries = []
+    for record in diff.stdout.decode("utf-8", errors="surrogateescape").split("\x00"):
+        if not record:
+            continue
+        parts = record.split("\t", 2)
+        if len(parts) != 3 or not all(part == "-" or part.isdigit() for part in parts[:2]):
+            raise RuntimeFailure(f"unexpected git numstat record for {merge_sha}: {record!r}")
+        added, removed = (None if part == "-" else int(part) for part in parts[:2])
+        entries.append((added, removed, parts[2]))
+    return entries
+
+
+def blamed_commits_for_fix(cdup, parent1, merge_sha, numstat):
+    """Return (has_old_lines, commits that last changed a line the fix removes or rewrites)."""
+    has_old_lines = False
+    commits = set()
+    for _, removed, path in numstat:
+        if not removed:
+            continue
+        patch = run_git([
+            "-C", cdup, "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+            parent1, merge_sha, "--", f":(top,literal){path}",
+        ])
+        ranges = []
+        # Only hunk headers start with "@@"; every content line starts with "-", "+" or "\".
+        for line in patch.stdout.decode("utf-8", errors="replace").split("\n"):
+            hunk = HUNK_RE.match(line)
+            if hunk:
+                count = 1 if hunk.group(2) is None else int(hunk.group(2))
+                if count:
+                    ranges += ["-L", f"{hunk.group(1)},+{count}"]
+        if not ranges:
+            continue
+        has_old_lines = True
+        blame = run_git(["-C", cdup, "blame", "--first-parent", "--porcelain", *ranges, parent1, "--", path])
+        for line in blame.stdout.decode("utf-8", errors="replace").split("\n"):
+            header = BLAME_HEADER_RE.match(line)
+            if header:
+                commits.add(header.group(1))
+    return has_old_lines, commits
+
+
+def fetch_workflow_runs(repo, head_sha, max_pages):
+    route = f"repos/{repo}/actions/runs?head_sha={head_sha}"
+    runs = []
+    for page in range(1, max_pages + 1):
+        paged_route = f"{route}&per_page={PAGE_SIZE}&page={page}"
+        data = gh_api_object(paged_route)
+        rows = data.get("workflow_runs")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise RuntimeFailure(f"expected a workflow_runs object list from gh api {paged_route}")
+        if len(rows) > PAGE_SIZE:
+            raise RuntimeFailure(f"page size exceeded {PAGE_SIZE} from gh api {paged_route}")
+        for row in rows:
+            if type(row.get("run_attempt")) is not int or row["run_attempt"] < 1:
+                raise RuntimeFailure(f"invalid run_attempt {row.get('run_attempt')!r} from gh api {paged_route}")
+        runs.extend(rows)
+        if len(rows) < PAGE_SIZE:
+            return runs
+    raise RuntimeFailure(f"incomplete_pagination: {route} returned {PAGE_SIZE} items on page {max_pages}")
+
+
+def pull_request_loops(repo, number, inputs, max_pages):
+    source = [f"repos/{repo}/issues/{number}/comments"]
+    reasons = []
+    highest = inputs["highest_cold_review_round"]
+    cold_rounds = None
+    if highest is None:
+        reasons.append("no_cold_review_record")
+    else:
+        cold_rounds = highest - 1
+
+    head = inputs["pr_data"].get("head")
+    head_sha = require_optional_str(head, "sha", f"PR #{number} head") if isinstance(head, dict) else ""
+    reruns = None
+    if not head_sha:
+        reasons.append("no_head_commit")
+    else:
+        source.append(f"repos/{repo}/actions/runs?head_sha={head_sha}")
+        attempts = [
+            run["run_attempt"]
+            for run in fetch_workflow_runs(repo, head_sha, max_pages)
+            if run.get("event") == "pull_request"
+        ]
+        if attempts:
+            reruns = sum(attempt - 1 for attempt in attempts)
+        else:
+            reasons.append("no_workflow_runs")
+
+    parts = {"cold_review_rounds_after_first": cold_rounds, "check_reruns": reruns}
+    count = None if reasons else cold_rounds + reruns
+    return with_not_read({"count": count, "parts": parts, "source": source}, reasons)
+
+
+def item_loops(repo, number, comments, pr_loops, incomplete_reasons):
+    revisions = 0
+    blocking = 0
+    reasons = list(incomplete_reasons)
+    for comment in comments:
+        body = require_optional_str(comment, "body", f"issue #{number} comment")
+        heading = comment_heading(body)
+        if heading.endswith("contract-grade plan") or "implementation-grade plan" in heading:
+            match = PLAN_REVISION_RE.search(body)
+            if match is None:
+                reasons.append("plan_revision_unlabelled")
+                revisions = None
+            elif revisions is not None:
+                revisions += int(match.group(1)) - 1
+        if ROWS_PLAN_CHECK_RE.match(heading):
+            lines = body.splitlines()
+            has_clean = any(PLAN_CHECK_CLEAN_RE.match(line) for line in lines)
+            has_blocking = any(PLAN_CHECK_BLOCKING_RE.match(line) for line in lines)
+            if has_clean == has_blocking:
+                reasons.append("plan_check_unclassified")
+                blocking = None
+            elif blocking is not None:
+                blocking += int(has_blocking)
+
+    parts = {"plan_revisions_after_first": revisions, "blocking_plan_checks": blocking}
+    for key in ("cold_review_rounds_after_first", "check_reruns"):
+        values = [loops["parts"][key] for loops in pr_loops]
+        parts[key] = None if None in values else sum(values)
+    for loops in pr_loops:
+        reasons.extend(loops.get("not_read", []))
+    source = [f"repos/{repo}/issues/{number}/comments"]
+    for loops in pr_loops:
+        source.extend(loops["source"])
+    unread = incomplete_reasons or None in parts.values()
+    count = None if unread else sum(parts.values())
+    return with_not_read({"count": count, "parts": parts, "source": source}, reasons)
+
+
+def pull_request_routes(repo, number):
+    return [
+        f"repos/{repo}/pulls/{number}",
+        f"repos/{repo}/pulls/{number}/reviews",
+        f"repos/{repo}/issues/{number}/comments",
+        f"repos/{repo}/pulls/{number}/comments",
+    ]
+
+
+def size_object(changed, binary, source, reasons):
+    group = None
+    if changed is not None:
+        group = "small" if changed < SIZE_MEDIUM_FROM else "medium" if changed < SIZE_LARGE_FROM else "large"
+    obj = {"changed_lines": changed, "group": group, "binary_files": binary, "source": source}
+    return with_not_read(obj, reasons)
+
+
+def fault_objects(repo, fixing, escapes, escape_label_missing, reasons):
+    fix_obj = {
+        "count": None if reasons else len(fixing),
+        "fixing_pull_requests": sorted(fixing),
+        "status": "inferred",
+        "source": [f"repos/{repo}/pulls/{number}" for number in sorted(fixing)],
+    }
+    escape_reasons = list(reasons) + (["escape_label_missing"] if escape_label_missing else [])
+    escape_obj = {
+        "count": None if escape_reasons else len(escapes),
+        "issues": sorted(escapes),
+        "source": [f"repos/{repo}/issues?labels=escape&state=all"],
+    }
+    return {
+        "inferred_later_fixes": with_not_read(fix_obj, reasons),
+        "recorded_escapes": with_not_read(escape_obj, escape_reasons),
+    }
+
+
+def closed_issues_since(repo, since, linked, max_pages):
+    """Return {number: issue} for issues closed at or after `since` that no window pull request links to."""
+    found = {}
+    for entry in gh_api_list(f"repos/{repo}/issues?state=closed&since={since}", max_pages):
+        if "pull_request" in entry:
+            continue
+        number = require_int(entry, "number", "closed issue")
+        if parse_utc(entry.get("closed_at")) < parse_utc(since) or number in linked:
+            continue
+        if not isinstance(entry.get("created_at"), str) or not isinstance(entry.get("state"), str):
+            raise RuntimeFailure(f"issue {number} missing required created_at/state")
+        parse_utc(entry["created_at"])
+        found[number] = entry
+    return found
+
+
+def build_rows(args, report, collected):
+    repo = args.repo
+    pr_records = {record["number"]: record for record in report["pull_requests"]}
+    pr_inputs = collected["pr_inputs"]
+    has_older = collected["has_older_merges_beyond_limit"]
+    capped = report["pull_request_selection_capped"]
+    earliest = report["window"]["earliest_merged_at"]
+
+    numstats = {
+        number: numstat_for_merge(pr_inputs[number]["parent1"], record["merge_commit"])
+        for number, record in pr_records.items()
+    }
+
+    merge_to_pr = {record["merge_commit"]: number for number, record in pr_records.items()}
+    fixed_by = {number: set() for number in pr_records}
+    later_fixes = []
+    cdup = run_git(["rev-parse", "--show-cdup"]).stdout.decode("utf-8", errors="surrogateescape").rstrip("\n")
+    for number in sorted(pr_records):
+        title = require_optional_str(pr_inputs[number]["pr_data"], "title", f"PR #{number}")
+        if not FIX_TITLE_RE.search(title):
+            continue
+        has_old_lines, commits = blamed_commits_for_fix(
+            cdup, pr_inputs[number]["parent1"], pr_records[number]["merge_commit"], numstats[number]
+        )
+        charged = {merge_to_pr[sha] for sha in commits if sha in merge_to_pr} - {number}
+        for target in charged:
+            fixed_by[target].add(number)
+        if not charged:
+            reason = "outside_window" if has_old_lines else "no_old_lines"
+            later_fixes.append({"pull_request": number, "reason": reason})
+
+    label_missing = collected["escape_items"] is None
+    escapes = {number: set() for number in pr_records}
+    unattributed_escapes = set()
+    link_re = re.compile(rf"https://github\.com/{re.escape(repo)}/pull/(\d+)")
+    for item in collected["escape_items"] or []:
+        if "pull_request" in item or not is_trusted_item(item):
+            continue
+        issue_number = require_int(item, "number", "escape issue")
+        body = require_optional_str(item, "body", f"escape issue #{issue_number}")
+        named = {int(n) for pattern in (link_re, BARE_HASH_RE) for n in pattern.findall(body)} & set(pr_records)
+        for number in named:
+            escapes[number].add(issue_number)
+        if not named:
+            unattributed_escapes.add(issue_number)
+
+    rows = []
+    pr_loops = {}
+    for number, record in pr_records.items():
+        entries = numstats[number]
+        changed = sum((added or 0) + (removed or 0) for added, removed, _ in entries)
+        binary = sum(1 for added, _, _ in entries if added is None)
+        command = f"git diff --numstat --no-renames {pr_inputs[number]['parent1']} {record['merge_commit']}"
+        pr_loops[number] = pull_request_loops(repo, number, pr_inputs[number], args.max_pages)
+        rows.append({
+            "kind": "pull_request",
+            "number": number,
+            "finished_at": record["merged_at"],
+            "linked_issue": record["linked_issue"],
+            "size": size_object(changed, binary, [command], []),
+            "faults_after_merge": fault_objects(repo, fixed_by[number], escapes[number], label_missing, []),
+            "hari_actions": {
+                "count": record["hari_pr_touch_total"],
+                "parts": {
+                    "pr_reviews": record["hari_pr_reviews"],
+                    "pr_comments": record["hari_pr_comments"],
+                    "merged": int(record["hari_merged"]),
+                },
+                "source": pull_request_routes(repo, number),
+            },
+            "loops": pr_loops[number],
+            "tokens": "not measured",
+        })
+    pr_rows = {row["number"]: row for row in rows}
+
+    linked = collected["linked_issue_prs"]
+    issue_objects = {
+        number: collected["issue_objects"][number]
+        for number in linked
+        if collected["issue_objects"][number]["state"] == "closed"
+    }
+    issue_records = dict(collected["issue_records"])
+    issue_comments = dict(collected["issue_comments"])
+    if earliest is not None:
+        unlinked = closed_issues_since(repo, earliest, linked, args.max_pages)
+        for number in sorted(unlinked):
+            issue_objects[number] = unlinked[number]
+            issue_records[number], _ = analyze_issue(
+                repo,
+                number,
+                unlinked[number],
+                [],
+                args.max_pages,
+                collected["contents_cache"],
+                collected["reading_cache"],
+                issue_comments,
+            )
+
+    for number in sorted(issue_objects):
+        issue = issue_objects[number]
+        record = issue_records[number]
+        closed_at = issue.get("closed_at")
+        parse_utc(closed_at)
+        state_reason = issue.get("state_reason")
+        if state_reason is not None and not isinstance(state_reason, str):
+            raise RuntimeFailure(f"issue {number} state_reason must be string or null")
+
+        prs = sorted(pr["number"] for pr in linked.get(number, []))
+        complete = not capped and (not has_older or parse_utc(issue["created_at"]) > parse_utc(earliest))
+        incomplete = [] if complete else ["pull_requests_before_window"]
+        unmeasured = incomplete or ([] if prs else ["no_pull_request"])
+
+        changed = binary = None
+        if not unmeasured:
+            changed = sum(pr_rows[pr]["size"]["changed_lines"] for pr in prs)
+            binary = sum(pr_rows[pr]["size"]["binary_files"] for pr in prs)
+        commands = [command for pr in prs for command in pr_rows[pr]["size"]["source"]]
+        fixing = set().union(*(fixed_by[pr] for pr in prs)) - set(prs)
+        item_escapes = set().union(*(escapes[pr] for pr in prs))
+
+        hari_source = [f"repos/{repo}/issues/{number}/comments", f"repos/{repo}/issues/{number}/events"]
+        for pr in prs:
+            hari_source.extend(pull_request_routes(repo, pr))
+        hari = {
+            "count": None if incomplete else record["total_hari_touches_across_issue_and_prs"],
+            "parts": {
+                "issue_comments": record["hari_direct_comments"],
+                "decisions_recorded_by_agent": record["decision_or_approval_comments_by_bot"],
+                "ready_for_agent_labels": record["hari_ready_for_agent_labels"],
+                "confirmation_thumbs_up": record["hari_confirmation_thumbs_up"],
+                "pull_request_actions": sum(pr_records[pr]["hari_pr_touch_total"] for pr in prs),
+            },
+            "source": hari_source,
+        }
+
+        rows.append({
+            "kind": "item",
+            "number": number,
+            "finished_at": max((pr_records[pr]["merged_at"] for pr in prs), key=parse_utc, default=closed_at),
+            "closed_at": closed_at,
+            "state_reason": state_reason,
+            "pull_requests": prs,
+            "size": size_object(changed, binary, commands, unmeasured),
+            "faults_after_merge": fault_objects(repo, fixing, item_escapes, label_missing, unmeasured),
+            "hari_actions": with_not_read(hari, incomplete),
+            "loops": item_loops(repo, number, issue_comments[number], [pr_loops[pr] for pr in prs], incomplete),
+            "tokens": "not measured",
+        })
+
+    rows.sort(key=lambda row: (parse_utc(row["finished_at"]), row["kind"], row["number"]))
+    return {
+        "schema": "factory-rows-v1",
+        "repository": report["repository"],
+        "revision": report["revision"],
+        "requested_limit": report["requested_limit"],
+        "measured_pull_requests": report["measured_pull_requests"],
+        "pull_request_selection_capped": capped,
+        "window": {
+            "earliest_merged_at": earliest,
+            "latest_merged_at": report["window"]["latest_merged_at"],
+            "has_older_merges_beyond_limit": has_older,
+        },
+        "definitions": ROW_DEFINITIONS,
+        "rows": rows,
+        "not_attributed": {
+            "later_fixes": later_fixes,
+            "escape_issues": sorted(unattributed_escapes),
+        },
     }
 
 
@@ -1834,8 +2297,12 @@ def main(argv=None):
         args = parse_args(argv)
         resolved_rev = resolve_revision(args.rev)
         resolved_cutoff = resolve_disposition_cutoff(args.disposition_cutoff)
-        report = build_report(args, resolved_rev, resolved_cutoff)
-        if args.format == "json":
+        collected = {}
+        report = build_report(args, resolved_rev, resolved_cutoff, collected)
+        if args.format == "rows":
+            rows = build_rows(args, report, collected)
+            sys.stdout.write(json.dumps(rows, indent=2, allow_nan=False) + "\n")
+        elif args.format == "json":
             sys.stdout.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
         else:
             sys.stdout.write(render_markdown(report))
