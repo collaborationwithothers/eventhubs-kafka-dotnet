@@ -41,7 +41,8 @@
         "K03-producer",
         "K04",
         "K03-heap-limit",
-        "C09"
+        "C09",
+        "H02"
       ]
     },
     "configuration_id": {
@@ -1280,7 +1281,8 @@
                       "K03-producer",
                       "K04",
                       "K03-heap-limit",
-                      "C09"
+                      "C09",
+                      "H02"
                     ]
                   },
                   "configuration_id": {
@@ -1365,7 +1367,7 @@
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-zombie" } } } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04", "C09"] } }, "required": ["scenario_id"] },
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04", "C09", "H02"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {

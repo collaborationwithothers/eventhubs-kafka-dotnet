@@ -22,6 +22,7 @@ on:
           - K04
           - K03-heap-limit
           - C09
+          - H02
 permissions:
   contents: read
 jobs:

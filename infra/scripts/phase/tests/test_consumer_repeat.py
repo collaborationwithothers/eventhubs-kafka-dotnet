@@ -1009,6 +1009,56 @@ class C09StopTests(C18StopTests):
         self.assertEqual((7200, 5100), consumer_repeat.budget('C18'))
 
 
+class H02RepeatTests(unittest.TestCase):
+    """Plan h02-run Z3: an H02 repeat is a C03 repeat with the names changed, with its own phase budget."""
+    setUp = ConsumerRepeatTests.setUp
+    main = ConsumerRepeatTests.main
+    mocked = ConsumerRepeatTests.mocked
+    sleep = ConsumerRepeatTests.sleep
+    run_repeats = ConsumerRepeatTests.run_repeats
+
+    def commands(self, scenario):
+        os.environ['PARCHWELL_SCENARIO'] = scenario
+        self.now = START
+        self.fake = Fake(self)
+        for name in ('env', 'output', 'summary'):
+            (self.root / name).write_text('')
+        self.assertEqual(0, self.main('prepare', 'C0'))
+        os.environ.update(dict(line.split('=', 1) for line in (self.root / 'env').read_text().splitlines()))
+        previous = self.private
+        private = Path(os.environ['PARCHWELL_PRIVATE_DIRECTORY'])
+        state = json.loads((private / 'phase.json').read_text())
+        state['images'] = json.loads((previous / 'phase.json').read_text())['images']
+        (private / 'phase.json').write_text(json.dumps(state))
+        for name in ('cluster-output.json', 'ephemeral-output.json'):
+            (private / name).write_text((previous / name).read_text())
+        self.private, self.artifacts = private, Path(os.environ['PARCHWELL_ARTIFACT_DIRECTORY'])
+        self.assertEqual(0, self.run_repeats())
+        labels = (str(self.private), '<private>'), (str(self.artifacts), '<artifacts>'), (state['run_id'], '<run>')
+        calls = []
+        for args, seconds, at in self.fake.calls:
+            parts = list(args)
+            for value, label in labels:
+                parts = [part.replace(value, label) for part in parts]
+            calls.append((tuple(parts), seconds, at - START))
+        return calls
+
+    def test_h02_issues_the_commands_of_c03(self):
+        h02 = self.commands('H02')
+        c03 = self.commands('C03')
+        self.assertTrue(c03)
+        self.assertEqual(c03, h02)
+
+    def test_h02_worst_case_and_budget(self):
+        self.assertEqual(5042, consumer_repeat.worst_case_seconds('H02'))
+        self.assertEqual((9500, 5100), consumer_repeat.budget('H02'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C03'))
+
+    def test_prepare_refuses_c1(self):
+        os.environ['PARCHWELL_SCENARIO'] = 'H02'
+        self.assertEqual(2, self.main('prepare', 'C1'))
+
+
 class C06SuccessorTests(unittest.TestCase):
     """The C06 repeat (plan c06-run 3B.2, requirements W3 to W10 and W13 to W15): the stop, the end confirmation and the successor Job.
 

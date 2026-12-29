@@ -531,6 +531,10 @@ class RehearsalTests(unittest.TestCase):
             with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)):
                 self.assertEqual(0, self.rehearse(self.script(members=members))[0])
 
+    # Plan h02-run Z3: H02 has one phase, so its rehearsal runs C0 only.
+    def test_h02_rehearses_c0_only(self):
+        self.assertEqual(['C0'], ScriptedRehearsal(self, None).phases('H02'))
+
     # -- C09 rehearses the scenario (plan c09-run 3D.1, test H1) -------------------------------------------------------------
     # These replace the two tests of the removed smoke rehearsal (plan c09-run 3D.3).
 
