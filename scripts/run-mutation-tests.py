@@ -16,15 +16,17 @@ import unittest
 
 
 SLOW_FIRST = (
+    "SyntheticC07SourceTests",
+    "SyntheticC02SourceTests",
+    "ObservedTailLedgerTests",
     "ConsumerTargetBridgeTests",
     "SyntheticC06SourceTests",
     "C04RunnerTransitionTests",
     "RenewalV2Tests",
     "QualificationTests",
     "SyntheticC04SourceTests",
-    "SyntheticC02SourceTests",
+    "C14AdditiveRuleTests",
     "C02RunnerTransitionTests",
-    "SyntheticC07SourceTests",
     "C07RunnerTransitionTests",
     "SyntheticC14SourceTests",
     "C14RunnerTransitionTests",
@@ -35,6 +37,8 @@ SLOW_FIRST = (
     "RunnerTests",
     "AggregationTests",
 )
+# A run whose step time is over this fails a pull request (issue #1087). A policy value.
+SLOW_AFTER_SECONDS = 480
 RAN_RE = re.compile(r"(?m)^Ran (\d+) tests? in [^\r\n]+$")
 OK_RE = re.compile(r"OK(?: \([^\r\n]*\))?")
 
@@ -43,9 +47,9 @@ def positive_integer(value):
     try:
         number = int(value)
     except ValueError as error:
-        raise argparse.ArgumentTypeError("workers must be a positive integer") from error
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
     if number <= 0:
-        raise argparse.ArgumentTypeError("workers must be a positive integer")
+        raise argparse.ArgumentTypeError("must be a positive integer")
     return number
 
 
@@ -55,6 +59,7 @@ def arguments(argv):
     parser.add_argument("--pattern", default="test_c5_*.py")
     parser.add_argument("--workers", type=positive_integer, default=os.cpu_count() or 1)
     parser.add_argument("--in-place", action="store_true")
+    parser.add_argument("--slow-after", type=positive_integer, default=SLOW_AFTER_SECONDS, metavar="SECONDS")
     args = parser.parse_args(argv)
     if not Path(args.start_dir).is_dir():
         parser.error(f"start directory is not a directory: {args.start_dir}")
@@ -184,6 +189,22 @@ def worker(root, start_dir, pending, completed):
             completed.put((name, expected, None, 0.0, str(error), "", ""))
 
 
+def is_slow(seconds, limit):
+    return seconds > limit
+
+
+def report_slow(seconds, limit, event):
+    """Report a passing but slow run and return the exit code: 1 only for a pull request run."""
+    message = (f"SLOW {seconds:.2f}s is over {limit}s; "
+               "make the tests faster or ask Hari (issue #1087)")
+    print(f"run-mutation-tests: {message}")
+    if not event:
+        return 0
+    level = "error" if event == "pull_request" else "warning"
+    print(f"::{level} title=Mutation tests are slow::{message}")
+    return 1 if event == "pull_request" else 0
+
+
 def run(argv=None):
     args = arguments(argv)
     started = time.monotonic()
@@ -249,6 +270,8 @@ def run(argv=None):
         print(f"run-mutation-tests: FAIL {failed} of {len(counts)} classes failed ({wall:.2f}s)")
         return 1
     print(f"run-mutation-tests: PASS {total_tests} tests in {len(counts)} classes ({wall:.2f}s)")
+    if is_slow(wall, args.slow_after):
+        return report_slow(wall, args.slow_after, os.environ.get("PARCHWELL_EVENT"))
     return 0
 
 
