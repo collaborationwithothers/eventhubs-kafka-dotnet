@@ -2,7 +2,7 @@
 
 This plan publishes the C09 run: a consumer that committed after every message went over the offset commit rate that Microsoft documents, and its client saw no throttling. One pull request, labelled `verdict`, adds the report, its data, the generator and the README row. The approved rules give `contradicted`; the verdict and the merge are Hari's.
 
-Revision: 1. Base commit: `main` at `93b8c55b5cd6c112825aefeb7e91d738193b9215`. Every repository citation is read there unless another commit is named. Plan branch `claude/1066-plan`. "Run plan" means `items/1066/plan-c09-run.md` at `7dc139238a0c856555ebcc9a533109aaca54da3d`. "ADR" means docs/adr/ADR-022.md, Amendment 4. "Run head" means `81d5eb0f3dcd5a6efb2663bd0a0679aed85c7dc3`.
+Revision: 2. Base commit: `main` at `93b8c55b5cd6c112825aefeb7e91d738193b9215`. Every repository citation is read there unless another commit is named. Plan branch `claude/1066-plan`. "Run plan" means `items/1066/plan-c09-run.md` at `7dc139238a0c856555ebcc9a533109aaca54da3d`. "ADR" means docs/adr/ADR-022.md, Amendment 4. "Run head" means `81d5eb0f3dcd5a6efb2663bd0a0679aed85c7dc3`.
 
 **Read this first.** One point needs a decision that no approved text settles (Q2). The full-suite mutation run tested a later commit than the fast run, and H02's verifier changes lie between them. The runbook asks for both on one commit. Section 1.3 shows why the evidence still covers the code that judged C09.
 
@@ -133,6 +133,7 @@ Heads, times and conclusions were read through `GET actions/runs` on 2026-12-29.
 - `prove`, run by this session on 2026-12-29 with `c5_equivalence.py` and `c5-fast-suite-excluded.json` of the full run's commit, over the 80 `c5-mutation-52569151756-1-<shard>` artifacts: exit 0, `status` `equivalent`, 278 reports, 13967 Killed identities, 12 excluded methods, 0 lost, 5 Timeout identities, output SHA-256 `4b577a9e023230e7af89ccb1e7fdbe00a966a1176422cacef3862ecf24624b4f`. All 80 ZIPs equal GitHub's digests.
 - Completeness (docs/operations/verifier-mutation.md line 861, under "Issue 602 fast-suite equivalence check"): `measurement_complete` true, no incomplete reasons, `campaign.json` `commit` equal to the run's head, `suite` `full`, and the 80 shards of `campaign.json`, of the workflow matrix at that commit and of the artifacts are the same set.
 - Timeouts are outside the proof. Two are known: `src/Parchwell.Verifier/Judge/PhaseJudge.cs` line 46, `number--`, and `src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs` line 288, `length - 1`. Three are new and are in the code that judged this run, `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs`: line 125 columns 54 to 60, `last--`; line 127 columns 20 to 98, the negated `while` condition; line 127 columns 100 to 108, `;`. The same three are `Timeout` in the fast run (artifact 18154729004, ZIP SHA-256 `7e89e561dba32adb6618b4211dce8584c12d6025aecdc69e35d6b62febaa9d99`) and in the full run (18165619341, `59e0ca6c2efb8f8ac420ad545ed1f0fef194bf6277b4169b4788e8dd3b90bcaf`). In the `consumer-c09` shard, no mutant of `C09Judgement.cs` has a different status in the two runs. So the fast suite detects what the full suite detects there.
+- One mutant that both runs hold has a different status: `src/Parchwell.Verifier/Judge/PhaseCandidateCodec.cs` lines 229 to 230, columns 12 to 86, `Logical mutation`, is `Timeout` in the fast run and `Survived` in the full run, both in shard `phase-candidate-codec-p3`. The file is equal at both commits. This is the difference between 13973 and 13972. The fast run counted a Timeout as a detection there, and the full run did not detect the mutant. `prove` reads Killed rows only, so it does not show this. The plan check of revision 1 found it.
 
 What the rules ask. docs/agents/factory-scenarios.md "Evidence pack" accepts "a passing full `verifier-c5-mutation.yml` run", and a later change to a mutation input needs a later passing run. The full run is that later run. But docs/operations/verifier-mutation.md "Full-suite check before publication" step 1 puts the full run "on the `main` commit of that publication's acceptance campaign", and step 5 says that acceptance runs use `suite: fast`. No fast run exists on the full run's commit. The run plan's section 9, approved, lets a passing run of "the same workflow and suite that other work makes on a later commit" serve as its run 5, but it does not mention a change of inputs in between. Hari settled two nearby cases. For K03-producer he accepted a full run on a later commit while the inputs were equal ([decision 8063201964](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8063201964)). For K04 the verifier had changed after the run, and he had both a fast and a full run made on the later commit ([approval 8114571240](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8114571240) point 4). Here the inputs changed and only the full run exists on the later commit. Neither decision covers that, so this one is his: Q2.
 
@@ -204,7 +205,7 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Tw
 16. `versions`: the candidates' `versions`.
 17. `timings`: per configuration, the candidate's `timings` and the job window of 1.1.
 18. `rehearsals`: the two pairs of 1.2, each with both run IDs and the commit.
-19. `mutation_acceptance`: `run_verifier` (the fast run) and `full_suite` (the full run), each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_zip_sha256`; `full_suite` also with `prove` `"equivalent"` and `source`, the URL of the P1 control action; `timeout_identities`, the five of 1.3, each with `file`, `line` and `replacement`; `coverage_decision`, the URL of Hari's approval of this plan; and `relevance_check`, the output of A3.
+19. `mutation_acceptance`: `run_verifier` (the fast run) and `full_suite` (the full run), each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_zip_sha256`; `full_suite` also with `prove` `"equivalent"` and `source`, the URL of the P1 control action; `timeout_identities`, the five that both runs hold (1.3), each with `file`, `line` and `replacement`; `status_difference`, with `file`, `lines` `"229-230"`, `mutator` `"Logical mutation"`, `fast` `"Timeout"` and `full` `"Survived"`; `coverage_decision`, the URL of Hari's approval of this plan; and `relevance_check`, the output of A3.
 20. `not_tested`: the seven items of 3.3 section 12, as strings.
 21. `inputs`: one entry per pinned input of R1, with `name`, `source` and `sha256`.
 
@@ -213,7 +214,7 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Tw
 The first line is exactly:
 
 ```
-# C09: a consumer that made 84 or 85 commits in 10 s on one partition, over the documented 2 per second, got no error and recorded no throttle time; its last commit was in place at the stop with auto-commit on and off
+# C09: a consumer that made 84 or 85 commits in 10 s on one partition, over the documented 2 per second, got no error and recorded no throttle time above zero; when it was stopped with `Close`, the last message it had processed was committed, with auto-commit on and off
 ```
 
 Then an empty line and exactly this paragraph:
@@ -224,10 +225,10 @@ In run 52565347642 on Event Hubs Premium, a consumer that committed after every 
 
 Then an empty line and ``Proposed verdict: `contradicted`.`` on its own line. Then these sections, in this order. Each says at least what is listed.
 
-1. `## In plain words`. For a reader new to Kafka consumers. It defines an offset commit, auto-commit and a throttle time in one sentence each. It says what the result means for a reader: in this run, committing after every message was not slowed or refused in a way the client could see. It says that this is no advice to commit after every message, and that Microsoft's documented limit still stands as documented.
+1. `## In plain words`. For a reader new to Kafka consumers. It defines an offset commit, auto-commit and a throttle time in one sentence each. It says what the result means for a reader: in this run, no commit was refused, the client recorded no throttle time above zero, and the commits were not held to 2 per second; the longest single commit took 358.7 ms, and the run does not show why. It says that this is no advice to commit after every message, and that Microsoft's documented limit still stands as documented.
 2. `## What was tested`. The two configurations; subject and witness; the load of 1320 messages at 44 per second to partitions 0 and 16; the stop 60 s after the start line with a 30 s grace; the window and the 10 s interval as policy values. It says that the hypotheses were approved after smoke 52369573744 had already gone over the limit without a visible throttle, and that a smoke gives no verdict.
 3. `## What Microsoft, librdkafka and Confluent.Kafka say`. P1 to P5 of section 9. It says that Microsoft describes `throttle_time_ms` for produce and fetch responses, and does not say what a client sees for a commit.
-4. `## Results by repeat: the commit rate`. Table T1 without the microsecond column, and the rate state per repeat. It says that the 10 s interval is this project's choice, because Microsoft names none; that the average is an added figure that the expected outcome does not hold and the verdict does not use (Q1); and for how long each member committed on a partition.
+4. `## Results by repeat: the commit rate`. Table T1 without the microsecond column, and the rate state per repeat. It says that the 10 s interval is this project's choice, because Microsoft names none; that the average is an added figure that the expected outcome does not hold and the verdict does not use (Q1); and for how long each member committed on a partition. It adds: "In repeat 4 the witness's 102.9 s on partition 16 include the time it also worked on partition 0 (inference: without the 22.8 s of partition 0 it is 80.1 s, as in the other repeats), so the average of 6.4 does not show slower commits." The 80.1 is the difference of the two `span_microseconds`, under 3.4.
 5. `## What the client saw`. Table T2 with the durations in milliseconds. It says:
    - no commit failed, so there is no error code to report;
    - no report of either member held a throttle time above 0 for the group coordinator. The client records only values above 0, so this is not a measured zero;
@@ -240,7 +241,7 @@ Then an empty line and ``Proposed verdict: `contradicted`.`` on its own line. Th
 8. `## Recorded only and findings`. `automatic_commit`: none, no callback row in C1. `committed_never_processed`: none. Unfinished commits at the stop: 0. Processed again: 0. Consumer errors: 0. The shutdown margins against the 30 s grace, with the statement that the process end margin compares two clocks, one of them in whole seconds, so it can be negative. The reassignment time per repeat.
 9. `## Producer side and broker connections`. The six counts per repeat, `reorder` included, and the broker counts with their definition from docs/operations/verifier-contract.md "Statistics and configuration".
 10. `## Run validity and evidence`. Per-repeat validity; the pod JSON and log paths; why the subject's record is in `pods.stop.json`; links to the six artifacts and two job logs; the expiry; the archive state; the rehearsals and cleanup of 1.2, and that a rehearsal is never evidence about C09.
-11. `## Environment, versions and mutation acceptance`. 3.2 items 15 to 17, with the tier and its one processing unit, and the node size stated as inferred. The facts of 1.3, with the two commits, the difference between them and Hari's answer to Q2.
+11. `## Environment, versions and mutation acceptance`. 3.2 items 15 to 17, with the tier and its one processing unit, and the node size stated as inferred. The facts of 1.3, with the two commits, the difference between them, the one mutant with a different status and Hari's answer to Q2.
 12. `## Not tested`. The 1 MB internal log size; asynchronous commits; a commit after every several messages; the shutdown with auto-commit on while over the limit; a shutdown without `Close`; several consumer groups on one partition; another Event Hubs tier. It adds one sentence: the C18 report lists the shutdown commit with auto-commit off as not tested, and this run tests it, with `Close`.
 13. `## Sources`.
 
@@ -330,6 +331,7 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 | 3.4 | microseconds to seconds: 56547181, 102935384, 49999, 50000 | `56.5`, `102.9`, `0.0`, `0.1` |
 | 3.4 | microseconds to milliseconds: 6640, 6650, 358708 | `6.6`, `6.7`, `358.7` |
 | 3.4 | averages: 660 over 102935384 us; 192 over 22817310 us | `6.4`, `8.4` |
+| 3.4 | 102935384 us less 22817310 us, in seconds | `80.1` |
 | 3.4 | report time 1798571793 | `2026-12-29T19:16:33Z` |
 
 The plan adds no check to repository code outside the generator, and no existing test changes. So the standing fixture rule has nothing to apply to.
@@ -367,14 +369,14 @@ The text above already carries each recommended answer.
 
 1. Q1, the published wording. Recommended: the texts of 3.1 and 3.3, with one added figure. The approved rules publish the rate in the busiest 10 s and how long each member committed. The text adds the average over that whole time, 6.4 to 8.4 commits per second. It answers the first objection a reader will have, that 10 s might be a short burst. It is computed from two published values, is marked as added, and does not touch the verdict. Alternative: leave the average out and give only the approved figures; the text is then shorter, and the objection is answered only by the time.
 2. Q2, which mutation runs cover this publication (1.3). The fast run measured the verifier that judged C09. The full run is on a later commit with H02's changes to other parts of the verifier. The runbook asks for both on one commit.
-   - (A) Recommended: accept these two runs, as an exception to "Full-suite check before publication" steps 1 and 5 for this publication only. The reasons: the judging code is the same at both commits; every mutant of `C09Judgement.cs` has the same status in both runs; and `prove` found that no kill depends on the tests that the fast suite leaves out. What stays unmeasured: no fast run has tested H02's changes to the shared verifier files. From `prove` it follows that the fast suite would kill the same mutants there (inference, Timeouts excepted).
+   - (A) Recommended: accept these two runs, as an exception to "Full-suite check before publication" steps 1 and 5 for this publication only. The reasons: the judging code is the same at both commits; every mutant of `C09Judgement.cs` has the same status in both runs; and `prove` found that no kill depends on the tests that the fast suite leaves out. What stays unmeasured: no fast run has tested H02's changes to the shared verifier files. From `prove` it follows that the fast suite would kill the same mutants there (inference, Timeouts excepted). One mutant of the phase codec was detected by timeout in the fast run only (1.3); neither run's pass depends on it.
    - (B) Also dispatch one `verifier-c5-mutation.yml` run with `suite: fast` on `main` before the pull request opens. No Azure. The last one took 56 minutes. It gives a fast run whose mutation inputs equal the full run's, as you had for K04, but not on the same commit, so an exception of the #982 kind remains. The H02 verdict will meet the same question, because the h02-run plan also names a full run only, and this run could serve it too while the inputs stay equal. It needs your decision, because the run plan's one fast run is used, and a new revision of this plan, which pins the run.
 
 ## 11. Deferred work
 
 | Item | On the verdict path? | Why deferral is permitted | Responsible step and stage | Bound and exhaustion action | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|---|
-| P1: the record of the full-suite check | Yes | "Full-suite check before publication" step 2 gives the record to the control session. The work is done (1.3) | The control session of #1061, before building starts | One comment. It may take over 1.3 or run `prove` again. On another result than `equivalent`: hand off to Hari | A `## Control action` on #1066 with the run, commit, completeness values and `prove` output | Building this pull request |
+| P1: the record of the full-suite check | Yes | "Full-suite check before publication" step 2 gives the record to the control session. This session's own run (1.3) shows the expected result | The control session of #1061, before building starts | It applies the completeness check and runs `prove` itself, as step 2 sets. 1.3 is evidence that it can pass, not a replacement. On another result than `equivalent`: hand off to Hari | A `## Control action` on #1066 with the run, commit, completeness values and `prove` output | Building this pull request |
 | No merge that changes a mutation input until this pull request merges | Yes | It holds only while this pull request is open | The control session of #1061, by a merge hold; the build of #1102 is the known case | If such a merge happens, R9 stops the work, and Hari decides on another run | R9 passes at both times | Publication |
 | Closing #1066 | No | It follows Hari's merge | The control session of #1061, after the merge | None | The closed issue | None |
 | A stale sentence of docs/operations/consumer-workflow.md, line 115, that speaks of a C09 pull request as future | No | Outside a verdict pull request's files; no reader of the result meets them | A later docs change, if Hari wants it | None | None | None |
@@ -389,11 +391,11 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 (b) Stricter: R2 and R6 fail on any other outcome, because the pinned text assumes this one. Beyond `expected.yaml`: the average per second (Q1), and the count of requests in each last report, which shows how many calls the throttle time does not cover. Both are recorded only. Narrower than the issue: none. Broader: none; the README row is part of publication (run plan, section 12).
 
-(c) The run's artifacts and logs, and both mutation summaries, read and hashed in 1.1 and 1.3. `prove` was run by this session. The version rule depends on `commit_version.py`, on `main` and equal at the run head. Nothing is pending but P1's record.
+(c) The run's artifacts and logs, and both mutation summaries, read and hashed in 1.1 and 1.3. `prove` was run by this session. The version rule depends on `commit_version.py`, on `main` and equal at the run head. Only P1 is pending.
 
 (d) Routes, at the base commit:
 - `.NET verification` (`.github/workflows/dotnet-verification.yml`): `scripts/docs-skip-gate.py` lines 136 to 138 admit only root docs and `docs/**.md`, so `results/*.json` and a `.py` file make every test run. Gates G2 to G5 judge tests, mutation inputs and build files (docs/agents/factory-merge-autonomy.md, the gate table), and this pull request changes none. Pull requests 1054 and 1057 had the same file classes and the label `verdict`, and merged.
-- `Lifecycle verification` judges `infra/`, which does not change.
+- `Lifecycle verification` (the same workflow, line 382) judges `infra/`, which does not change.
 - Mutation acceptance and the full-suite check (docs/agents/factory-scenarios.md "Evidence pack"; docs/operations/verifier-mutation.md "Full-suite check before publication"): no mutation input changes here (A3). The source does not show that step 1 accepts the two commits, so the route is open until Q2 is answered.
 - The Codex review and Hari's merge are judgements, not routes.
 
@@ -440,6 +442,7 @@ section infra/ephemeral/observability.tf lines 1-12
 section infra/cluster/aks.tf lines 40-47
 section src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs lines 118-131
 section src/Parchwell.Verifier/Judge/PhaseJudge.cs lines 46-46
+section src/Parchwell.Verifier/Judge/PhaseCandidateCodec.cs lines 226-231
 section src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs lines 288-288
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
 section tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py lines 1-20
@@ -450,9 +453,13 @@ section scripts/decision-log.py lines 1-20
 section .github/workflows/scenario.yml lines 1-40
 section .github/workflows/verifier-c5-mutation.yml lines 1-40
 section .github/workflows/dotnet-verification.yml lines 1-46
+section .github/workflows/dotnet-verification.yml lines 382-400
 section .github/pull_request_template.md lines 1-18
 section docs/operations/evidence/issue-1023-k04-verdict/make_results.py lines 1-140
 section docs/operations/evidence/issue-1023-k04-verdict/receipt.md lines 1-61
+section docs/operations/evidence/issue-1024-k03-heap-limit-verdict/make_results.py lines 1-60
+section docs/operations/evidence/issue-1024-k03-heap-limit-verdict/receipt.md lines 1-69
+section results/K03/2026-12-27.md lines 1-30
 section results/C18/2026-11-29.md heading Not tested
 ```
 
