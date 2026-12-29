@@ -779,8 +779,8 @@ def render_md(b, out, expected):
         "seconds, instead of the program asking for each one.",
         "A throttle time is a number of milliseconds that the service puts in a response to say that it delayed the "
         "client because the client asked for too much.",
-        "In this run, no commit was refused, the client recorded no throttle time above zero, and the commits were not "
-        f"held to 2 per second; the longest single commit took {f['longest']} ms, and the run does not show why.",
+        "In this run, in C1, which committed after every message, no commit was refused, the client recorded no "
+        f"throttle time above zero, and the commits were not held to 2 per second; the longest single commit took {f['longest']} ms, and the run does not show why.",
         "This is no advice to commit after every message. Microsoft's documented limit still stands as documented.",
         "## What was tested",
         "- C0, the baseline: auto-commit every 5000 ms of the offsets stored after processing.\n"
@@ -823,7 +823,8 @@ def render_md(b, out, expected):
         "## What the client saw",
         table(("Repeat", "Most successful in 10 s", "Median call (ms)", "Longest call (ms)", "Subject's last report",
                "Subject's requests of commit calls", "Witness's last report", "Witness's requests of commit calls"), t2_rows),
-        "- No commit failed, so there is no error code to report.\n"
+        "- In C1 no commit failed, so there is no error code to report. For C0's automatic commits the published data "
+        "count the callbacks and do not give their outcomes.\n"
         "- No report of either member held a throttle time above 0 for the group coordinator. The client records only "
         "values above 0, so this is not a measured zero.\n"
         "- The OffsetCommit version is 8 for every member of both configurations. It is derived, not read from a "
@@ -900,7 +901,7 @@ def render_md(b, out, expected):
         f"The fast mutation run [{fast[1]}]({REPO}/actions/runs/{fast[1]}) on commit `{fast[2]}` passed with "
         f"{fast[4]} of {DENOMINATOR}. It measured the verifier that judged C09. The full run "
         f"[{full[1]}]({REPO}/actions/runs/{full[1]}) on commit `{full[2]}` passed with {full[4]} of {DENOMINATOR}. "
-        "The two commits differ by the H02 changes of pull request 1113. The code that judges a repeat and a phase "
+        "The mutation inputs of the two commits differ only by the H02 changes of pull request 1113. The code that judges a repeat and a phase "
         "(`VerifyRun` and `Judge`) did not change between the run's commit and the full run's commit. The control "
         f"session's check of the full run reports `equivalent` with 0 lost kills ([record]({PROVE_URL})).",
         "Both runs hold these five Timeout mutants, which are outside that proof:",
