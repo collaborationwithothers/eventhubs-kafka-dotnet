@@ -1,12 +1,20 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`45ec14150f8ebd042dfed83db9ba34ed7a9e89df`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1102#issuecomment-8197722534):
+- F1: the stop job of a refused selection would have logged in to Azure. New requirement B11, with its tests, makes it stop first. This adds a requirement, so this revision gets a new check.
+- F2: the size claim behind the limit of 32 was not a worst case. The text now says what was counted. The value does not change.
+- F3: acceptance command A-1 now covers all of pull request 1.
+- F4: D1 states the run records read, and Q1 asks only about what they do not show.
+- P2 findings: the second image read (B4) and the place of the connection check (C2) are now stated.
+- Section 9a (b) states the reading of "reaches the limit". Section 1 asks the approval to adopt the three #1099 decisions. The reading list names two more files.
 
 # Plan: shared probe path changes for A05, A06, D01 and D03 (batch3-shared)
 
 This plan builds the parts that the next scenario batch shares, and changes the design record. Three pull requests do it: the records, the batch route with a higher error limit, and two observation tools. Nothing here runs in Azure, and no item becomes dispatchable yet.
 
 **Read this first.**
-- **The new batch is refused until its items exist.** The route admits a batch named `probe-batch-3`. Every selection of it fails before any Azure login until #1103 or #1104 adds an item's configurations.
-- **The recorded-error limit is 32 for the four new items and stays 8 for the others.** 32 errors fit the existing capture size in the worst case. 64 do not (section 4).
+- **The new batch is refused until its items exist.** The route admits a batch named `probe-batch-3`. Every selection of it fails before any Azure login, in the batch job and in the stop job, until #1103 or #1104 adds an item's configurations.
+- **The recorded-error limit is 32 for the four new items and stays 8 for the others.** For a send stage without diagnostics, 32 errors fit the existing capture size with the other fields at their limits, and 64 do not (section 4).
 - **One addition reaches items that already run.** A repeat that passes the error limit gets one more reason, `v2_client_error_limit`. Such a repeat is already incomplete today, so no status or verdict changes (B7).
 - **The Data Owner grant is written into ADR-003 only.** No Terraform for it is built here, because the D01 smoke may show that it is not needed (section 8).
 
@@ -29,7 +37,7 @@ The issue's `Acceptance criteria`, quoted and numbered by this plan:
 > 7. The inventory shows F05 and H08 as not to be tested, each with a link to the decision.
 > 8. No Azure run, expected outcome or verdict results from this issue.
 
-Where each is met: 1 in the table below, B1 to B8 and C1 to C8. 2 in B3, B5, B9 and C5. 3 in B6 and B7. 4 in A1. 5 and 6 in section 5. 7 in A2 and A3. 8 in B2 and section 5.
+Where each is met: 1 in the table below, B1 to B11 and C1 to C8. 2 in B3, B5, B9 and C5. 3 in B6 and B7. 4 in A1. 5 and 6 in section 5. 7 in A2 and A3. 8 in B2, B11 and section 5.
 
 **What the four items share.** The needs come from the acceptance criteria of #1103 and #1104 and from the [proposal](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8188110765).
 
@@ -52,7 +60,7 @@ Authority, in creation order (`python3 scripts/decision-log.py --issue 1102 --is
 - [Decision 8189109726](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8189109726): F05 is dropped, so point 3 of the decision above no longer applies.
 - [Decision 8189140610](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8189140610): the item plan is the proposal's "Order and split" table, read without F05. `haripraghash` applied `ready-for-agent` to #1099 at 14:41:05 UTC on 2026-12-29.
 
-These three decisions are on the parent item. The issue body links all three.
+These three decisions are on the parent item, and #1102 has no decision that adopts them. The issue body links all three. The approval of this plan should link and adopt them (docs/agents/factory.md "Item lifecycle" step 3).
 
 Predecessors. Both have merged: `c09-run-rehearsal` as #1106 at 2026-12-29T15:13:33Z, and `h02-run-workflow` as #1115 at 2026-12-29T18:09:21Z.
 
@@ -223,20 +231,21 @@ The last consequence, "SAS scenarios are out of scope (F05 only tests that SAS i
 - **B1. Selection.** WHEN `scenario` is `probe-batch-3`, the run kind is `smoke` or `batch`, the items are one of the six selections, the three flags are false and every selected item has at least one configuration THEN the selection is valid, and the frozen phase holds the items, the selector as `probe_v2_selection` and the three flags as false.
 - **B2. Refusal.** WHEN any part of B1 fails THEN `validate-batch` prints `unsupported probe batch selection` and exits 2. That step runs before the workflow installs tools or logs in to Azure. After this pull request no item of `probe-batch-3` has a configuration, so all six selections are refused.
 - **B3. One table.** `probe_v2.py` holds each batch's items and configurations once. `phase.py` takes its item lists for both V2 batches from there. The last configuration of an item, which today is `C11` for F06 and otherwise `C1`, comes from that table. WHEN the scenario is `probe-batch-2` THEN every selection, stage list, job count, report field and exit code is what it is today.
-- **B4. Batch run.** WHEN a valid `probe-batch-3` selection runs THEN `run_batch` uses the report of a scientific batch for `batch` and `probe-v2-smoke.json` for `smoke`, runs only the selected items' stages, passes `probe_namespace_data_roles` false, runs no permission audit, and lists the unselected items of `probe-batch-3` as not selected. The run prefix stays `probe`. Cleanup deletes the run's Jobs and ConfigMaps, as for `probe-batch-2`.
+- **B4. Batch run.** WHEN a valid `probe-batch-3` selection runs THEN `run_batch` uses the report of a scientific batch for `batch` and `probe-v2-smoke.json` for `smoke`, runs only the selected items' stages, passes `probe_namespace_data_roles` false, runs no permission audit, and lists the unselected items of `probe-batch-3` as not selected. The run prefix stays `probe`. Cleanup deletes the run's Jobs and ConfigMaps, and the image digest read gets a second attempt after exit 1 or 124, both as for `probe-batch-2`.
 - **B5. Limit.** WHEN the item is A05, A06, D01 or D03 THEN the recorded-error limit is 32 in the probe client, the judge, the chart schema, the transfer check and the archive check. WHEN it is any other V2 item THEN it is 8 in all five. Each place takes the item from its own configuration: the client's and judge's options, the chart's `scenario_id`, the frozen job record, and the archive's unit. None takes it from the capture. The other limit fields do not change.
 - **B6. Reaching the limit.** WHEN a client reports exactly the limit of errors THEN all are recorded and the repeat has no limit diagnostic. WHEN it reports one more THEN the repeat keeps the first ones and its `diagnostics` are `capture_limit` and `capture_rejected:MaxClientErrors:observed=33:allowed=32` (or `observed=9:allowed=8`). The repeat then stops, as today.
 - **B7. Visible reason.** WHEN a repeat's `diagnostics` hold an entry that starts `capture_rejected:MaxClientErrors:` THEN the judge adds `v2_client_error_limit` to that repeat's `reasons`, beside `v2_capture_limit`. The repeat's status is what it is without the new reason. This applies to every V2 item. The change is in `ProbeV2Handler.cs`, so neither mutation target changes.
 - **B8. Archive.** WHEN the scenario is `probe-batch-3` THEN `archive.py` and `archive_nonledger.py` accept the phase `single-action`, the prefix `probe` and the six selections, and treat its units as V2 units. Both files keep their own tables, because the archive checks one against the other. WHEN a selected item has no configuration in either table THEN the archive refuses the phase as it refuses an unknown item. It never reports an empty inventory as complete.
 - **B9. Chart.** WHEN the mode is a V2 mode THEN the schema accepts the four new items as `scenario_id`, requires `probe_namespace_data_roles` false for them, and requires `MaxClientErrors` 32 for them and 8 for B08, E01 and F06. The template still fails with `probe-v2 item mismatch` for the four, until #1103 or #1104 adds their stages.
 - **B10. Contracts.** The operations documents in section 2 state the batch, the six selections, the two limits, the new reason and the two archive tables. Each fact is stated in the document that owns it, and the others link to it.
+- **B11. Stop job.** WHEN the scenario is `probe-batch-3` THEN `prepare-stop` validates the selection by B1 before it creates a directory or writes an output, as it does for `probe-batch-2`. WHEN the selection is refused THEN it prints `unsupported probe batch selection` and exits 2, so the job's later steps, `azure/login` and `stop-cluster` included, do not run. WHEN the selection is valid THEN the stop runs whatever the batch job's result was.
 
-Why 32. A blocked producer reports for up to 350 s (a 330 s window and 20 s of statistics). librdkafka v2.16.0 passes an identical broker error to the application at most once in 30 s for each broker (`src/rdkafka_broker.c` lines 632 to 636 and 679 to 686), which gives about 12, an estimate of 2026-12-29. Errors whose text differs are not held back, so 12 is not a bound. The upper side is the capture limit of 2097152 bytes: with every field at its maximum and plain ASCII error text, five repeats take 2066120 bytes at 32 errors and 2248040 at 64 (by script). The proposal's own inference is only that a blocked client may pass 8.
+Why 32. A blocked producer reports for up to 350 s (a 330 s window and 20 s of statistics). librdkafka v2.16.0 passes an identical broker error to the application at most once in 30 s for each broker (`src/rdkafka_broker.c` lines 632 to 636 and 679 to 686), which gives about 12, an estimate of 2026-12-29. Errors whose text differs are not held back, so 12 is not a bound. The upper side is the capture limit of 2097152 bytes: counting only the statistics report, the settings, one key and value and the error list at their limits, with plain ASCII error text, five repeats take 2066120 bytes at 32 errors and 2248040 at 64 (by script). This is not a worst case. A read stage with every field at its limit passes the capture limit at 32 errors, and a send stage with 100 diagnostics of 2048 bytes passes it at 8 as well. The capture is then not written, and the transfer fails. The proposal's own inference is only that a blocked client may pass 8.
 
 ### Pull request 3
 
 - **C1. Connection check.** WHEN the item is A05 or A06 and the stage is `action` THEN the client resolves the bootstrap host and tries a TCP connection to each of the first four distinct addresses, in the order the resolver gives them, and writes the record of 3.4. It sends no bytes.
-- **C2. Order.** The check starts after the fifth repeat's client is disposed, so it cannot act on a measured first connection. Its line stands between the registration line and the capture line.
+- **C2. Order.** The check starts once, after the loop over the five repeats has ended, whether or not a client cleanup failed. It cannot act on a measured first connection. Its line stands between the registration line and the capture line.
 - **C3. Isolation.** WHEN the check fails in any way THEN the repeats, the capture and the exit code are what they are without it. A resolution error or timeout gives `resolution` `failed`, `address_count` 0 and no attempts. An error that is not a refusal, a timeout or an unreachable network or host gives `outcome` `failed`. WHEN the process is stopping THEN the check stops and writes no line.
 - **C4. Transfer.** WHEN the frozen job record is an `action` stage of A05 or A06 THEN `probe_v2.py` requires exactly one connection line in the order of C2, checks its shape and identity against the frozen record and the pod, and writes it to `<job>/connection.json` in the artifact directory. Otherwise it writes the transfer gap `v2_connection_record`, and the transfer fails.
 - **C5. Other items.** WHEN the item is any other THEN the client writes no connection line and the transfer does not look for one.
@@ -275,10 +284,14 @@ Tests of `probe-batch-3` that need an admitted item add rows to the script's tab
 
 | Req. | Test (file) | Inputs | Expected | Must reject |
 |---|---|---|---|---|
-| A1 to A5 | the four `git grep` commands of A-1 | the merged text | each text found once, and none of the old texts | a row changed in one file only |
+| A1 to A5 | the `git grep` commands of A-1 | the merged text | each text found once, and none of the old texts | a row changed in one file only |
 | B1 | `test_probe_batch_3_selection_is_frozen_when_items_have_configurations` (`test_phase.py`) | injected rows; `A05`; both run kinds | items `["A05"]`, `probe_v2_selection` `A05`, three flags false | a freeze that drops the selector |
 | B2 | `test_probe_batch_3_refuses_every_selection_without_configurations` (`test_phase.py`) | real table; the six selections, both run kinds | exit 2 and `unsupported probe batch selection`, 12 times | an admission that checks only the names |
 | B2 | `test_probe_batch_3_refuses_other_selections` (`test_phase.py`) | rows injected for all four items; `all`, empty, `A06,A05`, `A05,D01`, `a05`, `B08`, `A05,A05`; then `A05` with each flag true | exit 2 each time | a subset check over all four items, which accepts `A05,D01` |
+| B4 | `test_image_readback_exhaustion_preserves_status_and_never_publishes_partial_map` (`test_phase.py`), two cases added | `probe-batch-3` with exit 1 and with exit 124 | 2 attempts each | one attempt for the new batch |
+| B11 | `test_v2_stop_rejects_case_variants_and_invalid_selection_before_private_or_azure_work` (`test_phase.py`), cases added | real table: the six selections with both run kinds; `all`; `A05,D01` | exit 2, no command run, no directory, no output written | `prepare_stop` left as it is, which accepts `probe-batch-3` without validating it |
+| B11 | `test_probe_batch_3_stop_accepts_admitted_selection` (`test_phase.py`) | rows injected for A05; `A05`; both run kinds | exit 0 and a `private_directory` output | a stop that refuses the whole batch and leaves the cluster running |
+| B11 | `test_capture_validation_and_actual_stop_prerequisites` (`test_workflow.py`), a third list added | the six selections, both run kinds, real table | the select step exits 2, the stop job's condition is true, and `prepare-stop` exits 2 | a list that treats them as admitted. #1103 and #1104 move their selections to the admitted list |
 | B2, 3.1 | `test_workflow.py`, existing condition tests extended | the six selections, `all`, `A05,D01`, capture flag true | stop job runs for the six only; batch job runs for `probe-batch-3`; the three ordinary jobs do not; options and `items` text as in 3.1 | a condition added to the batch job but not to the stop job, which would leave the cluster running |
 | 3.1 | `WorkflowAuthenticationContractTests` | `scenario.yml` | the new batch condition; the authentication factors unchanged | `probe-batch-3` admitted to the authentication controls |
 | B3 | every existing test in `test_probe_v2.py` | unchanged | unchanged: 49 jobs in a full smoke, 165 admissions | any change to batch 2 |
@@ -303,7 +316,7 @@ The connection check's call site for A05 and A06 cannot run end to end before #1
 
 Run on Linux from the repository root, with the pinned tools of `infra/scripts/lifecycle/install-tools.sh` on `PATH`. The script needs CPython 3.12.
 
-- **A-1** (pull request 1): `npm run check:docs`, with each warning fixed or explained; and `git grep -c` for `Test-only exception for D01`, for `X: no point in testing it`, for `X: scenario runs start only by dispatch` and for `in a D01 run that uses the D01 exception`. Evidence: a count of 1 in the one file that holds each. Also `git hash-object docs/adr/ADR-003.md`. Evidence: it equals the version in the row 003 of `docs/adr/review-map.md`.
+- **A-1** (pull request 1): `npm run check:docs`, with each warning fixed or explained; and `git grep -c` for `Test-only exception for D01`, for `X: no point in testing it`, for `X: scenario runs start only by dispatch` and for `in a D01 run that uses the D01 exception`. Evidence: a count of 1 in the one file that holds each. The same command gives 1 in `docs/adr/ADR-003.md` for `F05, which would have tested only that SAS is rejected`; 1 each in `README.md` for `Local authentication rejection | Unpublished (out of scope).` and `Scheduled re-validation startup | Unpublished (out of scope).`; and 3 each in `docs/blueprint.md` for `issuecomment-8188989593` and `issuecomment-8189109726` (header sentence, header paragraph and row). `git grep -F` finds nothing in those three files for `F05 only tests that SAS is rejected` or `No identity can create or delete topics. Assignments`. Also `git hash-object docs/adr/ADR-003.md`. Evidence: it equals the version in the row 003 of `docs/adr/review-map.md`.
 - **A-2** (2 and 3): `python3 -m unittest discover -s infra/scripts/phase/tests -p 'test_*.py'`. Evidence: `OK`.
 - **A-3** (2): `bash infra/scripts/lifecycle/check-offline.sh`. Evidence: exit 0. It includes the chart tests and the pinned workflow inputs.
 - **A-4** (2 and 3): `./scripts/verify-dotnet.sh`. Evidence: exit 0.
@@ -330,8 +343,13 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
 
 Nothing in this issue runs in Azure. Two parts rest on behaviour that no offline test shows. Neither is on a path that can run before #1103 or #1104 adds a caller, and each fails visibly.
 
-- **D1.** `az eventhubs eventhub list` returns every event hub with `name` and `partitionCount`, and the workflow's identity may run it. Read: the Azure CLI source pages through all results and flattens `partitionCount` ([`_list.py`](https://github.com/Azure/azure-cli/blob/dev/src/azure-cli/azure/cli/command_modules/eventhubs/aaz/latest/eventhubs/eventhub/_list.py), read 2026-12-29, branch `dev`, not the runner's version). Not shown: a live call by our identity. If it is wrong, the record is `incomplete`.
-- **D2.** 32 recorded errors are enough for a blocked client. Not shown: K03 blocked a connection that was already open, not a first one. If it is wrong, the repeat is incomplete with `v2_client_error_limit`.
+- **D1.** The workflow's identity may run `az eventhubs eventhub list`, and the command returns every event hub with `name` and `partitionCount`.
+  - Read: `GET /repos/{owner}/{repo}/actions/jobs/161110398734/logs`, job `full-C3` of Scenario run [52096352609](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52096352609), 2026-12-27, conclusion `success`. The runner had Azure CLI 2.94.1. In that job the same identity created, refreshed and destroyed the event hubs of the namespace through Terraform.
+  - Read: the CLI source at tag [`azure-cli-2.94.1`](https://github.com/Azure/azure-cli/blob/azure-cli-2.94.1/src/azure-cli/azure/cli/command_modules/eventhubs/aaz/latest/eventhubs/eventhub/_list.py), 2026-12-29. It pages through all results and flattens `partitionCount`.
+  - Not shown by any record: this list command run by that identity. If it fails, the record is `incomplete`.
+- **D2.** 32 recorded errors are enough for a blocked client.
+  - Read: `results/F02/2026-11-01.md` lines 67 to 71. All five repeats of the `nativejwt` arm passed the limit of 8. That was a failing login, not a blocked port, so it shows that 8 can be passed and not that 32 is enough.
+  - Not shown: K03 blocked a connection that was already open, not a first one. If 32 is too low, the repeat is incomplete with `v2_client_error_limit`.
 
 How the evidence would be taken: for D1, by the first smoke of #1104, idle. For D2, by the first smoke of #1103, on a fresh connection, idle. Both need the risk accepted by name until then (Q1).
 
@@ -343,6 +361,7 @@ How the evidence would be taken: for D1, by the first smoke of #1104, idle. For 
 - Stricter: `all` is refused for `probe-batch-3`, from decision 8188989593 point 1.
 - Broader: a single item of a pair can be selected. The decision sets which items share a dispatch, not that one cannot be repeated alone. An approved plan still names every run.
 - Broader: the new reason reaches items that already run (B7). Criterion 3 speaks of "a repeat" with no item limit. Criterion 2 holds because status, outcome and verdict do not change.
+- Criterion 3 says "reaches the limit". This plan reads it as one error more than the limit, because at exactly the limit nothing is lost and the capture holds every error.
 - The limit applies to D01 and D03 too, although only a blocked client is known to need it.
 - The two observation tools are here because criterion 1 asks for every part that more than one item needs. Each is needed by two items of one later entry.
 - A4 corrects a sentence that the issue does not name, because the exception would make it false.
@@ -359,6 +378,8 @@ How the evidence would be taken: for D1, by the first smoke of #1104, idle. For 
 | `Lifecycle verification` | `dotnet-verification.yml` lines 382 to 451 run `check-offline.sh`, which pins the whole input block of `scenario.yml` (lines 86 to 89). It would reject the new option, so pull request 2 changes that pin |
 | `Codex review gate` | A judgement, not a route |
 | `phase.py` admission | line 97 refuses an unknown scenario and lines 135 to 157 list the items. Requirement B1 changes both |
+| The stop job | `phase.py` line 591 names the scenarios that `prepare-stop` validates. Requirement B11 adds the batch |
+| `check-loadgen-host.sh` | `dotnet-verification.yml` line 455 runs it. Its test names no probe V2 item or limit |
 | The archive | `archive.py` lines 980 to 996, 2107 to 2200, 2367, 2464 to 2478 and 2587 to 2602, and `archive_nonledger.py` lines 118 to 121, name the batches. Requirement B8 changes them. `check_v2_actor_logs` keeps a line it does not know as text, so the connection line passes |
 | C5 mutation on `main` | Section 8 |
 
@@ -366,7 +387,7 @@ How the evidence would be taken: for D1, by the first smoke of #1104, idle. For 
 
 | Check | Inputs and sources |
 |---|---|
-| Selection (B1, B2) | The dispatch inputs are judged. The table in `probe_v2.py` is a constant |
+| Selection (B1, B2, B11) | The dispatch inputs are judged. The table in `probe_v2.py` is a constant |
 | Error limit (B5) | The capture is judged. The limit is a constant chosen by the item in the options, the chart values, the frozen job record or the archive's unit. A capture that names another item does not change it, and a test shows that |
 | `v2_client_error_limit` (B7) | The repeat's diagnostics are judged. The prefix is a constant |
 | Archive refusal (B8) | The frozen phase is judged. The tables are constants |
@@ -377,6 +398,7 @@ How the evidence would be taken: for D1, by the first smoke of #1104, idle. For 
 
 ## 10. Sources
 
+- Azure CLI source at tag `azure-cli-2.94.1`, linked in D1, read with `curl`; the file is identical on branch `dev` on 2026-12-29.
 - librdkafka v2.16.0, [`src/rdkafka_broker.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c), read 2026-12-29 with `curl`: identical errors are suppressed for 30 s (lines 632 to 636), and an error that is not suppressed goes to the application (lines 679 to 686).
 - Azure built-in roles, [`analytics.md`](https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/role-based-access-control/built-in-roles/analytics.md) lines 19 to 34, read 2026-12-29 with `curl`: Azure Event Hubs Data Owner has the actions and data actions `Microsoft.EventHub/*`.
 - Azure CLI reference, [`az eventhubs eventhub list`](https://learn.microsoft.com/en-us/cli/azure/eventhubs/eventhub?view=azure-cli-latest), read 2026-12-29 with `curl`: the command and its two required parameters.
@@ -475,6 +497,11 @@ section charts/parchwell/tests/test_probe_v2_chart.py lines 200-290
 section infra/scripts/phase/tests/test_workflow.py lines 990-1006
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol renewal_citations
 section scripts/decision-log.py lines 1-30
+section scripts/verify-dotnet.sh lines 1-60
+section infra/scripts/phase/tests/test_archive_v2_candidate_projection.py lines 1-20
+section results/F02/2026-11-01.md lines 60-72
+section infra/scripts/phase/phase.py lines 630-645
+section infra/scripts/phase/tests/test_phase.py lines 1159-1184
 section docs/agents/factory-control.md heading Plan approval
 section AGENTS.md heading Hard safety rules
 section charts/parchwell/templates/_probe-v2.tpl lines 1-85
@@ -499,7 +526,7 @@ section results/K03/2026-12-25.md heading Not tested
 
 ## 12. Open questions for Hari
 
-**Q1. Do you accept risks D1 and D2 of section 9 by name until the first smokes of #1104 and #1103 test them?** Recommended: yes. Neither can affect a run before those issues have their own approved plans, and both fail visibly.
+**Q1. Do you accept two risks of section 9 by name until the first smokes of #1104 and #1103 test them: D1, that no record shows the event hub list command run by our workflow identity, and D2, that 32 recorded errors may be too few for a blocked client?** Recommended: yes. Neither can affect a run before those issues have their own approved plans, and both fail visibly.
 
 ## 13. Stop rule
 
