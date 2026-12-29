@@ -14,7 +14,7 @@ public sealed class PhaseWireConsumerTests
         get
         {
             var cases = new TheoryData<string, string, string>();
-            foreach (string scenario in new[] { "C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04" })
+            foreach (string scenario in new[] { "C01", "C02", "C03", "C04", "C06", "C07", "C09", "C10", "C14", "C18", "K02", "K03", "K04" })
                 foreach (string phase in new[] { "C0", "C1" })
                     foreach (string kind in Kinds)
                         cases.Add(scenario, phase, kind);
@@ -93,6 +93,8 @@ public sealed class PhaseWireConsumerTests
     [InlineData("C06", "C0")]
     [InlineData("C02", "C1")]
     [InlineData("C07", "C0")]
+    [InlineData("C09", "C0")]
+    [InlineData("C09", "C1")]
     [InlineData("C14", "C0")]
     [InlineData("C14", "C1")]
     [InlineData("K02", "C0")]

@@ -95,6 +95,114 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static string[] K04Names => ["k04"];
 
+    /// <summary>
+    /// The one key of C09, projected after <c>k04</c>: the commit rate, what the client saw, each member's commit rows and the subject's last commit (plan c09-run of issue 1066, 3C.3).
+    /// It is a property for the reason <c>C14Names</c> gives, and is declared after <c>K04Names</c> so that every byte before it, which the typed mutation cohorts of this file pin, does not change.
+    /// </summary>
+    private static string[] C09Names => ["c09"];
+
+    /// <summary>The four reasons only a C09 block may hold (ADR-022 Amendment 4), kept here for the reason <c>OverlapReasonNames</c> gives.</summary>
+    private static string[] C09ReasonNames => ["consumer_explicit_commit_record_invalid", "consumer_commit_unresolved_at_stop", "consumer_commit_rate_not_reached", "consumer_last_commit_unavailable"];
+
+    /// <summary>True for the scenario whose complete blocks, and some incomplete C1 blocks, also carry <c>c09</c> after every other key: C09.</summary>
+    internal static bool CarriesC09(string? scenarioId) => scenarioId == "C09";
+
+    /// <summary>
+    /// True when an incomplete C09 block must hold <c>c09</c>: a C1 block whose reason is a short commit frontier, the completion deadline or a commit rate not reached. A candidate's projection is
+    /// checked without its configuration, so there the rate reason, which only C1 has, requires the key, and for the other two reasons a key that is present is checked.
+    /// </summary>
+    private static bool DiagnosticC09(JsonElement e, string status, string? configurationId)
+    {
+        if (status != "incomplete" || !e.TryGetProperty("reasons", out JsonElement reasons) || !TryReadReasons(reasons, out string[]? values) || values!.Length != 1) return false;
+        if (values[0] is not ("consumer_commit_frontier_short" or "consumer_completion_deadline" or "consumer_commit_rate_not_reached")) return false;
+        return configurationId == "C1" || configurationId is null && (values[0] == "consumer_commit_rate_not_reached" || e.TryGetProperty("c09", out _));
+    }
+
+    /// <summary>
+    /// The <c>c09</c> key (plan c09-run of issue 1066, 3C.3 and 3C.4), closed at every level. <c>rate</c> and <c>client</c> are objects in C1 and null in C0. An incomplete block that holds the key is
+    /// a C1 block. A complete C1 block reached its rate and has a last commit.
+    /// </summary>
+    private static bool ValidC09Key(JsonElement e, bool complete, string? configurationId)
+    {
+        if (!HasExactly(e, ["rate", "client", "members", "last_commit"])) return false;
+        JsonElement rate = e.GetProperty("rate"), client = e.GetProperty("client"), members = e.GetProperty("members"), lastCommit = e.GetProperty("last_commit");
+        bool explicitCommits = rate.ValueKind != JsonValueKind.Null;
+        if (explicitCommits != (client.ValueKind != JsonValueKind.Null)) return false;
+        if (configurationId == "C0" && explicitCommits || (configurationId == "C1" || !complete) && !explicitCommits) return false;
+        if (!HasExactly(members, ["subject", "witness"])) return false;
+        long largest = 0;
+        foreach (string member in new[] { "subject", "witness" })
+            if (!ValidC09Member(members.GetProperty(member), ref largest)) return false;
+        if (!ValidC09LastCommit(lastCommit)) return false;
+        if (!explicitCommits) return true;
+        if (!HasExactly(rate, ["state", "max_successful_in_10_s"]) || rate.GetProperty("state").ValueKind != JsonValueKind.String) return false;
+        string? state = rate.GetProperty("state").GetString();
+        if (state is not ("above_limit" or "demand_above_limit" or "not_reached")) return false;
+        JsonElement maximum = rate.GetProperty("max_successful_in_10_s");
+        if (!NonnegativeCount(maximum) || maximum.GetInt64() != largest) return false;
+        if (complete && (state == "not_reached" || lastCommit.GetArrayLength() == 0)) return false;
+        return ValidC09Client(client);
+    }
+
+    private static bool ValidC09Client(JsonElement e)
+    {
+        if (!HasExactly(e, ["failed", "duration_microseconds_median", "duration_microseconds_max", "throttle_time"])) return false;
+        if (!NullOrNonnegativeCount(e.GetProperty("duration_microseconds_median")) || !NullOrNonnegativeCount(e.GetProperty("duration_microseconds_max"))) return false;
+        JsonElement failed = e.GetProperty("failed"), throttle = e.GetProperty("throttle_time");
+        if (failed.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement entry in failed.EnumerateArray())
+        {
+            if (!HasExactly(entry, ["error_code", "count"]) || !NonnegativeCount(entry.GetProperty("count"))) return false;
+            JsonElement code = entry.GetProperty("error_code");
+            if (code.ValueKind != JsonValueKind.Number || !code.TryGetInt64(out long value) || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        if (!HasExactly(throttle, ["state", "max_ms"]) || throttle.GetProperty("state").ValueKind != JsonValueKind.String) return false;
+        string? state = throttle.GetProperty("state").GetString();
+        if (state is not ("recorded" or "none_recorded" or "unavailable")) return false;
+        JsonElement max = throttle.GetProperty("max_ms");
+        return state == "recorded" ? NonnegativeCount(max) && max.GetInt64() > 0 : max.ValueKind == JsonValueKind.Null;
+    }
+
+    /// <summary>One member of <c>c09</c>. <paramref name="largest"/> becomes the largest <c>max_successful_in_10_s</c> of the partitions read so far.</summary>
+    private static bool ValidC09Member(JsonElement e, ref long largest)
+    {
+        if (!HasExactly(e, ["explicit_rows", "callback_rows", "consumer_error_codes", "partitions", "statistics"])) return false;
+        if (!NonnegativeCount(e.GetProperty("explicit_rows")) || !NonnegativeCount(e.GetProperty("callback_rows"))) return false;
+        JsonElement codes = e.GetProperty("consumer_error_codes"), partitions = e.GetProperty("partitions"), statistics = e.GetProperty("statistics");
+        if (!SortedUniqueIntegers(codes) || codes.GetArrayLength() > 64 || partitions.ValueKind != JsonValueKind.Array) return false;
+        long previous = -1;
+        foreach (JsonElement entry in partitions.EnumerateArray())
+        {
+            string[] names = ["partition", "calls", "successful", "max_successful_in_10_s", "span_microseconds"];
+            if (!HasExactly(entry, names) || names.Any(name => !NonnegativeCount(entry.GetProperty(name)))) return false;
+            long partition = entry.GetProperty("partition").GetInt64();
+            if (partition <= previous || entry.GetProperty("successful").GetInt64() > entry.GetProperty("calls").GetInt64()) return false;
+            previous = partition;
+            largest = Math.Max(largest, entry.GetProperty("max_successful_in_10_s").GetInt64());
+        }
+        return HasExactly(statistics, ["rows", "last_report_time", "offset_commit_requests_max"]) && NonnegativeCount(statistics.GetProperty("rows")) &&
+            NullOrNonnegativeCount(statistics.GetProperty("last_report_time")) && NullOrNonnegativeCount(statistics.GetProperty("offset_commit_requests_max"));
+    }
+
+    private static bool ValidC09LastCommit(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array) return false;
+        string[] counts = ["partition", "highest_processed_offset", "processed_not_committed", "not_processed_by_subject"];
+        string[] optional = ["highest_committed_offset", "last_commit_microseconds", "successful_in_last_10_s"];
+        long previous = -1;
+        foreach (JsonElement entry in e.EnumerateArray())
+        {
+            if (!HasExactly(entry, [.. counts, .. optional]) || counts.Any(name => !NonnegativeCount(entry.GetProperty(name))) ||
+                optional.Any(name => !NullOrNonnegativeCount(entry.GetProperty(name)))) return false;
+            long partition = entry.GetProperty("partition").GetInt64();
+            if (partition <= previous) return false;
+            previous = partition;
+        }
+        return true;
+    }
+
     /// <summary>True for the scenario whose complete blocks also carry <c>k04</c> after every other key: K04.</summary>
     internal static bool CarriesK04(string? scenarioId) => scenarioId == "K04";
 
@@ -116,8 +224,8 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
-    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06, C02 and C07.</summary>
-    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02" or "C07";
+    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06, C02, C07 and C09.</summary>
+    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02" or "C07" or "C09";
 
     /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>. C07 also has three members and no such keys.</summary>
     internal static bool CarriesSuccessor(string? scenarioId) => scenarioId == "C06";
@@ -181,6 +289,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesK02(scenarioId)) expected.AddRange(K02Names);
         if (complete && CarriesK03(scenarioId)) expected.AddRange(K03Names);
         if (complete && CarriesK04(scenarioId)) expected.AddRange(K04Names);
+        if (CarriesC09(scenarioId) && (complete || DiagnosticC09(e, status, configurationId))) expected.AddRange(C09Names);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -191,7 +300,8 @@ internal static partial class ConsumerEvidenceRules
         }
         JsonElement reasonsElement = e.GetProperty("reasons");
         if (!TryReadReasons(reasonsElement, out string[]? reasons) || (reasons!.Length == 0) != complete) return null;
-        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal) && !OverlapReasonNames.Contains(reason, StringComparer.Ordinal) && !C14ReasonNames.Contains(reason, StringComparer.Ordinal))) return null;
+        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal) && !OverlapReasonNames.Contains(reason, StringComparer.Ordinal) && !C14ReasonNames.Contains(reason, StringComparer.Ordinal) &&
+            !(CarriesC09(scenarioId) && C09ReasonNames.Contains(reason, StringComparer.Ordinal)))) return null;
         JsonElement group = e.GetProperty("group_id");
         if (group.ValueKind != JsonValueKind.String || group.GetString() != groupId) return null;
         ConsumerCounts? counts = null;
@@ -212,6 +322,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesK03(scenarioId) && !ValidK03Key(e.GetProperty("k03"))) return null;
             if (CarriesK04(scenarioId) && !ValidK04Key(e.GetProperty("k04"))) return null;
         }
+        if (CarriesC09(scenarioId) && e.TryGetProperty("c09", out JsonElement c09) && !ValidC09Key(c09, complete, configurationId)) return null;
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
     }
@@ -638,7 +749,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names).Concat(K03Names).Concat(K04Names))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names).Concat(K03Names).Concat(K04Names).Concat(C09Names))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

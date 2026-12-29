@@ -797,6 +797,222 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // plan c09-run of issue 1066, 3C.3 and 3C.4, test V7: the one key of C09, after every other key and in the projection.
+    private const string C09Member = """{"explicit_rows":21,"callback_rows":0,"consumer_error_codes":[-1,5],"partitions":[{"partition":0,"calls":21,"successful":21,"max_successful_in_10_s":21,"span_microseconds":2010000},{"partition":3,"calls":2,"successful":1,"max_successful_in_10_s":1,"span_microseconds":5}],"statistics":{"rows":2,"last_report_time":1798459200,"offset_commit_requests_max":4}}""";
+    private const string C09Witness = """{"explicit_rows":0,"callback_rows":1,"consumer_error_codes":[],"partitions":[],"statistics":{"rows":0,"last_report_time":null,"offset_commit_requests_max":null}}""";
+    private const string C09Rate = """{"state":"above_limit","max_successful_in_10_s":21}""";
+    private const string C09Client = """{"failed":[{"error_code":16,"count":1},{"error_code":25,"count":1}],"duration_microseconds_median":6500,"duration_microseconds_max":100000,"throttle_time":{"state":"recorded","max_ms":120}}""";
+    private const string C09LastCommit = """[{"partition":0,"highest_processed_offset":104,"highest_committed_offset":105,"processed_not_committed":0,"not_processed_by_subject":45,"last_commit_microseconds":10000,"successful_in_last_10_s":21},{"partition":3,"highest_processed_offset":1,"highest_committed_offset":null,"processed_not_committed":2,"not_processed_by_subject":0,"last_commit_microseconds":null,"successful_in_last_10_s":null}]""";
+
+    private static JsonObject C09Key(string phase) => JsonNode.Parse(
+        $$"""{"rate":{{(phase == "C1" ? C09Rate : "null")}},"client":{{(phase == "C1" ? C09Client : "null")}},"members":{"subject":{{C09Member}},"witness":{{C09Witness}}},"last_commit":{{C09LastCommit}}}""")!.AsObject();
+
+    private static async Task<JsonNode> C09Slot(string phase, Action<JsonObject>? change = null, string scenario = "C09", int? exit = null)
+    {
+        Stores stores = await BuildStop(scenario, phase);
+        Apply(stores, phase, 2, result => change?.Invoke(result["consumer"]!.AsObject()), exit);
+        (_, byte[] bytes) = await JudgeAsync(stores, scenario, phase);
+        return RepeatOf(Parse(bytes), 2);
+    }
+
+    private static bool Passes(JsonNode slot) => slot["checks"]!["j3_verifier_receipt"]!.GetValue<bool>();
+
+    private static void Incomplete(JsonObject block, string reason)
+    {
+        block["status"] = "incomplete"; block["reasons"] = new JsonArray(reason);
+        foreach (string key in new[] { "counts", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop" }) block.Remove(key);
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidC09Blocks_When_Judged_Then_J3PassesAndTheProjectionEndsWithC09(string phase)
+    {
+        JsonNode slot = await C09Slot(phase);
+        Assert.True(Passes(slot));
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "reassignment", "shutdown_margin", "consumer_errors", "partition_events",
+            "subject_commit_entries_after_stop", "c09"], slot["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal(C09Key(phase).ToJsonString(), Text(slot["consumer"]!["c09"]));
+    }
+
+    [Theory]
+    [InlineData("consumer_commit_frontier_short")]
+    [InlineData("consumer_completion_deadline")]
+    [InlineData("consumer_commit_rate_not_reached")]
+    public async Task Given_AnIncompleteC1BlockThatNeedsC09_When_Judged_Then_ItPassesOnlyWithTheKey(string reason)
+    {
+        Assert.True(Passes(await C09Slot("C1", block => Incomplete(block, reason), exit: 1)));
+        Assert.False(Passes(await C09Slot("C1", block => { Incomplete(block, reason); block.Remove("c09"); }, exit: 1)));
+        Assert.False(Passes(await C09Slot("C1", block => { Incomplete(block, reason); block["c09"] = C09Key("C0"); }, exit: 1)));
+    }
+
+    [Theory]
+    [InlineData("C1", "consumer_commit_unresolved_at_stop")]
+    [InlineData("C1", "consumer_last_commit_unavailable")]
+    [InlineData("C0", "consumer_commit_frontier_short")]
+    [InlineData("C0", "consumer_completion_deadline")]
+    public async Task Given_AnIncompleteBlockWithoutDiagnostics_When_Judged_Then_ItPassesOnlyWithoutC09(string phase, string reason)
+    {
+        Assert.True(Passes(await C09Slot(phase, block => { Incomplete(block, reason); block.Remove("c09"); }, exit: 1)));
+        Assert.False(Passes(await C09Slot(phase, block => Incomplete(block, reason), exit: 1)));
+    }
+
+    [Theory]
+    [InlineData("consumer_explicit_commit_record_invalid")]
+    [InlineData("consumer_commit_unresolved_at_stop")]
+    [InlineData("consumer_commit_rate_not_reached")]
+    [InlineData("consumer_last_commit_unavailable")]
+    public async Task Given_AC09ReasonInAC18Block_When_Judged_Then_J3Fails(string reason) =>
+        Assert.False(Passes(await C09Slot("C1", block => Incomplete(block, reason), "C18", exit: 1)));
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_AC18BlockWithC09_When_Judged_Then_J3Fails(string phase) =>
+        Assert.False(Passes(await C09Slot(phase, block => block["c09"] = C09Key(phase), "C18")));
+
+    // A candidate's projection is read without its configuration.
+    [Theory]
+    [InlineData("consumer_commit_rate_not_reached", "C1", true)]
+    [InlineData("consumer_commit_rate_not_reached", null, false)]
+    [InlineData("consumer_commit_frontier_short", "C1", true)]
+    [InlineData("consumer_commit_frontier_short", "C0", false)]
+    [InlineData("consumer_commit_frontier_short", null, true)]
+    public void Given_AnIncompleteC09Projection_When_ReadWithoutItsConfiguration_Then_OnlyAC1KeyOrAnAllowedAbsencePasses(string reason, string? keyOf, bool passes)
+    {
+        JsonObject block = StopBlock(2, "C1", "C09");
+        Incomplete(block, reason);
+        var projection = new JsonObject();
+        foreach (string name in new[] { "status", "reasons", "group_id", "kill_count", "offset_read" }) projection[name] = block[name]?.DeepClone();
+        if (keyOf is not null) projection["c09"] = C09Key(keyOf);
+        using JsonDocument document = JsonDocument.Parse(projection.ToJsonString());
+        Assert.Equal(passes, ConsumerEvidenceRules.ReadProjection(document.RootElement, projection["group_id"]!.GetValue<string>(), "C09") is not null);
+    }
+
+    [Theory]
+    [InlineData("missing", "")]
+    [InlineData("extra", "")]
+    [InlineData("extra", "rate")]
+    [InlineData("extra", "client")]
+    [InlineData("extra", "client.throttle_time")]
+    [InlineData("extra", "client.failed.0")]
+    [InlineData("extra", "members")]
+    [InlineData("extra", "members.subject")]
+    [InlineData("extra", "members.subject.partitions.0")]
+    [InlineData("extra", "members.subject.statistics")]
+    [InlineData("extra", "last_commit.0")]
+    [InlineData("null", "rate")]
+    [InlineData("null", "client")]
+    [InlineData("\"not_reached\"", "rate.state")]
+    [InlineData("\"other\"", "rate.state")]
+    [InlineData("20", "rate.max_successful_in_10_s")]
+    [InlineData("22", "rate.max_successful_in_10_s")]
+    [InlineData("null", "client.throttle_time.max_ms")]
+    [InlineData("0", "client.throttle_time.max_ms")]
+    [InlineData("\"none_recorded\"", "client.throttle_time.state")]
+    [InlineData("\"unavailable\"", "client.throttle_time.state")]
+    [InlineData("\"other\"", "client.throttle_time.state")]
+    [InlineData("-1", "client.duration_microseconds_median")]
+    [InlineData("-1", "client.duration_microseconds_max")]
+    [InlineData("25", "client.failed.0.error_code")]
+    [InlineData("-1", "client.failed.0.count")]
+    [InlineData("-1", "members.subject.explicit_rows")]
+    [InlineData("-1", "members.witness.callback_rows")]
+    [InlineData("[5,-1]", "members.subject.consumer_error_codes")]
+    [InlineData("0", "members.subject.partitions.1.partition")]
+    [InlineData("22", "members.subject.partitions.0.successful")]
+    [InlineData("-1", "members.subject.partitions.0.span_microseconds")]
+    [InlineData("-1", "members.subject.statistics.rows")]
+    [InlineData("-1", "members.subject.statistics.last_report_time")]
+    [InlineData("-1", "members.subject.statistics.offset_commit_requests_max")]
+    [InlineData("[]", "last_commit")]
+    [InlineData("{}", "last_commit")]
+    [InlineData("{}", "client.failed")]
+    [InlineData("{}", "members.subject.partitions")]
+    [InlineData("\"21\"", "rate.max_successful_in_10_s")]
+    [InlineData("1.5", "client.failed.0.error_code")]
+    [InlineData("\"16\"", "client.failed.0.error_code")]
+    [InlineData("5", "rate.state")]
+    [InlineData("5", "client.throttle_time.state")]
+    [InlineData("0", "last_commit.1.partition")]
+    [InlineData("-1", "last_commit.0.not_processed_by_subject")]
+    [InlineData("-1", "last_commit.0.highest_committed_offset")]
+    public async Task Given_AMalformedCompleteC1Key_When_Judged_Then_J3Fails(string value, string path)
+    {
+        Assert.False(Passes(await C09Slot("C1", block =>
+        {
+            if (value == "missing") { block.Remove("c09"); return; }
+            JsonNode node = block["c09"]!;
+            string[] names = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            foreach (string name in value == "extra" ? names : names[..^1]) node = int.TryParse(name, out int index) ? node[index]! : node[name]!;
+            if (value == "extra") node.AsObject()["extra"] = 1; else node.AsObject()[names[^1]] = JsonNode.Parse(value);
+        })));
+    }
+
+    [Fact]
+    public async Task Given_ARateOrClientInC0_When_Judged_Then_J3Fails()
+    {
+        Assert.False(Passes(await C09Slot("C0", block => block["c09"] = C09Key("C1"))));
+        Assert.False(Passes(await C09Slot("C0", block => block["c09"]!["client"] = JsonNode.Parse(C09Client))));
+    }
+
+    [Fact]
+    public async Task Given_AnInvalidC09Block_When_Judged_Then_J3PassesOnlyWithoutC09()
+    {
+        static void Invalid(JsonObject block)
+        {
+            Incomplete(block, "consumer_explicit_commit_record_invalid");
+            block["status"] = "invalid";
+        }
+        Assert.True(Passes(await C09Slot("C1", block => { Invalid(block); block.Remove("c09"); }, exit: 1)));
+        Assert.False(Passes(await C09Slot("C1", Invalid, exit: 1)));
+    }
+
+    // c09 belongs to an incomplete block with exactly one reason: neither an invalid block nor one with two reasons holds it.
+    [Theory]
+    [InlineData("invalid", new[] { "consumer_commit_frontier_short" })]
+    [InlineData("incomplete", new[] { "consumer_commit_frontier_short", "consumer_completion_deadline" })]
+    [InlineData("incomplete", new[] { "consumer_completion_deadline", "consumer_commit_frontier_short" })]
+    public async Task Given_C09OutsideOneIncompleteReason_When_Judged_Then_J3Fails(string status, string[] reasons) =>
+        Assert.False(Passes(await C09Slot("C1", block =>
+        {
+            Incomplete(block, reasons[0]);
+            block["status"] = status;
+            block["reasons"] = new JsonArray(reasons.Select(r => (JsonNode?)r).ToArray());
+        }, exit: 1)));
+
+    // Each half of "a C1 block has a rate": both rate and client are null, so they agree with each other.
+    [Fact]
+    public async Task Given_ACompleteC1BlockWithoutRateAndClient_When_Judged_Then_J3Fails() =>
+        Assert.False(Passes(await C09Slot("C1", block => block["c09"] = C09Key("C0"))));
+
+    [Theory]
+    [InlineData("\"demand_above_limit\"", "rate.state")]
+    [InlineData("\"none_recorded\"", "client.throttle_time")]
+    [InlineData("\"unavailable\"", "client.throttle_time")]
+    public async Task Given_EveryStateOfACompleteC1Key_When_Judged_Then_J3Passes(string state, string path) =>
+        Assert.True(Passes(await C09Slot("C1", block =>
+        {
+            if (path == "rate.state") block["c09"]!["rate"]!["state"] = JsonNode.Parse(state);
+            else block["c09"]!["client"]!["throttle_time"] = JsonNode.Parse($$"""{"state":{{state}},"max_ms":null}""");
+        })));
+
+    [Fact]
+    public async Task Given_ARateNotReachedBlockInThatState_When_Judged_Then_J3Passes() =>
+        Assert.True(Passes(await C09Slot("C1", block =>
+        {
+            Incomplete(block, "consumer_commit_rate_not_reached");
+            block["c09"]!["rate"]!["state"] = "not_reached";
+        }, exit: 1)));
+
+    [Fact]
+    public async Task Given_MoreThan64ErrorCodes_When_Judged_Then_J3Fails()
+    {
+        static JsonArray Codes(int count) => new(Enumerable.Range(0, count).Select(i => (JsonNode)JsonValue.Create(i)!).ToArray());
+        Assert.True(Passes(await C09Slot("C1", block => block["c09"]!["members"]!["subject"]!["consumer_error_codes"] = Codes(64))));
+        Assert.False(Passes(await C09Slot("C1", block => block["c09"]!["members"]!["subject"]!["consumer_error_codes"] = Codes(65))));
+    }
+
     // The stop keys of C18 and C02 and the two keys of C02 (plan c02-run 3D.3).
     private static readonly string[] StopKeyNames = ["reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "steady_run", "witness_rejoin"];
     private const string StopMargin = """{"shutdown_outcome":"ok","receipt_microseconds":750000,"process_end_microseconds":null}""";
@@ -819,6 +1035,7 @@ public sealed class ConsumerPhaseJudgeTests
             block["steady_run"] = JsonNode.Parse(SteadyRun);
             block["witness_rejoin"] = JsonNode.Parse(WitnessRejoin);
         }
+        if (scenario == "C09") block["c09"] = C09Key(phase);
         return block;
     }
 

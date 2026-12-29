@@ -32,6 +32,23 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
 
     private static ScenarioConsumerVerificationPlanSource Source(VerifierHostOptions options) => new(options, new() { MaxDocumentCharacters = 1048576, MaxNestingDepth = 32, MaxScalarCharacters = 65536, MaxParserEvents = 100000 }, AppContext.BaseDirectory);
 
+    // plan c09-run of issue 1066, 3C.1 and test V1: C18's stop plan, with every member on the configuration's settings.
+    [Theory]
+    [InlineData("C0", "true")]
+    [InlineData("C1", "false")]
+    public void Given_C09_When_the_production_source_is_asked_Then_it_returns_the_stop_plan_with_every_member_on_its_settings(string phase, string autoCommit)
+    {
+        VerifierHostOptions options = Options("C09", phase);
+        Assert.True(Source(options).TryGetPlan("C09", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal(("close", 1, 30000, "feature"), (plan!.ShutdownMode, plan.SubjectInstances, plan.CompletionDeadlineMs, plan.DebugContexts));
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.WindowMs);
+        Assert.Null(plan.MemberWindowMs);
+        foreach (IReadOnlyDictionary<string, string> settings in new[] { plan.SubjectSettings, plan.WitnessSettings })
+            Assert.Equal((autoCommit, "feature"), (settings["enable.auto.commit"], settings["debug"]));
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
     [Theory]
     [InlineData("C0", 20, 3)]
     [InlineData("C1", null, 1)]

@@ -38,9 +38,9 @@ internal sealed class VerifierHostOptions
     public TimeSpan? IoTimeout { get; set; }
     public string? B10LastVerifierCompletedUtc { get; set; }
     public string? B10LastLoadgenTerminatedUtc { get; set; }
-    /// <summary>C18, C02, C06 and C07 consumer-verify only: when the stopped subject's process ended, as the workflow read it from the pod's terminated state.</summary>
+    /// <summary>C18, C02, C06, C07 and C09 consumer-verify only: when the stopped subject's process ended, as the workflow read it from the pod's terminated state.</summary>
     public string? ConsumerSubjectProcessEndUtc { get; set; }
-    /// <summary>C18, C02, C06 and C07 consumer-verify only (C06 and C07: the first instance): the uid of the pod whose end <see cref="ConsumerSubjectProcessEndUtc"/> is.</summary>
+    /// <summary>C18, C02, C06, C07 and C09 consumer-verify only (C06 and C07: the first instance): the uid of the pod whose end <see cref="ConsumerSubjectProcessEndUtc"/> is.</summary>
     public string? ConsumerSubjectPodUid { get; set; }
     /// <summary>C07 and C14 C1 consumer-verify only: whether the workflow confirmed that the first subject instance still ran when it started the second (overlap-start.json, <c>confirmed</c>).</summary>
     public bool? ConsumerOverlapConfirmed { get; set; }

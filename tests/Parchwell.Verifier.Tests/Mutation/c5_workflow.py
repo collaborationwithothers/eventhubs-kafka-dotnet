@@ -64,6 +64,7 @@ TARGETS = {
     "consumer-k03": ("VerifyRun/Consumer/Judgement/K03Judgement.cs", 1),
     "producer-subject": ("VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs", 1),
     "consumer-k04": ("VerifyRun/Consumer/Judgement/K04Judgement.cs", 1),
+    "consumer-c09": ("VerifyRun/Consumer/Judgement/C09Judgement.cs", 1),
 }
 PRIMARY_CUTS = {
     "publication": (1040,),
@@ -1062,8 +1063,8 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "78e0db49df6d87750cf0438c721f30b3aed4b0e2c7e4f7d55c2214902c244e35",
-    "inventory_sha256": "bbc20abeee6c77b9a58b3a33e4322f3cae0274ad6a33a3aa01a9b9f8b245bfe3",
+    "source_sha256": "3235ff3f8cc0005169d89804e344af4702e25fc62b3cecef3c823dbe56adc1e0",
+    "inventory_sha256": "5b44c57b05bbaa916380e21ffea593be4b32c021383f88085a59bb508f3ea6d7",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
         "7997": ((1717, 1750), ()),
@@ -1123,8 +1124,8 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "78e0db49df6d87750cf0438c721f30b3aed4b0e2c7e4f7d55c2214902c244e35",
-    "inventory_sha256": "bbc20abeee6c77b9a58b3a33e4322f3cae0274ad6a33a3aa01a9b9f8b245bfe3",
+    "source_sha256": "3235ff3f8cc0005169d89804e344af4702e25fc62b3cecef3c823dbe56adc1e0",
+    "inventory_sha256": "5b44c57b05bbaa916380e21ffea593be4b32c021383f88085a59bb508f3ea6d7",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
         "8012": ((2199, 2207), ()),
@@ -1181,8 +1182,8 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
-    "source_sha256": "78e0db49df6d87750cf0438c721f30b3aed4b0e2c7e4f7d55c2214902c244e35",
-    "inventory_sha256": "bbc20abeee6c77b9a58b3a33e4322f3cae0274ad6a33a3aa01a9b9f8b245bfe3",
+    "source_sha256": "3235ff3f8cc0005169d89804e344af4702e25fc62b3cecef3c823dbe56adc1e0",
+    "inventory_sha256": "5b44c57b05bbaa916380e21ffea593be4b32c021383f88085a59bb508f3ea6d7",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
         "8027": ((2583, 2606), ()),
