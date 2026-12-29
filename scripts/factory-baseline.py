@@ -127,7 +127,8 @@ ROW_DEFINITIONS = {
     "row": (
         "One row per merged pull request in the window, one per closed issue that a window pull request "
         "links to, and one per other issue closed at or after the window's earliest merge. The window is "
-        "the newest --limit merges on the first-parent history of --rev."
+        "the newest --limit merges on the first-parent history of --rev. A null linked_issue means that no "
+        "issue is linked, and a null state_reason that GitHub gave none."
     ),
     "finished_at": (
         "A pull request's merge time. For an item, the newest merge time of its window pull requests, "
@@ -135,35 +136,43 @@ ROW_DEFINITIONS = {
     ),
     "size": (
         "Lines added plus lines removed by the merge (git diff --numstat, renames off); a binary file adds "
-        f"no lines. small: under {SIZE_MEDIUM_FROM}; medium: {SIZE_MEDIUM_FROM} to "
-        f"{SIZE_LARGE_FROM - 1}; large: {SIZE_LARGE_FROM} and over."
+        "no lines and is counted in binary_files. For an item, the sums over its window pull requests. "
+        f"small: under {SIZE_MEDIUM_FROM}; medium: {SIZE_MEDIUM_FROM} to {SIZE_LARGE_FROM - 1}; "
+        f"large: {SIZE_LARGE_FROM} and over."
     ),
     "inferred_later_fixes": (
         "Inferred, not recorded: window pull requests whose title holds one of the words fix, fixes, fixed, "
         "correct, corrects, corrected, repair, repairs, repaired, revert, reverts, reverted or regression "
         "and that rewrite or remove a line that this work's merge last changed (git blame --first-parent "
-        "at the fix's first parent)."
+        "at the fix's first parent). A pull request never counts against itself. For an item, each such "
+        "fix is counted once across its window pull requests, and the item's own pull requests are left out."
     ),
     "recorded_escapes": (
         "Issues with the escape label, from a trusted author, whose body names the pull request by this "
-        "repository's full pull request link or by #N."
+        "repository's full pull request link or by #N. For an item, each issue that names any of its window "
+        "pull requests is counted once."
     ),
     "hari_actions": (
         "The baseline report's count of Hari's touches: reviews, comments and the merge on a pull request; "
-        "for an item also direct issue comments, decisions or approvals recorded by the agent, "
-        "ready-for-agent labels and confirmation thumbs-up."
+        "for an item, those of its window pull requests plus direct issue comments, decisions or approvals "
+        "recorded by the agent, ready-for-agent labels and confirmation thumbs-up."
     ),
     "loops": (
-        "Repeated steps: cold-review rounds after the first (highest recorded round minus 1), re-runs of "
+        "Repeated steps: cold-review rounds after the first (highest recorded round minus 1) and re-runs of "
         "pull_request workflow runs on the final head commit only (run_attempt minus 1; a re-run on an "
-        "earlier push is not counted), and for an item also plan revisions after the first and plan checks "
-        "with blocking findings."
+        "earlier push is not counted). For an item, those two summed over its window pull requests, plus "
+        "plan revisions after the first and plan checks with blocking findings."
     ),
     "tokens": "Always \"not measured\": tokens are not yet attributed to a piece of work.",
     "not_read": (
-        "A null value was not read and is not zero. Reason codes: pull_requests_before_window, "
-        "no_pull_request, escape_label_missing, no_cold_review_record, no_head_commit, no_workflow_runs, "
-        "plan_check_unclassified, plan_revision_unlabelled."
+        "In an object that holds a not_read list, a null value was not read and is not zero. Reason codes: "
+        "pull_requests_before_window (an earlier pull request of the item may lie outside the window: the "
+        "pull request selection was capped, or older merges exist and the issue was not created after the "
+        "window's earliest merge); no_pull_request (the item has no window pull request to measure or "
+        "charge); escape_label_missing (the repository has no escape label); no_cold_review_record; "
+        "no_head_commit (GitHub gives no head commit); no_workflow_runs (the head commit has no "
+        "pull_request workflow run); plan_check_unclassified (a plan check states neither a blocking list "
+        "nor none, or both); plan_revision_unlabelled (a plan comment has no revision label)."
     ),
     "provisional": (
         "Both fault counts of a row can rise after the row is first printed, because a fix or an escape "

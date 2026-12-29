@@ -2581,6 +2581,37 @@ class FactoryBaselineTests(unittest.TestCase):
             [{"pull_request": 4, "reason": "no_old_lines"}, {"pull_request": 7, "reason": "outside_window"}],
         )
 
+    def test_rows_fix_hunk_shapes(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, {"a.txt": "1\n2\n3\n4\n5\n"})
+        self.rows_pr(routes, 2, {"a.txt": "1\n2\nthree\n4\n5\n"})
+        # One hunk that rewrites two lines with different owners, and one hunk that only inserts.
+        self.rows_pr(routes, 3, {"a.txt": "1\nTWO\nTHREE\n4\n5\n6\n"}, title="Fix it")
+        rows = self.rows_by_key(self.run_rows(routes))
+        for number in (1, 2):
+            faults = rows[("pull_request", number)]["faults_after_merge"]["inferred_later_fixes"]
+            self.assertEqual(faults["fixing_pull_requests"], [3], number)
+
+    def test_rows_workflow_runs_paging_and_shape(self):
+        routes = self.rows_defaults()
+        head = f"{1:040x}"
+        self.rows_pr(routes, 1, runs=[self.workflow_run()] * 100)
+        second_page = f"repos/{REPO}/actions/runs?head_sha={head}&per_page=100&page=2"
+        routes[second_page] = {"workflow_runs": [self.workflow_run(3)]}
+        rows = self.rows_by_key(self.run_rows(routes))
+        self.assertEqual(rows[("pull_request", 1)]["loops"]["parts"]["check_reruns"], 2)
+
+        for name, changed, args in (
+            ("full last page", {}, ("--max-pages", "1")),
+            ("no workflow_runs list", {self.runs_route(head): {"total_count": 0}}, ()),
+        ):
+            with self.subTest(name):
+                self.write_routes({**routes, **changed})
+                code, out, err = self.run_cli("--format", "rows", *args)
+                self.assertEqual(code, 3, err)
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+
     def test_rows_item_excludes_own_fixes(self):
         rows = self.rows_by_key(self.run_rows(self.rows_fix_fixture()))
         for number in (10, 12):
@@ -2635,11 +2666,13 @@ class FactoryBaselineTests(unittest.TestCase):
         self.write_plan_weight_fixture()
         routes = json.loads((self.bin_dir / "routes.json").read_text(encoding="utf-8"))
         routes.update(self.rows_defaults())
-        routes[self.closed_route("2026-12-01T01:00:00Z")] = []
         for number in (10, 11):
             routes[f"repos/{REPO}/issues/{number}"] = issue_payload(
                 number, state="closed", closed_at="2026-12-05T00:00:00Z"
             )
+        routes[self.closed_route("2026-12-01T01:00:00Z")] = [
+            dict(routes[f"repos/{REPO}/issues/{number}"]) for number in (10, 11)
+        ]
         for number in (1, 2, 3):
             self.add_rows_evidence(routes, number)
         document = self.run_rows(routes, "--limit", "3")
@@ -2865,6 +2898,11 @@ class FactoryBaselineTests(unittest.TestCase):
         second = self.run_cli("--format", "rows")
         self.assertEqual(first[0], 0, first[2])
         self.assertEqual(first[1], second[1])
+        subdirectory = self.repo_dir / "sub"
+        subdirectory.mkdir()
+        below = self.run_cli("--format", "rows", cwd=subdirectory)
+        self.assertEqual(below[0], 0, below[2])
+        self.assertEqual(first[1], below[1])
 
     def test_rows_sources(self):
         routes = self.rows_defaults()
