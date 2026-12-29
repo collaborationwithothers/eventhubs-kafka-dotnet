@@ -263,7 +263,7 @@
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
     "tests/Parchwell.Verifier.Tests/Consumer/C09ArtifactCodecTests.cs": "c8d24117ff84133c5e1e617e9d8a48292e9082fd914b8d48a140dbbb088501a5",
-    "tests/Parchwell.Verifier.Tests/Consumer/C09JudgementTests.cs": "88f5d2493e44219bd9fe43421ab5931bc38899e993d1cfcb9743562090cc81bb",
+    "tests/Parchwell.Verifier.Tests/Consumer/C09JudgementTests.cs": "0ccf1873aa0bf1e58212fd1e980ed644063618e909a5bf53fc2f3272aaaa01a0",
     "tests/Parchwell.Verifier.Tests/Consumer/C14ArtifactCodecTests.cs": "fd010baaebd14b57e277efd80df021a69eba9148b2f86b5410dc9f67a82a9c92",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
@@ -347,7 +347,7 @@
     "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
     "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
     "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
-    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "80c5f37cb6d3a6a3cde6b7f23b96c28dbfec01fe16d7e744b9301223aaa1c779",
+    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "33e2837d9bac6c6ab2c7247438842357aa5298aaa370cf5ce8499cd5cf5c691f",
     "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
@@ -2895,16 +2895,18 @@
           "tests/Parchwell.Verifier.Tests/Consumer/C09JudgementTests.cs": {
             "basis": [
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "88f5d2493e44219bd9fe43421ab5931bc38899e993d1cfcb9743562090cc81bb"
+            "current_sha256": "0ccf1873aa0bf1e58212fd1e980ed644063618e909a5bf53fc2f3272aaaa01a0"
           },
           "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": {
             "basis": [
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "80c5f37cb6d3a6a3cde6b7f23b96c28dbfec01fe16d7e744b9301223aaa1c779"
+            "current_sha256": "33e2837d9bac6c6ab2c7247438842357aa5298aaa370cf5ce8499cd5cf5c691f"
           }
         },
         "target_sources": {}
@@ -3746,9 +3748,10 @@
             "basis": [
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "88f5d2493e44219bd9fe43421ab5931bc38899e993d1cfcb9743562090cc81bb"
+            "current_sha256": "0ccf1873aa0bf1e58212fd1e980ed644063618e909a5bf53fc2f3272aaaa01a0"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -3840,9 +3843,10 @@
               "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes.",
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "80c5f37cb6d3a6a3cde6b7f23b96c28dbfec01fe16d7e744b9301223aaa1c779"
+            "current_sha256": "33e2837d9bac6c6ab2c7247438842357aa5298aaa370cf5ce8499cd5cf5c691f"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -4794,9 +4798,10 @@
             "basis": [
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "88f5d2493e44219bd9fe43421ab5931bc38899e993d1cfcb9743562090cc81bb"
+            "current_sha256": "0ccf1873aa0bf1e58212fd1e980ed644063618e909a5bf53fc2f3272aaaa01a0"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -4888,9 +4893,10 @@
               "Issue #1051 (test-gaps): two new K04 verifier tests in ConsumerPhaseJudgeTests.cs; no target source changes.",
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
-              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed."
+              "C09 cold review round 3 (issue 1066): only C09 test cases were added or corrected; no target source changed.",
+              "C09 cold review round 4 (issue 1066): only C09 test cases were added; no target source changed."
             ],
-            "current_sha256": "80c5f37cb6d3a6a3cde6b7f23b96c28dbfec01fe16d7e744b9301223aaa1c779"
+            "current_sha256": "33e2837d9bac6c6ab2c7247438842357aa5298aaa370cf5ce8499cd5cf5c691f"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
