@@ -4,7 +4,7 @@
 Run it from the repository root: python3 evals/repo-reviewer/test_exam.py
 It writes only to temporary folders and starts no agent.
 """
-import ast, contextlib, io, json, os, re, subprocess, sys, tempfile, unittest
+import ast, contextlib, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile, unittest
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -80,8 +80,22 @@ class Run:
             exam.write(clean, self.stage(stage), "grading", side, "clean.json")
 
 
+# The tests of the exam's rules use this fixed old version, so they stay the same when Hari keeps a new reviewer.
+# It is the first score of 2026-12-28. The stored result of today's reviewer has its own tests.
+FIXED = {"missed": {20, 26, 28, 37, 39, 40, 43, 44, 45, 47, 66, 68, 78}, "serious": 32,
+         "use": {"minutes": 1.4, "new_input": 75125, "reread": 164588, "written": 9844},
+         "clean": {"changes": 4, "serious": 4, "p2": 24}}
+STORED, STORED_CLEAN_PRS = dict(exam.SETS["first"]), exam.OLD_CLEAN_PRS
+
+
+def setUpModule():
+    for patch in (mock.patch.dict(exam.SETS["first"], FIXED), mock.patch.object(exam, "OLD_CLEAN_PRS", {460, 557, 656, 892})):
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
+
+
 def as_old(version, finding, attempt):
-    return finding not in exam.OLD_MISSED
+    return finding not in FIXED["missed"]
 
 
 class WholeRun(unittest.TestCase):
@@ -118,8 +132,8 @@ class WholeRun(unittest.TestCase):
         run = Run()
         findings = sorted(k["finding"] for k in run.key.values() if "finding" in k)
         counts = [(old, new) for old in range(4) for new in range(4)]
-        lost = dict(zip([f for f in findings if f not in exam.OLD_MISSED], counts))
-        gained = dict(zip(sorted(exam.OLD_MISSED), [c for c in counts if c not in ((0, 0), (3, 3), (3, 0))]))
+        lost = dict(zip([f for f in findings if f not in FIXED["missed"]], counts))
+        gained = dict(zip(sorted(FIXED["missed"]), [c for c in counts if c not in ((0, 0), (3, 3), (3, 0))]))
         self.assertEqual((len(lost), len(gained)), (16, 13))
         run.finish("one", lambda v, f, a: f in gained or as_old(v, f, a) and f not in lost)
         quiet(exam.again, run.run)
@@ -458,13 +472,13 @@ class DotnetCases(unittest.TestCase):
     """The second set: first the old version alone, then a comparison with the result it gave."""
     NO_SCORE = {"missed": None, "serious": None, "use": None}  # as before the first score, and after a new version is kept without one
 
-    def test_the_stored_score_is_12_of_20_and_a_changed_reviewer_is_compared_with_it(self):
+    def test_the_stored_score_is_13_of_20_and_a_changed_reviewer_is_compared_with_it(self):
         run = Run(cases="dotnet", effort="medium")
-        run.finish("one", lambda v, f, a: f not in (101, 103, 104, 105, 106, 107, 116, 117))
+        run.finish("one", lambda v, f, a: f not in (101, 104, 105, 106, 107, 111, 112))
         page = quiet(exam.page, run.run)
-        for text in ("No loss is confirmed", "0 cases were lost and 0 gained", "| 12 of 20 | 12 of 20 |", "| Of these, reported at P0 or P1 | 10 | ",
-                     "| Minutes | 1.5 | ", "| Input tokens read for the first time | 79,600 | ",
-                     "| Input tokens read again from the cache | 161,300 | ", "| Tokens written | 10,703 | "):
+        for text in ("No loss is confirmed", "0 cases were lost and 0 gained", "| 13 of 20 | 13 of 20 |", "| Of these, reported at P0 or P1 | 10 | ",
+                     "| Minutes | 1.8 | ", "| Input tokens read for the first time | 77,230 | ",
+                     "| Input tokens read again from the cache | 167,969 | ", "| Tokens written | 13,110 | "):
             self.assertIn(text, page)
 
     @mock.patch.dict(exam.SETS["dotnet"], NO_SCORE)
@@ -504,7 +518,7 @@ class DotnetCases(unittest.TestCase):
             self.assertNotIn(text, page)
 
     def test_an_unchanged_reviewer_loses_nothing(self):
-        with mock.patch.dict(exam.SETS["dotnet"], missed={101}, serious=0, use=exam.OLD_USE):
+        with mock.patch.dict(exam.SETS["dotnet"], missed={101}, serious=0, use=FIXED["use"]):
             run = Run(cases="dotnet")
             run.finish("one", lambda v, f, a: f != 101)
             self.assertIn("No loss is confirmed", quiet(exam.page, run.run))
@@ -581,11 +595,28 @@ class Prepare(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "exists"):
                 exam.prepare(box, "x", None, "m", "high")
             for cases in exam.SETS:
-                with mock.patch.dict(exam.SETS[cases], sha256="0" * 64), self.assertRaisesRegex(SystemExit, "not version 1"):
+                with mock.patch.dict(exam.SETS[cases], sha256="0" * 64), self.assertRaisesRegex(SystemExit, "not version 2"):
                     exam.prepare(box + "/run", "x", None, exam.OLD["model"], exam.OLD["effort"], cases)
 
-    def test_the_old_result_is_36_of_49(self):
-        self.assertEqual(49 - len(exam.OLD_MISSED), 36)
+    def test_the_stored_result_is_39_of_49_and_a_changed_reviewer_is_compared_with_it(self):
+        with mock.patch.dict(exam.SETS["first"], STORED), mock.patch.object(exam, "OLD_CLEAN_PRS", STORED_CLEAN_PRS):
+            run = Run()
+            run.finish("one", lambda v, f, a: f not in (17, 26, 28, 37, 39, 43, 45, 47, 57, 68))
+            page = quiet(exam.page, run.run)
+        for text in ("Compared with the reviewer of 2026-12-29", "0 cases were lost and 0 gained", "| 39 of 49 | 39 of 49 |",
+                     "| Of these, reported at P0 or P1 | 32 | ", "| Clean changes with a P0 or P1 finding | 6 of 20 | ",
+                     "| P0 or P1 findings on clean changes | 12 | ", "| P2 findings on clean changes | 27 | ", "| Minutes | 1.6 | ",
+                     "| Input tokens read for the first time | 76,625 | ", "| Input tokens read again from the cache | 163,180 | ", "| Tokens written | 11,275 | "):
+            self.assertIn(text, page)
+        also = {int(n) for n in re.findall(r"pull request (\d+): The old version also raised", page)}
+        self.assertEqual(also, {197, 366, 369, 557, 656, 892})
+
+    def test_both_archives_hold_the_skill_that_the_stored_results_describe(self):
+        kept = "0d05fc50b641ae08d38a97eafb84dd97794bab031b46d9ca4d2827d2092ad863"
+        for facts in exam.SETS.values():
+            with tarfile.open(os.path.join(exam.HERE, facts["folder"] + ".tar.xz")) as tar:
+                copies = {hashlib.sha256(tar.extractfile(e).read()).hexdigest() for e in tar if e.name.endswith("/01.txt")}
+            self.assertEqual(copies, {kept})
 
 
 if __name__ == "__main__":

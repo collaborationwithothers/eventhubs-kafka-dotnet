@@ -1,8 +1,9 @@
-# The reviewer's test cases, version 1
+# The reviewer's test cases, version 2
 
 The set holds 69 cases: 49 real past mistakes and 20 changes in which no serious mistake is known.
 It was built on 2026-12-28 for the small design in [eval-design.md](eval-design.md). Building it ran no model review.
-The set is in `reviewer-cases-v1.tar.xz`, one compressed file, because the 69 folders hold about 750 text files.
+Version 2 of 2026-12-29 holds the same cases and answers. Only the review skill in them is newer.
+The set is in `reviewer-cases-v2.tar.xz`, one compressed file, because the 69 folders hold about 750 text files.
 
 ## What is in the archive
 
@@ -14,7 +15,7 @@ Before a run, unpack the archive outside the repository, copy one case folder to
 
 ## The 49 mistakes
 
-These are the exact files that the reviewer read in the small-size test of [issue 1053](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1053#issuecomment-8120305329). That test caught 41 of the 49. The review skill in the cases is the same as on `main` at `7a92498b` (2026-12-27), so that score still describes today's skill. `check-cases.py` compares with that commit.
+Apart from the review skill, these are the exact files that the reviewer read in the small-size test of [issue 1053](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1053#issuecomment-8120305329). That test caught 41 of the 49. It used the review skill of `7a92498b` (2026-12-27), which version 1 held. Version 2 holds the skill of `47cb5a48` (2026-12-29), and `check-cases.py` compares with that commit. That skill caught [39 of the 49](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664) in one run.
 
 One exception: finding 17 was reviewed on a slightly larger earlier build, with an older closing line in its task. Here every case has the same closing rules.
 
@@ -58,16 +59,16 @@ From the changes that passed, the session picked for variety, with half in produ
 
 ## Checks
 
-`check-cases.py` passes, on the folder and on the archive. It compares the 49 with the reviewed copies byte for byte (this needs the evidence folder of issue 1053, which is not in the repository), compares the 20 diffs with git, and looks for the answer's comment number or sentences in the mistake cases. It also failed each of five copies broken on purpose: a changed character, a pasted answer, a missing file, two answers swapped, and a different closing rule in one task.
+`check-cases.py` passes, on the folder and on the archive. It compares the 49, without the review skill, with the reviewed copies byte for byte (this needs the evidence folder of issue 1053, which is not in the repository), compares the 20 diffs with git, and looks for the answer's comment number or sentences in the mistake cases. It also failed each of five copies broken on purpose: a changed character, a pasted answer, a missing file, two answers swapped, and a different closing rule in one task.
 
 ## Limits
 
 - **A serious finding on a clean change may be real.** It is settled by decision D8 before it counts as a false alarm.
 - **The clean cases have no specification.** Neither do most mistake cases. The reviewer is told so in the task.
-- **The size of the clean cases is an estimate:** a median of 55,247 tokens of supplied text, against 55,891 for the mistakes by the same formula. Their real peak is known only after a run.
+- **The size of the clean cases is an estimate:** a median of 55,362 tokens of supplied text, against 56,007 for the mistakes by the same formula. Their real peak is known only after a run.
 - **The answers are public.** The archive holds them, and so does issue 1053. A run is valid only in a sealed folder, checked from its transcript.
 - **The groups differ in kind.** The clean set has product code and the mistake set has none, so the false-alarm rate and the catch rate describe different mixes.
 
 ## Rebuild
 
-`build-cases.py` rebuilds the set and the archive from the evidence folder of issue 1053 and this repository's git history. That folder is on one computer. Fourteen of the mistakes come from saved copies that no commit holds, so the archive is the only durable copy of those cases.
+`build-cases.py` rebuilds version 1 from the evidence folder of issue 1053 and this repository's git history. That folder is on one computer. Fourteen of the mistakes come from saved copies that no commit holds, so the archive is the only durable copy of those cases. `replace-skill.py` made version 2 from version 1, which is in git history up to `47cb5a48`. The same input gives the same archive.

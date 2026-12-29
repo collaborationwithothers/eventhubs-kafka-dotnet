@@ -25,29 +25,29 @@ REPEATS = 3
 PACKET_SIZE = 21  # cases for one grader at a time, as in the first score
 
 # The old version: the review skill inside the archive, on this model and effort. Its results
-# are round 2 of the first score, by finding number:
-# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8142043135
-OLD = {"name": "the reviewer of 2026-12-28", "model": "claude-opus-5-6", "effort": "high"}
-OLD_MISSED = {20, 26, 28, 37, 39, 40, 43, 44, 45, 47, 66, 68, 78}
-OLD_SERIOUS = 32  # of its 36 catches, those reported at P0 or P1
-OLD_CLEAN = {"changes": 4, "serious": 4, "p2": 24}
-# Means per review, and the clean changes on which it raised a P1:
-# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8143476467
-OLD_USE = {"minutes": 1.4, "new_input": 75125, "reread": 164588, "written": 9844}
-OLD_CLEAN_PRS = {460, 557, 656, 892}
+# are its single run in the exam of 2026-12-29, by finding number:
+# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664
+OLD = {"name": "the reviewer of 2026-12-29", "model": "claude-opus-5-6", "effort": "high"}
+OLD_MISSED = {17, 26, 28, 37, 39, 43, 45, 47, 57, 68}
+OLD_SERIOUS = 32  # of its 39 catches, those reported at P0 or P1
+OLD_CLEAN = {"changes": 6, "serious": 12, "p2": 27}
+# Means per review, and the clean changes on which it raised a P0 or P1:
+# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664
+OLD_USE = {"minutes": 1.6, "new_input": 76625, "reread": 163180, "written": 11275}
+OLD_CLEAN_PRS = {197, 366, 369, 557, 656, 892}
 
-# The old version's result on the .NET cases, by finding number: its first score there, one run.
-# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599
-DOTNET_MISSED = {101, 103, 104, 105, 106, 107, 116, 117}
-DOTNET_SERIOUS = 10  # of its 12 catches, those reported at P0 or P1
-DOTNET_USE = {"minutes": 1.5, "new_input": 79600, "reread": 161300, "written": 10703}  # means per review
+# The old version's result on the .NET cases, by finding number, one run in the same exam:
+# https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664
+DOTNET_MISSED = {101, 104, 105, 106, 107, 111, 112}
+DOTNET_SERIOUS = 10  # of its 13 catches, those reported at P0 or P1
+DOTNET_USE = {"minutes": 1.8, "new_input": 77230, "reread": 167969, "written": 13110}  # means per review
 
 # The sets of cases. `missed` is None while the old version has no result on the set.
 # To record one: the finding numbers it missed, its catches at P0 or P1, and its means per review.
 SETS = {
-    "first": {"folder": "reviewer-cases-v1", "sha256": "922d50064d517583f4394f21709ba6538d57fbed6cb7cf47ed93d44cf6fbe46e",
+    "first": {"folder": "reviewer-cases-v2", "sha256": "79fa029bd66e7225600c5dbfbef8510e0c3b618d41206b9f656401ec99a4a9c5",
               "missed": OLD_MISSED, "serious": OLD_SERIOUS, "use": OLD_USE, "clean": OLD_CLEAN},
-    "dotnet": {"folder": "reviewer-dotnet-cases-v1", "sha256": "075eaa1795e2660b0cad75188c65c77af985d7b51d8e9bc7afd7523d733be1d0",
+    "dotnet": {"folder": "reviewer-dotnet-cases-v2", "sha256": "318391ff012af6d7fbdec551c2ee302513407e063d73dd0c2af799617208477c",
                "missed": DOTNET_MISSED, "serious": DOTNET_SERIOUS, "use": DOTNET_USE, "clean": None},  # it holds no clean changes
 }
 
@@ -169,7 +169,7 @@ def prepare(run, name, skill, model, effort, cases="first"):
     archive = os.path.join(HERE, facts["folder"] + ".tar.xz")
     with open(archive, "rb") as f:
         if hashlib.sha256(f.read()).hexdigest() != facts["sha256"]:
-            stop("the archive is not version 1 of the case set")
+            stop("the archive is not version 2 of the case set")
     new_skill = read(skill) if skill else None
     if new_skill is not None and not 0 < len(new_skill) < 60000:
         stop("the skill must hold text that one read can return (under 60,000 characters)")
@@ -595,7 +595,7 @@ def page(run):
         out += [f"| Clean changes with a P0 or P1 finding | {facts['clean']['changes']} of 20 | {len(noisy)} of {counts['clean']} |",
                 f"| P0 or P1 findings on clean changes | {facts['clean']['serious']} | {len(verdicts)} |",
                 f"| P2 findings on clean changes | {facts['clean']['p2']} | {counts['p2']} |"]
-    out += ["", "One run moves by several cases through luck: on the first set, the old version caught 41 and then 36 with nothing changed. Decide on the confirmed cases.", ""]
+    out += ["", "One run moves by several cases through luck: on the first set, the reviewer of 2026-12-28 caught 41 and then 36 with nothing changed. Decide on the confirmed cases.", ""]
     for kind, title in (("loss", "Confirmed losses"), ("gain", "Confirmed gains")):
         out += [f"## {title}: {len(confirmed[kind])}", "", *map(tell, confirmed[kind]), *([""] if confirmed[kind] else [])]
     out += [f"{len(lost)} cases were lost and {len(gained)} gained in the single run. {len(confirmed['luck'])} of these were not confirmed by the repeats.", ""]

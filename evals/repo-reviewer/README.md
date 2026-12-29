@@ -1,6 +1,6 @@
 # The code reviewer's exam
 
-This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained. A second set adds 20 past mistakes in .NET product code; the reviewer caught 12 of them in its [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599).
+This is a fixed exam for the agent that reviews code in this repository. It has 49 real past mistakes that the reviewer should catch, and 20 clean changes where it should stay quiet. Run it before you keep a change to the reviewer, and read one page that says what the change lost and gained. A second set adds 20 past mistakes in .NET product code; today's reviewer caught 13 of them in the [exam of 2026-12-29](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664).
 
 ## Files
 
@@ -8,12 +8,13 @@ This is a fixed exam for the agent that reviews code in this repository. It has 
 |---|---|
 | [eval-design.md](eval-design.md) | Why the exam looks like this, and how to read a result |
 | [cases.md](cases.md) | The cases, how they were chosen, and their limits |
-| `reviewer-cases-v1.tar.xz` | The cases and the answers |
+| `reviewer-cases-v2.tar.xz` | The cases and the answers |
 | [dotnet-cases.md](dotnet-cases.md) | The same for the second set, the .NET cases |
-| `reviewer-dotnet-cases-v1.tar.xz` | The .NET cases and their answers |
+| `reviewer-dotnet-cases-v2.tar.xz` | The .NET cases and their answers |
 | `exam.py`, `test_exam.py` | Everything in a run that needs no agent, and its tests |
 | `build-cases.py`, `check-cases.py`, `small-checks.py` | Build the archive, check it, and simulate luck |
 | `build-dotnet-cases.py`, `check-dotnet-cases.py` | Build and check the archive of the .NET cases |
+| `replace-skill.py` | Make a new version of an archive that holds a new review skill |
 
 ## What it costs
 
@@ -78,7 +79,15 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
 
 ## When a new version is kept
 
-The old version's result stands at the top of `exam.py`: round 2 of the first score. When Hari keeps a new version, replace those values with its result and link the page they come from. The .NET values, `DOTNET_MISSED`, `DOTNET_SERIOUS` and `DOTNET_USE`, belong to the same version, so replace them in the same change. If the new version has no result on the .NET cases, set all three to `None`, and run its first score there. The test of the stored .NET score in `test_exam.py` holds the same values, so update it too, or remove it while there is no score. The old skill text is inside both archives, so a changed skill also needs a new version of each, which Hari approves.
+The old version's result stands at the top of `exam.py`. It is the reviewer of 2026-12-29, from its [exam](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664). When Hari keeps a new version, replace those values with its result and link the page they come from. The .NET values, `DOTNET_MISSED`, `DOTNET_SERIOUS` and `DOTNET_USE`, belong to the same version, so replace them in the same change. If the new version has no result on the .NET cases, set all three to `None`, and run its first score there. The tests of the stored results in `test_exam.py` hold the same values, so update them too, or remove the .NET one while there is no score.
+
+The old skill text is inside both archives, so a changed skill also needs a new version of each, which Hari approves. Make each one from the last version, and delete that version; git history keeps it:
+
+```bash
+python3 -I evals/repo-reviewer/replace-skill.py evals/repo-reviewer/reviewer-cases-v2.tar.xz .agents/skills/repo-review/SKILL.md evals/repo-reviewer/reviewer-cases-v3.tar.xz
+```
+
+Then put the new names and the hashes that it prints in `exam.py`, the new number in its message "the archive is not version 2" and in the test of that message, the commit of the new skill in `check-cases.py`, and the new name in `check-dotnet-cases.py`. Run both checks and the tests.
 
 ## How it was checked
 
@@ -88,4 +97,4 @@ The old version's result stands at the top of `exam.py`: round 2 of the first sc
 - **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
 - **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
 - **A real run on the .NET cases.** The [first score](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8159051599) went from `prepare` to `page` on 2026-12-28.
-- **Not checked:** a whole real comparison, from `prepare` through `again` to `page`, on either set.
+- **Two real comparisons on both sets,** from `prepare` through `again` to `page`, on 2026-12-29: [146 more words](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8180493198) and [two cuts](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8181590664). The second ran in a private copy that held the 146-word version as the old one.
