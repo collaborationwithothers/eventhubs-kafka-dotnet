@@ -1,5 +1,6 @@
 """Contract tests for the parallel mutation test runner."""
 
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -239,6 +240,79 @@ class RunnerTests(unittest.TestCase):
         runner = aggregate.index("- name: Test the mutation test runner")
         self.assertIn("run: python3 -I -m unittest discover -s scripts/tests "
                       "-p test_run_mutation_tests.py -v", aggregate[runner:])
+
+    def invoke_one_class(self, body, event, *args):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root / "mutation/test_c5_timed.py", f"""
+                import time
+                import unittest
+                class TimedTests(unittest.TestCase):
+                    def test_timed(self):
+                        {body}
+            """)
+            env = {key: value for key, value in os.environ.items() if key != "PARCHWELL_EVENT"}
+            if event is not None:
+                env["PARCHWELL_EVENT"] = event
+            return self.invoke(root, "--in-place", *args, env=env)
+
+    def load_runner(self):
+        spec = importlib.util.spec_from_file_location("run_mutation_tests", RUNNER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_slow_run_fails_a_pull_request(self):
+        result = self.invoke_one_class("time.sleep(1.5)", "pull_request", "--slow-after", "1")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("run-mutation-tests: PASS 1 tests", result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^run-mutation-tests: SLOW \d+\.\d{2}s is over 1s; "
+                         r"make the tests faster or ask Hari \(issue #1087\)$")
+        self.assertRegex(result.stdout, r"(?m)^::error title=Mutation tests are slow::SLOW ")
+
+    def test_slow_run_warns_outside_pull_requests(self):
+        for event in ("merge_group", "push"):
+            with self.subTest(event=event):
+                result = self.invoke_one_class("time.sleep(1.5)", event, "--slow-after", "1")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("::warning title=Mutation tests are slow::SLOW ", result.stdout)
+                self.assertNotIn("::error", result.stdout)
+
+    def test_slow_run_without_event_prints_only_the_line(self):
+        for event in (None, ""):
+            with self.subTest(event=event):
+                result = self.invoke_one_class("time.sleep(1.5)", event, "--slow-after", "1")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("run-mutation-tests: SLOW ", result.stdout)
+                self.assertNotIn("::", result.stdout)
+
+    def test_fast_run_is_not_reported(self):
+        result = self.invoke_one_class("pass", "pull_request", "--slow-after", "600")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("SLOW", result.stdout)
+
+    def test_slow_limit_is_a_strict_bound(self):
+        runner = self.load_runner()
+        self.assertFalse(runner.is_slow(480.0, 480))
+        self.assertTrue(runner.is_slow(480.01, 480))
+
+    def test_default_slow_limit_is_480_seconds(self):
+        arguments = self.load_runner().arguments(["--in-place", "--start-dir", str(ROOT)])
+        self.assertEqual(480, arguments.slow_after)
+
+    def test_invalid_slow_limit_exits_two(self):
+        for value in ("0", "-1", "x"):
+            with self.subTest(value=value):
+                result = self.invoke_one_class("pass", None, "--slow-after", value)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("error:", result.stderr)
+
+    def test_failure_in_a_slow_run_reports_the_failure(self):
+        result = self.invoke_one_class("time.sleep(1.5); self.fail('synthetic')",
+                                       "pull_request", "--slow-after", "1")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("FAIL 1 of 1 classes failed", result.stdout)
+        self.assertNotIn("SLOW", result.stdout)
 
 
 if __name__ == "__main__":
