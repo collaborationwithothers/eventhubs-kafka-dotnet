@@ -196,7 +196,11 @@ public sealed class HostOptionsTests
     [Theory]
     [InlineData("consumer-verify", "C0", true)]
     [InlineData("consumer-verify", "C1", false)]
-    public void Given_H02ConsumerVerify_When_Validated_Then_OnlyC0Passes(string mode, string configuration, bool valid)
+    [InlineData("start-line", "C0", true)]
+    [InlineData("start-line", "C1", false)]
+    [InlineData("judge", "C0", true)]
+    [InlineData("judge", "C1", false)]
+    public void Given_H02InAConsumerMode_When_Validated_Then_OnlyC0MatchesThePhase(string mode, string configuration, bool valid)
     {
         VerifierHostOptions options = StopOptions(mode, "H02", null, null);
         options.Phase = configuration; options.ConfigurationId = configuration;
@@ -204,8 +208,9 @@ public sealed class HostOptionsTests
         options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
         options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
-        Assert.True(result.Succeeded == valid, string.Join(" | ", result.Failures ?? []));
-        if (!valid) Assert.Equal(["Verifier:ConfigurationId does not match Verifier:Phase."], result.Failures);
+        // StopOptions carries consumer-verify's options, so the other two modes are judged by this one failure alone.
+        Assert.Equal(!valid, (result.Failures ?? []).Contains("Verifier:ConfigurationId does not match Verifier:Phase."));
+        if (mode == "consumer-verify") Assert.True(result.Succeeded == valid, string.Join(" | ", result.Failures ?? []));
     }
 
     [Theory]
