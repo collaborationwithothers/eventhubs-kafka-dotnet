@@ -9536,8 +9536,8 @@ class K03HRuleTests(unittest.TestCase):
                 self.assertEqual('rejected', result['status'])
                 self.assertEqual(['missing_measurement'], sorted(result['reasons']))
 
-    def test_the_job_names_are_80(self):
-        self.assertEqual(80, len(runtime.workflow.SHARDS))
+    def test_the_job_names_are_79(self):
+        self.assertEqual(79, len(runtime.workflow.SHARDS))
 
     def test_the_rule_does_not_apply_at_a_head_under_the_c09_rule(self):
         self.assertFalse(runtime.k03h_active(runtime.C09_S))
