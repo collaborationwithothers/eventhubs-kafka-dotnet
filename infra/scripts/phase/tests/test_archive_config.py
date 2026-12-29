@@ -358,6 +358,7 @@ class RunIdentityTests(unittest.TestCase):
             'K03-heap-limit': ('k03-heap-limit', {'C0': 'C0', 'C1': 'C1'}),
             'K04': ('k04', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
+            'C09': ('c09', {'C0': 'C0', 'C1': 'C1'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),
             'idle-observation': ('idle', {'idle-observation': None}),

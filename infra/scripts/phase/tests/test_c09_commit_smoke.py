@@ -318,8 +318,8 @@ class CommandTests(SmokeTestCase):
         self.assertEqual(('C09', 'C1', 'C1', 'c09s-123-1', 'c09_commit_smoke', 'smoke'),
                          tuple(found[key] for key in ('scenario', 'phase', 'configuration', 'run_id', 'purpose', 'run_kind')))
 
-    def test_c09_has_one_phase_and_is_a_consumer_scenario(self):
-        self.assertEqual({'C1': 'C1'}, phase.SCENARIOS['C09'])
+    def test_c09_has_two_phases_and_is_a_consumer_scenario(self):
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['C09'])
         self.assertEqual('C09', phase.CONSUMER_SCENARIOS[-1])
 
 

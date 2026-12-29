@@ -1771,7 +1771,7 @@ class RehearsalTests(unittest.TestCase):
                                                  ((written / 'cpu.max').read_text(), (written / 'memory.max').read_text()))
 
 
-STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')
+STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07', 'C09')
 OVERLAP_CONFIGURATIONS = {'C07': ('C0', 'C1'), 'C14': ('C1',)}  # the configurations that render an overlap Job and give the verify Job its overlap values
 
 

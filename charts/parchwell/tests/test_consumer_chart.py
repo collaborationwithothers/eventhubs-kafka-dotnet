@@ -15,7 +15,7 @@ PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1
          ('C02', 'C0'), ('C02', 'C1'), ('C07', 'C0'), ('C07', 'C1'), ('C14', 'C0'), ('C14', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
-# Runtime values of the C18, C06, C02 and C07 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1; C02: plan c02-run 3A.5; C07: plan c07-run 3A.5): the subject's process end and pod uid, from pod-stop.json.
+# Runtime values of the C18, C06, C02, C07 and C09 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1; C02: plan c02-run 3A.5; C07: plan c07-run 3A.5; C09: plan c09-run 3B.2): the subject's process end and pod uid, from pod-stop.json.
 SUBJECT_END_UTC = '2026-11-28T10:00:02Z'
 SUBJECT_POD_UID = '00000000-0000-0000-0000-000000000018'
 SUBJECT_VALUES = {'consumer_subject_process_end_utc': SUBJECT_END_UTC, 'consumer_subject_pod_uid': SUBJECT_POD_UID}
@@ -65,7 +65,7 @@ def case(item, configuration, mode, repeat=1):
     if mode == 'judge':
         runtime.pop('repeat')
         runtime.pop('loadgen_job_name')
-    if item in ('C18', 'C06', 'C02', 'C07') and mode == 'verify':
+    if item in ('C18', 'C06', 'C02', 'C07', 'C09') and mode == 'verify':
         runtime.update(SUBJECT_VALUES)
     if (item == 'C07' or (item, configuration) == ('C14', 'C1')) and mode == 'verify':
         runtime.update(OVERLAP_VALUES)
@@ -230,7 +230,7 @@ def verify_verifier(document, values):
         expected['Verifier__ConsumerRecordContainer'] = ('value', 'consumer-record')
         if mode == 'verify':
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
-            if values['scenario_id'] in ('C18', 'C06', 'C02', 'C07'):
+            if values['scenario_id'] in ('C18', 'C06', 'C02', 'C07', 'C09'):
                 expected.update(SUBJECT_ENV)
             if values['scenario_id'] == 'C07' or (values['scenario_id'], values['configuration_id']) == ('C14', 'C1'):
                 expected.update(OVERLAP_ENV)
@@ -358,8 +358,8 @@ def negatives():
     for mode in REJECTED_MODES:
         bad_cases.append(mutate(case('C03', 'C0', mode), lambda d: None))
     bad_cases.append(mutate(case('C03', 'C0', 'b10-sweep'), lambda d: (d['runtime'].pop('repeat'), d['runtime'].pop('loadgen_job_name'))))
-    # The two subject values belong to the C18, C06 and C02 verify Jobs only (plan 5.1, V14; c06-run V13; c02-run T1-6): required there, rejected everywhere else.
-    for item in ('C18', 'C06', 'C02', 'C07'):
+    # The two subject values belong to the C18, C06, C02, C07 and C09 verify Jobs only (plan 5.1, V14; c06-run V13; c02-run T1-6; c09-run W2): required there, rejected everywhere else.
+    for item in ('C18', 'C06', 'C02', 'C07', 'C09'):
         stop_verify = case(item, 'C0', 'verify')
         for key in SUBJECT_VALUES:
             bad_cases.append(mutate(stop_verify, lambda d, key=key: d['runtime'].pop(key)))
@@ -374,7 +374,9 @@ def negatives():
                                       ('C02', 'C0', 'start-line'), ('C02', 'C0', 'loadgen'), ('C02', 'C0', 'judge'),
                                       ('C02', 'C0', 'consumer-subject'), ('C02', 'C1', 'consumer-witness'),
                                       ('C07', 'C0', 'start-line'), ('C07', 'C0', 'loadgen'), ('C07', 'C0', 'judge'),
-                                      ('C07', 'C0', 'consumer-subject'), ('C07', 'C1', 'consumer-witness'), ('C07', 'C1', 'consumer-overlap')):
+                                      ('C07', 'C0', 'consumer-subject'), ('C07', 'C1', 'consumer-witness'), ('C07', 'C1', 'consumer-overlap'),
+                                      ('C09', 'C0', 'start-line'), ('C09', 'C0', 'loadgen'), ('C09', 'C0', 'judge'),
+                                      ('C09', 'C0', 'consumer-subject'), ('C09', 'C1', 'consumer-witness')):
         bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))
         for key, value in SUBJECT_VALUES.items():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
@@ -719,6 +721,16 @@ def c09_checks(directory):
         if mode in ('consumer-subject', 'consumer-witness'):
             verify_member(rendered.stdout, values)
         output = directory / f'c09-{index}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    # The verify Job of each configuration carries the two stop values (plan c09-run 3B.2, W2).
+    for configuration in ('C0', 'C1'):
+        values = case('C09', configuration, 'verify')
+        rendered = render(directory, f'c09-verify-{configuration}', values)
+        assert rendered.returncode == 0, (configuration, rendered.stderr)
+        verify_verifier(rendered.stdout, values)
+        output = directory / f'c09-verify-{configuration}.rendered.yaml'
         output.write_text(rendered.stdout)
         checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr

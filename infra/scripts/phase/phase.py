@@ -40,7 +40,7 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "K03-producer": {"C0": "C0", "C1": "C1"},
              "K04": {"C0": "C0", "C1": "C1"},
              "K03-heap-limit": {"C0": "C0", "C1": "C1"},
-             "C09": {"C1": "C1"}}
+             "C09": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04", "C09")
 MODES = ("start-line", "loadgen", "verify")
@@ -689,7 +689,7 @@ class Phase:
         return 0
 
     def consumer_subject_stop(self, phase, repeat):
-        """The C18, C06, C02 or C07 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
+        """The C18, C06, C02, C07 or C09 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
 
         For C06 the subject Job directory holds the first instance's files: its successor has the same Job name but its evidence goes to "<job>.successor".
         """
@@ -826,7 +826,7 @@ class Phase:
             # A null heap limit is the runtime's default: the chart then sets no variable.
             runtime["producer_subject"] = {key: value for key, value in producer_subject.items()
                                            if not (key == "heap_limit_percent" and value is None)}
-        if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
+        if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07", "C09") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         if consumer and (phase["scenario"] == "C07" or phase["scenario"] == "C14" and phase["phase"] == "C1") and mode == "verify":
             runtime.update(self.consumer_overlap_start(phase, repeat))
@@ -849,7 +849,7 @@ class Phase:
             value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores,
                                      subject_memory_limit_mib, producer_subject)
         except Failure as error:
-            if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07", "K04") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
+            if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07", "C09", "K04") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1
