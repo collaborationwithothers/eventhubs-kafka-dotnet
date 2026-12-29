@@ -44,7 +44,12 @@ class BlobReaderTests(unittest.TestCase):
         self.assertEqual(set(names.decode().rstrip('\0').split('\0')), runtime.files(historical()))
 
     def test_a_ref_name_reads_like_its_commit(self):
-        self.assertEqual(runtime.blob(head(), 'global.json'), runtime.blob('HEAD', 'global.json'))
+        commit = head()
+        by_name = runtime.blob('HEAD', 'global.json')
+        # A name can move, so nothing read through it is kept.
+        self.assertEqual(0, runtime._tree.cache_info().currsize)
+        self.assertEqual({}, runtime._BLOBS)
+        self.assertEqual(runtime.blob(commit, 'global.json'), by_name)
 
     def test_missing_path_and_missing_commit_fail_as_before(self):
         for ref, path in ((historical(), 'no/such/file'), ('0' * 40, 'global.json')):
@@ -66,7 +71,7 @@ class BlobReaderTests(unittest.TestCase):
     def test_a_foreign_batch_answer_is_rejected(self):
         expected = show(historical(), 'global.json')
         real = subprocess.run
-        for answer in ('{asked} missing\n', '{other} blob 1\nx\n'):
+        for answer in ('{asked} missing\n', '{other} blob 1\nx\n', '{asked} tree 1\nx\n'):
             def run(command, *args, **kwargs):
                 if command[-2:] != ['cat-file', '--batch']:
                     return real(command, *args, **kwargs)
@@ -82,14 +87,14 @@ class BlobReaderTests(unittest.TestCase):
 
     def test_a_short_or_failed_batch_answer_is_rejected(self):
         real = subprocess.run
-        for code, body in ((0, '{asked} blob 5\nx\n'), (0, '{asked} blob 1\nx'), (1, '')):
+        for code, body in ((0, '{asked} blob 5\nx\n'), (0, '{asked} blob 1\nx'), (1, '{asked} blob 1\nx\n')):
             def run(command, *args, **kwargs):
                 if command[-2:] != ['cat-file', '--batch']:
                     return real(command, *args, **kwargs)
-                if code:
+                if code and kwargs.get('check'):
                     raise subprocess.CalledProcessError(code, command)
                 output = body.format(asked=kwargs['input'].decode().strip()).encode()
-                return subprocess.CompletedProcess(command, 0, output, b'')
+                return subprocess.CompletedProcess(command, code, output, b'')
             with self.subTest(code=code, body=body):
                 with mock.patch.object(subprocess, 'run', side_effect=run), \
                      self.assertRaises(subprocess.CalledProcessError):
