@@ -208,6 +208,11 @@ class ExtractTest(unittest.TestCase):
             'partition 32': [report(partitions={'32': partition(32)})],
             'lag too small': [report(partitions={'0': partition(0, lag=29)})],
             'lag with no commit': [report(partitions={'0': partition(0, committed=-1001, lag=50)})],
+            'partition -1 under another key': [report(partitions={'5': partition(-1)})],
+            'topics a list': [dict(report(), topics=[])],
+            'partitions a list': [report(partitions=[])],
+            'topic a number': [dict(report(), topics={'document-events': 1})],
+            'partition a number': [report(partitions={'0': 1})],
         }
         for name, reports in cases.items():
             with self.subTest(name):
@@ -215,7 +220,7 @@ class ExtractTest(unittest.TestCase):
 
     def test_projection(self):
         partitions = {
-            '0': partition(0, 50, 20, 30), '1': partition(1, 50, -1001, -1), '2': partition(2, 20, 21, -1),
+            '0': partition(0, 50, 20, 30), '1': partition(1, 50, -1001, -1), '2': partition(2, 20, 25, -1),
             '-1': partition(-1, 5, 5, 0), '3': partition(3, state='stopped')}
         fixture = Fixture(raw([report(partitions=partitions), {'type': 'consumer', 'time': 1000}]))
         files = self.assert_passes(fixture)

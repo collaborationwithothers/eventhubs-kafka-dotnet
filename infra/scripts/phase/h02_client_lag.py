@@ -120,7 +120,8 @@ def _partitions(report):
             continue
         item = {name: _integer(entry.get(name)) for name in ('partition', *OFFSETS)}
         end, committed = item['ls_offset'], item['committed_offset']
-        expected = end - committed if end >= 0 and 0 <= committed <= end else -1
+        # An unknown end offset is negative, so no committed offset of 0 or more is below it.
+        expected = end - committed if 0 <= committed <= end else -1
         if not 0 <= item['partition'] <= 31 or item['consumer_lag'] != expected:
             raise Failure('statistics_shape_invalid')
         kept.append(item)

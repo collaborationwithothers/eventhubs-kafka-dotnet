@@ -98,6 +98,19 @@ class InputTest(unittest.TestCase):
         self.assert_reason('input_shape_invalid', third=log({**row(1, 1), 'consumer_group': 'other'}))
         self.assert_reason('input_shape_invalid', third=log({**row(1, 1), 'count_d': True}))
 
+    def test_client_and_candidate_shape(self):
+        good = member(1, reports(GROWING))
+        for members in ([member(6, [])], [member(1, [], 'other')], [good, good],
+                        [member(1, list(reversed(reports(GROWING))))]):
+            with self.subTest(members=len(members)):
+                self.assert_reason('input_shape_invalid', second=client(members))
+        value = candidate()
+        value['repeats'][0]['consumer']['offset_read']['offsets'].pop()
+        self.assert_reason('input_shape_invalid', first=value)
+        for text in ('12/28/2026 13:00:00 PM +00:00', '12/28/2026 0:00:00 PM +00:00'):
+            with self.subTest(text=text):
+                self.assert_reason('event_time_invalid', third=log(row(0, 1, text=text)))
+
     def test_run_mismatch(self):
         self.assert_reason('run_mismatch', second={**client([]), 'run_id': 'h02-8-1'})
         self.assert_reason('run_mismatch', third={**log(), 'run_id': 'h02-8-1'})
@@ -139,6 +152,11 @@ class InputTest(unittest.TestCase):
                                             'other_partition_rows', 'repeats', 'input_sha256'])
             self.assertEqual(result['input_sha256']['log'], hashlib.sha256(paths['log'].read_bytes()).hexdigest())
             out.unlink()
+            paths['log'].write_bytes(b'[]')
+            error = io.StringIO()
+            with contextlib.redirect_stderr(error):
+                self.assertEqual(module.main([*arguments, '--out', str(out)]), 1)
+            self.assertEqual(error.getvalue(), 'h02_lag_compare_failed reason=input_shape_invalid\n')
             for content in (b'{', b'{"a": NaN}', None):
                 with self.subTest(content=content):
                     if content is None:
@@ -194,8 +212,30 @@ class LiveRowTest(unittest.TestCase):
         self.assertEqual(live_result(27, members=split)['not_compared'], {'no_bracket': 1})
         gap = [member(1, reports(GROWING, listed=[0, 15, 30, 45, 60, 75, 90, 120]))]
         self.assertEqual(live_result(27, members=gap, seconds=104.0)['not_compared'], {'no_bracket': 1})
+        # The subject's last report that lists it is older than the witness's first, and neither member has a report
+        # between the two that lacks the partition from the other's point of view: only the member check refuses this.
+        handover = [member(1, reports(GROWING, listed=range(0, 91, 15))),
+                    member(1, reports(GROWING, first=50, listed=range(95, 301, 15)), 'witness')]
+        self.assertEqual(live_result(27, members=handover)['not_compared'], {'no_bracket': 1})
         # No report is old enough for the range that starts a minute earlier.
         self.assertEqual(live_result(27, seconds=50)['not_compared'], {'no_bracket': 1})
+
+
+    def test_no_bracket_at_the_event_time_alone(self):
+        # Both members list the partition at 90 s, so the newest lower report is not the upper one's member. The
+        # bracket that starts a minute earlier is still one member's.
+        both = [member(1, reports(GROWING)), member(1, reports(GROWING, listed=[90]), 'witness')]
+        self.assertEqual(live_result(27, members=both)['not_compared'], {'no_bracket': 1})
+
+    def test_a_row_belongs_to_its_own_repeat_only(self):
+        result = module.compare(candidate(), client([member(1, reports(GROWING))]), log(row(100.5, 27)))
+        self.assertEqual([len(repeat['live']['rows']) for repeat in result['repeats']], [1, 0, 0, 0, 0])
+
+    def test_the_range_does_not_go_below_zero(self):
+        below = {30: (40, 10), 90: (50, 20), 105: (60, 55)}
+        self.assertEqual(live_result(-3, offsets=below)['rows'][0]['class'], 'disagrees')
+        # From -4 to 8 is 12 wide, and from 0 to 8 is narrow.
+        self.assertEqual(live_result(5, offsets={30: (40, 10), 90: (50, 45), 105: (54, 53)})['narrow'], 1)
 
 
 class StoppedRowTest(unittest.TestCase):
@@ -218,8 +258,32 @@ class StoppedRowTest(unittest.TestCase):
         self.assertEqual(self.judge(0, {0: (101, 0)})['moving'], 1)
 
     def test_unknown_offsets(self):
-        self.assertEqual(self.judge(79, {0: (-1001, 0)})['not_compared'], {'offset_unknown': 1})
+        # The row is at 1100.5 s, so its lower report is at 1035 s and its upper one at 1110 s.
+        for offsets in ({0: (-1001, 0)}, {0: (-1001, 0), 1095: (180, 0)}, {0: (180, 0), 1095: (-1001, 0)}):
+            with self.subTest(offsets=offsets):
+                self.assertEqual(self.judge(79, offsets)['not_compared'], {'offset_unknown': 1})
         self.assertEqual(self.judge(79, {0: (180, 0)}, offset=-1001)['not_compared'], {'offset_unknown': 1})
+
+    def test_steady_starts_at_two_above_the_committed_offset(self):
+        block = self.judge(1, {0: (102, 0)})
+        self.assertEqual((block['steady'], block['equal']), (1, 1))
+
+    def test_a_moving_row_outside_its_range(self):
+        block = self.judge(90, {0: (178, 0), 1095: (180, 0)})
+        self.assertEqual((block['moving'], block['moving_in_range']), (1, 0))
+        self.assertEqual(self.judge(0, {0: (99, 0)})['rows'][0]['range'], [0, 0])
+
+    def test_first_and_last_row_after_the_stop_and_the_last_report(self):
+        members = [member(1, reports(GROWING, last=300)), member(1, reports(GROWING, last=600), 'witness')]
+        result = module.compare(candidate(), client(members), log(row(1160.5, 1), row(1100.5, 1)))['repeats'][0]
+        self.assertEqual((result['first_row_after_stop'], result['last_row_after_stop']),
+                         (event(1100.5), event(1160.5)))
+        self.assertEqual(result['last_client_report_time'], EPOCH + 600)
+
+    def test_a_repeat_without_a_consumer_block_is_not_counted(self):
+        value = candidate()
+        value['repeats'][0]['consumer'] = None
+        self.assertFalse(module.compare(value, client([]), log())['repeats'][0]['counted'])
 
     def test_the_end_of_the_offset_read_is_the_boundary(self):
         for seconds, stopped in ((1000, 0), (1000.1, 1)):

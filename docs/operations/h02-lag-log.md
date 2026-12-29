@@ -140,7 +140,13 @@ A row is a **stopped** row when its event time is later than the end of the repe
 | `within_minute` | It is only in the range of the bracket that starts 60 s earlier. |
 | `disagrees` | It is in neither. |
 
-A stopped row uses the reports of a later repeat, starting 60 s before its time, and the committed offset that the verifier read. It is `equal` or `different` when the end offset is the same in both reports and at least 2 above the committed offset. The expected count is then end less committed less 1. Otherwise it is `moving`, with its possible range, and is not judged. Repeat 5 has no later repeat, so its stopped rows are `not_compared`.
+A stopped row uses the reports of a later repeat, starting 60 s before its time, and the committed offset that the verifier read.
+
+| Stopped class | When |
+|---|---|
+| `not_compared` | `no_bracket`: no later repeat's reports surround the row. Repeat 5 has no later repeat. `offset_unknown`: an end offset in those reports, or the verifier's offset, is negative. |
+| `equal`, `different` | The end offset is the same in both reports and at least 2 above the committed offset. The expected count is end less committed less 1. |
+| `moving` | Any other row. It is recorded with its possible range and is not judged. |
 
 The output also counts `narrow` rows (a range at most 8 wide) and `while_growing` rows (the client's lag rose between the two reports). The 1 s guard, the 60 s, the width of 8 and the limit of 2 are policy values. No decision rule is applied here; a verdict is a separate step.
 
