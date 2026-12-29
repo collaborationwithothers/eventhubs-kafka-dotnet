@@ -403,6 +403,22 @@ class WorkflowTests(unittest.TestCase):
                                        capture_output=True, text=True)
             self.assertEqual((0, 'workload=false\n'), (completed.returncode, output.read_text()), completed.stderr)
 
+    # Plan h02-run Z2: with no workload, the stop-only job passes on its seven required steps and fails without any one of them.
+    def test_h02_stop_only_job_reports_on_its_required_steps(self):
+        listed = {key: value for key, value in self.steps(self.jobs['full-C3'])['report']['env'].items()
+                  if key in ('REQUIRED_STEPS', 'WORKLOAD_STEPS')}
+        required = listed['REQUIRED_STEPS'].split()
+        self.assertEqual(7, len(required))
+        for missing in (None, *required):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temporary:
+                env = dict(os.environ, **listed, STEP_RESULTS=json.dumps({step: {'outcome': 'success'} for step in required if step != missing}),
+                           JOB_STATUS='success', WORKLOAD='false', PARCHWELL_SCENARIO='H02', PARCHWELL_PHASE='C3',
+                           GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
+                env.pop('PARCHWELL_ARTIFACT_DIRECTORY', None)
+                completed = subprocess.run(['python3', 'infra/scripts/phase/phase.py', 'report'], cwd=REPO, env=env,
+                                           capture_output=True, text=True)
+                self.assertEqual(0 if missing is None else 1, completed.returncode, completed.stdout + completed.stderr)
+
     # Plan c09-run W1: the workflow differs from its base version only by the C09 admissions. Actions checks out one commit, so the base is
     # its hash: the workflow without the admissions below must be the base file byte for byte.
     def test_c09_admission_is_the_only_change_to_the_scenario_workflow(self):

@@ -2,7 +2,7 @@ The shared scenario workflow runs the consumer scenarios C03, C10, C01, C18, C06
 
 ## Route
 
-These scenarios take the same route as [B04](b04-workflow.md): job `probe` runs phase C0, job `full-C0` is skipped and job `full-C3` runs phase C1. The C0 candidate does not gate C1. Artifacts are named `c03-C0-candidate-<run_id>-<run_attempt>`, `c03-C0-pods-<run_id>-<run_attempt>` and `c03-C0-archive-<run_id>-<run_attempt>`, and likewise for C1, `c10`, `c01`, `c18`, `c06`, `c04` and `c09`. For these scenarios the image step builds and reads back three workers in this order: `loadgen`, `verifier`, `enrichment`. Phase C1 is admitted only when all three digests from the initial job are immutable SHA-256 digests.
+These scenarios take the same route as [B04](b04-workflow.md): job `probe` runs phase C0, job `full-C0` is skipped and job `full-C3` runs phase C1. H02 is the exception: it has no phase C1, so its job `full-C3` runs no workload and only stops the cluster. The C0 candidate does not gate C1. Artifacts are named `c03-C0-candidate-<run_id>-<run_attempt>`, `c03-C0-pods-<run_id>-<run_attempt>` and `c03-C0-archive-<run_id>-<run_attempt>`, and likewise for C1, `c10`, `c01`, `c18`, `c06`, `c04` and `c09`. For these scenarios the image step builds and reads back three workers in this order: `loadgen`, `verifier`, `enrichment`. Phase C1 is admitted only when all three digests from the initial job are immutable SHA-256 digests.
 
 ## Storage write check
 

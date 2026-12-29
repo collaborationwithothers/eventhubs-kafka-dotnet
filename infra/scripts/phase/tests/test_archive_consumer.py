@@ -972,6 +972,14 @@ class C07StopArchiveTests(StopArchiveTests):
         self.assertIn('C07', archive.OVERLAP_SCENARIOS)
 
 
+class H02ArchiveAdmissionTests(unittest.TestCase):
+    """Plan h02-run Z3: H02 is a consumer scenario of the archive, so its members' evidence is kept, and it has no stop."""
+
+    def test_h02_is_a_consumer_scenario_without_a_stop(self):
+        self.assertIn('H02', archive.CONSUMER_SCENARIOS)
+        self.assertNotIn('H02', archive.STOP_SCENARIOS)
+
+
 class C09StopArchiveTests(StopArchiveTests):
     """Plan c09-run W3: a C09 stop phase archives as C18's does, in C0 and C1, under the dialect `c18_pod_stop` and the run prefix `c09`."""
 
