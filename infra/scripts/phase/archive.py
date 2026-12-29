@@ -959,6 +959,21 @@ def publication_inventory(data, prefix, identity):
     return result
 
 
+# Batch 3 items and their configurations. Issues 1103 and 1104 add the configurations, here and in
+# archive_nonledger.py, which checks the same phase independently.
+BATCH_3 = {'A05': (), 'A06': (), 'D01': (), 'D03': ()}
+BATCH_3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
+
+
+def batch_3_matrix(phase):
+    """The (item, configuration) units of a batch 3 phase. An item without configurations is refused."""
+    items, selection = phase.get('items'), phase.get('probe_v2_selection')
+    if (selection not in BATCH_3_SELECTIONS or not isinstance(items, list) or items != selection.split(',')
+            or not all(BATCH_3[item] for item in items)):
+        raise InvalidArchiveConfig()
+    return tuple((item, configuration) for item in items for configuration in BATCH_3[item])
+
+
 def fixed_nonledger_objects(phase, records):
     """Derive fixed verifier outputs from selected non-ledger jobs and their status."""
     scenario, run, kind = phase.get('scenario'), phase.get('run_id'), phase.get('run_kind')
@@ -977,13 +992,16 @@ def fixed_nonledger_objects(phase, records):
                    and r.get('item') == item and r.get('configuration') == configuration]
         if len(matches) > 1: raise InvalidArchiveConfig()
         return matches[0] if matches else None
-    if scenario in ('probe-batch', 'probe-batch-2'):
+    if scenario in ('probe-batch', 'probe-batch-2', 'probe-batch-3'):
         if scenario == 'probe-batch':
             matrix = (('B01','C0'),('B01','C1'),('B03','C1'),('B03','C2'),('B03','C3'),('B03','C4'),
                       ('B05','C1'),('C08','C0'),('C08','C1'),('C12','C1'),('C12','C2'),
                       ('F04','C0'),('F04','C1'),('F04','C2'),('F04','C3'),('F04','C4'))
             if kind == 'smoke': return [], []
             base, judge = 'single-action', 'single-action-judge'
+        elif scenario == 'probe-batch-3':
+            matrix = batch_3_matrix(phase)
+            base, judge = 'single-action-v2', 'single-action-v2-judge'
         else:
             matrix = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'),
                       *tuple(('F06', f'C{i}') for i in range(12)))
@@ -2149,7 +2167,7 @@ def check_v2_actor_logs(collector, phase, status, units, artifacts, private):
                 if (not module.closed(document, fields) or type(document['schema_version']) is not int
                         or document['schema_version'] != 2 or document['mode'] != 'single-action-v2'
                         or document['synthetic'] is not True or any(document[key] != value for key, value in expected.items())
-                        or capture and not validator.capture_shape(document)):
+                        or capture and not validator.capture_shape(document, unit['item'])):
                     raise InvalidArchiveConfig()
                 documents.append(document)
             if indices[0] >= indices[1]: raise InvalidArchiveConfig()
@@ -2364,7 +2382,7 @@ def collect_native_monitoring(collector, phase, status, units, artifacts=None):
         configuration = record.get('configuration') or phase.get('configuration') or phase['phase']
         run = phase['run_id']
         selected = phase['phase']
-        if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'):
+        if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'):
             selected = configuration
         if phase['scenario'] == 'ledger-batch' and unit['item']:
             run = f"{run}-{unit['item'].lower()}"
@@ -2461,7 +2479,7 @@ def manifest_run(phase, identity):
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
                'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'), 'K04': ('C0', 'C1'), 'C09': ('C0', 'C1'), 'H02': ('C0',),
                **dict.fromkeys(PRODUCER_SCENARIOS, ('C0', 'C1')),
-               'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
+               'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',), 'probe-batch-3': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
         raise InvalidArchiveConfig()
@@ -2471,11 +2489,11 @@ def manifest_run(phase, identity):
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
               'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C14': 'c14', 'C18': 'c18', 'K02': 'k02', 'K03': 'k03', 'K04': 'k04', 'C09': 'c09', 'H02': 'h02',
               'K03-producer': 'k03-producer', 'K03-heap-limit': 'k03-heap-limit', 'probe-batch': 'probe',
-              'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
+              'probe-batch-2': 'probe', 'probe-batch-3': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()
     configuration = phase.get('configuration')
-    batch = scenario in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch')
+    batch = scenario in ('probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch')
     if not batch and configuration != ('C0' if phase['phase'] == 'probe' else phase['phase']):
         raise InvalidArchiveConfig()
     if configuration is None and batch:
@@ -2584,22 +2602,22 @@ def execute(phase_instance, environ, deadline=None):
                 collector.runner('phase-status.json', projected_status, 'phase_status')
             finally:
                 projected_status.unlink(missing_ok=True)
-            if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'):
+            if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'):
                 spec = importlib.util.spec_from_file_location('parchwell_archive_nonledger', Path(__file__).with_name('archive_nonledger.py'))
                 module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
                 units = module.collect(collector, phase, status, containers, artifacts)
-                if phase['scenario'] == 'probe-batch-2':
+                if phase['scenario'] in ('probe-batch-2', 'probe-batch-3'):
                     check_v2_actor_logs(collector, phase, status, units, artifacts, private)
                 for job in sorted({unit['job_name'] for unit in units if unit['state'] == 'started'}):
                     read_job_pods(collector, artifacts, job, next(record for record in status['modes'] if record.get('job') == job),
                                   skip_logs=any(unit['job_name'] == job and unit['mode'] == 'single-action-v2' for unit in units),
-                                  v2=phase['scenario'] == 'probe-batch-2')
+                                  v2=phase['scenario'] in ('probe-batch-2', 'probe-batch-3'))
             else:
                 units = collect_ordinary(collector, phase, status, containers, artifacts, phase_instance.mode_job)
             collect_native_monitoring(collector, phase, status, units, artifacts)
             # Cross-check the adapters against the independently derived fixed paths;
             # this never discovers objects by listing or starts a second transfer.
-            if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'):
+            if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'):
                 fixed, _ = fixed_nonledger_objects(phase, status['modes'])
             elif phase['scenario'] != 'B10':
                 fixed = ordinary_fixed_inventory(phase['run_id'], phase['phase'], status['modes'], phase['scenario'])

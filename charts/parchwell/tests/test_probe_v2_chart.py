@@ -11,6 +11,8 @@ from test_chart import CHART, ROOT, FIXTURE, DEFAULTS, run, with_case
 from test_single_action_chart import case as legacy_case
 
 LIMITS = json.loads((ROOT / 'docs/operations/probe-v2-runtime-limits.json').read_text())
+BATCH_3 = json.loads((ROOT / 'docs/operations/probe-v2-batch-3-limits.json').read_text())
+BATCH_3_LIMITS = {**LIMITS, 'capture': {**LIMITS['capture'], **BATCH_3['capture']}}
 ACCOUNTS = ('loadgen', 'verifier', 'probe', 'enrichment-consumer')
 
 
@@ -200,9 +202,36 @@ def verify(document, values):
     assert pod['volumes'] == volumes and container['volumeMounts'] == mounts
 
 
+def batch_3_case(item, limits, namespace_roles=False):
+    values = case('B08', 'C0', 'action', 'loadgen', namespace_roles=namespace_roles)
+    values['scenario_id'] = item
+    values['runtime']['bounds']['probe_v2'] = deepcopy(limits)
+    return values
+
+
+def test_batch_3_items_need_their_own_limit(directory):
+    def refusal(values):
+        fixture = directory / 'batch-3.yaml'; with_case(values, fixture)
+        rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+        assert rendered.returncode != 0, rendered.stdout
+        return rendered.stderr
+    for item in ('A05', 'A06', 'D01', 'D03'):
+        # No stage exists yet, so an admitted value set reaches the template and fails there.
+        assert 'probe-v2 item mismatch' in refusal(batch_3_case(item, BATCH_3_LIMITS))
+        for bad in (batch_3_case(item, LIMITS), batch_3_case(item, BATCH_3_LIMITS, namespace_roles=True)):
+            error = refusal(bad)
+            assert 'values don\'t meet the specifications' in error and 'item mismatch' not in error, error
+    wrong = case('B08', 'C0', 'action', 'loadgen')
+    wrong['runtime']['bounds']['probe_v2'] = deepcopy(BATCH_3_LIMITS)
+    error = refusal(wrong)
+    assert 'values don\'t meet the specifications' in error, error
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
-    assert DEFAULTS['probe_v2'] == LIMITS == schema['properties']['runtime']['properties']['bounds']['properties']['probe_v2']['const']
+    accepted = schema['properties']['runtime']['properties']['bounds']['properties']['probe_v2']['enum']
+    assert DEFAULTS['probe_v2'] == LIMITS == accepted[0]
+    assert accepted[1:] == [BATCH_3_LIMITS]
     cases = list(positive_cases()) + list(positive_cases(True))
     assert len(list(stages())) == 49 and len(cases) == 98
     batch_cases = list(positive_cases())
@@ -287,6 +316,7 @@ def main():
             fixture = directory / f'negative-{index}.yaml'; with_case(values, fixture)
             rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
             assert rendered.returncode != 0, (index, rendered.stdout)
+        test_batch_3_items_need_their_own_limit(directory)
         print(f'probe V2 chart acceptance passed: {len(cases)} positive, {len(negatives)} negative')
 
 

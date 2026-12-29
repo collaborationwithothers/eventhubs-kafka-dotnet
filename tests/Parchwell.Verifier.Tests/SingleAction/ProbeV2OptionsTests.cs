@@ -24,6 +24,24 @@ public sealed class ProbeV2OptionsTests
             return cases;
         }
     }
+    public static TheoryData<string,int> ErrorLimits
+    {
+        get
+        {
+            var cases = new TheoryData<string,int>();
+            foreach (string item in new[] { "A05","A06","D01","D03","B08","E01","F06" })
+                foreach (int limit in new[] { 7,8,9,31,32,33 }) cases.Add(item,limit);
+            return cases;
+        }
+    }
+    [Theory,MemberData(nameof(ErrorLimits))]
+    public void Given_Item_When_ValidatingErrorLimit_Then_OnlyItsOwnLimitIsAccepted(string item,int limit)
+    {
+        ProbeV2CaptureLimits limits = ProbeV2Fixture.Options().Limits;
+        limits.MaxClientErrors = limit;
+        if (limit == (item is "B08" or "E01" or "F06" ? 8 : 32)) limits.Validate(item);
+        else Assert.Equal("v2_fixed_bounds",Assert.Throws<InvalidOperationException>(() => limits.Validate(item)).Message);
+    }
     [Theory,MemberData(nameof(FixedBounds))]
     public void Given_FixedNumericOption_When_AtOrAdjacentToContractValue_Then_OnlyExactValueIsAccepted(string name,int value,int delta)
     {

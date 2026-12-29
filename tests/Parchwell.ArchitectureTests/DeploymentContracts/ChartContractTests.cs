@@ -48,7 +48,11 @@ public sealed class ChartContractTests
             value => Assert.Equal("K04", value.GetString()),
             value => Assert.Equal("K03-heap-limit", value.GetString()),
             value => Assert.Equal("C09", value.GetString()),
-            value => Assert.Equal("H02", value.GetString()));
+            value => Assert.Equal("H02", value.GetString()),
+            value => Assert.Equal("A05", value.GetString()),
+            value => Assert.Equal("A06", value.GetString()),
+            value => Assert.Equal("D01", value.GetString()),
+            value => Assert.Equal("D03", value.GetString()));
         Assert.False(schema.RootElement.GetProperty("additionalProperties").GetBoolean());
         JsonElement runtime = properties.GetProperty("runtime");
         Assert.False(runtime.GetProperty("additionalProperties").GetBoolean());

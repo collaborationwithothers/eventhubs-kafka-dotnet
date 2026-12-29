@@ -622,6 +622,41 @@ class InventoryIntegrationTests(unittest.TestCase):
         self.assertFalse(capture['complete']); self.assertEqual(0,capture['rows'])
         self.assertTrue(any(g['code']=='capture_incomplete' for g in manifest['gaps']))
 
+    def test_v2_actor_error_limit_follows_the_unit_item(self):
+        class Collector:
+            def __init__(self): self.native_existing, self.accepted, self.unavailable = {}, [], []
+            def projected_runner(self, name, value): self.accepted.append(name)
+            def unavailable_projection(self, name): self.unavailable.append(name)
+            def gap(self, *args, **kwargs): raise AssertionError(args)
+        for item, count, accepted in (('B08', 8, True), ('B08', 9, False), ('A05', 32, True), ('A05', 33, False)):
+            with self.subTest(item=item, count=count), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                job, pod = 'probe-42-1-unit-c0-action', 'probe-42-1-unit-c0-action-pod'
+                identity = {'schema_version':2, 'mode':'single-action-v2', 'synthetic':True, 'run_id':'probe-42-1',
+                            'scenario_id':item, 'configuration_id':'C0', 'stage':'action', 'source_commit':'a'*40,
+                            'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'service_account':'loadgen'}
+                errors = [{'code':1, 'is_fatal':False, 'origin':'client', 'reason':'synthetic',
+                           'observed_elapsed_ms':n, 'sequence':n} for n in range(count)]
+                repeats = [{'repeat':n, 'admission':'not_applicable_no_delivery', 'client_id':None, 'action':'assign_consume',
+                            'terminal':False, 'elapsed_ms':0, 'terminal_unix_ms':None, 'settings':{}, 'omitted_keys':[],
+                            'metadata_partitions':None, 'requested':None, 'delivery':None,
+                            'read_observation':{'records_seen':0, 'eof_count':0, 'record':None}, 'result':None, 'error':None,
+                            'client_errors':errors if n == 1 else [], 'statistics':[], 'diagnostics':[]} for n in range(1, 6)]
+                captured = {**identity, 'managed_version':'2.16.0', 'native_version':'2.16.0', 'repeats':repeats,
+                            'handler_exit_code':0, 'cleanup_completed':True, 'host_cleanup_completed':True}
+                raw = root/'probe-v2'/'raw'/job
+                raw.mkdir(parents=True)
+                (raw/f'{pod}.containers.loadgen.log').write_bytes(b'PARCHWELL_PROBE_V2_REGISTRATION '+encoded(identity)
+                    + b'\nPARCHWELL_PROBE_V2_CAPTURE '+encoded(captured)+b'\n')
+                (root/job).mkdir()
+                (root/job/'collection-status.json').write_bytes(encoded({'complete':True, 'gaps':[]}))
+                collector = Collector()
+                a.check_v2_actor_logs(collector, {'run_id':'probe-42-1', 'source_commit':'a'*40},
+                    {'modes':[{'job':job, 'role':'loadgen', 'stage':'action', 'configuration':'C0'}]},
+                    [{'mode':'single-action-v2', 'state':'started', 'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'item':item}],
+                    root, root)
+                self.assertEqual((int(accepted), int(not accepted)), (len(collector.accepted), len(collector.unavailable)))
+
     def test_v2_required_stdout_and_collection_fail_closed(self):
         for fault in ('missing_log', 'truncated_log', 'truncated_tail', 'body_line', 'credential_line', 'invalid_utf8', 'missing_collection', 'failed_collection'):
             with self.subTest(fault=fault):

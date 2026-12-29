@@ -121,6 +121,12 @@ T17_CANDIDATE_SHA256 = 'ffd1a9359a43d60c7830cd3d40f63008582a7e11ebfa5dfe9626735b
 T17_CANDIDATE = r'''{"schema_version":1,"synthetic":true,"scenario_id":"B10","configuration_id":"C1","run_id":"b10-1-1","phase":"C1","source_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"complete_valid","gate":null,"versions":{"confluent_kafka":"2.16.0","dotnet":"10.0.0","librdkafka":"2.16.0","verifier":"1.0.0.0","workload_generator":"synthetic-generator"},"image_digests":{"loadgen":"sha256:1111111111111111111111111111111111111111111111111111111111111111","verifier":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"timings":{"duration_seconds":null,"judge_completed_utc":null,"worker_started_utc":null},"diagnostics":{"disconnect_increment":null,"error_codes":[],"max_throttle_ms":null,"request_timeout_increment":null,"rtt_p99_ms":null},"repeats":[{"repeat":1,"status":"complete_valid","reasons":[],"checks":{"j1_repeat_slots":true,"j2_publication_unaccepted":true,"j3_verifier_receipt":true,"j4_producer_job_binding":true,"j5_registered_producer_count":true,"j6_broker_inventory_coverage":true,"j8_probe_inconclusive":false},"identity":"timeout-1","probe_observation":null,"workload_observation":null,"counts":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"classification_final":true},{"repeat":2,"status":"complete_valid","reasons":[],"checks":{"j1_repeat_slots":true,"j2_publication_unaccepted":true,"j3_verifier_receipt":true,"j4_producer_job_binding":true,"j5_registered_producer_count":true,"j6_broker_inventory_coverage":true,"j8_probe_inconclusive":false},"identity":"timeout-2","probe_observation":null,"workload_observation":null,"counts":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"classification_final":true},{"repeat":3,"status":"complete_valid","reasons":[],"checks":{"j1_repeat_slots":true,"j2_publication_unaccepted":true,"j3_verifier_receipt":true,"j4_producer_job_binding":true,"j5_registered_producer_count":true,"j6_broker_inventory_coverage":true,"j8_probe_inconclusive":false},"identity":"timeout-3","probe_observation":null,"workload_observation":null,"counts":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"classification_final":true},{"repeat":4,"status":"complete_valid","reasons":[],"checks":{"j1_repeat_slots":true,"j2_publication_unaccepted":true,"j3_verifier_receipt":true,"j4_producer_job_binding":true,"j5_registered_producer_count":true,"j6_broker_inventory_coverage":true,"j8_probe_inconclusive":false},"identity":"timeout-4","probe_observation":null,"workload_observation":null,"counts":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"classification_final":true},{"repeat":5,"status":"complete_valid","reasons":[],"checks":{"j1_repeat_slots":true,"j2_publication_unaccepted":true,"j3_verifier_receipt":true,"j4_producer_job_binding":true,"j5_registered_producer_count":true,"j6_broker_inventory_coverage":true,"j8_probe_inconclusive":false},"identity":"timeout-5","probe_observation":null,"workload_observation":null,"counts":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"classification_final":true}],"counts":{"ok":5,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"b10_final":{"projection":{"container":"verifier","name":"b10-1-1/C1/b10-final-sweep.json","length":7797,"sha256":"9a6800b888fb1abda2c90cb68d434839c73b6c73fc1afb0fb880e40cc14031bf"},"receipt":{"container":"verifier","name":"b10-1-1/C1/b10-final-sweep-completion.json","length":653,"sha256":"b723373f4dbebd4f9434db7927f6ed26f7f83321158a6ad21d63587e72ee6b13"},"scan_complete":true,"residual_risk":"A late append after the phase sweep line is not detected.","repeats":[{"repeat":1,"source":{"container":"verifier","name":"b10-1-1/C1/r1/b10-abrupt/nonfinal-result.json","length":1167,"sha256":"c083c7fac4215d420691878c13ea81bbfefd0b84c9d51401b69a617b20adb141"},"producer_versions":[{"instance_id":"timeout-1","workload_generator":"synthetic-generator","confluent_kafka":"2.16.0","librdkafka":"2.16.0","dotnet":"10.0.0"}],"classification_final":true,"status":"complete_valid","timeout":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"reasons":[],"restart":{"eligibility":"eligible","eligibility_reasons":[],"termination":{"class":"intended_self_kill","outcome":null},"first_instance_id":"first-1","successor_instance_id":"successor-1","timeout_instance_id":"timeout-1","comparison":"neither","native_errors":{"count":0,"fatal_count":0,"tail":"unknown_due_to_intended_kill"},"arms":[{"arm":"same_instance","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":0,"unreported_seen":0,"unreported_unseen":0,"lost_resends":0,"witness":null},{"arm":"cross_restart","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":1,"unreported_seen":0,"unreported_unseen":1,"lost_resends":0,"witness":null}]}},{"repeat":2,"source":{"container":"verifier","name":"b10-1-1/C1/r2/b10-abrupt/nonfinal-result.json","length":1167,"sha256":"501587a272a171fa0bc6ab181c561fb2d5f79d6e571141d67bed6234f2cd34cd"},"producer_versions":[{"instance_id":"timeout-2","workload_generator":"synthetic-generator","confluent_kafka":"2.16.0","librdkafka":"2.16.0","dotnet":"10.0.0"}],"classification_final":true,"status":"complete_valid","timeout":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"reasons":[],"restart":{"eligibility":"eligible","eligibility_reasons":[],"termination":{"class":"intended_self_kill","outcome":null},"first_instance_id":"first-2","successor_instance_id":"successor-2","timeout_instance_id":"timeout-2","comparison":"neither","native_errors":{"count":0,"fatal_count":0,"tail":"unknown_due_to_intended_kill"},"arms":[{"arm":"same_instance","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":0,"unreported_seen":0,"unreported_unseen":0,"lost_resends":0,"witness":null},{"arm":"cross_restart","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":1,"unreported_seen":0,"unreported_unseen":1,"lost_resends":0,"witness":null}]}},{"repeat":3,"source":{"container":"verifier","name":"b10-1-1/C1/r3/b10-abrupt/nonfinal-result.json","length":1167,"sha256":"9a57e7335283473a47e217f74a5ec5e14b50d5068603fcd0e6536b15f44a49d5"},"producer_versions":[{"instance_id":"timeout-3","workload_generator":"synthetic-generator","confluent_kafka":"2.16.0","librdkafka":"2.16.0","dotnet":"10.0.0"}],"classification_final":true,"status":"complete_valid","timeout":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"reasons":[],"restart":{"eligibility":"eligible","eligibility_reasons":[],"termination":{"class":"intended_self_kill","outcome":null},"first_instance_id":"first-3","successor_instance_id":"successor-3","timeout_instance_id":"timeout-3","comparison":"neither","native_errors":{"count":0,"fatal_count":0,"tail":"unknown_due_to_intended_kill"},"arms":[{"arm":"same_instance","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":0,"unreported_seen":0,"unreported_unseen":0,"lost_resends":0,"witness":null},{"arm":"cross_restart","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":1,"unreported_seen":0,"unreported_unseen":1,"lost_resends":0,"witness":null}]}},{"repeat":4,"source":{"container":"verifier","name":"b10-1-1/C1/r4/b10-abrupt/nonfinal-result.json","length":1167,"sha256":"36d76d787fdcb9cce6f470252cd942d4c443a94cb15cc900036be6c2c35f3fd4"},"producer_versions":[{"instance_id":"timeout-4","workload_generator":"synthetic-generator","confluent_kafka":"2.16.0","librdkafka":"2.16.0","dotnet":"10.0.0"}],"classification_final":true,"status":"complete_valid","timeout":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"reasons":[],"restart":{"eligibility":"eligible","eligibility_reasons":[],"termination":{"class":"intended_self_kill","outcome":null},"first_instance_id":"first-4","successor_instance_id":"successor-4","timeout_instance_id":"timeout-4","comparison":"neither","native_errors":{"count":0,"fatal_count":0,"tail":"unknown_due_to_intended_kill"},"arms":[{"arm":"same_instance","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":0,"unreported_seen":0,"unreported_unseen":0,"lost_resends":0,"witness":null},{"arm":"cross_restart","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":1,"unreported_seen":0,"unreported_unseen":1,"lost_resends":0,"witness":null}]}},{"repeat":5,"source":{"container":"verifier","name":"b10-1-1/C1/r5/b10-abrupt/nonfinal-result.json","length":1167,"sha256":"71f33aa2a03df5a529b35ae6a916dfc64b3ff3fc927fb1160e1152d186450972"},"producer_versions":[{"instance_id":"timeout-5","workload_generator":"synthetic-generator","confluent_kafka":"2.16.0","librdkafka":"2.16.0","dotnet":"10.0.0"}],"classification_final":true,"status":"complete_valid","timeout":{"ok":1,"loss":0,"phantom":0,"reported_failure":0,"duplicate":0,"reorder":0},"reasons":[],"restart":{"eligibility":"eligible","eligibility_reasons":[],"termination":{"class":"intended_self_kill","outcome":null},"first_instance_id":"first-5","successor_instance_id":"successor-5","timeout_instance_id":"timeout-5","comparison":"neither","native_errors":{"count":0,"fatal_count":0,"tail":"unknown_due_to_intended_kill"},"arms":[{"arm":"same_instance","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":0,"unreported_seen":0,"unreported_unseen":0,"lost_resends":0,"witness":null},{"arm":"cross_restart","cut_attempt_id":"original","unconfirmed_attempt_ids":["original"],"unconfirmed_count":1,"resend_invoked":1,"originals_seen":0,"resends_seen":0,"pair_count":0,"unreported_attempts":1,"unreported_seen":0,"unreported_unseen":1,"lost_resends":0,"witness":null}]}}],"timeout_rule":null,"restart_rule":{"declared_repeats":5,"eligible_repeats":5,"eligible_repeat_numbers":[1,2,3,4,5],"qualifying_pair_repeats":[],"lost_resend_finding_repeats":[],"eligible_loss_repeats":[],"rule_selection":"untestable","selection_reason":"no_cross_restart_duplicate_observed","subject":null}},"reasons":["timing_unavailable"]}'''
 
 
+def batch_3_rows(*items):
+    """Test-only configurations for batch 3 items. Issues 1103 and 1104 decide the real ones."""
+    stages = (('action', 'loadgen', 1980), ('read', 'probe', 900), ('judge', 'verifier', 120))
+    return {item: {'C0': stages, 'C1': stages} for item in items}
+
+
 class FlushedOutput(io.StringIO):
     def __init__(self):
         super().__init__()
@@ -1160,6 +1166,9 @@ class PhaseTests(unittest.TestCase):
         rejected = [('probe-batch-2', 'batch', 'b08'), ('probe-batch-2', 'batch', 'B08,e01'),
                     ('probe-batch-2', 'batch', 'F06,B08'), ('probe-batch-2', 'Batch', 'B08'),
                     ('probe-batch-2', 'smoke', 'ALL'), ('PROBE-BATCH-2', 'batch', 'B08')]
+        # Issue 1102: batch 3 has no configurations yet, so all six selections are refused beside the malformed ones.
+        rejected += [('probe-batch-3', kind, items) for kind in ('smoke', 'batch')
+                     for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'all', 'A05,D01')]
         for selected, kind, items in rejected:
             with self.subTest(selected=selected, kind=kind, items=items), patch.dict(os.environ,
                     PARCHWELL_SCENARIO=selected, PARCHWELL_RUN_KIND=kind, PARCHWELL_BATCH_ITEMS=items):
@@ -1171,6 +1180,17 @@ class PhaseTests(unittest.TestCase):
                 self.assertEqual(before, set(self.root.iterdir()))
                 self.assertEqual(environment_before, self.env_file.read_bytes())
                 self.assertEqual(output_before, self.output_file.read_bytes())
+
+    def test_probe_batch_3_stop_accepts_admitted_selection(self):
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], batch_3_rows('A05')):
+            for kind in ('smoke', 'batch'):
+                with self.subTest(kind=kind), patch.dict(os.environ, PARCHWELL_SCENARIO='probe-batch-3',
+                                                        PARCHWELL_RUN_KIND=kind, PARCHWELL_BATCH_ITEMS='A05'):
+                    self.output_file.write_text('')
+                    with patch.object(phase.Phase, 'run') as run:
+                        self.assertEqual(0, self.main('prepare-stop'))
+                        run.assert_not_called()
+                    self.assertIn('private_directory=', self.output_file.read_text())
 
     def test_v2_stop_accepts_each_admitted_selector_independently_of_workload_failure(self):
         for kind, items in [('smoke', 'all'), *[('batch', v) for v in
@@ -1607,7 +1627,8 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         for scenario, status, attempts in (('probe-batch-2', 1, 2), ('probe-batch-2', 124, 2),
                                             ('probe-batch-2', 125, 1), ('probe-batch-2', 127, 1),
                                             ('probe-batch-2', 130, 1), ('probe-batch-2', 143, 1),
-                                            ('A01', 124, 1), ('probe-batch', 124, 1)):
+                                            ('A01', 124, 1), ('probe-batch', 124, 1),
+                                            ('probe-batch-3', 1, 2), ('probe-batch-3', 124, 2)):
             with self.subTest(scenario=scenario, status=status):
                 self.prepare('probe')
                 state = phase.Phase().read('phase.json')
@@ -2292,6 +2313,49 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                 self.assertEqual('', self.env_file.read_text())
                 self.assertEqual([], self.fake.calls)
                 self.assertEqual([], list(self.root.glob('parchwell-*')))
+
+    def test_probe_batch_3_selection_is_frozen_when_items_have_configurations(self):
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], batch_3_rows('A05')), self.mocked():
+            for kind in ('smoke', 'batch'):
+                with self.subTest(kind=kind), patch.dict(os.environ, {
+                        'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind, 'PARCHWELL_BATCH_ITEMS': 'A05'}):
+                    self.env_file.write_text('')
+                    self.assertEqual(0, self.main('prepare-batch'))
+                    private = Path(dict(line.split('=', 1) for line in self.env_file.read_text().splitlines())['PARCHWELL_PRIVATE_DIRECTORY'])
+                    frozen = json.loads((private / 'phase.json').read_text())
+                    self.assertEqual(['A05'], frozen['items'])
+                    self.assertEqual('A05', frozen['probe_v2_selection'])
+                    for flag in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
+                        self.assertIs(False, frozen[flag])
+                    with patch.dict(os.environ, PARCHWELL_PRIVATE_DIRECTORY=str(private)):
+                        probe = phase.Phase().probe_v2()
+                        with patch.object(probe, 'selection', return_value=None), patch.object(probe, 'run_batch', return_value=7), \
+                             patch.object(phase.Phase, 'probe_v2', return_value=probe):
+                            self.assertEqual(0, phase.Phase().single_action_seed())
+                            self.assertEqual(7, phase.Phase().run_single_action_batch())
+                        with patch.object(phase.Phase, 'run', return_value=0) as run:
+                            self.assertEqual(0, phase.Phase().delete_workload())
+                            self.assertEqual('jobs,configmaps', run.call_args.args[0][2])
+
+    def test_probe_batch_3_refuses_every_selection_without_configurations(self):
+        for kind in ('smoke', 'batch'):
+            for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
+                with self.subTest(kind=kind, items=items), patch.dict(os.environ, {
+                        'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind, 'PARCHWELL_BATCH_ITEMS': items}):
+                    error = io.StringIO()
+                    with contextlib.redirect_stderr(error), contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(2, phase.main(['validate-batch']))
+                    self.assertEqual('unsupported probe batch selection', error.getvalue().strip())
+
+    def test_probe_batch_3_refuses_other_selections(self):
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], batch_3_rows('A05', 'A06', 'D01', 'D03')):
+            rejected = [(items, {}) for items in ('all', '', 'A06,A05', 'A05,D01', 'a05', 'B08', 'A05,A05')]
+            rejected += [('A05', {name: 'true'}) for name in ('PARCHWELL_CAPTURE_AUTHENTICATION_METADATA',
+                         'PARCHWELL_TEST_HANDLER_REFRESH_PATH', 'PARCHWELL_TEST_NATIVE_AUTHENTICATION')]
+            for items, flags in rejected:
+                with self.subTest(items=items, flags=flags), patch.dict(os.environ, {
+                        'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': items, **flags}):
+                    self.assertEqual(2, self.main('validate-batch'))
 
     def test_real_preparation_scientific_selectors_reach_selection_and_entrypoints(self):
         with self.mocked():

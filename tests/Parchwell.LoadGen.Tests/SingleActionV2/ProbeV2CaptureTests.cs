@@ -32,6 +32,23 @@ public sealed class ProbeV2CaptureTests
     }
 
     [Theory]
+    [InlineData("F06", 8, 8, false)]
+    [InlineData("F06", 8, 9, true)]
+    [InlineData("A05", 32, 32, false)]
+    [InlineData("A05", 32, 33, true)]
+    public void Given_ErrorsAtAndAboveTheLimit_When_Captured_Then_OnlyTheExcessIsRejected(string item, int allowed, int count, bool rejected)
+    {
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(item), new TestClock(), 0, 120000);
+        for (int index = 0; index < count; index++) capture.Error(new Error(ErrorCode.Local_Transport, "synthetic"));
+        var request = new ProbeV2Requested("document-state", "explicit", 0, 41, "aw==", "dg==");
+        ProbeV2Repeat result = capture.Snapshot(1, "pod-r1", ProbeV2Stage.For("F06", "C10", "action"), new Dictionary<string, string>(), [], null, request);
+        Assert.Equal(allowed, result.ClientErrors.Count);
+        Assert.Equal(rejected, capture.Limit);
+        string[] expected = rejected ? ["capture_limit", $"capture_rejected:MaxClientErrors:observed={count}:allowed={allowed}"] : [];
+        Assert.Equal(expected, result.Diagnostics);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("eA==")]

@@ -7,6 +7,7 @@ import tempfile
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('archive', Path(__file__).resolve().parents[1] / 'archive.py')
 archive = importlib.util.module_from_spec(spec)
@@ -339,6 +340,23 @@ class LiteralControlTests(unittest.TestCase):
                                                 json.dumps(versioned_receipt, separators=(',', ':')).encode())['archive_complete'])
 
 
+class Batch3InventoryTests(unittest.TestCase):
+    def test_probe_batch_3_archive_identity_and_refusal(self):
+        identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'probe-42-1', 'phase': 'single-action', 'source_commit': 'a' * 40}
+        base = {'scenario': 'probe-batch-3', 'run_id': 'probe-42-1', 'run_kind': 'smoke', 'phase': 'single-action', 'configuration': None}
+        self.assertEqual('probe-batch-3', archive.manifest_run(base, identity)['scenario_id'])
+        one = {**base, 'items': ['A05'], 'probe_v2_selection': 'A05'}
+        with self.assertRaises(archive.InvalidArchiveConfig):
+            archive.fixed_nonledger_objects(one, [])
+        with patch.dict(archive.BATCH_3, {'A05': ('C0', 'C1'), 'D01': ('C0',)}):
+            objects, _ = archive.fixed_nonledger_objects(one, [])
+            self.assertEqual([f'probe-42-1/single-action-v2/A05/{c}/{leaf}' for c in ('C0', 'C1')
+                              for leaf in ('candidate.json', 'judge-completion.json')], [item['name'] for item in objects])
+            for bad in ({**base, 'items': ['A05', 'D01'], 'probe_v2_selection': 'A05,D01'}, {**one, 'items': ['A06']}):
+                with self.assertRaises(archive.InvalidArchiveConfig):
+                    archive.fixed_nonledger_objects(bad, [])
+
+
 class RunIdentityTests(unittest.TestCase):
     def test_supported_phase_and_run_identity_pairs_are_closed(self):
         cases = {
@@ -362,6 +380,7 @@ class RunIdentityTests(unittest.TestCase):
             'H02': ('h02', {'C0': 'C0'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),
+            'probe-batch-3': ('probe', {'single-action': None}),
             'idle-observation': ('idle', {'idle-observation': None}),
             'ledger-batch': ('ledger', {'ledger-batch': None}),
         }

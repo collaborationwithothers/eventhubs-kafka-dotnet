@@ -40,6 +40,25 @@ public sealed class ProbeV2OptionsTests
         }
         Assert.Throws<InvalidOperationException>(() => ProbeV2Options.Read(env));
     }
+    public static TheoryData<string, int> ErrorLimits
+    {
+        get
+        {
+            var cases = new TheoryData<string, int>();
+            foreach (string item in new[] { "A05", "A06", "D01", "D03", "B08", "E01", "F06" })
+                foreach (int limit in new[] { 7, 8, 9, 31, 32, 33 }) cases.Add(item, limit);
+            return cases;
+        }
+    }
+    [Theory, MemberData(nameof(ErrorLimits))]
+    public void Given_Item_When_ValidatingErrorLimit_Then_OnlyItsOwnLimitIsAccepted(string item, int limit)
+    {
+        ProbeV2Limits limits = ProbeV2Limits.Fixed();
+        limits.MaxClientErrors = limit;
+        if (limit == (item is "B08" or "E01" or "F06" ? 8 : 32)) limits.Validate(item);
+        else Assert.Equal("v2_fixed_bounds", Assert.Throws<InvalidOperationException>(() => limits.Validate(item)).Message);
+    }
+
     [Fact]
     public void Given_EachFixedLimitChanged_When_Validating_Then_Rejects()
     {

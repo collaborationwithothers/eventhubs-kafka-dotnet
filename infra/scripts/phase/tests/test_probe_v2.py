@@ -77,6 +77,12 @@ def candidate(item='B08', configuration='C0'):
             'security_finding': False, 'item_assessment': None}
 
 
+def batch_3_rows(*items):
+    """Test-only configurations for batch 3 items. Issues 1103 and 1104 decide the real ones."""
+    stages = (('action', 'loadgen', 1980), ('read', 'probe', 900), ('judge', 'verifier', 120))
+    return {item: {'C0': stages, 'C1': stages} for item in items}
+
+
 class ProbeV2Tests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -1233,6 +1239,52 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertEqual(report['maximum_clients'], report['admitted_client_slots'])
                 self.assertEqual([i for i in v2.ITEMS if i not in items], self.p.state()['not_selected'])
                 self.assertEqual(set(items), {r['item'] for r in self.p.state()['modes']})
+
+    def test_final_configuration_comes_from_the_table(self):
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05')):
+            self.assertEqual(['C1', 'C1', 'C11', 'C1'], [v2.final_configuration(item) for item in ('B08', 'E01', 'F06', 'A05')])
+
+    def test_probe_batch_3_runs_only_selected_items(self):
+        for kind, report_name in (('smoke', 'probe-v2-smoke.json'), ('batch', 'probe-v2-batch.json')):
+            saved = self.p.read('phase.json')
+            saved.update(scenario='probe-batch-3', run_kind=kind, items=['A05'], probe_v2_selection='A05')
+            self.write(self.private / 'phase.json', saved)
+            self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
+            def run_stage(item, configuration, stage, role, seconds, deadline, skip):
+                record = self.record(stage, item, configuration, role)
+                if stage != 'judge':
+                    record.update(capture_complete=True, admitted_client_slots=5)
+                state = self.p.state(); state['modes'].append(record); self.p.save_state(state)
+                return record
+            with self.subTest(kind=kind), patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05')), \
+                 patch.object(self.subject, 'scope', return_value=True), patch.object(self.p, 'admission_allowed', return_value=True), \
+                 patch.object(self.subject, 'run_stage', side_effect=run_stage), patch.object(self.subject, 'transfer', return_value=True), \
+                 patch.object(self.subject, 'candidate', return_value=True), patch.object(self.subject, 'collect_access') as audit:
+                self.assertEqual(0, self.subject.run_batch())
+                audit.assert_not_called()
+                values = self.subject.values('A05', 'C0', 'action', 'loadgen')['runtime']
+                self.assertIs(False, values['probe_namespace_data_roles'])
+                self.assertEqual(32, values['bounds']['probe_v2']['capture']['MaxClientErrors'])
+                report = json.loads((self.artifacts / report_name).read_text())
+                self.assertEqual((6, 10, 20, ['A05']), tuple(report[key] for key in ('jobs', 'action_slots', 'maximum_clients', 'selected_items')))
+                self.assertEqual(['A06', 'D01', 'D03'], self.p.state()['not_selected'])
+
+    def test_error_limit_follows_the_frozen_item(self):
+        def document(count, item):
+            value = capture(registration(item))
+            value['repeats'][0]['client_errors'] = [{'code': 1, 'is_fatal': False, 'origin': 'client', 'reason': 'synthetic',
+                                                     'observed_elapsed_ms': n, 'sequence': n} for n in range(count)]
+            return value
+        for item, count, accepted in (('B08', 8, True), ('B08', 9, False), ('A05', 32, True), ('A05', 33, False)):
+            with self.subTest(item=item, count=count):
+                self.assertIs(accepted, self.subject.capture_shape(document(count, item), item))
+        # A capture that names A05 does not move the limit of a frozen B08 record.
+        self.assertFalse(self.subject.capture_shape(document(9, 'A05'), 'B08'))
+        record = self.record()
+        log, raw_registration, _ = self.evidence(record)
+        log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n' + v2.CAPTURE_MARKER
+                        + json.dumps(dict(document(9, 'B08'))).encode() + b'\n')
+        self.assertFalse(self.subject.transfer(record))
 
     def test_access_gap_or_mismatch_blocks_every_f06_client_but_keeps_judges(self):
         self.batch_phase(('F06',))
