@@ -2385,5 +2385,571 @@ class FactoryBaselineTests(unittest.TestCase):
         self.assertTrue(err_bad.startswith("factory-baseline: error: "), err_bad)
 
 
+    # Rows format. "Rows defaults": nothing about a row is unreadable unless a test says so.
+    ESCAPES_ROUTE = f"repos/{REPO}/issues?labels=escape&state=all&per_page=100&page=1"
+
+    def rows_defaults(self):
+        return {
+            f"repos/{REPO}/labels?per_page=100&page=1": [{"name": "escape"}],
+            self.ESCAPES_ROUTE: [],
+        }
+
+    @staticmethod
+    def closed_route(since):
+        return f"repos/{REPO}/issues?state=closed&since={since}&per_page=100&page=1"
+
+    @staticmethod
+    def runs_route(head):
+        return f"repos/{REPO}/actions/runs?head_sha={head}&per_page=100&page=1"
+
+    @staticmethod
+    def workflow_run(attempt=1, event="pull_request"):
+        return {"event": event, "run_attempt": attempt}
+
+    def add_rows_evidence(self, routes, number, *, rounds=(1,), runs=None, head=True):
+        sha = f"{number:040x}"
+        if head:
+            routes[f"repos/{REPO}/pulls/{number}"]["head"]["sha"] = sha
+        records = [
+            self._cold_review_comment(
+                number * 1000 + round_num,
+                {
+                    "schema": "cold-review-record-v1",
+                    "pull_request": number,
+                    "round": round_num,
+                    "mode": "comprehensive",
+                    "reviewed_revision": "a" * 40,
+                    "staged": False,
+                    "p0_p1_count": 0,
+                    "findings": [],
+                },
+            )
+            for round_num in rounds
+        ]
+        key = f"repos/{REPO}/issues/{number}/comments?per_page=100&page=1"
+        routes[key] = routes[key] + records
+        routes[self.runs_route(sha)] = {"workflow_runs": [self.workflow_run()] if runs is None else runs}
+
+    def rows_pr(
+        self, routes, number, files=None, *, issue=None, title=None,
+        merged_at="2026-12-01T01:00:00Z", **evidence,
+    ):
+        sha = self.add_pr_merge(number, files)
+        overrides = {
+            "head_ref": f"claude/{issue}-work" if issue else f"feature-{number}",
+            "merged_at": merged_at,
+        }
+        if title is not None:
+            overrides["title"] = title
+        self.setup_minimal_pr_routes(routes, number, pr_overrides=overrides)
+        self.add_rows_evidence(routes, number, **evidence)
+        routes.setdefault(self.closed_route(merged_at), [])
+        return sha
+
+    def rows_issue(
+        self, routes, number, *, state="closed", comments=(), created_at="2026-11-30T00:00:00Z",
+        closed_at="2026-12-05T00:00:00Z",
+    ):
+        routes[f"repos/{REPO}/issues/{number}"] = issue_payload(
+            number, state=state, created_at=created_at, closed_at=closed_at if state == "closed" else None
+        )
+        routes[f"repos/{REPO}/issues/{number}/comments?per_page=100&page=1"] = list(comments)
+        routes[f"repos/{REPO}/issues/{number}/events?per_page=100&page=1"] = []
+
+    def run_rows(self, routes, *args, **kwargs):
+        self.write_routes(routes)
+        code, out, err = self.run_cli("--format", "rows", *args, **kwargs)
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    @staticmethod
+    def rows_by_key(document):
+        return {(row["kind"], row["number"]): row for row in document["rows"]}
+
+    def git_shim(self, *, fail_subcommand=None):
+        real_git = shutil.which("git")
+        shim_dir = self.root / "git_shim"
+        shim_dir.mkdir(exist_ok=True)
+        log = shim_dir / "git.jsonl"
+        log.write_text("", encoding="utf-8")
+        shim = shim_dir / "git"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            f"with open({str(log)!r}, 'a', encoding='utf-8') as log:\n"
+            "    print(json.dumps(sys.argv[1:]), file=log)\n"
+            f"if {fail_subcommand!r} in sys.argv[1:]:\n"
+            "    sys.stderr.write('fatal: simulated failure\\n')\n"
+            "    sys.exit(1)\n"
+            f"os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n",
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        return shim_dir, log
+
+    @staticmethod
+    def decision_comment(comment_id, body, *, user=BOT_USER, association="MEMBER"):
+        return {
+            "id": comment_id,
+            "user": user,
+            "author_association": association,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-01T10:00:00Z",
+            "body": body,
+        }
+
+    def test_rows_document_shape(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, issue=10)
+        self.rows_pr(routes, 2, issue=11)
+        self.rows_issue(routes, 10)
+        self.rows_issue(routes, 11, state="open")
+        document = self.run_rows(routes)
+
+        self.assertEqual(document["schema"], "factory-rows-v1")
+        self.assertEqual(
+            list(document),
+            [
+                "schema", "repository", "revision", "requested_limit", "measured_pull_requests",
+                "pull_request_selection_capped", "window", "definitions", "rows", "not_attributed",
+            ],
+        )
+        self.assertEqual(
+            list(document["window"]),
+            ["earliest_merged_at", "latest_merged_at", "has_older_merges_beyond_limit"],
+        )
+        self.assertEqual(list(document["not_attributed"]), ["later_fixes", "escape_issues"])
+        self.assertEqual(
+            [(row["kind"], row["number"]) for row in document["rows"]],
+            [("item", 10), ("pull_request", 1), ("pull_request", 2)],
+        )
+        common = ["size", "faults_after_merge", "hari_actions", "loops", "tokens"]
+        rows = self.rows_by_key(document)
+        self.assertEqual(
+            list(rows[("pull_request", 1)]), ["kind", "number", "finished_at", "linked_issue", *common]
+        )
+        self.assertEqual(
+            list(rows[("item", 10)]),
+            ["kind", "number", "finished_at", "closed_at", "state_reason", "pull_requests", *common],
+        )
+        self.assertEqual({row["tokens"] for row in document["rows"]}, {"not measured"})
+        self.assertEqual(
+            list(document["definitions"]),
+            [
+                "row", "finished_at", "size", "inferred_later_fixes", "recorded_escapes", "hari_actions",
+                "loops", "tokens", "not_read", "provisional", "validity",
+            ],
+        )
+        self.assertTrue(all(isinstance(v, str) and v for v in document["definitions"].values()))
+
+    def test_rows_size_boundaries(self):
+        routes = self.rows_defaults()
+        for number, lines in enumerate((99, 100, 1999, 2000), start=1):
+            self.rows_pr(routes, number, {f"size{number}.txt": "x\n" * lines})
+        self.rows_pr(routes, 5, {"blob.bin": "a\x00b", "five.txt": "x\n" * 5})
+        rows = self.rows_by_key(self.run_rows(routes))
+        sizes = [rows[("pull_request", n)]["size"] for n in range(1, 6)]
+        self.assertEqual([s["changed_lines"] for s in sizes], [99, 100, 1999, 2000, 5])
+        self.assertEqual([s["group"] for s in sizes], ["small", "medium", "medium", "large", "small"])
+        self.assertEqual([s["binary_files"] for s in sizes], [0, 0, 0, 0, 1])
+
+    def rows_fix_fixture(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, {"a.txt": "a1\na2\na3\n"}, issue=10)
+        self.rows_pr(routes, 2, {"b.txt": "b1\nb2\nb3\n"}, issue=12)
+        self.rows_pr(routes, 3, {"a.txt": "a1\nA2\na3\n"}, issue=10, title="Fix the parser")
+        self.rows_pr(routes, 4, {"new.txt": "n\n"}, title="Fix docs")
+        self.rows_pr(routes, 5, {"b.txt": "b1\nB2\nb3\n"}, title="Prefix cleanup")
+        self.rows_pr(routes, 6, {"a.txt": "A1\nA2\na3\n", "b.txt": "B1\nB2\nb3\n"}, title="Correct both")
+        self.rows_pr(routes, 7, {"README.md": "changed\n"}, title="Revert seed")
+        self.rows_issue(routes, 10)
+        self.rows_issue(routes, 12)
+        return routes
+
+    def test_rows_inferred_later_fixes(self):
+        document = self.run_rows(self.rows_fix_fixture())
+        rows = self.rows_by_key(document)
+        faults = {n: rows[("pull_request", n)]["faults_after_merge"]["inferred_later_fixes"] for n in range(1, 8)}
+        self.assertEqual(
+            {n: f["fixing_pull_requests"] for n, f in faults.items()},
+            {1: [3, 6], 2: [6], 3: [], 4: [], 5: [], 6: [], 7: []},
+        )
+        self.assertEqual([f["count"] for f in faults.values()], [2, 1, 0, 0, 0, 0, 0])
+        self.assertEqual({f["status"] for f in faults.values()}, {"inferred"})
+        self.assertEqual(
+            document["not_attributed"]["later_fixes"],
+            [{"pull_request": 4, "reason": "no_old_lines"}, {"pull_request": 7, "reason": "outside_window"}],
+        )
+
+    def test_rows_item_excludes_own_fixes(self):
+        rows = self.rows_by_key(self.run_rows(self.rows_fix_fixture()))
+        for number in (10, 12):
+            faults = rows[("item", number)]["faults_after_merge"]["inferred_later_fixes"]
+            self.assertEqual((faults["count"], faults["fixing_pull_requests"]), (1, [6]), number)
+
+    def test_rows_recorded_escapes(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, issue=12)
+        self.rows_pr(routes, 2, issue=12)
+        self.rows_pr(routes, 10)
+        self.rows_issue(routes, 12)
+
+        def escape(number, body, *, association="MEMBER", **extra):
+            return {"number": number, "user": BOT_USER, "author_association": association, "body": body, **extra}
+
+        routes[self.ESCAPES_ROUTE] = [
+            escape(50, f"caused by #1, see https://github.com/{REPO}/pull/2"),
+            escape(51, "no number"),
+            escape(52, "#1", pull_request={}),
+            escape(53, "#1", association="NONE"),
+            escape(54, f"https://github.com/{REPO}/pull/10 and https://github.com/other/repo/pull/2"),
+        ]
+        document = self.run_rows(routes)
+        rows = self.rows_by_key(document)
+
+        def recorded(kind, number):
+            value = rows[(kind, number)]["faults_after_merge"]["recorded_escapes"]
+            return value["count"], value["issues"]
+
+        self.assertEqual(recorded("pull_request", 1), (1, [50]))
+        self.assertEqual(recorded("pull_request", 2), (1, [50]))
+        self.assertEqual(recorded("pull_request", 10), (1, [54]))
+        self.assertEqual(recorded("item", 12), (1, [50]))
+        self.assertEqual(document["not_attributed"]["escape_issues"], [51])
+
+    def test_rows_escape_label_missing(self):
+        routes = self.rows_defaults()
+        routes[f"repos/{REPO}/labels?per_page=100&page=1"] = []
+        self.rows_pr(routes, 1, issue=10)
+        self.rows_issue(routes, 10)
+        document = self.run_rows(routes)
+        self.assertEqual(len(document["rows"]), 2)
+        for row in document["rows"]:
+            escapes = row["faults_after_merge"]["recorded_escapes"]
+            self.assertIsNone(escapes["count"])
+            self.assertEqual(escapes["not_read"], ["escape_label_missing"])
+            self.assertEqual(escapes["issues"], [])
+        self.assertEqual(document["not_attributed"]["escape_issues"], [])
+
+    def test_rows_hari_actions_match_baseline(self):
+        self.write_plan_weight_fixture()
+        routes = json.loads((self.bin_dir / "routes.json").read_text(encoding="utf-8"))
+        routes.update(self.rows_defaults())
+        routes[self.closed_route("2026-12-01T01:00:00Z")] = []
+        for number in (10, 11):
+            routes[f"repos/{REPO}/issues/{number}"] = issue_payload(
+                number, state="closed", closed_at="2026-12-05T00:00:00Z"
+            )
+        for number in (1, 2, 3):
+            self.add_rows_evidence(routes, number)
+        document = self.run_rows(routes, "--limit", "3")
+        code, out, err = self.run_cli("--limit", "3")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+
+        rows = self.rows_by_key(document)
+        for record in report["pull_requests"]:
+            actions = rows[("pull_request", record["number"])]["hari_actions"]
+            self.assertEqual(actions["count"], record["hari_pr_touch_total"])
+            self.assertEqual(sum(actions["parts"].values()), actions["count"])
+        for record in report["issues"]:
+            actions = rows[("item", record["number"])]["hari_actions"]
+            self.assertEqual(actions["count"], record["total_hari_touches_across_issue_and_prs"])
+            self.assertEqual(sum(actions["parts"].values()), actions["count"])
+        self.assertEqual(rows[("item", 10)]["hari_actions"]["count"], 7)
+
+    def rows_loops_fixture(self):
+        routes = self.rows_defaults()
+        self.rows_pr(
+            routes, 1, issue=10, rounds=(1, 2, 3),
+            runs=[self.workflow_run(1), self.workflow_run(3), self.workflow_run(2, "merge_group")],
+        )
+        self.rows_pr(routes, 2, rounds=())
+        self.rows_pr(routes, 3, issue=10, runs=[])
+        self.rows_pr(routes, 4, head=False)
+        self.rows_pr(routes, 5, rounds=(2, 3))
+        return routes
+
+    def test_rows_loops_pull_request(self):
+        routes = self.rows_loops_fixture()
+        self.rows_issue(routes, 10)
+        self.clear_calls()
+        rows = self.rows_by_key(self.run_rows(routes))
+
+        def loops(number):
+            value = rows[("pull_request", number)]["loops"]
+            parts = value["parts"]
+            return (
+                parts["cold_review_rounds_after_first"], parts["check_reruns"], value["count"],
+                value.get("not_read"),
+            )
+
+        self.assertEqual(loops(1), (2, 2, 4, None))
+        self.assertEqual(loops(2), (None, 0, None, ["no_cold_review_record"]))
+        self.assertEqual(loops(3), (0, None, None, ["no_workflow_runs"]))
+        self.assertEqual(loops(4), (0, None, None, ["no_head_commit"]))
+        self.assertEqual(loops(5), (2, 0, 2, None))
+        called = " ".join(" ".join(argv) for argv in self.calls())
+        self.assertNotIn(f"{4:040x}", called)
+
+    def test_rows_loops_item(self):
+        routes = self.rows_loops_fixture()
+        self.rows_issue(
+            routes,
+            10,
+            comments=[
+                self.decision_comment(1, "## work contract-grade plan\n\nRevision: 3"),
+                self.decision_comment(2, "## Plan check\n\nBlocking findings:\n\n1. A defect."),
+                self.decision_comment(3, "## Plan check\n\nBlocking findings: none"),
+            ],
+        )
+        loops = self.rows_by_key(self.run_rows(routes))[("item", 10)]["loops"]
+        self.assertEqual(
+            loops["parts"],
+            {
+                "plan_revisions_after_first": 2,
+                "blocking_plan_checks": 1,
+                "cold_review_rounds_after_first": 2,
+                "check_reruns": None,
+            },
+        )
+        self.assertIsNone(loops["count"])
+        self.assertEqual(loops["not_read"], ["no_workflow_runs"])
+
+    def test_rows_loops_item_unreadable_plan_records(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, issue=10)
+        self.rows_pr(routes, 2, issue=12)
+        checker = self.decision_comment(3, "## Plan checker: notes")
+        self.rows_issue(
+            routes,
+            10,
+            comments=[
+                self.decision_comment(1, "## work contract-grade plan\n\nNo label."),
+                self.decision_comment(2, "## Plan check\n\nBlocking findings: 4"),
+                checker,
+            ],
+        )
+        self.rows_issue(
+            routes,
+            12,
+            comments=[self.decision_comment(4, "## work contract-grade plan\n\nRevision: 2"), checker],
+        )
+        rows = self.rows_by_key(self.run_rows(routes))
+        unreadable = rows[("item", 10)]["loops"]
+        self.assertIsNone(unreadable["parts"]["plan_revisions_after_first"])
+        self.assertIsNone(unreadable["parts"]["blocking_plan_checks"])
+        self.assertIsNone(unreadable["count"])
+        self.assertEqual(unreadable["not_read"], ["plan_check_unclassified", "plan_revision_unlabelled"])
+        readable = rows[("item", 12)]["loops"]
+        self.assertEqual(readable["parts"]["plan_revisions_after_first"], 1)
+        self.assertEqual(readable["parts"]["blocking_plan_checks"], 0)
+        self.assertEqual(readable["count"], 1)
+        self.assertNotIn("not_read", readable)
+
+    def assert_item_counts_not_read(self, row, reason):
+        size = row["size"]
+        faults = row["faults_after_merge"]
+        for value in (
+            size["changed_lines"], size["group"], size["binary_files"],
+            faults["inferred_later_fixes"]["count"], faults["recorded_escapes"]["count"],
+            row["hari_actions"]["count"], row["loops"]["count"],
+        ):
+            self.assertIsNone(value)
+        for obj in (size, *faults.values(), row["hari_actions"], row["loops"]):
+            self.assertIn(reason, obj["not_read"])
+
+    def test_rows_item_incomplete(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, issue=10)
+        self.rows_pr(routes, 2, issue=10, merged_at="2026-12-02T01:00:00Z")
+        self.rows_issue(routes, 10)
+        row = self.rows_by_key(self.run_rows(routes, "--limit", "1"))[("item", 10)]
+        self.assert_item_counts_not_read(row, "pull_requests_before_window")
+        self.assertEqual(row["pull_requests"], [2])
+
+    def test_rows_item_incomplete_when_selection_capped(self):
+        # The second parent of each merge below must differ from HEAD, or git drops it and makes no merge.
+        self._commit_file("seed.txt", "seed\n", "Seed")
+        init = self._git("rev-list", "--max-parents=0", "HEAD").stdout.strip()
+        for index in range(199):
+            sha = self._git(
+                "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", init, "-m", f"Merge branch 'n{index}'"
+            ).stdout.strip()
+            self._git("update-ref", "refs/heads/main", sha)
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, issue=10)
+        self.rows_issue(routes, 10)
+        document = self.run_rows(routes, "--limit", "2")
+        self.assertIs(document["pull_request_selection_capped"], True)
+        self.assertIs(document["window"]["has_older_merges_beyond_limit"], False)
+        self.assert_item_counts_not_read(self.rows_by_key(document)[("item", 10)], "pull_requests_before_window")
+
+    def test_rows_item_complete_when_created_in_window(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, {"one.txt": "x\n" * 3})
+        self.rows_pr(routes, 2, {"two.txt": "x\n" * 3}, merged_at="2026-12-02T01:00:00Z")
+        self.rows_pr(routes, 3, {"three.txt": "x\n" * 3}, issue=10, merged_at="2026-12-03T01:00:00Z")
+        self.rows_issue(routes, 10, created_at="2026-12-02T12:00:00Z")
+        document = self.run_rows(routes, "--limit", "2")
+        self.assertIs(document["window"]["has_older_merges_beyond_limit"], True)
+        row = self.rows_by_key(document)[("item", 10)]
+        self.assertEqual(
+            (row["size"]["changed_lines"], row["size"]["group"], row["size"]["binary_files"]), (3, "small", 0)
+        )
+        self.assertEqual([f["count"] for f in row["faults_after_merge"].values()], [0, 0])
+        self.assertEqual((row["hari_actions"]["count"], row["loops"]["count"]), (0, 0))
+        self.assertNotIn("not_read", json.dumps(row))
+
+    def test_rows_item_without_pull_request(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1)
+        self.rows_issue(routes, 20, comments=[self.decision_comment(1, "## Decision\n\nDrop it.")])
+
+        def closed(number, closed_at, **extra):
+            return {
+                "number": number, "state": "closed", "state_reason": "not_planned",
+                "created_at": "2026-11-30T00:00:00Z", "closed_at": closed_at, **extra,
+            }
+
+        routes[self.closed_route("2026-12-01T01:00:00Z")] = [
+            closed(20, "2026-12-02T00:00:00Z"),
+            closed(21, "2026-12-01T00:00:00Z"),
+            closed(22, "2026-12-02T00:00:00Z", pull_request={}),
+        ]
+        document = self.run_rows(routes)
+        items = [row for row in document["rows"] if row["kind"] == "item"]
+        self.assertEqual([row["number"] for row in items], [20])
+        row = items[0]
+        self.assertEqual(row["pull_requests"], [])
+        self.assertEqual(row["finished_at"], row["closed_at"])
+        self.assertEqual(row["state_reason"], "not_planned")
+        for key in ("changed_lines", "group", "binary_files"):
+            self.assertIsNone(row["size"][key])
+        self.assertEqual(row["size"]["not_read"], ["no_pull_request"])
+        self.assertEqual(row["size"]["source"], [])
+        for fault in row["faults_after_merge"].values():
+            self.assertIsNone(fault["count"])
+            self.assertEqual(fault["not_read"], ["no_pull_request"])
+        self.assertEqual(row["hari_actions"]["count"], 1)
+        self.assertEqual(row["hari_actions"]["parts"]["decisions_recorded_by_agent"], 1)
+        self.assertEqual(row["loops"]["count"], 0)
+        self.assertEqual(list(row["loops"]["parts"].values()), [0, 0, 0, 0])
+
+    def test_rows_order_and_item_finished_at(self):
+        routes = self.rows_defaults()
+        first = self.rows_pr(routes, 1, {"one.txt": "x\n" * 3}, issue=10)
+        second = self.rows_pr(routes, 2, {"two.txt": "x\n" * 5}, issue=10, merged_at="2026-12-02T01:00:00Z")
+        self.rows_pr(routes, 3, merged_at="2026-12-02T01:00:00Z")
+        self.rows_issue(routes, 10, closed_at="2026-12-09T00:00:00Z")
+        document = self.run_rows(routes)
+        self.assertEqual(
+            [(row["kind"], row["number"]) for row in document["rows"]],
+            [("pull_request", 1), ("item", 10), ("pull_request", 2), ("pull_request", 3)],
+        )
+        item = document["rows"][1]
+        self.assertEqual(item["finished_at"], "2026-12-02T01:00:00Z")
+        self.assertEqual(item["closed_at"], "2026-12-09T00:00:00Z")
+        self.assertEqual(item["pull_requests"], [1, 2])
+        commands = [
+            f"git diff --numstat --no-renames {self._git('rev-parse', f'{sha}^1').stdout.strip()} {sha}"
+            for sha in (first, second)
+        ]
+        self.assertEqual(
+            item["size"], {"changed_lines": 8, "group": "small", "binary_files": 0, "source": commands}
+        )
+
+    def test_rows_deterministic(self):
+        self.write_routes(self.rows_fix_fixture())
+        first = self.run_cli("--format", "rows")
+        second = self.run_cli("--format", "rows")
+        self.assertEqual(first[0], 0, first[2])
+        self.assertEqual(first[1], second[1])
+
+    def test_rows_sources(self):
+        routes = self.rows_defaults()
+        merge = self.rows_pr(routes, 1, {"a.txt": "a\n"}, issue=10)
+        self.rows_pr(routes, 2, {"a.txt": "b\n"}, title="Fix it")
+        self.rows_issue(routes, 10)
+        rows = self.rows_by_key(self.run_rows(routes))
+        parent = self._git("rev-parse", f"{merge}^1").stdout.strip()
+        row = rows[("pull_request", 1)]
+        command = f"git diff --numstat --no-renames {parent} {merge}"
+        hari = [
+            f"repos/{REPO}/pulls/1", f"repos/{REPO}/pulls/1/reviews",
+            f"repos/{REPO}/issues/1/comments", f"repos/{REPO}/pulls/1/comments",
+        ]
+        loops = [f"repos/{REPO}/issues/1/comments", f"repos/{REPO}/actions/runs?head_sha={1:040x}"]
+        self.assertEqual(row["size"]["source"], [command])
+        self.assertEqual(row["faults_after_merge"]["inferred_later_fixes"]["source"], [f"repos/{REPO}/pulls/2"])
+        self.assertEqual(
+            row["faults_after_merge"]["recorded_escapes"]["source"],
+            [f"repos/{REPO}/issues?labels=escape&state=all"],
+        )
+        self.assertEqual(row["hari_actions"]["source"], hari)
+        self.assertEqual(row["loops"]["source"], loops)
+        item = rows[("item", 10)]
+        issue = f"repos/{REPO}/issues/10"
+        self.assertEqual(item["hari_actions"]["source"], [f"{issue}/comments", f"{issue}/events", *hari])
+        self.assertEqual(item["loops"]["source"], [f"{issue}/comments", *loops])
+        self.assertEqual(item["size"]["source"], [command])
+
+    def test_rows_other_formats_unchanged_requests_and_keys(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, {"a.txt": "a\n"}, issue=10)
+        self.rows_pr(routes, 2, {"a.txt": "b\n"}, title="Fix it")
+        self.rows_issue(routes, 10)
+        self.write_routes(routes)
+        shim_dir, log = self.git_shim()
+        outputs = {}
+        for output_format in ("json", "markdown"):
+            code, outputs[output_format], err = self.run_cli("--format", output_format, extra_path_dir=shim_dir)
+            self.assertEqual(code, 0, err)
+        gh_calls = " ".join(" ".join(argv) for argv in self.calls())
+        self.assertNotIn("actions/runs", gh_calls)
+        self.assertNotIn("state=closed", gh_calls)
+        git_calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(git_calls)
+        for argv in git_calls:
+            self.assertNotIn("blame", argv)
+            self.assertNotIn("--numstat", argv)
+        report = json.loads(outputs["json"])
+        for record in report["pull_requests"]:
+            self.assertEqual(
+                list(record),
+                [
+                    "number", "merge_commit", "created_at", "merged_at", "pr_open_to_merge_hours",
+                    "linked_issue", "changed_files_count", "touched_governance", "matched_ruleset_patterns",
+                    "path_classes", "path_bucket", "hari_pr_reviews", "hari_pr_approvals",
+                    "hari_pr_comments", "hari_merged", "hari_pr_touch_total", "vendor_split",
+                    "codex_p0_p1_findings",
+                ],
+            )
+        self.assertEqual(
+            list(report["window"]), ["earliest_merged_at", "latest_merged_at", "governance_change_prs"]
+        )
+
+    def test_rows_failures(self):
+        routes = self.rows_defaults()
+        self.rows_pr(routes, 1, {"a.txt": "a\n"}, issue=10)
+        self.rows_pr(routes, 2, {"a.txt": "b\n"}, title="Fix it")
+        self.rows_issue(routes, 10)
+        runs = self.runs_route(f"{1:040x}")
+        no_closing_time = dict(routes[f"repos/{REPO}/issues/10"], closed_at=None)
+        shim_dir, _ = self.git_shim(fail_subcommand="blame")
+        for name, changed, kwargs in (
+            ("runs list", {runs: []}, {}),
+            ("run_attempt 0", {runs: {"workflow_runs": [self.workflow_run(0)]}}, {}),
+            ("no closed_at", {f"repos/{REPO}/issues/10": no_closing_time}, {}),
+            ("blame fails", {}, {"extra_path_dir": shim_dir}),
+        ):
+            with self.subTest(name):
+                self.write_routes({**routes, **changed})
+                code, out, err = self.run_cli("--format", "rows", **kwargs)
+                self.assertEqual(code, 3, err)
+                self.assertEqual(out, "")
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+
 if __name__ == "__main__":
     unittest.main()
