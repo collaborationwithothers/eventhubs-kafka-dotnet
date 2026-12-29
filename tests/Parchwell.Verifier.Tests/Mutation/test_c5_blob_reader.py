@@ -71,7 +71,8 @@ class BlobReaderTests(unittest.TestCase):
     def test_a_foreign_batch_answer_is_rejected(self):
         expected = show(historical(), 'global.json')
         real = subprocess.run
-        for answer in ('{asked} missing\n', '{other} blob 1\nx\n', '{asked} tree 1\nx\n'):
+        for answer in ('{asked} missing\n', '{other} blob 1\nx\n', '{asked} tree 1\nx\n',
+                       '{asked} blob\n', '{asked} blob x\nx\n'):
             def run(command, *args, **kwargs):
                 if command[-2:] != ['cat-file', '--batch']:
                     return real(command, *args, **kwargs)
@@ -100,6 +101,20 @@ class BlobReaderTests(unittest.TestCase):
                      self.assertRaises(subprocess.CalledProcessError):
                     runtime.blob(historical(), 'global.json')
                 self.assertEqual({}, runtime._BLOBS)
+
+    def test_a_partly_good_batch_answer_keeps_nothing(self):
+        real = subprocess.run
+        oids = [runtime._tree(historical())[path][1] for path in ('global.json', 'Directory.Build.props')]
+
+        def run(command, *args, **kwargs):
+            if command[-2:] != ['cat-file', '--batch']:
+                return real(command, *args, **kwargs)
+            output = f'{oids[0]} blob 1\nx\n{oids[1]} missing\n'.encode()
+            return subprocess.CompletedProcess(command, 0, output, b'')
+        with mock.patch.object(subprocess, 'run', side_effect=run), \
+             self.assertRaises(subprocess.CalledProcessError):
+            runtime._read_blobs(oids)
+        self.assertEqual({}, runtime._BLOBS)
 
     def test_input_maps_starts_a_bounded_number_of_processes(self):
         ref = head()
