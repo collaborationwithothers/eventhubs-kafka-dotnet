@@ -27,7 +27,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 bool dnsRecords=ConsumerPlanValidation.IsDnsScenario(registration?.ScenarioId);
                 bool commitRecords=ConsumerPlanValidation.IsCommitRecordScenario(registration?.ScenarioId);
                 bool zombieRecords=ConsumerPlanValidation.IsZombieScenario(registration?.ScenarioId,registration?.ConfigurationId);
-                // A C04, C09, C14, K02, K03 or K04 record has no stop: a shutdown mode in its registration, or a stop receipt among its artifacts, makes the record invalid.
+                // A C04, C14, K02, K03 or K04 record has no stop: a shutdown mode in its registration, or a stop receipt among its artifacts, makes the record invalid.
                 if(!stopRecords&&errorRecords&&(registration?.ShutdownMode is not null||listing.Names.Contains(prefix+"stop-receipt.json")))recordInvalid=true;
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)

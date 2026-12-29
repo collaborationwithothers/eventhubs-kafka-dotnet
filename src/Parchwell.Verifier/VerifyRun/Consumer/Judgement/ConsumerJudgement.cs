@@ -75,6 +75,12 @@ internal static class ConsumerJudgement
                         if(row.Key is null||row.Sequence is null||ledger is null||ledger.Attempt.Key!=row.Key||ledger.Attempt.Sequence!=row.Sequence||!consumedIdentities.Contains((row.Partition,row.Offset,row.ProducerInstanceId,row.AttemptId)))Add("consumer_processed_unjoined",member,row);
                     }
                     bool subject=member.Registration!.Role=="subject";int kills=member.Rows.Count(r=>r.Kind=="kill_intent");
+                    if(request.ScenarioId=="C09")
+                    {
+                        bool unfinished=C09Judgement.Unfinished(request,member);
+                        foreach(ConsumerRow row in C09Judgement.RecordFaults(request,member,unfinished))Add(C09Judgement.RecordInvalidReason,member,row);
+                        if(unfinished)continue;// an unfinished commit is a valid ending (ADR-022 Amendment 4, "Unfinished commit at the stop")
+                    }
                     if(fencedScenario){if(!C14Judgement.EndingValid(member,subject))Add("consumer_stop_invalid",member);continue;}
                     if(stopScenario)
                     {
@@ -117,7 +123,10 @@ internal static class ConsumerJudgement
                         }
                     }
                 }
-                if(stopScenario&&final&&invalid.Count==0&&StopBeforeProcessing(first??members.Single(m=>m.Registration!.Role=="subject")))incomplete="consumer_stop_before_processing";
+                bool unresolved=request.ScenarioId=="C09"&&members.Any(m=>C09Judgement.Unfinished(request,m));
+                if(unresolved&&final&&invalid.Count==0)incomplete=C09Judgement.UnresolvedReason;
+                if(stopScenario&&final&&invalid.Count==0&&!unresolved&&StopBeforeProcessing(first??members.Single(m=>m.Registration!.Role=="subject")))incomplete="consumer_stop_before_processing";
+                if(request.ScenarioId=="C09"&&final&&invalid.Count==0)incomplete??=C09Judgement.IncompleteReason(request,members);
             }
         }
         VerifierResultStatus status=invalid.Count>0?VerifierResultStatus.Invalid:incomplete is not null?VerifierResultStatus.Incomplete:VerifierResultStatus.CompleteValid;
@@ -157,6 +166,7 @@ internal static class ConsumerJudgement
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
             if(rebalance)RebalanceBlock(block,request,members,instances);
         }
+        if(request.ScenarioId=="C09"&&final)C09Judgement.Block(block,request,members,status,incomplete);
         return new(status,JsonSerializer.SerializeToElement(block,JsonOptions),!skip);
         void Add(string reason,ConsumerMember member,ConsumerRow? row=null){invalid.Add(reason);diagnostics.Add(new(reason,member.Registration!.InstanceId,member.Prefix,row?.RowSequence));}
         void CheckSettings(ConsumerMember member)

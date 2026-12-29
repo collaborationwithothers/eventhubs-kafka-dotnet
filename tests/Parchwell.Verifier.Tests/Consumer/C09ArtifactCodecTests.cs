@@ -211,11 +211,24 @@ public sealed class C09ArtifactCodecTests
     }
 
     [Fact]
-    public async Task Given_AStopReceiptInAC09Record_When_Loaded_Then_TheRecordIsInvalid()
+    public async Task Given_AStopRowAndItsReceiptInAC09Record_When_Loaded_Then_TheyRead()
     {
-        ConsumerWireFixture fixture = Fixture("C09", "C1");
-        fixture.Set("subject", "stop-receipt.json", new JsonObject());
-        Assert.True((await Subject(fixture)).RecordInvalid);
+        var stop = new JsonObject { ["schema_version"] = 1, ["kind"] = "stop_observed", ["instance_id"] = "subject", ["row_sequence"] = 1, ["event_utc"] = ConsumerWireFixture.Stamp };
+        ConsumerWireFixture fixture = Fixture("C09", "C1", stop);
+        JsonObject registration = Tag(ConsumerWireFixture.Registration("subject"), "C09", "C1");
+        registration["shutdown_mode"] = "close";
+        fixture.Set("subject", "registration.json", registration);
+        fixture.Blobs.Remove(ConsumerWireFixture.Name("subject", "completion.json"));
+        JsonObject receipt = Tag(ConsumerWireFixture.Completion("subject", 2, 1, 0), "C09", "C1");
+        receipt.Remove("closed_utc");
+        receipt["kind"] = "consumer_stop_receipt"; receipt["shutdown_mode"] = "close"; receipt["shutdown_outcome"] = "ok";
+        foreach (string key in new[] { "stop_observed_utc", "shutdown_started_utc", "shutdown_ended_utc", "receipt_written_utc" }) receipt[key] = ConsumerWireFixture.Stamp;
+        fixture.Set("subject", "stop-receipt.json", receipt);
+
+        ConsumerMember subject = await Subject(fixture);
+        Assert.False(subject.RegistrationInvalid);
+        Assert.False(subject.RecordInvalid);
+        Assert.Equal(("close", "ok", "stop_observed"), (subject.Registration!.ShutdownMode, subject.StopReceipt!.ShutdownOutcome, subject.Rows[1].Kind));
     }
 
     [Theory]
