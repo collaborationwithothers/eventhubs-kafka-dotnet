@@ -871,6 +871,24 @@ public sealed class ConsumerPhaseJudgeTests
     public async Task Given_AC18BlockWithC09_When_Judged_Then_J3Fails(string phase) =>
         Assert.False(Passes(await C09Slot(phase, block => block["c09"] = C09Key(phase), "C18")));
 
+    // A candidate's projection is read without its configuration.
+    [Theory]
+    [InlineData("consumer_commit_rate_not_reached", "C1", true)]
+    [InlineData("consumer_commit_rate_not_reached", null, false)]
+    [InlineData("consumer_commit_frontier_short", "C1", true)]
+    [InlineData("consumer_commit_frontier_short", "C0", false)]
+    [InlineData("consumer_commit_frontier_short", null, true)]
+    public void Given_AnIncompleteC09Projection_When_ReadWithoutItsConfiguration_Then_OnlyAC1KeyOrAnAllowedAbsencePasses(string reason, string? keyOf, bool passes)
+    {
+        JsonObject block = StopBlock(2, "C1", "C09");
+        Incomplete(block, reason);
+        var projection = new JsonObject();
+        foreach (string name in new[] { "status", "reasons", "group_id", "kill_count", "offset_read" }) projection[name] = block[name]?.DeepClone();
+        if (keyOf is not null) projection["c09"] = C09Key(keyOf);
+        using JsonDocument document = JsonDocument.Parse(projection.ToJsonString());
+        Assert.Equal(passes, ConsumerEvidenceRules.ReadProjection(document.RootElement, projection["group_id"]!.GetValue<string>(), "C09") is not null);
+    }
+
     [Theory]
     [InlineData("missing", "")]
     [InlineData("extra", "")]

@@ -128,6 +128,7 @@ public sealed class C09JudgementTests
     [InlineData("commit_first", 1)]
     [InlineData("end_before_start", 2)]
     [InlineData("processed_before_stop", 5)]
+    [InlineData("stop_between_message_and_commit", 5)]
     public void Given_ExplicitRowsOutOfOrder_When_Judged_Then_TheRepeatIsInvalid(string fault, long rowSequence)
     {
         (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
@@ -143,6 +144,7 @@ public sealed class C09JudgementTests
                 case "commit_of_another_topic": rows[2] = commit with { Submitted = [submitted with { Topic = "other" }] }; break;
                 case "two_commits_after_one_message": rows.Insert(3, commit); break;
                 case "commit_first": rows.Insert(1, commit); break;
+                case "stop_between_message_and_commit": (rows[6], rows[7]) = (rows[7], rows[6]); break;
                 case "end_before_start": rows[2] = commit with { CommitEndedUtc = commit.CommitStartedUtc!.Value.AddTicks(-1) }; break;
                 default: rows.RemoveAt(6); break;
             }
@@ -260,6 +262,87 @@ public sealed class C09JudgementTests
     [InlineData(9_990_001, "demand_above_limit")]
     public void Given_21CallsAtTheIntervalsEdge_When_Judged_Then_TheStateTurnsOnOneMicrosecond(long lastStart, string state) =>
         Assert.Equal(state, State([.. Every(20, 499_500), new Message(Subject, lastStart)]));
+
+    // 20 steps of 510 ms less the 10 ms of each of the first 20 calls are exactly 10 s outside commit calls.
+    [Theory]
+    [InlineData(10_200_000, "demand_above_limit")]
+    [InlineData(10_200_001, "not_reached")]
+    public void Given_21CallsAtTheDemandEdge_When_Judged_Then_TheStateTurnsOnOneMicrosecond(long lastStart, string state) =>
+        Assert.Equal(state, State([.. Every(20, 510_000), new Message(Subject, lastStart)]));
+
+    [Theory]
+    [InlineData(9_990_000, 21)]
+    [InlineData(9_990_001, 20)]
+    public void Given_21CallsAtTheIntervalsEdge_When_Judged_Then_TheMaximumCountsBothEnds(long lastStart, int maximum) =>
+        Assert.Equal(maximum, Block(Repeat([.. Every(20, 499_500), new Message(Subject, lastStart)])).GetProperty("c09").GetProperty("rate").GetProperty("max_successful_in_10_s").GetInt32());
+
+    // The set's last call ends at T + 12.5 s and its first at T + 0.5 s: a report must reach the last one.
+    [Theory]
+    [InlineData(12, Unavailable)]
+    [InlineData(13, NoneRecorded)]
+    public void Given_ADemandSet_When_Judged_Then_TheReportMustReachItsLastCall(long reportSecond, string throttle) =>
+        Assert.Equal(throttle, Throttle(Every(21, 600_000, 500_000), [Statistics(Subject, reportSecond)]));
+
+    [Theory]
+    [InlineData(new[] { 0, 25 }, 25)]
+    [InlineData(new[] { 0, 0 }, 0)]
+    public void Given_APartitionExceptionsEntries_When_Judged_Then_TheFirstNonzeroCodeCounts(int[] codes, int code)
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = Rows(request, Subject, rows => rows[2] = rows[2] with
+        {
+            Outcome = "partition_exception", Offsets = codes.Select(c => rows[2].Submitted![0] with { ErrorCode = c }).ToArray()
+        });
+        JsonElement block = ConsumerJudgement.Evaluate(request, read).Consumer;
+        Assert.Equal($$"""[{"error_code":{{code}},"count":1}]""", Json(block, "c09", "client", "failed"));
+    }
+
+    [Fact]
+    public void Given_ASubjectWithoutRows_When_Judged_Then_TheRepeatIsInvalid()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        request = F.SetMember(request, Subject, member => member with { Rows = [], StopReceipt = null, RecordInvalid = true });
+        Assert.Contains("consumer_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
+    }
+
+    [Theory]
+    [InlineData(63, 63)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    public void Given_ManyErrorCodes_When_Judged_Then_TheBlockHoldsAtMost64(int codes, int listed)
+    {
+        ConsumerRow[] errors = Enumerable.Range(1, codes).Select(code => ConsumerStopJudgementTests.Error(Witness) with { ErrorCode = code }).ToArray();
+        JsonElement block = Block(Repeat(Every(21, 100_000), witnessExtra: errors));
+        Assert.Equal(listed, block.GetProperty("c09").GetProperty("members").GetProperty("witness").GetProperty("consumer_error_codes").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("entry_error")]
+    [InlineData("row_error")]
+    [InlineData("another_topic")]
+    [InlineData("negative_offset")]
+    public void Given_ACommitEntryThatDidNotCommit_When_Judged_Then_ItIsNotTheHighestCommitted(string fault)
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Repeat(Every(5, 1_000_000), "C0");
+        ConsumerRow commit = fault switch
+        {
+            "entry_error" => F.Commit(Subject, 105, entryError: 25),
+            "row_error" => F.Commit(Subject, 105, rowError: 16),
+            "another_topic" => F.Commit(Subject, 105) with { Offsets = [new ConsumerCommitOffset("other", 0, 105)] },
+            _ => F.Commit(Subject, -1001)
+        };
+        request = Rows(request, Subject, rows => rows.Add(commit));
+        JsonElement entry = ConsumerJudgement.Evaluate(request, read).Consumer.GetProperty("c09").GetProperty("last_commit")[0];
+        Assert.Equal(("null", "5"), (Json(entry, "highest_committed_offset"), Json(entry, "processed_not_committed")));
+    }
+
+    [Fact]
+    public void Given_AMessageProcessedTwice_When_Judged_Then_ItCountsOnce()
+    {
+        ConsumerRow again = F.Processed(Subject, 104) with { Offset = 104 };
+        JsonElement entry = Block(Repeat(Every(5, 1_000_000), "C0", subjectExtra: [again], closeCommits: [104])).GetProperty("c09").GetProperty("last_commit")[0];
+        Assert.Equal("1", Json(entry, "processed_not_committed"));
+    }
 
     [Fact]
     public void Given_21SlowStepsAndCallsForAnotherPartition_When_Judged_Then_TheirTimeIsLeftOut()

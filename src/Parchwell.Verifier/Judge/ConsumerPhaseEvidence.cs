@@ -224,7 +224,7 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
-    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06, C02 and C07.</summary>
+    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06, C02, C07 and C09.</summary>
     internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02" or "C07" or "C09";
 
     /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>. C07 also has three members and no such keys.</summary>
