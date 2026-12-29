@@ -215,7 +215,7 @@ class LagLogTest(unittest.TestCase):
         self.assertEqual(query, [
             'az', 'rest', '--method', 'post', '--url',
             f'https://api.loganalytics.azure.com/v1/workspaces/{CUSTOMER}/query',
-            '--resource', 'https://api.loganalytics.azure.com', '--headers', 'Content-Type=application/json',
+            '--resource', 'https://api.loganalytics.io', '--headers', 'Content-Type=application/json',
             '--body', body, '--output', 'json', '--only-show-errors'])
         self.assertTrue(body.startswith('@'))
         self.assertEqual(fixture.bodies, [{'query': '\n'.join((
@@ -229,19 +229,50 @@ class LagLogTest(unittest.TestCase):
             '| take 50001'))}])
 
     def test_command_failures(self):
-        cases = (((1, b'InsufficientAccessError'), 'query_forbidden'), ((1, b'AuthorizationFailed'), 'query_forbidden'),
-                 ((1, b'other'), 'query_failed'), ((124, b'azure_cli_session_timeout'), 'query_failed'),
-                 (subprocess.TimeoutExpired('az', 90), 'query_failed'))
-        for number in (0, 1):
-            for broken, reason in cases:
+        cases = (
+            ((1, b'InsufficientAccessError'), 'query_forbidden', '1', 'InsufficientAccessError'),
+            ((1, b'AuthorizationFailed'), 'query_forbidden', '1', 'AuthorizationFailed'),
+            ((1, b'other'), 'query_failed', '1', 'none'),
+            ((3, b'ResourceNotFound'), 'query_failed', '3', 'ResourceNotFound'),
+            ((124, b'azure_cli_session_timeout'), 'query_failed', '124', 'azure_cli_session_timeout'),
+            (subprocess.TimeoutExpired('az', 90), 'query_failed', 'time_limit', 'none'),
+            (FileNotFoundError('az'), 'query_failed', 'not_started', 'none'))
+        for number, name in ((0, 'workspace'), (1, 'query')):
+            for broken, reason, exit_value, code in cases:
                 with self.subTest(number=number, broken=broken):
                     fixture = Fixture()
                     fixture.broken = {number: broken}
-                    self.assert_fails(fixture, reason)
+                    self.assert_fails(fixture, f'{reason} command={name} exit={exit_value} code={code}')
                     self.assertEqual(len(fixture.commands), number + 1)
         fixture = Fixture()
         fixture.output = b'{'
-        self.assert_fails(fixture, 'query_failed')
+        self.assert_fails(fixture, 'query_failed command=query exit=0 code=none')
+
+    def test_failure_codes(self):
+        codes = (
+            'azure_cli_session_timeout', 'azure_cli_session_authentication_failed',
+            'azure_cli_session_assertion_expired', 'azure_cli_session_configuration_invalid',
+            'azure_cli_session_control_rejected', 'AADSTS500011', 'AADSTS500014', 'AADSTS50001', 'AADSTS50105',
+            'AADSTS65001', 'AADSTS700016', 'AADSTS7000112', 'InsufficientAccessError', 'UnauthorizedClient',
+            'AuthorizationFailedError', 'InvalidAuthenticationTokenAudience', 'InvalidAuthenticationToken',
+            'AuthenticationFailed', 'BadArgumentError', 'SyntaxError', 'PathNotFoundError', 'AuthorizationFailed',
+            'ResourceNotFound', 'ResourceGroupNotFound', 'SubscriptionNotFound', 'NameResolutionError',
+            'NewConnectionError', 'ConnectTimeoutError', 'ReadTimeoutError', 'ProxyError', 'SSLError')
+        self.assertEqual(module.ERROR_CODES, codes)
+        forbidden = ('InsufficientAccessError', 'AuthorizationFailedError', 'AuthorizationFailed')
+        cases = [(code.encode(), 'query_forbidden' if code in forbidden else 'query_failed', code) for code in codes]
+        cases += [
+            (b'Forbidden({"error":{"code":"InsufficientAccessError","innererror":{"code":"UnauthorizedClient"}}})',
+             'query_forbidden', 'InsufficientAccessError,UnauthorizedClient'),
+            (b'SyntaxError BadArgumentError SyntaxError', 'query_failed', 'BadArgumentError,SyntaxError'),
+            (b'\xff SSLError', 'query_failed', 'SSLError')]
+        cases += [(text, 'query_failed', 'none')
+                  for text in (b'AADSTS5000111', b'AADSTS999999', b'xSSLError', b'SSLError_x', b'sslerror', b'')]
+        for stderr, reason, code in cases:
+            with self.subTest(stderr=stderr):
+                fixture = Fixture()
+                fixture.broken = {1: (1, stderr)}
+                self.assert_fails(fixture, f'{reason} command=query exit=1 code={code}')
 
     def test_answer_shape(self):
         good = table()
@@ -325,6 +356,14 @@ class LagLogTest(unittest.TestCase):
             for text in (output, error, *(files or {}).values()):
                 for name in (SUBSCRIPTION, CUSTOMER, WORKSPACE):
                     self.assertNotIn(name, text)
+        message = (f'AADSTS500011: The resource principal was not found in the tenant named {SUBSCRIPTION}. '
+                   f'Trace ID: {CUSTOMER} {WORKSPACE}').encode()
+        for number, name in ((0, 'workspace'), (1, 'query')):
+            with self.subTest(number=number):
+                fixture = Fixture()
+                fixture.broken = {number: (1, message)}
+                # `assert_fails` compares the whole output, so no ID or name can be in it and no folder exists.
+                self.assert_fails(fixture, f'query_failed command={name} exit=1 code=AADSTS500011')
 
 
 if __name__ == '__main__':

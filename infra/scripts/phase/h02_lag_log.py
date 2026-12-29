@@ -38,6 +38,23 @@ LATE_ROW_WAIT = timedelta(hours=2)
 COMMAND_SECONDS = 90
 ROW_LIMIT = 50000
 API = 'https://api.loganalytics.azure.com'
+# The token audience differs from the query host on purpose: docs/operations/h02-lag-log.md, "The query".
+AUDIENCE = 'https://api.loganalytics.io'
+# The codes a failed `az` command may name, in the order they are printed. Only these words leave the script,
+# never the command's own text.
+ERROR_CODES = (
+    # The `az` login wrapper, scripts/azure-cli-session/az.
+    'azure_cli_session_timeout', 'azure_cli_session_authentication_failed', 'azure_cli_session_assertion_expired',
+    'azure_cli_session_configuration_invalid', 'azure_cli_session_control_rejected',
+    # The token request.
+    'AADSTS500011', 'AADSTS500014', 'AADSTS50001', 'AADSTS50105', 'AADSTS65001', 'AADSTS700016', 'AADSTS7000112',
+    # The query service.
+    'InsufficientAccessError', 'UnauthorizedClient', 'AuthorizationFailedError', 'InvalidAuthenticationTokenAudience',
+    'InvalidAuthenticationToken', 'AuthenticationFailed', 'BadArgumentError', 'SyntaxError', 'PathNotFoundError',
+    # Azure Resource Manager.
+    'AuthorizationFailed', 'ResourceNotFound', 'ResourceGroupNotFound', 'SubscriptionNotFound',
+    # The network.
+    'NameResolutionError', 'NewConnectionError', 'ConnectTimeoutError', 'ReadTimeoutError', 'ProxyError', 'SSLError')
 
 GUID = r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 WORKSPACE_ID = (rf'/subscriptions/{GUID}/resourceGroups/[^/\s]+'
@@ -115,21 +132,34 @@ def workspace_resource_id(secret):
     return value
 
 
-def az(arguments, command):
-    """Run one `az` command and return its standard output."""
+def command_failure(reason, name, exit_value, stderr=b''):
+    """Return the failure of one `az` command, with the fields that say which command failed and how."""
+    text = stderr.decode('utf-8', 'replace')
+    # A code counts only as a whole word, so that a longer code is not read as a shorter one.
+    codes = [code for code in ERROR_CODES if re.search(rf'(?<!\w){code}(?!\w)', text)]
+    failure = Failure(reason)
+    failure.detail = f' command={name} exit={exit_value} code={",".join(codes) or "none"}'
+    return failure
+
+
+def az(arguments, command, name):
+    """Run one `az` command and return its standard output. `name` is what a failure line calls it."""
     try:
         result = command(arguments)
-    except (OSError, subprocess.TimeoutExpired):
-        raise Failure('query_failed')
+    except subprocess.TimeoutExpired:
+        raise command_failure('query_failed', name, 'time_limit')
+    except OSError:
+        raise command_failure('query_failed', name, 'not_started')
     if result.returncode:
         forbidden = any(code in result.stderr for code in (b'InsufficientAccessError', b'AuthorizationFailed'))
-        raise Failure('query_forbidden' if forbidden else 'query_failed')
+        raise command_failure('query_forbidden' if forbidden else 'query_failed', name, result.returncode,
+                              result.stderr)
     return result.stdout
 
 
 def run_query(resource_id, query, command):
     output = az(['az', 'monitor', 'log-analytics', 'workspace', 'show', '--ids', resource_id,
-                 '--query', 'customerId', '--output', 'tsv', '--only-show-errors'], command)
+                 '--query', 'customerId', '--output', 'tsv', '--only-show-errors'], command, 'workspace')
     customer = output.decode('utf-8', 'replace').strip()
     if not re.fullmatch(GUID, customer):
         raise Failure('workspace_id_invalid')
@@ -137,12 +167,12 @@ def run_query(resource_id, query, command):
         body = Path(folder) / 'query.json'
         body.write_text(json.dumps({'query': query}), encoding='utf-8')
         output = az(['az', 'rest', '--method', 'post', '--url', f'{API}/v1/workspaces/{customer}/query',
-                     '--resource', API, '--headers', 'Content-Type=application/json', '--body', f'@{body}',
-                     '--output', 'json', '--only-show-errors'], command)
+                     '--resource', AUDIENCE, '--headers', 'Content-Type=application/json', '--body', f'@{body}',
+                     '--output', 'json', '--only-show-errors'], command, 'query')
     try:
         return json.loads(output)
     except (ValueError, RecursionError):
-        raise Failure('query_failed')
+        raise command_failure('query_failed', 'query', 0)
 
 
 def table_rows(answer):
@@ -223,7 +253,8 @@ def main(argv=None, **dependencies):
     try:
         extract(arguments.out, arguments.source_run_id, **dependencies)
     except Failure as failure:
-        print(f'h02_lag_log_failed reason={failure.reason}', file=sys.stderr)
+        # Only a failed `az` command has a detail.
+        print(f'h02_lag_log_failed reason={failure.reason}{getattr(failure, "detail", "")}', file=sys.stderr)
         return 1
     return 0
 
