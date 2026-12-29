@@ -27,6 +27,8 @@
     <Content Include="../../scenarios/profiles/c07-consumer.yaml" Link="scenarios/profiles/c07-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/k03-consumer.yaml" Link="scenarios/profiles/k03-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../scenarios/profiles/c09-consumer.yaml" Link="scenarios/profiles/c09-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../scenarios/H02/scenario.yaml" Link="scenarios/H02/scenario.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../scenarios/profiles/h02-consumer.yaml" Link="scenarios/profiles/h02-consumer.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />

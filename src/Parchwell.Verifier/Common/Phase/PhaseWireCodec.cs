@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Parchwell.Verifier.Common.Consumer;
 using Parchwell.Verifier.Common.Contracts;
 using Parchwell.Scenarios;
 using Parchwell.Verifier.Common.Serialization;
@@ -347,7 +348,7 @@ internal static partial class PhaseWireCodec
     }
 
     private static bool MatchesPhaseConfiguration(string scenario, string phase, string configuration) =>
-        scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C09" or "C10" or "C14" or "C18" or "K02" or "K03" or "K04" && phase is "C0" or "C1" && configuration == phase ||
+        scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C09" or "C10" or "C14" or "C18" or "H02" or "K02" or "K03" or "K04" && ConsumerPlanValidation.HasConfiguration(scenario, phase) && configuration == phase ||
         ScenarioPhases.TryGetConfiguration(scenario, phase, out string? expectedConfiguration) && configuration == expectedConfiguration;
 
     private static DateTimeOffset ParseUtc(string value)

@@ -19,6 +19,7 @@ public sealed class ConsumerJudgeOptionsTests
             foreach (string scenario in new[] { "C01", "C02", "C03", "C07", "C09", "C10", "C14", "C18", "K02", "K03", "K04" })
                 foreach (string phase in new[] { "C0", "C1" })
                     cases.Add(scenario, phase);
+            cases.Add("H02", "C0");
             return cases;
         }
     }

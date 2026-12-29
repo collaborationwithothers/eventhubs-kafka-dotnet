@@ -7,7 +7,7 @@ using Parchwell.Verifier.Common.Scenario;
 namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
-/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06, C07, C04, C09, C14, K02, K03 or K04 from the packaged scenario files: the effective settings each member must have
+/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06, C07, C04, C09, C14, K02, K03, K04 or H02 from the packaged scenario files: the effective settings each member must have
 /// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline, except in C02 and C07, whose
 /// definitions state that every member runs the configuration's replacements (ADR-022 Amendment 2, "Group settings"), so their witnesses expect the subject's settings. C10 and C01 add the subject's kill count; C18 and C09 add the subject's shutdown mode. C09's definition also states that every member runs the configuration's replacements.
 /// C06 adds the shutdown mode, its two subject instances and its member window, and holds every member to its <c>debug</c> contexts and, in C1, to its static <c>group.instance.id</c>.
@@ -25,7 +25,7 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
     public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? plan)
     {
         plan = null;
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C07" or "C04" or "C09" or "C14" or "K02" or "K03" or "K04") || configurationId is not ("C0" or "C1")) return false;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C07" or "C04" or "C09" or "C14" or "K02" or "K03" or "K04" or "H02") || !ConsumerPlanValidation.HasConfiguration(scenarioId, configurationId)) return false;
         try
         {
             var loader = new ScenarioLoader(new FileSystemScenarioSource(root), Options.Create(loadOptions));
@@ -70,6 +70,8 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
                 ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness, null, null, stop.ShutdownMode,
                     instances, membership?.SubjectInstanceId, membership?.WitnessInstanceId, debug, instances == 2 ? processing.WindowMs : null, null,
                     ConsumerPlanValidation.IsOverlapScenario(scenarioId, configurationId) ? options.ConsumerOverlapConfirmed : null, ConsumerPlanValidation.IsOverlapScenario(scenarioId, configurationId) ? OverlapStarted(options) : null)
+                : scenarioId == "H02"
+                ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness)
                 : processing.KillCounts.TryGetValue(configurationId, out int killCount)
                 ? new ConsumerVerificationPlan(killCount, processing.CompletionDeadlineMs, subject, witness, null, null)
                 : new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness,

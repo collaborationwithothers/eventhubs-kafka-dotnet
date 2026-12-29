@@ -45,6 +45,19 @@ public sealed class ConsumerJudgementTests
         if (offset == 109) Reasons(result, "consumer_commit_frontier_short"); else Complete(result);
     }
 
+    // h02-run W4 (plan 3B.2): a plan with no slow message, kill count or stop gives a block with no membership, reassignment or scenario key.
+    [Fact]
+    public void Given_AnH02RepeatWithTwoCompletedMembers_When_Judged_Then_TheBlockHasCountsAndNoScenarioKey()
+    {
+        ConsumerJudgementRequest request = F.Create() with { ScenarioId = "H02", ConfigurationId = "C0", Phase = "C0" };
+        foreach (string role in MemberRoles)
+            request = F.SetMember(request, role, member => member with { Registration = member.Registration! with { ScenarioId = "H02", ConfigurationId = "C0", Phase = "C0" } });
+        ConsumerJudgementResult result = ConsumerJudgement.Evaluate(request, F.Read());
+        Complete(result);
+        Assert.Equal(["schema_version", "status", "reasons", "group_id", "kill_count", "members", "offset_read", "partitions", "diagnostics", "counts"],
+            result.Consumer.EnumerateObject().Select(property => property.Name).ToArray());
+    }
+
     [Fact]
     public void Given_EqualCommitEntries_D3_When_Judged_Then_NoMemberTieBreakIsNeeded() => Complete(ConsumerJudgement.Evaluate(F.Create(), F.Read()));
 

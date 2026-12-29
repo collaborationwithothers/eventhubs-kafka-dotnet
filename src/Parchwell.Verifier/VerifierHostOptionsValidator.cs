@@ -56,7 +56,7 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequireText(options.ScenarioId, "Verifier:ScenarioId", errors);
         if (mode is VerifierMode.ConsumerVerify or VerifierMode.StartLine or VerifierMode.Verify or VerifierMode.Judge or VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && !(mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge && ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) && !ScenarioPhases.IsExecutableScenario(options.ScenarioId))
             errors.Add("Verifier:ScenarioId must be A01 or B04 for C5 modes.");
-        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, K02, K03 or K04.");
+        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, H02, K02, K03 or K04.");
         if (stopVerify) ValidateSubjectProcessEnd(options, errors);
         if (overlapVerify) ValidateOverlap(options, errors);
         if (memoryVerify)
@@ -416,7 +416,7 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         if (!Common.Phase.PhaseIdentity.IsPhase(options.Phase)) errors.Add("Verifier:Phase must be exactly probe, C0, C1, or C3.");
         RequireText(options.ConfigurationId, "Verifier:ConfigurationId", errors);
         if (ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId) && mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge
-            ? options.Phase is not ("C0" or "C1") || options.ConfigurationId != options.Phase
+            ? !ConsumerPlanValidation.HasConfiguration(options.ScenarioId, options.Phase) || options.ConfigurationId != options.Phase
             : !ScenarioPhases.TryGetConfiguration(options.ScenarioId, options.Phase, out string? expected) || options.ConfigurationId != expected)
             errors.Add("Verifier:ConfigurationId does not match Verifier:Phase.");
         RequireText(options.VerifierCommit, "Verifier:VerifierCommit", errors);

@@ -194,6 +194,26 @@ public sealed class HostOptionsTests
         Assert.True(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify")).Succeeded);
 
     [Theory]
+    [InlineData("consumer-verify", "C0", true)]
+    [InlineData("consumer-verify", "C1", false)]
+    [InlineData("start-line", "C0", true)]
+    [InlineData("start-line", "C1", false)]
+    [InlineData("judge", "C0", true)]
+    [InlineData("judge", "C1", false)]
+    public void Given_H02InAConsumerMode_When_Validated_Then_OnlyC0MatchesThePhase(string mode, string configuration, bool valid)
+    {
+        VerifierHostOptions options = StopOptions(mode, "H02", null, null);
+        options.Phase = configuration; options.ConfigurationId = configuration;
+        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify"; options.ExpectedInstanceId = $"run-1-{configuration.ToLowerInvariant()}-r1-loadgen";
+        options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
+        options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        // StopOptions carries consumer-verify's options, so the other two modes are judged by this one failure alone.
+        Assert.Equal(!valid, (result.Failures ?? []).Contains("Verifier:ConfigurationId does not match Verifier:Phase."));
+        if (mode == "consumer-verify") Assert.True(result.Succeeded == valid, string.Join(" | ", result.Failures ?? []));
+    }
+
+    [Theory]
     [InlineData("C0", true)]
     [InlineData("C1", true)]
     [InlineData("C2", false)]
@@ -440,7 +460,7 @@ public sealed class HostOptionsTests
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, K02, K03 or K04.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, H02, K02, K03 or K04.", StringComparison.Ordinal));
     }
 
     [Theory]

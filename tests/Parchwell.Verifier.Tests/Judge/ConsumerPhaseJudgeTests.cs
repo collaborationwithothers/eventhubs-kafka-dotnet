@@ -1672,6 +1672,42 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // h02-run W4 (plan 3B.2): an H02 block has counts and no scenario key, and the judge accepts it without a change to its rules.
+    private static async Task<(int Exit, JsonNode Candidate)> JudgeH02(Action<JsonObject>? change = null)
+    {
+        Stores stores = await BuildAsync("H02", "C0", addConsumer: false, sourceId: "H02");
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, "C0", repeat, result =>
+            {
+                JsonObject block = DefaultBlockWithoutMembership(repeat, "C0");
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            });
+        (int exit, byte[] bytes) = await JudgeAsync(stores, "H02", "C0");
+        return (exit, Parse(bytes));
+    }
+
+    [Fact]
+    public async Task Given_ValidH02Blocks_When_Judged_Then_J3PassesAndTheBlockHasNoScenarioKey()
+    {
+        (int exit, JsonNode candidate) = await JudgeH02();
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(candidate, 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+    }
+
+    [Theory]
+    [InlineData("membership")]
+    [InlineData("reassignment")]
+    [InlineData("k04")]
+    public async Task Given_AnH02BlockWithAScenarioKey_When_Judged_Then_J3FailsForThatSlot(string key)
+    {
+        (_, JsonNode candidate) = await JudgeH02(block => block[key] = key == "reassignment" ? Reassignment(4500000, null) : new JsonObject());
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     // k04-run V4 (plan 3C.4): the one key of K04, after every other key and in the projection.
     private const string K04MemberObject = """{"resolv_ndots":5,"resolv_search_count":4,"resolv_nameserver_count":1,"pauses":{"started":5,"ended":5},"consumer_errors":{"rows":0,"fatal_rows":0,"codes":[]},"connections":{"reports":32,"final_report":true,"handles":17,"connects":57,"reconnects":40},"dns":{"resolutions":58,"event_hubs":580,"absolute_a":58,"absolute_aaaa":58,"search_a":232,"search_aaaa":232,"other":9,"unparsed":0,"distinct_search_names":4,"rows":[{"class":"absolute","type":"A","rcode":"NOERROR","count":58},{"class":"absolute","type":"AAAA","rcode":"NOERROR","count":58},{"class":"other","type":"A","rcode":"NOERROR","count":9},{"class":"search","type":"A","rcode":"NXDOMAIN","count":232},{"class":"search","type":"AAAA","rcode":"NXDOMAIN","count":232}]}}""";
 

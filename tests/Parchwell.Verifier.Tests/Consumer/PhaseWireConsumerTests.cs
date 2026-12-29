@@ -103,6 +103,7 @@ public sealed class PhaseWireConsumerTests
     [InlineData("K03", "C1")]
     [InlineData("K04", "C0")]
     [InlineData("K04", "C1")]
+    [InlineData("H02", "C0")]
     public void Given_ConsumerJudgeReceipt_W1_When_WrittenAndRead_Then_RoundTripsEqual(string scenario, string phase)
     {
         WorkerReceipt value = Receipt(scenario, phase, phase, "judge");
@@ -113,6 +114,7 @@ public sealed class PhaseWireConsumerTests
     [InlineData("C03", "C0", "C1")]
     [InlineData("C03", "C3", "C3")]
     [InlineData("C05", "C0", "C0")]
+    [InlineData("H02", "C1", "C1")]
     public void Given_JudgeReceiptWithAMismatchedConsumerPair_When_Written_Then_Rejects(string scenario, string phase, string configuration)
     {
         WorkerReceipt value = Receipt(scenario, phase, configuration, "judge");
