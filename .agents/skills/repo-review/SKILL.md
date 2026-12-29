@@ -16,6 +16,14 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 3. Check the applicable review scope against every rule in those documents. Read the source behind any factual claim (version-pinned where the repository pins one); judge from the source, never from memory.
 4. Compare the changes in scope with the originating specification or selected current approved plan revision and recognized later decisions supplied in the task. Read the sources; use docs/agents/factory.md "Item lifecycle" step 3 for authority recognition. For directly authorized governance work without an approved item plan, use the supplied task brief, issue and authorization without inventing plan approval. Identify missing, partial or incorrect requirements and scope creep with source evidence. Check changed and affected verifier predicates against the approved plan test map, actual tests and docs/engineering/dotnet.md "Testing".
 5. Check the applicable scope against itself and the rest of the repository: a change in one place that contradicts a rule, ADR, count or cross-reference elsewhere is a finding.
+
+   Then check the tests, in every language. List each behaviour that the diff adds, changes or extends to a new case: each branch, error path, rejection, limit, ordering and output. For each one, in turn:
+
+   1. Name one small break of the code that a reachable input would expose.
+   2. Find the assertion that would fail. Read the test's inputs and assertions, not its name. An expected value taken from the code under test proves nothing.
+   3. If none would fail, record a gap: the break, the input and the nearest test.
+
+   Report a gap when docs/engineering/dotnet.md "Testing", docs/agents/pull-requests.md "Rules" or the approved plan requires that test. Report any other gap only if it meets the P2 reporting bar. "Report" below sets severity. This check is done when every listed behaviour has a failing assertion or a gap. Report how many behaviours and gaps you listed.
 6. Report after completing the applicable scope. Apply every rule from step 2 to every file in that scope and report the specification comparison result. Use docs/agents/pull-requests.md rule 8 for unsafe focus or exhausted budget.
 
 ## Rubric
