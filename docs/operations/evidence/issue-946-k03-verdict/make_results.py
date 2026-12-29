@@ -19,7 +19,8 @@ Every measured number in the files is computed here from the pinned inputs and t
 Typed values are not guarded by --check: the job windows, the cited line numbers of the sources, the mutation relevance
 result, the `prove` result, and two values that the control session derived from objects Hari downloaded from the
 Azure archive: the partition rows, and the 40 messages between the window start and the witness's first message on
-partition 12. Each was read by hand and is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and
+partition 12. Each was read by hand and is recorded in receipt.md. The counts of skipped messages in the sentence about
+the commit rows (113, and 39, 36 and 38) are also typed, from the issue 977 analysis (issue 989). A failure prints `FAIL <check>: <reason>` and
 exits 1. The generator reads no network and holds no secret.
 """
 
@@ -717,7 +718,7 @@ The run's public artifacts hold only the counts. Hari downloaded the consumer re
 
 [Control action 7954863737]({PARTITIONS_URL}) also shows where the gap lies. In each of the three repeats the witness started partition 12 at 40 messages past the start of the repeat's window, and every message between the subject's last processed one and that point was never processed.
 
-Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186 at `{HEAD}`). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. This run does not record the reset, and the control session has not analysed the commit rows, so another cause is not excluded.
+Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186 at `{HEAD}`). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. The commit rows support it: for all 113 skipped messages (39, 36 and 38 in C1 repeats 1 to 3), no member's commit row held an offset of 0 or more on partition 12 before the witness took it over (measured: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545), reproduced by the [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046)). They exclude one other cause, that the killed member committed messages it had fetched but not processed (inferred: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)): the worker stores an offset only after it writes the processed row (cited: [`src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs` lines 424 to 429](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/98de1552251e51ebf25544ce02df58135b6c0de8/src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs#L424-L429)), and no commit row goes past the last message its member had processed (measured: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)). This run records neither the reply to the witness's request for the committed offset, because the consumer container logs are empty files (see "Run validity and evidence"), nor the reset. So the cause stays inferred.
 
 ## Producer side, run timestamps and broker connections
 
@@ -784,6 +785,7 @@ Mutation testing changes the verifier's code on purpose and checks that its test
 - The partition rows, [control action 7954863737]({PARTITIONS_URL}), under [approval 7954637933]({APPROVAL_URL}).
 - .NET, [GCMemoryInfo.TotalAvailableMemoryBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalavailablememorybytes) (page text, read 2026-12-22).
 - The sources of "What Kubernetes, the Linux kernel, .NET and librdkafka say", at the versions and lines given there.
+- Evidence on the skipped messages, added after publication under [issue 989](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/989): the issue 977 [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545) and [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7966591046).
 """
 
 
