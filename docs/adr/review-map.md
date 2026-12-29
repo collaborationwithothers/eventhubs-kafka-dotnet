@@ -20,7 +20,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 |---|---|---|---|
 | 001 | `a12389fe961010e0ea4dcff4e802235725da8c35` | | Key by document (`tenantId-documentId`) |
 | 002 | `f1409bb348b59414cbc6bf77989fb9a19179b558` | | Partition count on `document-state` is fixed at creation |
-| 003 | `134baa1d635e356e4eab8d181e981c78b8d00f3b` | | Local authentication disabled on the namespace. One user-assigned identity per workload |
+| 003 | `a3dc4b802611297f3cefbc0b106939065133a107` | | Local authentication disabled on the namespace. One user-assigned identity per workload |
 | 004 | `b78603d48f50f3a6a447e937ada194bb829f5ee4` | | All clients, including the test runner, must be inside the VNet or peered. |
 | 005 | `8eb1b6b46a118c1ebde584d5525dadf39a6de45e` | | Exactly-once claims are explicitly not made. |
 | 006 | `be5a79e1929b7fe5daaf5ac6b0c25c0f9de4e66b` | | Blob access is Entra-only with shared key disabled, over private endpoint. |
