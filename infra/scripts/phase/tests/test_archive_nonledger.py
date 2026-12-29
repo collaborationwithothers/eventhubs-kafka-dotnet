@@ -105,6 +105,11 @@ class InventoryTests(unittest.TestCase):
             self.phase.update(items=['A05', 'D01'], probe_v2_selection='A05,D01')
             with self.assertRaisesRegex(ValueError, 'selection'):
                 self.call([])
+            for flag in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
+                self.phase.update(items=['A05'], probe_v2_selection='A05', **{flag: True})
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'selection'):
+                    self.call([])
+                del self.phase[flag]
 
     def test_ledger_batch_producer_and_verify_capture(self):
         self.phase.update(run_id='ledger-1-1',scenario='ledger-batch',items=['B06','B07'])

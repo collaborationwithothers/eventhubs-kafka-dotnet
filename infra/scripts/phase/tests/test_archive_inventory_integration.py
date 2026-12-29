@@ -28,7 +28,7 @@ def sha(data):
 BODY = b'BODY_SENTINEL_494'
 
 
-def candidate_fixture(run, config):
+def candidate_fixture(run, config, item='F06'):
     """Shape of ProbeV2Candidate and its nested writer DTOs."""
     repeats = []
     for n, body in enumerate((BODY, None, b'', BODY, None), 1):
@@ -47,7 +47,7 @@ def candidate_fixture(run, config):
                                           'source_commit':'a'*40, 'job_name':run+'-seed', 'pod_uid':'uid', 'raw_sha256':'d'*64},
                         'control_references':[], 'clients':[]})
     return {'schema_version':2, 'mode':'single-action-v2', 'synthetic':True, 'run_id':run,
-            'scenario_id':'F06', 'configuration_id':config, 'source_commit':'a'*40,
+            'scenario_id':item, 'configuration_id':config, 'source_commit':'a'*40,
             'managed_version':'2.16.0', 'native_version':'2.16.0',
             'image_digests':{'loadgen':'sha256:'+'b'*64, 'verifier':'sha256:'+'b'*64},
             'status':'complete_valid', 'repeats':repeats, 'deterministic':True, 'outcome_class':None,
@@ -137,7 +137,7 @@ class Harness:
             selected = self.phase['phase']
             scenario = item or self.phase['scenario']
             configuration = config or self.phase['configuration']
-            if self.phase['scenario'] in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'):
+            if self.phase['scenario'] in ('probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'):
                 selected = configuration
             if self.phase['scenario'] == 'ledger-batch' and item:
                 run += '-' + item.lower()
@@ -220,11 +220,11 @@ def publish_legacy(h, container, prefix, item, config, job, pod, idle=False):
         h.cli.put(container, prefix+name, data)
 
 
-def publish_v2_actor(h, job, pod, config, stage, native_report=None):
-    role = 'loadgen' if stage == 'seed' else 'probe' if config == 'C6' else 'enrichment-consumer'
+def publish_v2_actor(h, job, pod, config, stage, native_report=None, item='F06'):
+    role = 'loadgen' if stage == 'seed' or item == 'A05' else 'probe' if config == 'C6' else 'enrichment-consumer'
     h.status['modes'][-1]['role'] = role
     identity = {'schema_version':2, 'mode':'single-action-v2', 'synthetic':True, 'run_id':h.phase['run_id'],
-                'scenario_id':'F06', 'configuration_id':config, 'stage':stage, 'source_commit':'a'*40,
+                'scenario_id':item, 'configuration_id':config, 'stage':stage, 'source_commit':'a'*40,
                 'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'service_account':role}
     repeats = [{'repeat':n, 'admission':'not_applicable_no_delivery', 'client_id':None, 'action':'assign_consume',
                 'terminal':False, 'elapsed_ms':0, 'terminal_unix_ms':None, 'settings':{}, 'omitted_keys':[],
@@ -656,6 +656,37 @@ class InventoryIntegrationTests(unittest.TestCase):
                     [{'mode':'single-action-v2', 'state':'started', 'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'item':item}],
                     root, root)
                 self.assertEqual((int(accepted), int(not accepted)), (len(collector.accepted), len(collector.unavailable)))
+
+    def test_probe_batch_3_archive_run_takes_the_v2_route(self):
+        real = importlib.util.spec_from_file_location
+        def with_rows(name, path):
+            spec = real(name, path)
+            if name == 'parchwell_archive_nonledger':
+                load = spec.loader.exec_module
+                def load_with_rows(module):
+                    load(module)
+                    module.V3['A05'] = {'C0': ('action', 'judge')}
+                spec.loader.exec_module = load_with_rows
+            return spec
+        h = self.harness('probe-batch-3', 'single-action', 'probe-42-1', 'smoke', items=['A05'], probe_v2_selection='A05')
+        job = 'probe-42-1-a05-c0-action'
+        pod = h.job('single-action-v2', job, 'A05', 'C0', stage='action')
+        publish_v2_actor(h, job, pod, 'C0', 'action', item='A05')
+        judge = 'probe-42-1-a05-c0-judge'
+        judge_pod = h.job('single-action-v2-judge', judge, 'A05', 'C0', stage='judge')
+        prefix = 'probe-42-1/single-action-v2/A05/C0/'
+        body = encoded(candidate_fixture('probe-42-1', 'C0', item='A05'))
+        h.cli.put('verifier', prefix + 'candidate.json', body)
+        h.cli.put('verifier', prefix + 'judge-completion.json', {'schema_version':2, 'mode':'single-action-v2-judge', 'run_id':'probe-42-1',
+            'scenario_id':'A05', 'configuration_id':'C0', 'source_commit':'a'*40, 'job_name':judge, 'pod_name':judge_pod,
+            'pod_uid':'uid', 'candidate_name':prefix + 'candidate.json', 'candidate_sha256':sha(body),
+            'handler_exit_code':0, 'cleanup_completed':True})
+        with patch.object(a.importlib.util, 'spec_from_file_location', with_rows), patch.dict(a.BATCH_3, {'A05': ('C0',)}):
+            code, manifest, receipt = h.run()
+        self.assertEqual((0, True, []), (code, receipt['archive_complete'], manifest['gaps']))
+        names = {entry['source']['name'] for entry in manifest['objects']}
+        self.assertIn(f'probe-v2/raw/{job}/{pod}.containers.loadgen.log', names)
+        self.assertIn(f'probe-42-1/C0/{job}/uid/native-monitoring/index.json', names)
 
     def test_v2_required_stdout_and_collection_fail_closed(self):
         for fault in ('missing_log', 'truncated_log', 'truncated_tail', 'body_line', 'credential_line', 'invalid_utf8', 'missing_collection', 'failed_collection'):

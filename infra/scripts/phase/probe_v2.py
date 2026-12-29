@@ -12,6 +12,8 @@ import time
 # Each V2 batch's items, and each item's configurations in run order. A batch 2 configuration's stages
 # follow from its item and number (see stages). A batch 3 configuration carries its own
 # (stage, account, seconds) rows. Issues 1103 and 1104 add them; until then batch 3 is refused.
+# Rows are not enough for run_kind batch: each item also needs assessment labels (assessment_shape),
+# because the final configuration counts as evidence only with a verdict.
 BATCHES = {
     "probe-batch-2": {"B08": dict.fromkeys(("C0", "C1")), "E01": dict.fromkeys(("C0", "C1")),
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},

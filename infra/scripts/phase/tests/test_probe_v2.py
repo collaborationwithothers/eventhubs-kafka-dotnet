@@ -1280,11 +1280,27 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertIs(accepted, self.subject.capture_shape(document(count, item), item))
         # A capture that names A05 does not move the limit of a frozen B08 record.
         self.assertFalse(self.subject.capture_shape(document(9, 'A05'), 'B08'))
-        record = self.record()
-        log, raw_registration, _ = self.evidence(record)
-        log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n' + v2.CAPTURE_MARKER
-                        + json.dumps(dict(document(9, 'B08'))).encode() + b'\n')
-        self.assertFalse(self.subject.transfer(record))
+        # The transfer takes the item from the frozen job record. kubectl is faked, so only the capture decides.
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05')), patch.object(self.p, 'run', return_value=0):
+            for item, count, accepted in (('B08', 8, True), ('B08', 9, False), ('A05', 32, True), ('A05', 33, False)):
+                with self.subTest(transferred=item, count=count):
+                    record = self.record(item=item)
+                    log, raw_registration, _ = self.evidence(record)
+                    log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n' + v2.CAPTURE_MARKER
+                                    + json.dumps(document(count, item)).encode() + b'\n')
+                    for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
+                        manifest.unlink()
+                    self.assertIs(accepted, self.subject.transfer(record))
+
+    def test_probe_batch_3_frozen_selection_is_checked_again(self):
+        frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'D01')):
+            self.assertEqual(('smoke', (('A05', 'C0'), ('A05', 'C1'))), self.subject.selection(frozen))
+            for change in ({'run_kind': 'unknown'}, {'capture_authentication_metadata': True}, {'test_handler_refresh_path': True},
+                           {'test_native_authentication': True}, {'items': ['A05', 'D01'], 'probe_v2_selection': 'A05,D01'},
+                           {'items': ['D01']}, {'items': ['A06'], 'probe_v2_selection': 'A06'}):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
+                    self.subject.selection({**frozen, **change})
 
     def test_access_gap_or_mismatch_blocks_every_f06_client_but_keeps_judges(self):
         self.batch_phase(('F06',))

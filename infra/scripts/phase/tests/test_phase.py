@@ -2347,6 +2347,19 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                         self.assertEqual(2, phase.main(['validate-batch']))
                     self.assertEqual('unsupported probe batch selection', error.getvalue().strip())
 
+    def test_probe_batch_3_preparation_refuses_bad_run_kind_and_mismatched_metadata(self):
+        environment = {'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'A05'}
+        metadata = {'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05', 'capture_authentication_metadata': False,
+                    'test_handler_refresh_path': False, 'test_native_authentication': False}
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], batch_3_rows('A05')), patch.dict(os.environ, environment):
+            with patch.dict(os.environ, PARCHWELL_RUN_KIND='unknown'), self.assertRaisesRegex(phase.Failure, 'unsupported probe batch selection'):
+                phase.batch_items()
+            for change in ({'items': ['A06']}, {'probe_v2_selection': 'A06'}, {'capture_authentication_metadata': True},
+                           {'test_handler_refresh_path': True}, {'test_native_authentication': True}):
+                with self.subTest(change=change), self.assertRaisesRegex(phase.Failure, 'unsupported probe batch selection'):
+                    phase.Phase().prepare_shared('probe-batch-3', 'single-action', None, 'probe', **{**metadata, **change})
+            self.assertEqual([], list(self.root.glob('parchwell-*')))
+
     def test_probe_batch_3_refuses_other_selections(self):
         with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], batch_3_rows('A05', 'A06', 'D01', 'D03')):
             rejected = [(items, {}) for items in ('all', '', 'A06,A05', 'A05,D01', 'a05', 'B08', 'A05,A05')]
