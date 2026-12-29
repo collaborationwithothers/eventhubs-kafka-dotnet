@@ -2761,6 +2761,9 @@ class FactoryBaselineTests(unittest.TestCase):
                 self.decision_comment(1, "## work contract-grade plan\n\nNo label."),
                 self.decision_comment(2, "## Plan check\n\nBlocking findings: 4"),
                 checker,
+                # Readable records after unreadable ones leave the parts unread.
+                self.decision_comment(5, "## more contract-grade plan\n\nRevision: 2"),
+                self.decision_comment(6, "## Plan check\n\nBlocking findings: none"),
             ],
         )
         self.rows_issue(
@@ -2768,7 +2771,22 @@ class FactoryBaselineTests(unittest.TestCase):
             12,
             comments=[self.decision_comment(4, "## work contract-grade plan\n\nRevision: 2"), checker],
         )
+        self.rows_pr(routes, 3, issue=14)
+        outsider = {"user": UNTRUSTED_USER, "association": "NONE"}
+        self.rows_issue(
+            routes,
+            14,
+            comments=[
+                self.decision_comment(7, "## work contract-grade plan\n\nRevision: 2"),
+                self.decision_comment(8, "## more contract-grade plan\n\nRevision: 3"),
+                self.decision_comment(9, "## Plan check\n\nBlocking findings:\n\n1. A defect.", **outsider),
+                self.decision_comment(10, "## fake contract-grade plan\n\nRevision: 9", **outsider),
+            ],
+        )
         rows = self.rows_by_key(self.run_rows(routes))
+        summed = rows[("item", 14)]["loops"]
+        self.assertEqual(summed["parts"]["plan_revisions_after_first"], 3)
+        self.assertEqual(summed["parts"]["blocking_plan_checks"], 0)
         unreadable = rows[("item", 10)]["loops"]
         self.assertIsNone(unreadable["parts"]["plan_revisions_after_first"])
         self.assertIsNone(unreadable["parts"]["blocking_plan_checks"])
