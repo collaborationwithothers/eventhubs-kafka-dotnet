@@ -30,7 +30,7 @@ Supply values through the protected deployment environment. The following table 
 | Ephemeral | `TF_VAR_scenario_id` | Fixed A01 scenario; default `A01` |
 | Ephemeral | `TF_VAR_run_id` | Scenario phase run identifier |
 | Ephemeral | `TF_VAR_expires_at` | UTC expiry used by the later sweeper |
-| Ephemeral | `TF_VAR_eventhubs_legacy_log_format_enabled` | Send the Event Hubs logs in the `AzureDiagnostics` format; default `false`; set only by the [C09 commit smoke](c09-commit-smoke.md) workflow |
+| Ephemeral | `TF_VAR_eventhubs_legacy_log_format_enabled` | Send the Event Hubs logs in the `AzureDiagnostics` format; default `false`; only a workflow that an approved plan names may set it, and no workflow sets it now |
 
 Authentication uses standard `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID` and, for the protected workflow, `ARM_USE_OIDC`. These are variable names only. Agent sessions hold no Azure credentials under [AGENTS.md](../../AGENTS.md#governance-approved-by-hari-agents-may-propose-changes-in-a-pull-request-which-only-hari-merges).
 

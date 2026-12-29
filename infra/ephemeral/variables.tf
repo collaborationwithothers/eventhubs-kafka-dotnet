@@ -90,5 +90,5 @@ variable "k03_producer_topic_enabled" {
 variable "eventhubs_legacy_log_format_enabled" {
   type        = bool
   default     = false
-  description = "Send the Event Hubs logs in the older AzureDiagnostics format instead of the resource-specific tables. Only the C09 commit smoke sets it."
+  description = "Send the Event Hubs logs in the older AzureDiagnostics format instead of the resource-specific tables. Only a workflow that an approved plan names may set it."
 }

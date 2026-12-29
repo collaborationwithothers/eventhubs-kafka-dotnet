@@ -21,7 +21,10 @@ storage check, confirmed after it and turned off after the repeat. The members r
 broker, so their pauses, idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS
 query line is synthetic.
 
-C09 (plan c09-commit-smoke 3B.6) runs no repeat: it runs the offset commit smoke's two trials of C1 against the local broker.
+C09 (plan c09-run 3D.1) runs repeat 1 of C0 and of C1 with the emulated stop that C02 uses. A configuration that both verifier statuses
+accept is counted only when the verdict's block and the members' logs also show what the scored run depends on: in C0 a commit of the subject
+after the stop and in C1 none, in C1 a rate above the limit, a throttle time that is not `unavailable` and commits on both target partitions,
+and in both an OffsetCommit version for each member. It shows no Event Hubs limit.
 """
 import importlib.util
 import json
@@ -58,9 +61,8 @@ DNS_PAUSES = 5  # the subject's declared idle pauses, each of which gives at lea
 PRODUCER_SCENARIO = "K03-producer"
 PRODUCER_TOPIC = "k03-producer"
 HEAP_SCENARIO = "K03-heap-limit"
-# C09 rehearses its offset commit smoke until the C09 run plan gives it a scenario rehearsal (plan c09-commit-smoke 3B.6).
-COMMIT_SCENARIO = "C09"
-COMMIT_PARTITIONS = [0, 16]  # scenarios/profiles/c09-consumer.yaml target_partitions, one for each member
+COMMIT_SCENARIO = "C09"  # its configurations have further conditions for `counted` (plan c09-run 3D.1)
+COMMIT_PARTITIONS = {0, 16}  # scenarios/profiles/c09-consumer.yaml target_partitions, one for each member
 # The scenarios whose subject Job is the two-container producer subject, with a paused broker for the NetworkPolicy.
 PRODUCER_SCENARIOS = (PRODUCER_SCENARIO, HEAP_SCENARIO)
 HEAP_VARIABLE = "DOTNET_GCHeapHardLimitPercent"
@@ -1010,9 +1012,7 @@ class Rehearsal:
         return 0 if self.report["result"] == "pass" else EXIT_DURING
 
     def phases(self, selected):
-        """The scenario's phases in the order of SCENARIOS in phase.py. C09 runs C1 only, because it still rehearses the commit smoke."""
-        if selected == COMMIT_SCENARIO:  # until the C09 scenario rehearsal replaces the smoke (plan c09-run 3B.4)
-            return ["C1"]
+        """The scenario's phases in the order of SCENARIOS in phase.py."""
         return list(self.scenarios[selected])
 
     @staticmethod
@@ -1043,8 +1043,6 @@ class Rehearsal:
                 return self.entry(phase_name, "not_run")
             if selected in PRODUCER_SCENARIOS:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
-            if selected == COMMIT_SCENARIO:
-                return self.rehearse_commit_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1188,43 +1186,6 @@ class Rehearsal:
             reasons.append(f"ending_{first.get('ending')}")
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
-    def rehearse_commit_smoke(self, selected, phase_name, directory, run_id, emulator):
-        """Run the C09 smoke's `run` and `collect` against the emulator (plan c09-commit-smoke 3B.6). It shows no Event Hubs limit."""
-        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
-        source = Path(__file__).with_name("c09_commit_smoke.py")
-        spec = importlib.util.spec_from_file_location("parchwell_c09_commit_smoke", source)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
-        ran = collected = None
-        try:
-            ran = smoke.run()
-            collected = smoke.collect()
-        except Aborted:
-            pass  # the emulator met an argv it does not handle; the failure is recorded below
-        if emulator.unsupported:
-            self.failure = "rehearsal_command_unsupported"
-        evidence = directory / "artifacts" / "c09-commit-smoke" / "c09-commit-smoke.json"
-        if collected != 0 or not evidence.is_file():
-            return self.entry(phase_name, "not_counted", reasons=["evidence_missing"])
-        document = json.loads(evidence.read_text(encoding="utf-8"))
-        reasons = [] if ran == 0 else ["run_failed"]
-        if document["gate"] != "open":
-            reasons.append("gate_shut")
-        for trial in document["trials"]:
-            members = [member for member in trial["members"].values() if member is not None]
-            prefix = f"trial_{trial['trial']}_"
-            if trial["throttle_time_ms"] == "unavailable":
-                reasons.append(prefix + "throttle_time_unavailable")
-            if len(members) != 2 or any(member["offset_commit_version"] is None for member in members):
-                reasons.append(prefix + "offset_commit_version_missing")
-            found = sorted([entry["partition"] for entry in member["partitions"]] for member in members)
-            if found != [[partition] for partition in COMMIT_PARTITIONS]:
-                reasons.append(prefix + "commit_partitions")
-            print(f"rehearsal {selected} trial={trial['trial']} outcome={trial['outcome']} rate_state={trial['rate_state']} "
-                  f"demand_uninterrupted={trial['demand_uninterrupted']} throttle_time_ms={trial['throttle_time_ms']}", flush=True)
-        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
-
     def repeat(self, selected, phase_name, directory, run_id, emulator):
         phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
         repeats = phase.consumer_repeats()
@@ -1254,7 +1215,43 @@ class Rehearsal:
                 found.append("query_logging_not_off")
             if found:
                 entry.update(outcome="not_counted", reasons=(entry["reasons"] or []) + found)
+        if selected == COMMIT_SCENARIO and entry["outcome"] == "counted":
+            found = self.commit_reasons(phase, phase_name, directory, run_id)
+            if found:
+                entry.update(outcome="not_counted", reasons=(entry["reasons"] or []) + found)
         return entry
+
+    def commit_reasons(self, phase, phase_name, directory, run_id):
+        """Why a C09 configuration with complete_valid statuses is still not counted (plan c09-run 3D.1)."""
+        result_path = directory / "store" / "verifier" / run_id / phase_name.upper() / "r1" / "result.json"
+        consumer = json.loads(result_path.read_text(encoding="utf-8"))["consumer"]
+        after = consumer["subject_commit_entries_after_stop"]
+        reasons = []
+        if phase_name == "C0" and after < 1:
+            reasons.append("no_commit_after_stop")
+        if phase_name == "C1":
+            if after != 0:
+                reasons.append("commit_after_stop")
+            block = consumer["c09"]
+            rate, throttle = block["rate"]["state"], block["client"]["throttle_time"]["state"]
+            members = block["members"]
+            committed = {entry["partition"] for member in members.values() for entry in member["partitions"]}
+            if rate != "above_limit":
+                reasons.append("rate_not_above_limit")
+            if throttle == "unavailable":
+                reasons.append("throttle_time_unavailable")
+            if not COMMIT_PARTITIONS <= committed or len(members["subject"]["partitions"]) != 1:
+                reasons.append("commit_partitions")
+            print(f"rehearsal {COMMIT_SCENARIO} configuration={phase_name} rate_state={rate} throttle_time={throttle}", flush=True)
+        source = Path(__file__).with_name("commit_version.py")
+        spec = importlib.util.spec_from_file_location("parchwell_commit_version", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        versions = module.versions(directory / "artifacts")
+        document = phase.read("phase.json")
+        if any(versions.get(phase.mode_job(document, mode, 1)) is None for mode in ("consumer-subject", "consumer-witness")):
+            reasons.append("offset_commit_version_missing")
+        return reasons
 
     def dns_reasons(self, phase_name, directory, run_id):
         """Why a K04 configuration with complete_valid statuses is still not counted (plan k04-run 3D.1), from the subject's `k04` block."""
