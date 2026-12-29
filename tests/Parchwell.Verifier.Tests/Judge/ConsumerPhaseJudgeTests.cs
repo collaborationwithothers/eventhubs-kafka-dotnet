@@ -949,6 +949,42 @@ public sealed class ConsumerPhaseJudgeTests
     }
 
     [Fact]
+    public async Task Given_AnInvalidC09Block_When_Judged_Then_J3PassesOnlyWithoutC09()
+    {
+        static void Invalid(JsonObject block)
+        {
+            Incomplete(block, "consumer_explicit_commit_record_invalid");
+            block["status"] = "invalid";
+        }
+        Assert.True(Passes(await C09Slot("C1", block => { Invalid(block); block.Remove("c09"); }, exit: 1)));
+        Assert.False(Passes(await C09Slot("C1", Invalid, exit: 1)));
+    }
+
+    // Each half of "a C1 block has a rate": both rate and client are null, so they agree with each other.
+    [Fact]
+    public async Task Given_ACompleteC1BlockWithoutRateAndClient_When_Judged_Then_J3Fails() =>
+        Assert.False(Passes(await C09Slot("C1", block => block["c09"] = C09Key("C0"))));
+
+    [Theory]
+    [InlineData("\"demand_above_limit\"", "rate.state")]
+    [InlineData("\"none_recorded\"", "client.throttle_time")]
+    [InlineData("\"unavailable\"", "client.throttle_time")]
+    public async Task Given_EveryStateOfACompleteC1Key_When_Judged_Then_J3Passes(string state, string path) =>
+        Assert.True(Passes(await C09Slot("C1", block =>
+        {
+            if (path == "rate.state") block["c09"]!["rate"]!["state"] = JsonNode.Parse(state);
+            else block["c09"]!["client"]!["throttle_time"] = JsonNode.Parse($$"""{"state":{{state}},"max_ms":null}""");
+        })));
+
+    [Fact]
+    public async Task Given_ARateNotReachedBlockInThatState_When_Judged_Then_J3Passes() =>
+        Assert.True(Passes(await C09Slot("C1", block =>
+        {
+            Incomplete(block, "consumer_commit_rate_not_reached");
+            block["c09"]!["rate"]!["state"] = "not_reached";
+        }, exit: 1)));
+
+    [Fact]
     public async Task Given_MoreThan64ErrorCodes_When_Judged_Then_J3Fails()
     {
         static JsonArray Codes(int count) => new(Enumerable.Range(0, count).Select(i => (JsonNode)JsonValue.Create(i)!).ToArray());

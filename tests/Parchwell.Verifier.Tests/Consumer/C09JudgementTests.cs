@@ -223,6 +223,7 @@ public sealed class C09JudgementTests
     [InlineData("completion")]
     [InlineData("stop_receipt")]
     [InlineData("row_after_processed")]
+    [InlineData("stop_row_before_processed")]
     public void Given_AnEndingThatIsNotAnUnfinishedCommit_When_Judged_Then_TheStopIsInvalid(string fault)
     {
         (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Unfinished();
@@ -234,6 +235,7 @@ public sealed class C09JudgementTests
             "kill_intent" => Rows(request, Subject, rows => rows.Insert(1, F.Kill())),
             "completion" => F.SetMember(request, Subject, member => member with { Completion = F.WithRows(member, member.Rows).Completion }),
             "stop_receipt" => F.SetMember(request, Subject, member => member with { StopReceipt = receipt }),
+            "stop_row_before_processed" => Rows(request, Subject, rows => rows.Insert(1, ConsumerStopJudgementTests.StopRow(At(0)))),
             _ => Rows(request, Subject, rows => rows.Add(Statistics(Subject, 0)))
         };
         Assert.Contains("consumer_stop_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
@@ -304,6 +306,22 @@ public sealed class C09JudgementTests
         request = F.SetMember(request, Subject, member => member with { Rows = [], StopReceipt = null, RecordInvalid = true });
         Assert.Contains("consumer_record_invalid", Reasons(ConsumerJudgement.Evaluate(request, read).Consumer));
     }
+
+    // A witness commits on its own partition 16 first, and on the subject's partition 0 after the takeover.
+    [Fact]
+    public void Given_AMemberThatCommitsAHigherPartitionFirst_When_Judged_Then_ItsPartitionsAreAscending()
+    {
+        JsonElement block = Block(Repeat([.. Every(3, 1_000_000), new Message(Witness, 500_000, Partition: 16), new Message(Witness, 5_000_000)]));
+        Assert.Equal([0, 16], block.GetProperty("c09").GetProperty("members").GetProperty("witness").GetProperty("partitions").EnumerateArray()
+            .Select(p => p.GetProperty("partition").GetInt32()).ToArray());
+    }
+
+    // A call longer than the interval neither starts nor ends inside any one interval of 10 s.
+    [Theory]
+    [InlineData(10_000_000, 1)]
+    [InlineData(10_000_001, 0)]
+    public void Given_OneSlowCall_When_Judged_Then_ItCountsOnlyWithinTheInterval(long duration, int maximum) =>
+        Assert.Equal(maximum, Block(Repeat([new Message(Subject, 0, duration)])).GetProperty("c09").GetProperty("rate").GetProperty("max_successful_in_10_s").GetInt32());
 
     [Theory]
     [InlineData(63, 63)]
