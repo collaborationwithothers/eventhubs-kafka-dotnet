@@ -16,7 +16,7 @@ The script reads GitHub's record of that run attempt. The run must be `completed
 
 ## The query
 
-The workspace resource ID is `log_analytics_workspace_id` in the environment secret `PARCHWELL_PERSISTENT_OUTPUTS`. The script runs two commands: `az monitor log-analytics workspace show` for the workspace's `customerId`, then `az rest` against `https://api.loganalytics.azure.com`. The query is:
+The workspace resource ID is `log_analytics_workspace_id` in the environment secret `PARCHWELL_PERSISTENT_OUTPUTS`. The script runs two commands: `az monitor log-analytics workspace show` for the workspace's `customerId`, then `az rest` against `https://api.loganalytics.azure.com`, with a token for the audience `https://api.loganalytics.io`. The host and the audience differ on purpose: Microsoft's [REST API index](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/azure-monitor-rest-api-index) says that the token audience stays `https://api.loganalytics.io` for both query hosts. The query is:
 
 ```kusto
 AzureDiagnostics
@@ -32,7 +32,7 @@ The workflow's `az` wrapper stops each command after 60 s. There is no retry.
 
 ## Failures
 
-The script stops at the first failure, prints `h02_lag_log_failed reason=<reason>` to standard error, exits 1 and writes nothing. It never prints the output of `az`.
+The script stops at the first failure, prints one line that starts with `h02_lag_log_failed reason=<reason>` to standard error, exits 1 and writes nothing. It never prints the output of `az`.
 
 | Reason | When |
 |---|---|
@@ -47,6 +47,28 @@ The script stops at the first failure, prints `h02_lag_log_failed reason=<reason
 | `too_many_rows` | The table has more than 50000 rows. |
 | `no_lag_rows` | The table has no row. |
 | `row_invalid` | A value breaks a rule under "What it publishes". |
+
+For `query_forbidden` and `query_failed` the line also says which command failed and how. Every other reason has no further field.
+
+```
+h02_lag_log_failed reason=<reason> command=<command> exit=<exit> code=<code>
+```
+
+| Field | Value |
+|---|---|
+| `command` | `workspace` for `az monitor log-analytics workspace show`, `query` for `az rest` |
+| `exit` | The command's exit status; `time_limit` when the script's own 90 s limit ends it; `not_started` when it cannot be started |
+| `code` | Every code of the list below that the command's standard error holds as a whole word, each once, in list order, joined by commas; `none` when it holds none, or when `exit` is `time_limit` or `not_started` |
+
+A query command that succeeds with an answer that is not JSON gives `command=query exit=0 code=none`. A code counts only when the character before it and the character after it are not a letter, a digit or an underscore. Case matters. The script prints the words of its own list and never a piece of the command's output, so no ID or resource name can leave.
+
+The list, in order:
+
+- Login wrapper (`scripts/azure-cli-session/az`): `azure_cli_session_timeout`, `azure_cli_session_authentication_failed`, `azure_cli_session_assertion_expired`, `azure_cli_session_configuration_invalid`, `azure_cli_session_control_rejected`.
+- Token request: `AADSTS500011`, `AADSTS500014`, `AADSTS50001`, `AADSTS50105`, `AADSTS65001`, `AADSTS700016`, `AADSTS7000112`.
+- Query service: `InsufficientAccessError`, `UnauthorizedClient`, `AuthorizationFailedError`, `InvalidAuthenticationTokenAudience`, `InvalidAuthenticationToken`, `AuthenticationFailed`, `BadArgumentError`, `SyntaxError`, `PathNotFoundError`.
+- Azure Resource Manager: `AuthorizationFailed`, `ResourceNotFound`, `ResourceGroupNotFound`, `SubscriptionNotFound`.
+- Network: `NameResolutionError`, `NewConnectionError`, `ConnectTimeoutError`, `ReadTimeoutError`, `ProxyError`, `SSLError`.
 
 ## What it publishes
 
@@ -72,10 +94,14 @@ A missing row is never read as lag 0. A row is never turned into a verdict here.
 
 The first read is of the smoke, `source_run_id` `c09s-52369573744-1`. The cap is 3 runs ([approval 8166251036](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8166251036)). The control session of issue 1061 dispatches them and records each in a `## Control action` comment.
 
-- After `query_forbidden`, the next run waits until Hari has added a read role on the workspace.
-- After a failure before the `extract` step, or `source_run_unreadable` or `query_failed`, the next run may follow at once, one time in total.
-- After any other reason, no run follows without a new decision by Hari.
-- When the cap is used up, the gap is recorded with the failure names and goes to Hari, and other work continues.
+Read 1 was [run 52456869755](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52456869755), on 2026-12-29. It ended with `query_failed` and published nothing. Its log does not name the command that failed. Two reads of the smoke are left, under these rules ([approval 8176189005](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8176189005)).
+
+- Read 2 follows the merge of the change that set the token audience. It is held if Hari or a decision says that the token check for `https://api.loganalytics.io` failed.
+- Read 3 may follow at once when read 2 failed before the `extract` step, or with `source_run_unreadable`, `exit=124` or `exit=time_limit`. These can pass by themselves.
+- After any other failure, read 3 waits for a decision by Hari. The control session brings him the failure line and what it means. `query_forbidden` does not by itself mean that a role is missing. Microsoft says that the answer with `UnauthorizedClient` [can occur when a service principal uses this endpoint](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/errors), so a role may not cure it (inference).
+- When the cap is used up, or read 3 waits, the gap is recorded with the failure lines and goes to Hari, and other work continues.
+
+Reads of a later H02 run keep the rules of the H02 run plan ([approval 8174774309](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8174774309)): at most 2. The second may follow at once, one time, after a failure before the `extract` step, `source_run_unreadable` or `query_failed`. After `query_forbidden` it waits until Hari has added a read role on the workspace, and after any other reason it waits for a decision by Hari.
 
 After the first successful run, the control session posts these answers on issue 1078, each with its rows or counts.
 
