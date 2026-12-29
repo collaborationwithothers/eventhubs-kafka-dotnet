@@ -314,6 +314,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 import functools
 import hashlib
+import inspect
 import json
 import math
 from pathlib import Path, PurePosixPath
@@ -563,6 +564,14 @@ def git(*args):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
+# This module's own `git`, kept so that the batch reads below can tell when a test has replaced it.
+_OWN_GIT = git
+
+# File contents already read in this process, by git blob object ID. git computes the ID from the
+# content, so a kept entry cannot go stale.
+_BLOBS = {}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -690,14 +699,66 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode('ascii')
 
 
+def _batched(ref):
+    """True when `ref` may be read in batches: a full commit ID, and `git` is not replaced by a test.
+
+    A name such as HEAD can move, so only a full ID is kept. A replaced `git` must see every call."""
+    return bool(re.fullmatch(r'[0-9a-f]{40}', ref)) and inspect.unwrap(git) is _OWN_GIT
+
+
+@functools.cache
+def _tree(commit):
+    """Every entry of the commit's tree, as {path: (object type, object ID)}."""
+    entries = {}
+    for entry in git('ls-tree', '-r', '-z', commit).decode().split('\0'):
+        if entry:
+            meta, path = entry.split('\t', 1)
+            _, kind, oid = meta.split(' ')
+            entries[path] = (kind, oid)
+    return entries
+
+
+def _read_blobs(oids):
+    """Read the blobs that are not yet kept, all with one `git cat-file --batch` process.
+
+    A wrong or short answer raises CalledProcessError, and nothing from that answer is kept."""
+    missing = [oid for oid in dict.fromkeys(oids) if oid not in _BLOBS]
+    if not missing:
+        return
+    command = ['git', '-C', str(REPO), 'cat-file', '--batch']
+    output = subprocess.run(command, check=True, input=''.join(oid + '\n' for oid in missing).encode('ascii'),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+    read, start = {}, 0
+    for oid in missing:
+        end = output.find(b'\n', start)
+        header = output[start:end].split(b' ') if end >= 0 else []
+        if len(header) != 3 or header[:2] != [oid.encode('ascii'), b'blob'] or not header[2].isdigit():
+            raise subprocess.CalledProcessError(1, command)
+        start = end + 1 + int(header[2])
+        if output[start:start + 1] != b'\n':
+            raise subprocess.CalledProcessError(1, command)
+        read[oid] = output[end + 1:start]
+        start += 1
+    _BLOBS.update(read)
+
+
 def blob(ref, path):
+    if _batched(ref):
+        kind, oid = _tree(ref).get(path, (None, None))
+        if kind == 'blob':
+            _read_blobs([oid])
+            return _BLOBS[oid]
+    # Everything else, a missing path included, keeps the plain read and its error.
     return git('show', f'{ref}:{path}')
 
 
 def files(ref):
+    if _batched(ref):
+        return set(_tree(ref))
     return set(git('ls-tree', '-r', '--name-only', '-z', ref).decode().rstrip('\0').split('\0'))
 
 
+@functools.cache
 def execution_runner(data):
     """Drop only literal declarative shard tables; retain all executable source."""
     text = data.decode('utf-8')
@@ -987,6 +1048,11 @@ def input_maps(ref, declared_targets=None):
     selected -= target_paths
     if not selected <= names:
         raise ValueError('missing input')
+    if _batched(ref):
+        # Read every input in one process; the `blob` calls below then find them kept.
+        tree = _tree(ref)
+        wanted = selected | {'src/Parchwell.Verifier/' + p for p, _ in declared_targets.values()}
+        _read_blobs([tree[p][1] for p in sorted(wanted) if p in tree and tree[p][0] == 'blob'])
     result = {}
     for p in sorted(selected):
         data = blob(ref, p)
@@ -1646,7 +1712,7 @@ def strict_json(data):
                       parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
 
 
-@functools.lru_cache(maxsize=32)
+@functools.cache
 def proof_tree(ref):
     if not re.fullmatch(r'[0-9a-f]{40}', ref) or git('cat-file', '-t', ref).strip() != b'commit':
         raise ValueError('proof source is not a commit')
