@@ -17,7 +17,7 @@ This is a fixed exam for the agent that reviews code in this repository. It has 
 
 ## What it costs
 
-Hari approves each run, because it uses the weekly allowance. One comparison needs 69 reviews, and 6 more for each case that differs. Agents do the reviews and the grading, and they use nearly all the tokens. `exam.py` uses none.
+A run uses the weekly limit of Hari's Claude subscription. Hari approves each run, unless docs/agents/factory-edge-cases.md "Weekly test allowance" lets it run without his approval. Such a run also stops as that section sets. One comparison needs 69 reviews, and 6 more for each case that differs. Agents do the reviews and the grading, and they use nearly all the tokens. `exam.py` uses none.
 
 Read the usage meter before and after a run, and report the share of the week. On 2026-12-28 the weekly meter went from 26% to 28% for 158 reviews, while a promotion counted use at half ([record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8143476467)). Stop at 30% of a week.
 
@@ -69,7 +69,7 @@ Ask a Claude session: "run the reviewer's exam on `<version>`". The session foll
 
 ## The .NET cases
 
-`prepare --cases dotnet` uses the second set. It is a run of its own, with the same steps. Hari approves it like any other run.
+`prepare --cases dotnet` uses the second set. It is a run of its own, with the same steps. It needs approval like any other run.
 
 - **A comparison.** Steps 1 to 8 apply. It needs 20 reviews, and 6 more for each case that differs. The old version's result there, `DOTNET_MISSED`, comes from one run.
 - **When the old version has no score here.** This happens when Hari keeps a new version that was not run on these cases. Run that version alone first: 20 reviews, with no `--skill`, `--model` or `--effort`. `prepare` refuses a changed version until this is done. Skip step 7. The page then gives the first score and the values for `missed`, `serious` and `use`; put them at the top of `exam.py` and link the page beside them.

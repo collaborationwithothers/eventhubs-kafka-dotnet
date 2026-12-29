@@ -20,7 +20,7 @@ A plan revision is reserved to Hari when any of these holds:
 2. A path in the plan's files allowed to change matches a path pattern in rows H1 to H4 of the class table in docs/agents/factory-merge-autonomy.md "Merge autonomy"; or is protected, matching a pattern of the row "Required reviewers" in docs/agents/factory-implementation.md "Ruleset", and matches no path pattern in rows A1 to A4 of that class table; or is on the closed list of agent-mergeable paths in docs/agents/factory-implementation.md "Ruleset".
 3. A pull request of the plan is to be labelled `verdict`.
 4. The plan, its `Deferred work` included, names a run of a workflow that reaches Azure, judged from its file on `main` as the `control-session` skill's "Act or ask" requires.
-5. The plan is a model evaluation under docs/agents/factory-edge-cases.md "Model evaluation sample size".
+5. The plan is a model evaluation under docs/agents/factory-edge-cases.md "Model evaluation sample size", unless "Weekly test allowance" in that section lets it run without Hari's approval.
 6. An earlier revision of the plan was approved other than under this section.
 7. A `## Decision` or `## Approval` on the issue states that Hari approves the plans of the issue, or this plan.
 8. The plan relaxes, raises or removes a gate, a cap, a rule of the `main-protection` ruleset, a protection of a GitHub environment, or a stop that ends a run early, that a decision, an approved plan or a file on `main` sets.

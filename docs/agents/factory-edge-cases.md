@@ -34,4 +34,23 @@ A model evaluation is work that runs AI models on a set of graded cases to compa
 - (d) the estimated cost of running that count on every model compared, labelled an estimate with its basis and date under AGENTS.md hard safety rule 11;
 - (e) the line `The evaluation is not run if that count is unaffordable.`
 
-The plan proposes no run when fewer distinct cases exist than (c) needs, or when (d) exceeds a spend cap that the plan's authorities set; it states the shortfall and lists the choice under "Open questions for Hari". Otherwise Hari's approval of the plan, which states the count and its cost, is the judgement that the count is affordable. Hari's example: "about 35 all-pass cases for a 90% lower bound at 95% confidence" ([#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) item 2). Basis: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720).
+The plan proposes no run when fewer distinct cases exist than (c) needs, or when (d) exceeds a spend cap that the plan's authorities set; it states the shortfall and lists the choice under "Open questions for Hari". Otherwise Hari's approval of the plan, which states the count and its cost, is the judgement that the count is affordable, except where "Weekly test allowance" below lets the evaluation run without that approval. Hari's example: "about 35 all-pass cases for a 90% lower bound at 95% confidence" ([#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) item 2). Basis: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720).
+
+### Weekly test allowance
+
+A model evaluation runs without Hari's approval of its plan when every condition below holds. Its plan is then not reserved to Hari under docs/agents/factory-control.md "Plan approval" item 5. The plan and its plan check stay required. Basis: [#1056 decision 8183348368](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8183348368) and Hari's merge of its pull request. The numbers below are governance choices, not measurements.
+
+A point is one percent of the weekly limit of Hari's Claude subscription, as its usage meter shows it. A meter week runs from one reset of that meter to the next.
+
+1. The evaluation uses only that subscription. It dispatches no workflow, spends on no API key and uses no other allowance or credit.
+2. Its plan meets (a) to (e) above with (d) stated in points, and states `None` under "Open questions for Hari".
+3. The newest plan check of that plan revision comes from a fresh context that applies the `plan-check` skill, and states `Blocking findings: none`.
+4. Estimate (d) is at most 4 points.
+5. Estimate (d), added to the points that the `## Allowance use` comments on [#1056](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056) record for the current meter week, is at most 10 points. Add them by script under docs/agents/session-rules.md rule 4.
+6. The session that runs the evaluation can read the meter. It reads the meter before the first run and after the last.
+
+The run stops when the meter shows 4 points more than the first reading, or when that rise and the recorded points of the meter week together reach 10. A stopped run reports what it has and claims no result that its plan's rule (b) does not support.
+
+After the run, stopped or complete, the session posts one comment on #1056 headed `## Allowance use`. It links the plan, gives both meter readings and the time of each, and gives the points used. It posts the result on the issue that holds the plan.
+
+The allowance covers the run only. Keeping what the run tested, such as a changed agent definition, skill, model, effort or rule, follows the rules for that change. A change that removes or weakens a checker always goes to Hari ([#1056 decision 8120977135](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8120977135), decisions 3 and 4). When any condition fails, or the session cannot tell whether it holds, the plan goes to Hari as before.
