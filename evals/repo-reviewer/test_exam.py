@@ -145,8 +145,9 @@ class WholeRun(unittest.TestCase):
             self.assertEqual(f"finding {finding})" in gains, new >= 2 and old <= 1, (finding, old, new))
 
     def test_the_headline_follows_the_number_of_losses(self):
-        for losses, headline in ((set(), "Nothing large broke"), ({17}, "This may be luck"), ({17, 23}, "This may be luck"),
-                                 ({17, 23, 29}, "Something probably broke")):
+        luck = "This may be luck. An unchanged reviewer shows at least one confirmed loss 52 to 64% of the time (estimate)."
+        for losses, headline in ((set(), "Nothing large broke"), ({17}, luck), ({17, 23}, luck),
+                                 ({17, 23, 29}, "Something probably broke. An unchanged reviewer shows 3 or more confirmed losses 3 to 8% of the time (estimate).")):
             run = Run()
             run.finish("one", lambda v, f, a: as_old(v, f, a) and f not in losses)
             quiet(exam.again, run.run)
@@ -154,6 +155,8 @@ class WholeRun(unittest.TestCase):
                 run.finish("again", lambda v, f, a: v == "old")
             page = quiet(exam.page, run.run)
             self.assertIn(headline, page)
+            self.assertIn("estimates of 2026-12-29, from a simulation based on five earlier rounds", page)
+            self.assertIn("often misses a small drop spread over all cases, and it often misses an improvement", page)
             self.assertIn(f"Confirmed losses: {len(losses)}", page)
 
     def test_an_incomplete_repeat_is_a_gap_and_not_a_loss(self):

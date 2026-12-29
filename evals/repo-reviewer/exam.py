@@ -567,9 +567,9 @@ def page(run):
     if not facts["clean"]:
         verdict = f"{losses} confirmed losses. No estimate says how often luck alone gives that on these cases." if losses else "No loss is confirmed. A small drop is still possible."
     elif losses >= 3:
-        verdict = "Something probably broke. An unchanged reviewer shows 3 or more confirmed losses about 2% of the time (estimate)."
+        verdict = "Something probably broke. An unchanged reviewer shows 3 or more confirmed losses 3 to 8% of the time (estimate)."
     elif losses:
-        verdict = "This may be luck. An unchanged reviewer shows at least one confirmed loss 46% of the time (estimate). Read the cases below before deciding."
+        verdict = "This may be luck. An unchanged reviewer shows at least one confirmed loss 52 to 64% of the time (estimate). Read the cases below before deciding."
     else:
         verdict = "Nothing large broke. A small drop is still possible."
     reviews = [review for review in load(one, "valid.json").values() if review["valid"]]
@@ -587,7 +587,7 @@ def page(run):
     out = [f"# Exam result: {new['name']}", "", f"**{verdict}**", "",
            f"New version: `{new['model']}`, effort {new['effort']}, " + (f"review skill changed, SHA-256 `{new['skill'][:12]}` at commit `{new['commit'][:12]}`." if new["skill"] else "same review skill.")
            + f" Compared with {versions['old']['name']}: `{versions['old']['model']}`, effort {versions['old']['effort']}.", "",
-           *([f"The percentages are estimates of 2026-12-27, from a simulation that assumes how easy each case is ([design]({DESIGN})).", ""] if facts["clean"] else []),
+           *([f"The percentages are estimates of 2026-12-29, from a simulation based on five earlier rounds of the reviewer. The higher one of each pair comes from the rounds at high effort, the lower one from medium effort. One or two broken cases usually show in the list of confirmed losses, not in the headline. The exam often misses a small drop spread over all cases, and it often misses an improvement ([design]({DESIGN})).", ""] if facts["clean"] else []),
            "| | Old | New |", "|---|---|---|",
            f"| Past mistakes caught, one run each | {total - len(facts['missed'])} of {total} | {sum(g['caught'] for g in grades)} of {total - len(gaps)} |",
            f"| Of these, reported at P0 or P1 | {facts['serious']} | {sum(g['caught'] and g['severity'] in ('P0', 'P1') for g in grades)} |"]

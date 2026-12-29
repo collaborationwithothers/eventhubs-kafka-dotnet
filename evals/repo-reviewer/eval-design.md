@@ -42,23 +42,35 @@ The numbers in this example are invented.
 
 | What the page shows | What it means |
 |---|---|
-| 3 or more confirmed losses | Something probably broke. An unchanged reviewer shows this about 2% of the time |
-| 1 or 2 confirmed losses | May be luck. An unchanged reviewer shows at least one 46% of the time. Read those cases before deciding |
+| 3 or more confirmed losses | Something probably broke. An unchanged reviewer shows this 3 to 8% of the time |
+| 1 or 2 confirmed losses | May be luck. An unchanged reviewer shows at least one 52 to 64% of the time. Read those cases before deciding |
 | No confirmed loss | Nothing large broke. A small drop is still possible |
+| Few or no confirmed gains | It says little. The exam often misses a real improvement |
 | Confirmed gains | A good sign, read with the same limits. It is not proof, because these cases are public and an agent can be tuned to them |
 
-These rates come from `small-checks.py`, a simulation whose spread of easy and hard cases is an assumption. The first score replaces them with measured ones.
+These rates are estimates of 2026-12-29 from `small-checks.py`. It simulates the comparison from real rounds: [two at high effort](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8142043135) and [three at medium effort](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1056#issuecomment-8156264062). The lower end comes from the medium rounds and the upper end from the high rounds. The rates of 2026-12-27, 2% and 46%, rested on an assumed spread of easy and hard cases and were too low.
+
+They have limits. Five rounds are few. The repeats of step 4 were never run on an unchanged reviewer. The review skill has changed since those rounds.
 
 ### What it can and cannot see
 
-| True change in the reviewer | 3 or more confirmed losses appear |
-|---|---|
-| It stops catching 4 mistakes that it caught reliably | 96% of the time |
-| It stops catching 8 of them | Almost always |
-| It gets 20 in 100 worse on every case | 41% |
-| It gets 10 in 100 worse on every case | 9% |
+| True change in the reviewer | 3 or more confirmed losses appear | 3 or more confirmed gains appear |
+|---|---|---|
+| None | 3 to 8% | 4 to 8% |
+| It stops catching 1 mistake that it caught reliably | 16 to 26% | |
+| It stops catching 2 of them | 49 to 60% | |
+| It stops catching 3 of them | 92 to 94% | |
+| It gets 10 in 100 worse on every case | 11 to 22% | |
+| It gets 20 in 100 worse on every case | 38 to 55% | |
+| It gets 30 in 100 worse on every case | 80 to 89% | |
+| It gets 20 in 100 better on every case | | 19 to 28% |
+| It gets 30 in 100 better on every case | | 40 to 46% |
 
-**The test is good at finding something that broke, and poor at finding a small drop spread over everything.** That is the price of the small version.
+**The test is good at finding something that broke. It is poor at finding a small drop spread over everything, and poor at showing an improvement.** That is the price of the small version. The reviewer already catches most of the 49 mistakes, so few are left to gain. More cases are the way to see smaller changes.
+
+**The smallest drop it reliably shows** is 3 mistakes that it stops catching, or about 30 in 100 on every case. One or two broken mistakes usually show in the list of confirmed losses, not in the headline.
+
+The set also covers some kinds of mistake thinly. A [wording that found more missing tests in its own test](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8178108799) got [no confirmed gain and one confirmed loss](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1052#issuecomment-8180493198) on these 49. Only 2 of the 49 are missing or weak tests, so the exam could hardly show that gain.
 
 ## 4. The first score
 
@@ -74,9 +86,9 @@ Hari [approved this run](https://github.com/collaborationwithothers/eventhubs-ka
 - **A valid review** read every listed file, opened nothing outside its folder, used no web or GitHub, was not summarised partway, and ran on `claude-opus-5-6`. A script checks this from the transcript. An invalid review is repeated once. If it is invalid again, record the gap and continue.
 - **Grading.** The reports on the mistakes from all three rounds are mixed under new labels. Two graders work apart, without knowing the round. The session settles differences before it opens the labels.
 - **Clean changes.** Each finding at P0 or P1 is settled by D8. Findings at P2 are counted, not settled.
-- **The test works** when round 3 misses at least 6 mistakes that rounds 1 and 2 both caught. In `small-checks.py` an unchanged reviewer does that about 3% of the time, and a reviewer with 8 reliable cases broken 98% of the time. If round 3 misses fewer, the test is not used until it is fixed.
+- **The test works** when round 3 misses at least 6 mistakes that rounds 1 and 2 both caught. In `small-checks.py`, with the spread of easy and hard cases that was assumed before the first round, an unchanged reviewer does that about 3% of the time, and a reviewer with 8 reliable cases broken 98% of the time. If round 3 misses fewer, the test is not used until it is fixed.
 
-This is a light form of D12. It shows that the test notices something broken. It does not show that the factory can be left to decide alone.
+This is a light form of D12. It shows that the test notices something broken. It does not show that the factory can be left to decide alone. A slightly weakened reviewer was never run, and section 3 estimates that the test would often miss one.
 
 ## 5. Cost
 

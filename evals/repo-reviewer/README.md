@@ -93,6 +93,7 @@ Then put the new names and the hashes that it prints in `exam.py`, the new numbe
 
 - **The first score again.** `exam.py` packed and scored the 147 real reports of 2026-12-28 and their grades. It gave the same three results, 41, 36 and 22 of 49, with all 147 grades identical.
 - **The grading.** Two graders read the 49 reports of round 2 again, with the packets and rules that `exam.py` writes. 97 of their 98 grades matched the first score, severity included. The other is finding 20, on which the graders of the first score also split.
+- **What it can see.** `small-checks.py` estimates it from five real rounds: a clear break shows, a small drop or an improvement often does not ([eval-design.md](eval-design.md), section 3).
 - **The validity check.** Of the 422 commands in the 158 reviews of the first score, it flags 3. All 3 stayed in their folders. Expect to read a few by hand in each run.
 - **The tests.** `python3 evals/repo-reviewer/test_exam.py` runs a whole exam with made-up reviews, and gives the script reviews and grades that are broken on purpose. No workflow runs it. Run it after a change to `exam.py`.
 - **Not fully hidden:** graders read whole reports, and a report's own words can hint at the rules that its reviewer followed. Graders are not told that versions exist, and the packets name none.
