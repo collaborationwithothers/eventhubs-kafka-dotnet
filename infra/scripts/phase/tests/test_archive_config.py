@@ -348,7 +348,7 @@ class Batch3InventoryTests(unittest.TestCase):
         one = {**base, 'items': ['A05'], 'probe_v2_selection': 'A05'}
         with self.assertRaises(archive.InvalidArchiveConfig):
             archive.fixed_nonledger_objects(one, [])
-        with patch.dict(archive.BATCH_3, {'A05': ('C0', 'C1'), 'D01': ('C0',)}):
+        with patch.dict(archive.BATCH_3, {'A05': ('C0', 'C1'), 'A06': ('C0',), 'D01': ('C0',)}):
             objects, _ = archive.fixed_nonledger_objects(one, [])
             self.assertEqual([f'probe-42-1/single-action-v2/A05/{c}/{leaf}' for c in ('C0', 'C1')
                               for leaf in ('candidate.json', 'judge-completion.json')], [item['name'] for item in objects])
