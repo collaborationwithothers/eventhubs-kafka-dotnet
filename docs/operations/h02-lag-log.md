@@ -90,3 +90,58 @@ The smoke's figures below come from artifact `c09-commit-smoke-52369573744-1` of
 ## Deadline
 
 The workspace keeps a row for 30 days after it arrives ([`infra/persistent/observability.tf`](../../infra/persistent/observability.tf)). The smoke's rows start to expire on 2027-01-27.
+
+## The client's lag and the comparison
+
+The client's side of the comparison comes from a second read-only workflow, and one offline script compares the two sides. Nothing new runs on Azure Event Hubs for either.
+
+### The extract
+
+The workflow [H02 client lag](../../.github/workflows/h02-client-lag.yml) takes one input, `source_run_id`, and runs on `main` only. The script is [`infra/scripts/phase/h02_client_lag.py`](../../infra/scripts/phase/h02_client_lag.py). The ID must match `^(k04-51993562432-1|h02-[0-9]{1,20}-[1-9][0-9]{0,2})$`. The first form is K04's finished run, a trial of the extract before any environment time is spent. Only phase `C0` is read.
+
+The script takes the run's one unexpired artifact `<h02 or k04>-C0-archive-<run>-<attempt>` and checks its ZIP against GitHub's digest. For each repeat 1 to 5 and each member it takes the one verified raw statistics object from the archive manifest, downloads it and checks its size and SHA-256. A member without exactly one is listed under `missing_members`.
+
+From each report it keeps `time`, and for each active partition of `document-events`: `partition`, `ls_offset`, `hi_offset`, `committed_offset` and `consumer_lag`. librdkafka gives `consumer_lag` as `ls_offset` less `committed_offset`, and -1 when either is unknown or the committed offset is above the end ([librdkafka v2.16.0 `src/rdkafka.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.c)). A report that breaks this is refused. No client, broker or host name is published.
+
+The artifact `h02-client-lag-<source run ID>-<run id>-<attempt>` holds `h02-client-lag-rows.json` and `extract-receipt.json`, and is retained 90 days.
+
+On the first failure the script prints `h02_client_lag_failed reason=<reason>` to standard error, exits 1 and writes nothing.
+
+| Reason | When |
+|---|---|
+| `source_run_invalid` | The ID does not match the pattern. |
+| `manifest_unavailable` | No single artifact of that name, or it is expired or cannot be read. |
+| `manifest_hash_mismatch` | The ZIP does not have GitHub's digest. |
+| `manifest_destination_invalid` | The manifest names another container, or an account host of another form. |
+| `member_statistics_missing` | No member has a statistics object. |
+| `object_download_failed` | The download fails. |
+| `object_hash_mismatch` | The object's size or SHA-256 differs from the manifest. |
+| `object_parse_failed` | A line is not a statistics row of the expected form. |
+| `statistics_shape_invalid` | A report is not a consumer's, its time falls or is not positive, or a value breaks a rule above. |
+
+### The comparison
+
+```bash
+python3 infra/scripts/phase/h02_lag_compare.py --candidate <candidate.json> --client <h02-client-lag-rows.json> \
+  --log <h02-lag-log-rows.json> --out <file>
+```
+
+`candidate.json` is the `C0` candidate of the H02 run. The three files must name the same run. A log row's consumer group must be `<run ID>-c0-r<1 to 5>-consumers`, and its event time must look like `12/28/2026 8:10:08.012 PM +00:00`. Two rows with the same group, partition and event time count once when their counts are equal. Only partitions 0 and 16 are compared. Rows of other partitions are counted as `other_partition_rows`. Only repeats whose consumer status is `complete_valid` are judged.
+
+The client's lag is the end offset less the committed offset. The log's is defined as the last sequence number less the committed offset, so it is expected to be 1 less, and 0 at the least. Both offsets only rise. So the client reports just before and just after a log row's event time give the smallest and largest lag that was possible. The lower report is the newest that is at least 2 s before the time, and the upper one the oldest at least 1 s after it. Both must be from one member, and no report between them may lack the partition.
+
+A row is a **stopped** row when its event time is later than the end of the repeat's offset read. Every other row of the repeat's group is a **live** row.
+
+| Live class | When |
+|---|---|
+| `not_compared` | `no_bracket`: no bracket at the event time or 60 s earlier. `offset_unknown`: an offset in those reports is negative. |
+| `caught_up` | End less committed is below 2 at both reports of the bracket. The count is recorded and not judged. |
+| `at_event_time` | The count is in the range that the bracket at the event time gives. |
+| `within_minute` | It is only in the range of the bracket that starts 60 s earlier. |
+| `disagrees` | It is in neither. |
+
+A stopped row uses the reports of a later repeat, starting 60 s before its time, and the committed offset that the verifier read. It is `equal` or `different` when the end offset is the same in both reports and at least 2 above the committed offset. The expected count is then end less committed less 1. Otherwise it is `moving`, with its possible range, and is not judged. Repeat 5 has no later repeat, so its stopped rows are `not_compared`.
+
+The output also counts `narrow` rows (a range at most 8 wide) and `while_growing` rows (the client's lag rose between the two reports). The 1 s guard, the 60 s, the width of 8 and the limit of 2 are policy values. No decision rule is applied here; a verdict is a separate step.
+
+On the first failure it prints `h02_lag_compare_failed reason=<reason>`, exits 1 and writes nothing: `input_unreadable`, `input_shape_invalid`, `run_mismatch`, `event_time_invalid` or `log_rows_conflict`.
