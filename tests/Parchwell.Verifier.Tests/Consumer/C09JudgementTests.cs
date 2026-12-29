@@ -369,6 +369,13 @@ public sealed class C09JudgementTests
         Assert.DoesNotContain("consumer_commit_unresolved_at_stop", Reasons(ConsumerJudgement.Evaluate(request, read, final: false).Consumer));
     }
 
+    [Fact]
+    public void Given_ARateNotReachedBeforeTheFinalJudgement_When_Judged_Then_NoReasonIsGivenYet()
+    {
+        (ConsumerJudgementRequest request, ConsumerOffsetRead read) = Small();
+        Assert.DoesNotContain("consumer_commit_rate_not_reached", Reasons(ConsumerJudgement.Evaluate(request, read, final: false).Consumer));
+    }
+
     // An invalid record without a stop row: C09's own reasons read that row, so they must not run.
     [Fact]
     public void Given_AStopReceiptWithoutAStopRow_When_Judged_Then_TheRepeatIsInvalid()
