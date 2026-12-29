@@ -1,6 +1,6 @@
 # C09 offset commit smoke
 
-This page is the record of [run 52369573744](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52369573744) (2026-12-28), the one run of this smoke. The smoke's code, commands and workflow are removed, so it cannot be run again. Commit `8822b99d9f4064bb2336aedf6f4036c44271cac9` on `main` holds them (plan c09-run of issue 1066, section 3D.3).
+This page is the record of [run 52369573744](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52369573744) (2026-12-28), the one run of this smoke. The smoke's code, commands and workflow are removed, so it cannot be run again. The last commit on `main` that holds them is `3612bc4ef389868e6579a8375302ab8ea6f5dc4c` (plan c09-run of issue 1066, section 3D.3).
 
 The C09 offset commit smoke ran two consumer members that committed after every message, with the load on two partitions, and recorded how fast each member committed on one partition and what the client saw. It was a diagnostic, not a scientific run. It wrote nothing under `results/`, had no `expected.yaml`, and produced no archive, judge or candidate.
 
