@@ -20,12 +20,14 @@ reads no network and holds no secret.
 import argparse
 import copy
 import hashlib
+import importlib.util
 import io
 import json
 import pathlib
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -263,6 +265,50 @@ def version_rule():
     return scope["offset_commit_version"]
 
 
+def archive_tools():
+    """archive.py and archive_pack.py with the script they load, as the run head holds them."""
+    packed = subprocess.run(["git", "archive", HEAD, "infra/scripts"], cwd=ROOT, capture_output=True, check=True).stdout
+    with tempfile.TemporaryDirectory() as d:
+        tarfile.open(fileobj=io.BytesIO(packed)).extractall(d, filter="data")
+        tools = []
+        for name in ("archive", "archive_pack"):
+            spec = importlib.util.spec_from_file_location(f"c09_{name}", pathlib.Path(d) / f"infra/scripts/phase/{name}.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            tools.append(module)
+    return tools
+
+
+def expected_context(config, candidate, pods):
+    """The run context of one phase, taken from the candidate and the member pods and not from the archive."""
+    images = {re.sub(r"^.*?://", "", p["image_id"]) for p in pods.values()}
+    expect(len(images) == 1, "R2", f"{config} members ran {len(images)} images")
+    enrichment = images.pop()
+    registry = enrichment.split("/")[0]
+    digests = candidate["image_digests"]
+    return {"github_run_id": str(RUN_NUM), "github_run_attempt": 1, "run_id": RUN_ID, "phase": config,
+            "source_commit": HEAD, "scenario_id": "C09", "configuration_id": config, "run_kind": "scientific",
+            "purpose": "scientific", "scientific_admissible": True,
+            "images": {"enrichment": enrichment, "probe": None,
+                       "loadgen": f"{registry}/parchwell/loadgen@{digests['loadgen']}",
+                       "verifier": f"{registry}/parchwell/verifier@{digests['verifier']}"}}
+
+
+def verify_archive(tools, context, manifest, receipt):
+    """archive_pack.verify_pack over one phase's controls (docs/operations/archive-smoke.md).
+
+    The completion marker is in private storage. It is rebuilt here from the fields that publish_controls writes,
+    and verify_controls accepts it only when its length and SHA-256 equal the ones that the receipt records.
+    """
+    archive, pack = tools
+    record = json.loads(receipt)
+    marker = archive._common.encoded({"schema_version": 1, "kind": "run_evidence_archive_completion",
+                                      "identity": record["identity"], "manifest": record["manifest"],
+                                      "totals": json.loads(manifest)["totals"], "archive_complete": True})
+    triple = {"identity": record["identity"], "manifest": manifest, "marker": marker, "receipt": receipt}
+    return pack.verify_pack([context], [triple], archive.verify_controls)["complete"]
+
+
 def pods_view(files):
     """(repeat, member) -> the pod facts of each consumer Job folder of one pods artifact."""
     out = {}
@@ -284,6 +330,7 @@ def pods_view(files):
         entry = {"uid": pods[0]["metadata"]["uid"], "node": pods[0]["spec"].get("nodeName"), "phase": status["phase"],
                  "reason": ended.get("reason"), "exit_code": ended.get("exitCode"),
                  "restarts": status["containerStatuses"][0]["restartCount"], "pod_json": pod_json, "logs": logs,
+                 "image_id": status["containerStatuses"][0]["imageID"],
                  "log_texts": [files[n].decode("utf-8", "replace") for n in logs], "stop_uid": None, "pod_stop": None}
         if member == "subject":
             entry["pod_stop"] = f"{folder}/pod-stop.json"
@@ -297,6 +344,7 @@ def load_bundle(directory):
     for path, pin in SCENARIO_FILES.items():
         expect(sha256(git_show(HEAD, path)) == pin, "R1", f"{path} at the run head")
     b = {"candidates": {}, "pods": {}, "archives": {}, "mutation": {}, "logs": {}}
+    tools = archive_tools()
     for config in CONFIGS:
         key = config.lower()
         b["candidates"][config] = json.loads(zip_files(raw[key + "cand"])["candidate.json"])
@@ -305,7 +353,10 @@ def load_bundle(directory):
         manifest = json.loads(archive["archive-manifest.json"])
         b["archives"][config] = {"complete": manifest["archive_complete"], "gaps": manifest["gaps"],
                                  "objects": len(manifest["objects"]),
-                                 "manifest_sha256": sha256(archive["archive-manifest.json"])}
+                                 "manifest_sha256": sha256(archive["archive-manifest.json"]),
+                                 "controls_complete": verify_archive(
+                                     tools, expected_context(config, b["candidates"][config], b["pods"][config]),
+                                     archive["archive-manifest.json"], archive["archive-receipt.json"])}
     for name, (input_key, *_) in MUTATION.items():
         b["mutation"][name] = json.loads(zip_files(raw[input_key])["summary.json"])
     for key in ENV_LINES:
@@ -348,6 +399,7 @@ def validate(b, rule):
         expect(archive["complete"] is True and archive["gaps"] == [], "R2", f"{config} archive is not complete")
         expect(archive["manifest_sha256"] == MANIFESTS[config], "R2", f"{config} manifest hash")
         expect(archive["objects"] == OBJECTS, "R2", f"{config} object count {archive['objects']}")
+        expect(archive["controls_complete"] is True, "R2", f"{config} archive completion controls do not verify")
     for name, (_, run, commit, suite, numerator) in MUTATION.items():
         s = b["mutation"][name]
         want = {"run_id": str(run), "commit": commit, "suite": suite, "measurement_complete": True,
@@ -825,12 +877,12 @@ def render_md(b, out, expected):
                "Subject's requests of commit calls", "Witness's last report", "Witness's requests of commit calls"), t2_rows),
         "- In C1 no commit failed, so there is no error code to report. For C0's automatic commits the published data "
         "count the callbacks and do not give their outcomes.\n"
-        "- No report of either member held a throttle time above 0 for the group coordinator. The client records only "
-        "values above 0, so this is not a measured zero.\n"
+        "- In C1 no report of either member held a throttle time above 0 for the group coordinator. The client records "
+        "only values above 0, so this is not a measured zero.\n"
         "- The OffsetCommit version is 8 for every member of both configurations. It is derived, not read from a "
         "request: the broker offered versions 0 to 8 in every member's log, and the client supports up to 9, so it "
-        "uses 8. At version 3 or later the client reads a throttle time from the response, so the service returned "
-        "none above 0 for the calls that the reports cover.\n"
+        "uses 8. At version 3 or later the client reads a throttle time from the response, so in C1 the service "
+        "returned none above 0 for the calls that the reports cover. C0's throttle readings were not checked.\n"
         "- The table gives the time of each member's last statistics report. The throttle time does not cover later "
         f"calls. In C1 the subject's last report counts {f['subject_requests']} commit requests, and the subject made "
         f"{f['subject_calls']} commit calls, so the commits just before the stop are not covered. The witness's last "
@@ -886,6 +938,9 @@ def render_md(b, out, expected):
         jobs,
         f"- Both archives are complete, with no gaps and {OBJECTS} objects each. Manifest SHA-256: C0 "
         f"`{MANIFESTS['C0']}`, C1 `{MANIFESTS['C1']}`.\n"
+        "- `archive_pack.verify_pack` reports the controls of each archive complete. The completion marker was rebuilt "
+        "from the manifest and the receipt, not downloaded from storage, and its SHA-256 equals the one that the "
+        "receipt records. This does not read the archived objects again.\n"
         f"- Rehearsals: [52366232496]({REPO}/actions/runs/52366232496) passed on the smoke's commit before the smoke, "
         f"and [52556923501]({REPO}/actions/runs/52556923501) passed on this run's commit before this run. A rehearsal "
         "is never evidence about C09.\n"
@@ -986,7 +1041,8 @@ def synthetic_bundle():
         b["pods"][config] = {(i, m): {"phase": "Succeeded", "reason": "Completed", "exit_code": 0, "restarts": 0,
                                       "uid": "u", "stop_uid": "u" if m == "subject" else None, "log_texts": [LOG]}
                              for i in REPEATS for m in MEMBERS}
-        b["archives"][config] = {"complete": True, "gaps": [], "manifest_sha256": MANIFESTS[config], "objects": OBJECTS}
+        b["archives"][config] = {"complete": True, "gaps": [], "manifest_sha256": MANIFESTS[config], "objects": OBJECTS,
+                                 "controls_complete": True}
     for name, (_, run, commit, suite, numerator) in MUTATION.items():
         b["mutation"][name] = {"run_id": str(run), "commit": commit, "suite": suite, "measurement_complete": True,
                                "break_passed": True, "incomplete_reasons": [], "numerator": numerator,
@@ -1065,6 +1121,7 @@ def self_test():
     bad("broker range 0 to 2", lambda b: b["pods"]["C0"][1, "witness"].update(log_texts=[LOG.replace("0..8", "0..2")]))
     bad("archive gap", lambda b: b["archives"]["C0"].update(gaps=["x"]))
     bad("archive incomplete", lambda b: b["archives"]["C0"].update(complete=False))
+    bad("archive controls", lambda b: b["archives"]["C0"].update(controls_complete=False))
     bad("full break failed", lambda b: b["mutation"]["full_suite"].update(break_passed=False))
     bad("fast incomplete", lambda b: b["mutation"]["run_verifier"].update(measurement_complete=False))
 

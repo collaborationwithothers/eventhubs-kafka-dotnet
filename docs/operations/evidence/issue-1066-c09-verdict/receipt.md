@@ -25,7 +25,7 @@ b2c47ac4da8c89ab7825e7f8f5aa83ea0584f983b7f4771bf7e748e4fa66893b  c5-summary-525
 
 - `python3 -I make_results.py --inputs "$IN"`: wrote `results/C09/2026-12-29.json`, `results/C09/2026-12-29.md` and `README.md`.
 - `--check --inputs "$IN"`: `PASS check`.
-- `--self-test`: `PASS self-test: 77 predicate checks`.
+- `--self-test`: `PASS self-test: 78 predicate checks`.
 - `python3 -m json.tool results/C09/2026-12-29.json`: exit 0.
 - `python3 infra/scripts/phase/commit_version.py` on each unpacked pods artifact: ten members each, all `{"broker_max": 8, "broker_min": 0, "used": 8}`.
 
@@ -38,6 +38,10 @@ b2c47ac4da8c89ab7825e7f8f5aa83ea0584f983b7f4771bf7e748e4fa66893b  c5-summary-525
 - The replacement texts of the five Timeout mutants were read from the full run's shard reports `producer-subject`, `consumer-c09` (artifacts 18166099313 and 18165619341) and `phase` (18170150798).
 - R9, before the build: `input_maps` of `c5_runtime.py` is equal at `6d79aa6a` and at `origin/main` (`9e5385d5`). The second reading, before the pull request is ready, is recorded in the pull request.
 - A3, `c5_runtime.py check`: recorded in the pull request.
+
+## Archive controls
+
+`docs/operations/archive-smoke.md` asks for `archive_pack.verify_pack` before an evidence pack is prepared. The plan's R2 did not list it; a Codex review of the pull request asked for it. `make_results.py` runs it with `archive.verify_controls`, both as the run head holds them, on each phase's `archive-manifest.json` and `archive-receipt.json`. The expected context comes from the candidate and the member pods, with `run_kind`, `purpose` and `scientific_admissible` typed. The completion marker is rebuilt from the receipt's identity and manifest reference and the manifest's totals; `verify_controls` requires its length and SHA-256 to equal the receipt's `completion` reference. Both phases report complete. The marker blob was not downloaded, and no archived object was read again.
 
 ## Diff from the plan's base
 
