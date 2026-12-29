@@ -87,7 +87,7 @@ The old skill text is inside both archives, so a changed skill also needs a new 
 python3 -I evals/repo-reviewer/replace-skill.py evals/repo-reviewer/reviewer-cases-v2.tar.xz .agents/skills/repo-review/SKILL.md evals/repo-reviewer/reviewer-cases-v3.tar.xz
 ```
 
-Then put the new names and the hashes that it prints in `exam.py`, the commit of the new skill in `check-cases.py`, and the new name in `check-dotnet-cases.py`. Run both checks and the tests.
+Then put the new names and the hashes that it prints in `exam.py`, the new number in its message "the archive is not version 2" and in the test of that message, the commit of the new skill in `check-cases.py`, and the new name in `check-dotnet-cases.py`. Run both checks and the tests.
 
 ## How it was checked
 
