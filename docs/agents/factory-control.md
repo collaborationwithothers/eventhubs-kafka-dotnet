@@ -16,7 +16,7 @@ The control session of an issue may approve a contract-grade plan revision of th
 
 A plan revision is reserved to Hari when any of these holds:
 
-1. For an issue that is not a child issue, the issue has no `labeled` event for `ready-for-agent` by `haripraghash` that is not followed by an `unlabeled` event for `ready-for-agent` by `haripraghash`; for a child issue, at least one of its listed parent items has no such event.
+1. For an issue that is not a child issue, the issue has no `labeled` event for `ready-for-agent` by `haripraghash` that is not followed by an `unlabeled` event for `ready-for-agent` by `haripraghash`; for a child issue, at least one of its listed parent items has no such event. This item does not apply to a model evaluation that docs/agents/factory-edge-cases.md "Weekly test allowance" lets run without Hari's approval.
 2. A path in the plan's files allowed to change matches a path pattern in rows H1 to H4 of the class table in docs/agents/factory-merge-autonomy.md "Merge autonomy"; or is protected, matching a pattern of the row "Required reviewers" in docs/agents/factory-implementation.md "Ruleset", and matches no path pattern in rows A1 to A4 of that class table; or is on the closed list of agent-mergeable paths in docs/agents/factory-implementation.md "Ruleset".
 3. A pull request of the plan is to be labelled `verdict`.
 4. The plan, its `Deferred work` included, names a run of a workflow that reaches Azure, judged from its file on `main` as the `control-session` skill's "Act or ask" requires.
