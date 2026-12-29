@@ -972,6 +972,36 @@ class C07StopArchiveTests(StopArchiveTests):
         self.assertIn('C07', archive.OVERLAP_SCENARIOS)
 
 
+class C09StopArchiveTests(StopArchiveTests):
+    """Plan c09-run W3: a C09 stop phase archives as C18's does, in C0 and C1, under the dialect `c18_pod_stop` and the run prefix `c09`."""
+
+    def phase(self, scenario='C09'):
+        return super().phase(scenario)
+
+    def test_c09_is_admitted_with_the_c18_dialect(self):
+        self.assertEqual('c18_pod_stop', archive.POD_STOP_DIALECTS['C09'])
+        self.assertIn('C09', archive.STOP_SCENARIOS)
+        self.assertIn('C09', archive.CONSUMER_SCENARIOS)
+
+    def test_c09_c1_with_a_stop_receipt_and_commit_statistics_rows_has_no_gap(self):
+        fixture = Phase('C09', 'C1')
+        self.addCleanup(fixture.close)
+        self.stop(fixture, receipt={'shutdown_outcome': 'ok', 'rows': 1, 'record_blobs': 1, 'messages_processed': 1})
+        name = fixture.root(1, 'consumer-subject') + 'record/000000.jsonl'
+        fixture.h.cli.put('consumer-record', name, b'{"kind":"commit_statistics"}\n')
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual((0, []), (code, manifest['gaps']))
+        self.assertIn(name, self.names(manifest))
+
+    def test_c09_refuses_the_c06_dialect(self):
+        fixture = self.phase()
+        job, _ = self.stop(fixture, pod_stop={'dialect': 'c06_pod_stop', 'end_confirmed_at': None})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+        self.assertIn(('monitoring_incomplete', 'consumer pod stop contract', job),
+                      [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+
+
 OVERLAP_START = {'schema_version': 1, 'dialect': 'c07_overlap_start', 'first_pod': None, 'first_pod_uid': STOP_UID, 'overlap_job': None,
                  'start_line_returned_at': '2026-11-28T10:01:40.0000000Z', 'scheduled_at': '2026-11-28T10:02:40.0000000Z',
                  'read_started_at': '2026-11-28T10:02:40.0000000Z', 'read_exit_code': 0, 'first_running': True,

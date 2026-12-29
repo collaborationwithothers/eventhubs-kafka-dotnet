@@ -966,6 +966,49 @@ class C02StopTests(C18StopTests):
         self.assertEqual([{}] * len(renders), [keywords for _, keywords in renders])
 
 
+class C09StopTests(C18StopTests):
+    """Plan c09-run W2 and W3: a C09 repeat takes C18's stop step unchanged, so every C18 expectation holds with C09 as the scenario."""
+    SCENARIO = 'C09'
+
+    def test_c09_issues_the_commands_of_c18(self):
+        def commands():
+            self.watch_script = self.terminated_script()
+            self.assertEqual(0, self.run_repeats())
+            roots = (str(self.private), '<private>'), (str(self.artifacts), '<artifacts>')
+            calls = []
+            for call in self.fake.calls:
+                parts = [str(part) for part in call[0]]
+                for path, label in roots:
+                    parts = [part.replace(path, label) for part in parts]
+                calls.append(tuple(parts))
+            # The pod delete runs on the stop thread, beside the main thread's calls, so it has no fixed place in the list: compare it apart.
+            delete = tuple(self.delete_argv())
+            self.assertEqual(1, calls.count(delete))
+            self.assertLess(calls.index(delete), calls.index(tuple(self.wait('consumer-subject', 1, 1340))))
+            self.assertEqual([(self.delete_argv(), 60, START + 160.0)], self.calls_of('kubectl', 'delete', 'pod'))
+            return [call for call in calls if call != delete]
+
+        c09 = commands()
+        self.SCENARIO = 'C18'
+        self.setUp()
+        self.assertEqual(commands(), c09)
+
+    def test_the_stop_delay_is_the_scenario_files_value(self):
+        import yaml
+        document = yaml.safe_load((REPO / 'scenarios/C09/scenario.yaml').read_text())
+        for configuration in ('C0', 'C1'):
+            stop = document['consumer_processing']['configurations'][configuration]['stop']
+            self.assertEqual((60000, 'close'), (stop['after_start_line_ms'], stop['shutdown_mode']), configuration)
+        self.assertEqual(60, consumer_repeat.STOP_AFTER_START_LINE_SECONDS['C09'])
+        self.assertIn('C09', consumer_repeat.STOP_SCENARIOS)
+
+    def test_worst_case_and_budget(self):
+        self.assertEqual(5097, consumer_repeat.worst_case_seconds('C09'))
+        self.assertEqual((9100, 5100), consumer_repeat.budget('C09'))
+        self.assertEqual((9100, 5100), consumer_repeat.budget('C09', 'C1'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C18'))
+
+
 class C06SuccessorTests(unittest.TestCase):
     """The C06 repeat (plan c06-run 3B.2, requirements W3 to W10 and W13 to W15): the stop, the end confirmation and the successor Job.
 

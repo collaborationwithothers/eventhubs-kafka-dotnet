@@ -1785,11 +1785,11 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07', 'C14'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07', 'C14', 'C09'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
-                    carries = selected in ('C18', 'C06', 'C02', 'C07') and mode == 'verify'
+                    carries = selected in ('C18', 'C06', 'C02', 'C07', 'C09') and mode == 'verify'
                     if carries:
                         self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
                                              'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
@@ -1969,6 +1969,22 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         runtime = phase.Phase().values('verify', 1)['runtime']
         self.assertEqual({'consumer_subject_process_end_utc': '2026-11-28T10:00:02Z',
                           'consumer_subject_pod_uid': '00000000-0000-0000-0000-000000000006'},
+                         {key: value for key, value in runtime.items() if key.startswith('consumer_subject')})
+
+    # Plan c09-run W2: the C09 verify Job reads both stop values from pod-stop.json, and a render without that file fails.
+    def test_c09_verify_values_carry_the_subject_stop(self):
+        self.prepare_consumer_values('C09')
+        instance = phase.Phase()
+        with self.assertRaises(phase.Failure):
+            instance.values('verify', 1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(instance.render('verify', 1))
+        self.assertEqual(1, instance.render_code)
+        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000009',
+                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+        runtime = phase.Phase().values('verify', 1)['runtime']
+        self.assertEqual({'consumer_subject_process_end_utc': '2026-11-28T10:00:02Z',
+                          'consumer_subject_pod_uid': '00000000-0000-0000-0000-000000000009'},
                          {key: value for key, value in runtime.items() if key.startswith('consumer_subject')})
 
     # Plan c06-run, plan check P2-1: a C06 verify whose stop evidence is unreadable is a render failure, as for C18, not a crash

@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, K02, K03, K04) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -96,9 +96,9 @@ LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
-# C18, C06, C02 and C07 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
+# C18, C06, C02, C07 and C09 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
 # the 180 s of C07 is scenarios/C07/scenario.yaml, consumer_processing.configurations.C0.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
-STOP_SCENARIOS = ("C18", "C06", "C02", "C07")
+STOP_SCENARIOS = ("C18", "C06", "C02", "C07", "C09")
 # C07, and C14 in phase C1 only (S3a to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first
 # runs. C07 stops the first instance by a pod delete; C14 does not stop it: a fenced first instance ends by itself (plan c14-run 3C.2 V1).
 OVERLAP_SCENARIOS = ("C07", "C14")
@@ -131,7 +131,7 @@ SAFETY_READ_RETRY_SECONDS = 0.05
 WAIT_EXHAUSTED = "consumer_wait_exhausted"
 DELETE_UNCONFIRMED = "consumer_delete_unconfirmed"
 SUCCESSOR_APPLY_FAILED = "consumer_apply_failed"
-STOP_AFTER_START_LINE_SECONDS = {"C18": 60, "C06": 60, "C02": 60, "C07": 180}  # seconds after the start line returned, per scenario
+STOP_AFTER_START_LINE_SECONDS = {"C18": 60, "C06": 60, "C02": 60, "C07": 180, "C09": 60}  # seconds after the start line returned, per scenario
 SUBJECT_CONTAINER = "enrichment-consumer"
 STOP_LOG_BYTE_LIMIT = 1048576
 STOP_POD_UNAVAILABLE = "consumer_stop_pod_unavailable"
@@ -206,7 +206,7 @@ def worst_case_seconds(scenario, phase="C0"):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
-    Run as a script, this module prints the sums for C01, C18, C06, C04, C02 and C07; docs/operations/consumer-workflow.md records them.
+    Run as a script, this module prints the sums for C01, C18, C06, C04, C02, C07 and C09; docs/operations/consumer-workflow.md records them.
     The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1"). The sum does not count the 30 s command bound
     of the pod read before the start line, because the plan fixes the sum (plan c04-redesign 3.7 P4); with it a C1 repeat is 30 s longer, still within the reserve.
     For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
@@ -318,6 +318,10 @@ K03_PHASE_SECONDS = K03_REPEAT_RESERVE_SECONDS + 4 * 600
 # and the phase budget is that reserve plus four repeats of 600 s.
 K04_REPEAT_RESERVE_SECONDS = 5400
 K04_PHASE_SECONDS = K04_REPEAT_RESERVE_SECONDS + 4 * 600
+# C09, both phases (plan c09-run Q4), policy values, not measurements: the default reserve, and a phase budget of that reserve plus four repeats of
+# 1000 s, because the default budget would not let the last repeats start.
+C09_REPEAT_RESERVE_SECONDS = 5100
+C09_PHASE_SECONDS = C09_REPEAT_RESERVE_SECONDS + 4 * 1000
 
 
 def budget(scenario, phase="C0"):
@@ -332,6 +336,8 @@ def budget(scenario, phase="C0"):
         return C04_PHASE_SECONDS, C04_REPEAT_RESERVE_SECONDS
     if scenario == "K03":
         return K03_PHASE_SECONDS, K03_REPEAT_RESERVE_SECONDS
+    if scenario == "C09":
+        return C09_PHASE_SECONDS, C09_REPEAT_RESERVE_SECONDS
     if scenario in DNS_SCENARIOS:
         return K04_PHASE_SECONDS, K04_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
@@ -1768,7 +1774,7 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03", "K04"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03", "K04", "C09"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     for phase_name in ("C0", "C1"):
         print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")
