@@ -2018,8 +2018,6 @@ def main(argv):
                  "collect-k02-cpu-smoke": ("k02_cpu_smoke.py", "collect"),
                  "prepare-k03-memory-smoke": ("k03_memory_smoke.py", "prepare"), "run-k03-memory-smoke": ("k03_memory_smoke.py", "run"),
                  "collect-k03-memory-smoke": ("k03_memory_smoke.py", "collect"),
-                 "prepare-c09-commit-smoke": ("c09_commit_smoke.py", "prepare"), "run-c09-commit-smoke": ("c09_commit_smoke.py", "run"),
-                 "collect-c09-commit-smoke": ("c09_commit_smoke.py", "collect"),
                  "prepare-k03-producer-smoke": ("k03_producer_smoke.py", "prepare"), "run-k03-producer-smoke": ("k03_producer_smoke.py", "run"),
                  "collect-k03-producer-smoke": ("k03_producer_smoke.py", "collect"),
                  "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup"),

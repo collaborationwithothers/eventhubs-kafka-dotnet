@@ -91,8 +91,7 @@ class DispatchStateTests(unittest.TestCase):
                    runs_path("k02-cpu-smoke.yml"): page("workflow_runs", []),
                    runs_path("k03-memory-smoke.yml"): page("workflow_runs", []),
                    runs_path("k03-producer-smoke.yml"): page("workflow_runs", []),
-                   runs_path("k03-heap-cluster-trial.yml"): page("workflow_runs", []),
-                   runs_path("c09-commit-smoke.yml"): page("workflow_runs", []), **replies}
+                   runs_path("k03-heap-cluster-trial.yml"): page("workflow_runs", []), **replies}
         http = FakeHTTP(replies)
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "github-output"
@@ -194,7 +193,7 @@ class DispatchStateTests(unittest.TestCase):
             runs_path("scenario.yml"): page("workflow_runs", [run(3, status="in_progress")]),
             runs_path("cluster-smoke.yml"): page("workflow_runs", []),
         }, (False, False))
-        self.assertEqual(("scenario.yml", "cluster-smoke.yml", "b10-abrupt-trial.yml", "archive-smoke.yml", "configuration-isolation-smoke.yml", "c18-stop-smoke.yml", "c06-static-smoke.yml", "c14-fencing-smoke.yml", "k02-cpu-smoke.yml", "k03-memory-smoke.yml", "k03-producer-smoke.yml", "k03-heap-cluster-trial.yml", "c09-commit-smoke.yml"), dispatch.WORKFLOWS)
+        self.assertEqual(("scenario.yml", "cluster-smoke.yml", "b10-abrupt-trial.yml", "archive-smoke.yml", "configuration-isolation-smoke.yml", "c18-stop-smoke.yml", "c06-static-smoke.yml", "c14-fencing-smoke.yml", "k02-cpu-smoke.yml", "k03-memory-smoke.yml", "k03-producer-smoke.yml", "k03-heap-cluster-trial.yml"), dispatch.WORKFLOWS)
         self.assertEqual(13, len(http.calls))
         self.assertIn('"event": "dispatch_active_or_unknown"', logs)
 

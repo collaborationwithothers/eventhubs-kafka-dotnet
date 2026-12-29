@@ -73,24 +73,9 @@ STUB = textwrap.dedent('''
         (prefix / "record").mkdir(parents=True, exist_ok=True)
         (prefix / "registration.json").write_text("{}\\n")
         (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(24, 32)) if role == "zombie" else list(range(16, 24)) if "zombie" in behaviours_roles else list(range(16, 32))))
-        commits = script.get("commits", {}).get(role)
-        if commits is not None:  # C09: 21 explicit commits on one partition, one statistics report and the client's version line
-            def at(seconds):
-                return "2026-12-28T12:00:%09.6f0Z" % seconds
-            rows = [{"schema_version": 1, "kind": "commit", "instance_id": "x", "row_sequence": 2 + index, "source": "explicit",
-                     "outcome": "returned", "error_code": 0, "error_reason": None,
-                     "submitted": {"topic": "t", "partition": commits["partition"], "offset": index},
-                     "offsets": [{"topic": "t", "partition": commits["partition"], "offset": index, "error_code": 0}],
-                     "commit_started_utc": at(index * commits["step"]), "commit_ended_utc": at(index * commits["step"] + 0.01),
-                     "event_utc": at(index * commits["step"])} for index in range(21)]
-            rows.append({"schema_version": 1, "kind": "commit_statistics", "instance_id": "x", "row_sequence": 30,
-                         "report_time": 1798459200 + commits["report_after"], "offset_commit_requests": 21, "throttle_max_ms": 0,
-                         "throttle_count": 0, "event_utc": at(0)})
-            with (prefix / "record" / "000000.jsonl").open("a") as stream:
-                stream.write("".join(json.dumps(row) + "\\n" for row in rows))
-            if commits["version"]:
-                print("%7|1.0|APIVERSION|x| [thrd:GroupCoordinator]: GroupCoordinator/1:   ApiKey OffsetCommit (8) Versions 0..8",
-                      file=sys.stderr, flush=True)
+        if role in script.get("versions", []):  # C09: the client's version line
+            print("%7|1.0|APIVERSION|x| [thrd:GroupCoordinator]: GroupCoordinator/1:   ApiKey OffsetCommit (8) Versions 0..8",
+                  file=sys.stderr, flush=True)
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "afterload":  # runs until this repeat's load generator has started, so the smoke finds the pod Running
             logs = store.parent / "logs"
@@ -125,7 +110,7 @@ STUB = textwrap.dedent('''
         verdict = script["verify"][phase]
         path = store / "verifier" / os.environ["Verifier__RunId"] / phase.upper() / "r1" / "result.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        consumer = {"status": verdict["consumer"], "reasons": verdict["reasons"]}
+        consumer = {"status": verdict["consumer"], "reasons": verdict["reasons"], **verdict.get("block", {})}
         if "k04" in verdict:  # K04: the block the rehearsal judges the configuration from
             consumer["k04"] = verdict["k04"]
         path.write_text(json.dumps({"status": verdict["root"], "consumer": consumer}))
@@ -536,50 +521,65 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['C0', 'C1'], runner.phases('K03-heap-limit'))
         for name in ('rehearse_heap_limit', 'HEAP_QUEUE_MIB'):
             self.assertFalse(hasattr(runner, name) or hasattr(rehearsal, name), name)
-        # Plan k04-run 3D.1: K04 rehearses its scenario too. The one smoke method left is C09's (plan c09-commit-smoke 3B.6).
-        self.assertEqual(['rehearse_commit_smoke'], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
+        # Plan k04-run 3D.1: K04 rehearses its scenario too. Plan c09-run 3D.1: so does C09, and no smoke method is left.
+        self.assertEqual([], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
         self.assertEqual(['C0', 'C1'], runner.phases('K04'))
         for scenario in ('K02', 'K03'):
             os.environ['PARCHWELL_SCENARIO'] = scenario
             members = {name: {'subject': 'exit0', 'witness': 'exit0'} for name in ('C0', 'C1')}
             shutil_rmtree(self.output)
-            with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)), \
-                    patch.object(rehearsal.Rehearsal, 'rehearse_commit_smoke', side_effect=AssertionError(scenario)):
+            with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)):
                 self.assertEqual(0, self.rehearse(self.script(members=members))[0])
 
-    # -- C09 rehearses its offset commit smoke (plan c09-commit-smoke 3B.6, test S5) -----------------------------------------
+    # -- C09 rehearses the scenario (plan c09-run 3D.1, test H1) -------------------------------------------------------------
+    # These replace the two tests of the removed smoke rehearsal (plan c09-run 3D.3).
 
-    def c09_runner(self, subject=None, witness=None):
+    @staticmethod
+    def c09_verdict(configuration, after=None, rate='above_limit', throttle='none_recorded', subject=(0,), witness=(16,)):
+        block = {'subject_commit_entries_after_stop': (1 if configuration == 'C0' else 0) if after is None else after}
+        if configuration == 'C1':
+            members = {role: {'partitions': [{'partition': partition} for partition in partitions]}
+                       for role, partitions in (('subject', subject), ('witness', witness))}
+            block['c09'] = {'rate': {'state': rate}, 'client': {'throttle_time': {'state': throttle}}, 'members': members}
+        return dict(COUNTED, block=block)
+
+    def c09_runner(self, c0=None, c1=None, versions=('subject', 'witness')):
         os.environ['PARCHWELL_SCENARIO'] = 'C09'
-        good = {'step': 0.1, 'report_after': 3600, 'version': True}
-        commits = {'subject': {**good, 'partition': 0, **(subject or {})}, 'witness': {**good, 'partition': 16, **(witness or {})}}
-        self.script_path.write_text(json.dumps({'members': {'C1': {'subject': 'afterload', 'witness': 'afterload'}}, 'verify': {},
-                                                'commits': commits}))
-        return ScriptedRehearsal(self, None)
+        members = {name: {'subject': 'term', 'witness': 'exit0'} for name in ('C0', 'C1')}
+        verify = {'C0': self.c09_verdict('C0', **(c0 or {})), 'C1': self.c09_verdict('C1', **(c1 or {}))}
+        self.script_path.write_text(json.dumps({'members': members, 'verify': verify, 'versions': list(versions)}))
+        runner = ScriptedRehearsal(self, None)
+        runner.phase_class = type('StoppingPhase', (FastPhase,), {'stop_after': 0.5})
+        return runner
 
-    def test_s5_c09_rehearses_the_commit_smoke_with_c1_only(self):
-        runner = self.c09_runner()
-        self.assertEqual(['C1'], runner.phases('C09'))
+    def test_h1_c09_rehearses_c0_and_c1_with_the_emulated_stop(self):
+        runner = self.c09_runner(c1={'throttle': 'recorded', 'witness': (0, 16)})
+        self.assertEqual(['C0', 'C1'], runner.phases('C09'))
         code, report, stderr = self.rehearse(runner)
         self.assertEqual((0, 'pass', 'C09', None), (code, report['result'], report['scenario'], report['failure']), stderr)
-        self.assertEqual([('C1', 'counted', None)],
+        self.assertEqual([('C0', 'counted', []), ('C1', 'counted', [])],
                          [(item['configuration'], item['outcome'], item['reasons']) for item in report['configurations']])
         self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
-        evidence = json.loads((self.output / 'C1' / 'artifacts' / 'c09-commit-smoke' / 'c09-commit-smoke.json').read_text())
-        self.assertEqual(('open', ['observed', 'observed']), (evidence['gate'], [trial['outcome'] for trial in evidence['trials']]))
+        for configuration in ('C0', 'C1'):
+            document = json.loads(next((self.output / configuration / 'artifacts').glob('*-consumer-subject/pod-stop.json')).read_text())
+            self.assertEqual(0, document['delete_exit_code'])
+            self.assertEqual(0, document['terminated']['exit_code'])
 
-    def test_s5_c09_is_not_counted(self):
-        cases = ((dict(subject={'step': 0.61}, witness={'step': 0.61}), {'gate_shut', 'throttle_time_unavailable'}),
-                 (dict(subject={'report_after': 0}), {'throttle_time_unavailable'}),
-                 (dict(witness={'version': False}), {'offset_commit_version_missing'}),
-                 (dict(witness={'partition': 0}), {'commit_partitions'}))
-        for changes, expected in cases:
+    def test_h1_c09_is_not_counted(self):
+        cases = (({'c0': {'after': 0}}, 'C0', ['no_commit_after_stop']),
+                 ({'c1': {'after': 1}}, 'C1', ['commit_after_stop']),
+                 ({'c1': {'rate': 'demand_above_limit'}}, 'C1', ['rate_not_above_limit']),
+                 ({'c1': {'throttle': 'unavailable'}}, 'C1', ['throttle_time_unavailable']),
+                 ({'c1': {'subject': (0,), 'witness': (0,)}}, 'C1', ['commit_partitions']),
+                 ({'c1': {'subject': (0, 16)}}, 'C1', ['commit_partitions']),
+                 ({'versions': ('subject',)}, 'C0', ['offset_commit_version_missing']),
+                 ({'versions': ('witness',)}, 'C1', ['offset_commit_version_missing']))
+        for changes, configuration, expected in cases:
             with self.subTest(changes=changes):
                 shutil_rmtree(self.output)
                 code, report, _ = self.rehearse(self.c09_runner(**changes))
-                entry = report['configurations'][0]
-                self.assertEqual((1, 'not_counted'), (code, entry['outcome']))
-                self.assertEqual(expected, {re.sub(r'^trial_[12]_', '', reason) for reason in entry['reasons']})
+                entry = {item['configuration']: item for item in report['configurations']}[configuration]
+                self.assertEqual((1, 'not_counted', expected), (code, entry['outcome'], entry['reasons']))
 
     # -- K04 rehearses the scenario (plan k04-run 3D.1, test H1) -------------------------------------------------------------
 
