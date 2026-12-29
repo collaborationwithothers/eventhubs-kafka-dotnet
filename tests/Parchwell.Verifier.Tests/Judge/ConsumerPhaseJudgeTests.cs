@@ -930,6 +930,10 @@ public sealed class ConsumerPhaseJudgeTests
     [InlineData("{}", "client.failed")]
     [InlineData("{}", "members.subject.partitions")]
     [InlineData("\"21\"", "rate.max_successful_in_10_s")]
+    [InlineData("1.5", "client.failed.0.error_code")]
+    [InlineData("\"16\"", "client.failed.0.error_code")]
+    [InlineData("5", "rate.state")]
+    [InlineData("5", "client.throttle_time.state")]
     [InlineData("0", "last_commit.1.partition")]
     [InlineData("-1", "last_commit.0.not_processed_by_subject")]
     [InlineData("-1", "last_commit.0.highest_committed_offset")]
@@ -968,6 +972,7 @@ public sealed class ConsumerPhaseJudgeTests
     [Theory]
     [InlineData("invalid", new[] { "consumer_commit_frontier_short" })]
     [InlineData("incomplete", new[] { "consumer_commit_frontier_short", "consumer_completion_deadline" })]
+    [InlineData("incomplete", new[] { "consumer_completion_deadline", "consumer_commit_frontier_short" })]
     public async Task Given_C09OutsideOneIncompleteReason_When_Judged_Then_J3Fails(string status, string[] reasons) =>
         Assert.False(Passes(await C09Slot("C1", block =>
         {

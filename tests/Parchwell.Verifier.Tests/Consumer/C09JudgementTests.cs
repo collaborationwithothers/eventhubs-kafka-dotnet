@@ -313,8 +313,12 @@ public sealed class C09JudgementTests
     public void Given_AMemberThatCommitsAHigherPartitionFirst_When_Judged_Then_ItsPartitionsAreAscending()
     {
         JsonElement block = Block(Repeat([.. Every(3, 1_000_000), new Message(Witness, 500_000, Partition: 16), new Message(Witness, 5_000_000)]));
-        Assert.Equal([0, 16], block.GetProperty("c09").GetProperty("members").GetProperty("witness").GetProperty("partitions").EnumerateArray()
-            .Select(p => p.GetProperty("partition").GetInt32()).ToArray());
+        JsonElement[] partitions = block.GetProperty("c09").GetProperty("members").GetProperty("witness").GetProperty("partitions").EnumerateArray().ToArray();
+        Assert.Equal([0, 16], partitions.Select(p => p.GetProperty("partition").GetInt32()).ToArray());
+        Assert.Equal([1, 1], partitions.Select(p => p.GetProperty("calls").GetInt32()).ToArray());
+        Assert.Equal([1, 1], partitions.Select(p => p.GetProperty("successful").GetInt32()).ToArray());
+        Assert.Equal([1, 1], partitions.Select(p => p.GetProperty("max_successful_in_10_s").GetInt32()).ToArray());
+        Assert.Equal([10_000, 10_000], partitions.Select(p => p.GetProperty("span_microseconds").GetInt32()).ToArray());
     }
 
     // A call longer than the interval does not both start and end inside the same interval of 10 s.
@@ -493,6 +497,11 @@ public sealed class C09JudgementTests
         Assert.Equal("demand_above_limit", State(Every(21, 600_000, 500_000)));
     }
 
+    // The maximum is one partition's, not one member's: a member that commits on two partitions does not add them up.
+    [Fact]
+    public void Given_OneMemberOnTwoPartitions_When_Judged_Then_TheMaximumIsThatOfOnePartition() =>
+        Assert.Equal("11", Json(Block(Repeat([.. Every(10, 50_000), .. Every(11, 50_000, partition: 16, from: 500_000)])), "c09", "rate", "max_successful_in_10_s"));
+
     [Fact]
     public void Given_30Calls500msApart_When_Judged_Then_TheMaximumIs20AcrossBothMembers()
     {
@@ -523,6 +532,11 @@ public sealed class C09JudgementTests
     [Fact]
     public void Given_ManySets_When_Judged_Then_OneCoveredSetIsEnough() =>
         Assert.Equal(NoneRecorded, Throttle(Every(200, 100_000), [Statistics(Subject, 3)]));
+
+    // Above the limit, only the sets above it need a covering report: the witness has a demand set alone.
+    [Fact]
+    public void Given_AnAboveSetAndADemandSet_When_OnlyTheAboveSetIsCovered_Then_NoneIsRecorded() =>
+        Assert.Equal(NoneRecorded, Throttle([.. Every(21, 100_000), .. Every(21, 600_000, 500_000, Witness, 16)], [Statistics(Subject, 3)]));
 
     [Fact]
     public void Given_TwoMembersWithSets_When_OnlyOneIsCovered_Then_TheStateIsUnavailable()
