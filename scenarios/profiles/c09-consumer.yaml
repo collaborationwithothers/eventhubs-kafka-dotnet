@@ -17,6 +17,6 @@ payloads:
   indexed:
     - {size_bytes: 1024, weight: 1}
 stages:
-  - {id: backlog20, offered_attempts_per_second: 20, duration_seconds: 60}
+  - {id: backlog44, offered_attempts_per_second: 44, duration_seconds: 30}
 consumer:
   processing_delay_ms: 100

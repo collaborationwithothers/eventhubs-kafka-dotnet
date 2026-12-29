@@ -172,7 +172,7 @@ public sealed record IdleObservationDefinition(string Action, KafkaClientRole Ro
 /// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14, K02, K03, K04 or C09, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18, C02, C07, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
-/// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07 and C06 and is empty for C03, C10, C01 and C04;
+/// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07, C06 and C09 and is empty for C03, C10, C01 and C04;
 /// <c>SubjectInstances</c> holds the count of C06, C07, C04 and C14 (C1 only) for each configuration; <c>Overlaps</c> holds the overlap of each configuration of C07 and of C14's C1; <c>StaticMemberships</c> holds C06's C1 entry and C14's C1 entry;
 /// <c>Zombies</c> holds the configuration IDs that name a zombie member, C14's C0 only;
 /// <c>DebugContexts</c> holds the librdkafka debug contexts of C06, C04 and C09 for each configuration, applied to every member. <c>StaticMemberships</c> is empty for C04 as well. <c>StaticMemberships</c>, <c>DebugContexts</c> and <c>Overlaps</c>
@@ -233,7 +233,7 @@ public sealed record ConsumerIdlePauseDeclaration(int Count, int EveryMs, int Du
 /// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>
 public sealed record ConsumerStaticMembershipDeclaration(string SubjectInstanceId, string WitnessInstanceId);
 
-/// <summary>The stop of a configuration of C18, C02, C07 or C06: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
+/// <summary>The stop of a configuration of C18, C02, C07, C06 or C09: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
 public sealed record ConsumerStopDeclaration(int AfterStartLineMs, string ShutdownMode);
 
 /// <summary>The one slow message of a configuration: its ordinal in the subject's processing order, how long it takes, and whether the subject keeps calling Consume (<c>pause</c>) or not (<c>inline</c>).</summary>

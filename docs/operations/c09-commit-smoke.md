@@ -15,7 +15,7 @@ The sequence, the bounds and the evidence file are set by plan c09-commit-smoke 
 The two trials are identical: scenario C09, configuration C1. The second shows whether the first one's rate and commit times repeat. A trial is steps 1 to 7 of [K02 CPU smoke, "Trials and bounds"](k02-cpu-smoke.md#trials-and-bounds), with these changes:
 
 - Neither member gets a CPU limit.
-- The load is the `c09-consumer` profile: 20 offered attempts per second for 60 s, on partitions 0 and 16 only. The range assignor gives one of them to each member (inference for Event Hubs, from the assignor's source).
+- The load was the `c09-consumer` profile as it was for the recorded trials, before plan c09-run changed it and the 480000 ms window: 20 offered attempts per second for 60 s, on partitions 0 and 16 only. The range assignor gives one of them to each member (inference for Event Hubs, from the assignor's source).
 - The final read also takes the commit rows, the commit-statistics rows and each member's container log, and reads no `registration.json`.
 
 The caps are the K02 smoke's: readiness 300 s, member end 900 s, final read 300 s, trial worst case 4410 s and run budget 16200 s. They are configured caps, not measurements. No pod is deleted.

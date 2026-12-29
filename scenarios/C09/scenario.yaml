@@ -32,14 +32,16 @@ measures:
   - {id: verifier.reorder, role: VerifierConsumer}
 
 consumer_processing:
-  window_ms: 480000
+  window_ms: 900000
   completion_deadline_ms: 30000
   configurations:
     C0:
       commit_mode: auto
       record_commit_statistics: true
       debug: feature
+      stop: {after_start_line_ms: 60000, shutdown_mode: close}
     C1:
       commit_mode: explicit
       record_commit_statistics: true
       debug: feature
+      stop: {after_start_line_ms: 60000, shutdown_mode: close}

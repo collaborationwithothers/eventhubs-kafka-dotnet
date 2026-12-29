@@ -37,7 +37,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K03C0SubjectMemoryLimitMib = 4096;
     private const int K03C1SubjectMemoryLimitMib = 192;
     private const int K04WindowMs = 480000;
-    private const int C09WindowMs = 480000;
+    private const int C09WindowMs = 900000;
     private const string C09DebugContexts = "feature";
     private const int K04PauseCount = 5;
     private const int K04PauseEveryMs = 60000;
@@ -46,7 +46,7 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses), and C09 (commit mode, commit statistics and debug contexts).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses), and C09 (commit mode, commit statistics, debug contexts and stop).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
@@ -155,7 +155,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isCommitItem)
             {
-                ReadCommitEntry(validation, id, entry, path, commitModes, recordsCommitStatistics, debugContexts);
+                ReadCommitEntry(validation, id, entry, path, commitModes, recordsCommitStatistics, debugContexts, stops);
                 continue;
             }
             if (isStaticItem)
@@ -383,17 +383,21 @@ internal static class ConsumerProcessingDefinitionReader
         }
     }
 
-    // C09: an entry holds exactly commit_mode, record_commit_statistics and debug (plan c09-commit-smoke 3A.4). The expected values are constants of the reader keyed by configuration ID, not read from the entry they judge.
+    // C09: an entry holds exactly commit_mode, record_commit_statistics, debug (plan c09-commit-smoke 3A.4) and stop, shaped as C18's (plan c09-run 3A.2). The expected values are constants of the reader keyed by configuration ID, not read from the entry they judge.
     private static void ReadCommitEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, string>.Builder commitModes,
-        ImmutableHashSet<string>.Builder recordsCommitStatistics, ImmutableDictionary<string, string>.Builder debugContexts)
+        ImmutableHashSet<string>.Builder recordsCommitStatistics, ImmutableDictionary<string, string>.Builder debugContexts,
+        ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops)
     {
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != 3 ||
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 4 ||
+            !entryMap.Fields.TryGetValue("stop", out var stopNode) || stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
+            !TryPlainInteger(stopMap, "after_start_line_ms", out var after) ||
+            !stopMap.Fields.TryGetValue("shutdown_mode", out var shutdownNode) || shutdownNode is not ScalarNode shutdown || IsNonString(shutdown) ||
             !entryMap.Fields.TryGetValue("commit_mode", out var modeNode) || modeNode is not ScalarNode mode || IsNonString(mode) ||
             !entryMap.Fields.TryGetValue("record_commit_statistics", out var recordNode) ||
             recordNode is not ScalarNode { IsPlain: true, Value: "true" or "True" or "TRUE" or "false" or "False" or "FALSE" } record ||
             !entryMap.Fields.TryGetValue("debug", out var debugNode) || debugNode is not ScalarNode debug || IsNonString(debug))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the commit_mode and debug fields, strings, and record_commit_statistics, a boolean.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the commit_mode and debug fields, strings, record_commit_statistics, a boolean, and one stop with the after_start_line_ms field, an integer, and the shutdown_mode field, a string.");
             return;
         }
         var expectedMode = id == "C0" ? "auto" : "explicit";
@@ -403,6 +407,11 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(recordNode, path + ".record_commit_statistics", "consumer_processing_literal", "The record_commit_statistics declaration must be true.");
         if (!StringComparer.Ordinal.Equals(debug.Value, C09DebugContexts))
             validation.Error(debugNode, path + ".debug", "consumer_processing_literal", "The debug contexts must be feature.");
+        if (after.Value != "60000")
+            validation.Error(after, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
+        if (shutdown is not { IsPlain: true, Value: "close" })
+            validation.Error(shutdown, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
+        stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, "close");
         commitModes[id] = expectedMode;
         recordsCommitStatistics.Add(id);
         debugContexts[id] = C09DebugContexts;
