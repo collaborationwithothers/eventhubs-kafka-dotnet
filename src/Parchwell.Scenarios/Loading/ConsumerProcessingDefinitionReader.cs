@@ -39,6 +39,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K04WindowMs = 480000;
     private const int C09WindowMs = 900000;
     private const string C09DebugContexts = "feature";
+    private const int H02WindowMs = 900000;
     private const int K04PauseCount = 5;
     private const int K04PauseEveryMs = 60000;
     private const int K04PauseDurationMs = 20000;
@@ -46,7 +47,7 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses), and C09 (commit mode, commit statistics, debug contexts and stop).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval), and K04 (connection records and idle pauses), and C09 (commit mode, commit statistics, debug contexts and stop), and H02 (an empty entry for C0 alone).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
@@ -57,8 +58,9 @@ internal static class ConsumerProcessingDefinitionReader
         var isMemoryItem = definition.Id == "K03";
         var isConnectionItem = definition.Id == "K04";
         var isCommitItem = definition.Id == "C09";
+        var isLagItem = definition.Id == "H02";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || isMemoryItem || isConnectionItem || isCommitItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || isMemoryItem || isConnectionItem || isCommitItem || isLagItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -82,7 +84,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : isMemoryItem ? K03WindowMs : isConnectionItem ? K04WindowMs : isCommitItem ? C09WindowMs : WindowMs;
+        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : isMemoryItem ? K03WindowMs : isConnectionItem ? K04WindowMs : isCommitItem ? C09WindowMs : isLagItem ? H02WindowMs : WindowMs;
         if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
@@ -91,6 +93,12 @@ internal static class ConsumerProcessingDefinitionReader
             !configurationsMap.Fields.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(definition.Configurations.Keys))
         {
             validation.Error(configurationsNode, Root + ".configurations", "consumer_processing_configurations", "The configurations must equal the scenario's configurations.");
+            return null;
+        }
+        // H02 has one configuration, so a scenario and a declaration that agree on any other set are still refused.
+        if (isLagItem && !(configurationsMap.Fields.Count == 1 && configurationsMap.Fields.ContainsKey("C0")))
+        {
+            validation.Error(configurationsNode, Root + ".configurations", "consumer_processing_configurations", "The configurations of H02 must be exactly C0.");
             return null;
         }
         var slowMessages = ImmutableDictionary.CreateBuilder<string, ConsumerSlowMessageDeclaration>(StringComparer.Ordinal);
@@ -156,6 +164,13 @@ internal static class ConsumerProcessingDefinitionReader
             if (isCommitItem)
             {
                 ReadCommitEntry(validation, id, entry, path, commitModes, recordsCommitStatistics, debugContexts, stops);
+                continue;
+            }
+            if (isLagItem)
+            {
+                // The entry declares nothing: both members run the baseline with the profile's delay (ADR-022 Amendment 5).
+                if (entry is not MapNode { Fields.Count: 0 })
+                    validation.Error(entry, path, "consumer_processing_shape", "Expected an empty mapping.");
                 continue;
             }
             if (isStaticItem)

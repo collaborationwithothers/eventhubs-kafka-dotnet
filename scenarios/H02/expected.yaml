@@ -1,0 +1,137 @@
+schema_version: 1
+id: H02
+subject: >-
+  Azure Event Hubs writes a ConsumerLag row per partition and consumer group to
+  its application metric log once a minute. librdkafka gives consumer_lag per
+  partition in its statistics. H02 asks whether the two agree while a consumer
+  falls behind and catches up, and what each reports after the group stops.
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The output of infra/scripts/phase/h02_lag_compare.py for this run, from
+    the phase candidate, the client statistics in the evidence archive and the
+    ConsumerLag rows in Log Analytics (docs/operations/h02-lag-log.md).
+  definitions: >-
+    The client's lag is the end offset less the committed offset. Microsoft
+    defines the logged lag as the last sequence number less the last committed
+    offset. The last sequence number is one less than the end offset, so the
+    log is expected to show the client's lag less 1, and 0 when the group has
+    caught up. That the log shows 0 and not -1 there comes from the C09 smoke
+    run, not from the documentation.
+  time_match: >-
+    A log row is compared with the client reports just before and just after
+    its event time. Both offsets only rise, so those two reports give the
+    smallest and the largest lag that was possible. A guard of 1 s is kept on
+    each side. A second range starts 60 s earlier, for a log value that was
+    taken before its event time.
+  stopped_groups: >-
+    The group of each repeat stops when both members' windows end. Its rows are
+    read during the later repeats, whose load goes to the same partitions. Its
+    committed offset is the one the verifier read from Event Hubs. Repeat 5 has
+    no later repeat, so four groups are judged.
+  load: >-
+    300 synthetic messages at 1 per second, 140 to partition 0 and 160 to
+    partition 16, one in each member's half. Each member takes 4500 ms for a
+    message, so it falls behind while the load runs.
+  window_policy: >-
+    The 900000 ms member window, the 30000 ms completion deadline, the 1 s
+    guard and the 60 s of the second range are policy values, not measurements.
+
+configurations:
+  C0:
+    H1_lag_agrees_while_the_group_runs:
+      question: >-
+        While a member falls behind and catches up, does the logged lag agree
+        with the client's consumer_lag, less the 1 that the definitions
+        explain?
+      holds_when: >-
+        All 5 repeats counted, and in each: live.compared >= 10, live.narrow
+        >= 6, live.while_growing >= 2 and live.disagrees = 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in each live.disagrees >= 1.
+      otherwise: inconclusive
+    H2_log_follows_a_stopped_group:
+      question: >-
+        After a group has stopped and new messages arrive, does the log report
+        the lag that the definition gives for it?
+      holds_when: >-
+        All 5 repeats counted, and for the groups of repeats 1 to 4, on each of
+        partitions 0 and 16: steady >= 4 and different = 0.
+      contradicted_when: >-
+        All 5 repeats counted, and for each of the groups of repeats 1 to 4
+        either different >= 1 on at least one of the two partitions, or no row
+        exists after the group stopped.
+      otherwise: inconclusive
+    timing_of_the_log_value:
+      mode: recorded_only
+      value: Per repeat, live.at_event_time and live.within_minute.
+    caught_up_value:
+      mode: recorded_only
+      value: Per repeat, live.caught_up_counts.
+    client_after_the_stop:
+      mode: recorded_only
+      value: >-
+        Per repeat, last_client_report_time, first_row_after_stop and
+        last_row_after_stop. A closed client sends no report.
+    difference_for_a_stopped_group:
+      mode: recorded_only
+      value: Per group and partition, stopped.difference_counts.
+    committed_never_processed:
+      mode: finding
+      when: In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on its
+        own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat.
+
+verdict:
+  confirmed_when: H1 and H2 each hold.
+  contradicted_when: All 5 repeats counted, and H1 or H2 is contradicted.
+  no_verdict_when: >-
+    Neither applies, or fewer than 5 repeats are counted; the run is
+    investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    Which hypotheses held is stated beside the verdict. The finding and the
+    recorded-only values are published on their own lines and do not change the
+    verdict.
+  text_must_state:
+    - Each side's definition of lag, and that the expected difference of 1 follows from them.
+    - >-
+      The difference that the stopped groups showed, and whether the
+      definitions explain it.
+    - >-
+      How the two times were matched, how wide the ranges were, and how many
+      rows agreed only with the range that starts a minute earlier. A range
+      cannot show a difference smaller than its own width.
+    - >-
+      Each group stopped after it had caught up, and its lag grew from the load
+      of the next repeat. A group that stops with a backlog was not tested.
+    - >-
+      After a group stopped, the client reported nothing, and what the log
+      reported. The log rows depend on another group that commits on the same
+      partition within the last hour, as Microsoft documents. The case without
+      one was not tested.
+    - >-
+      The rows are from the table AzureDiagnostics. The format this project
+      normally uses, the table AZMSApplicationMetricLogs, names neither the
+      partition nor the consumer group.
+    - >-
+      A log row names no client. It is joined to the client's statistics by
+      consumer group and partition, not by client.id (K-51).
+    - The load reached two partitions only, one per member, and is synthetic.
+    - The Event Hubs tier and its processing units.
+    - >-
+      Not tested: a group that crashes; a paused partition; consumers that read
+      uncommitted messages; AMQP consumers; another Event Hubs tier.
+
+sources:
+  - https://github.com/MicrosoftDocs/azure-docs/blob/1c70df976690543481b719cf55038106e6eb177b/articles/event-hubs/monitor-event-hubs-reference.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.c
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md

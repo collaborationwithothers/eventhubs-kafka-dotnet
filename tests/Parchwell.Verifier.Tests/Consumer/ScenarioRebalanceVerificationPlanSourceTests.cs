@@ -515,6 +515,31 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.True(ConsumerPlanValidation.IsConsumerScenario(scenario));
     }
 
+    // h02-run of issue 1078, 3B.2 and test W3: no window, slow-message mode, stop or kill count, and both members on the baseline.
+    [Fact]
+    public void Given_H02_C0_When_the_production_source_is_asked_Then_the_plan_holds_only_the_deadline_and_equal_settings()
+    {
+        VerifierHostOptions options = Options("H02", "C0");
+        Assert.True(Source(options).TryGetPlan("H02", "C0", out ConsumerVerificationPlan? plan));
+        Assert.Equal((30000, 1), (plan!.CompletionDeadlineMs, plan.SubjectInstances));
+        Assert.Null(plan.WindowMs);
+        Assert.Null(plan.SlowMessageMode);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.DebugContexts);
+        Assert.Null(plan.MemberWindowMs);
+        Assert.Equal(plan.SubjectSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal), plan.WitnessSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+        Assert.True(ConsumerPlanValidation.IsConsumerScenario("H02"));
+    }
+
+    [Fact]
+    public void Given_H02_C1_When_the_production_source_is_asked_Then_it_gives_no_plan()
+    {
+        Assert.False(Source(Options("H02", "C1")).TryGetPlan("H02", "C1", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan);
+    }
+
     // k04-run of issue 1023, 3C.1 and test V1: the K04 plan, whose members' settings come from the packaged scenario file.
     private static VerifierHostOptions K04Options(string phase)
     {

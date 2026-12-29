@@ -90,7 +90,10 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C09" or "C10" or "C14" or "C18" or "K02" or "K03" or "K04";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C09" or "C10" or "C14" or "C18" or "H02" or "K02" or "K03" or "K04";
+
+    /// <summary>True when a consumer scenario has the configuration: C0 and C1 for each of them, except H02, which has C0 alone (ADR-022 Amendment 5).</summary>
+    internal static bool HasConfiguration(string? scenario, string? configuration) => configuration == "C0" || configuration == "C1" && scenario != "H02";
 
     /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
     internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";

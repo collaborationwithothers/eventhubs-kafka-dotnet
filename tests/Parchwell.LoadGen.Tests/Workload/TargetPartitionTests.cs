@@ -14,7 +14,7 @@ namespace Parchwell.LoadGen.Tests.Workload;
 
 #pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
 
-// Protects plan c09-commit-smoke 3A.7 (test M7) and plan c09-run 3A.1 (test M2): a profile with target partitions sends each key to one of them.
+// Protects plan c09-commit-smoke 3A.7 (test M7) and plan c09-run 3A.1 (test M2), and plan h02-run 3B.1 (test W2): a profile with target partitions sends each key to one of them.
 [Trait("Category", "Unit")]
 public sealed class TargetPartitionTests
 {
@@ -37,6 +37,23 @@ public sealed class TargetPartitionTests
         Assert.Equal(0, sent.First(item => item.Partition == 16).Event.DueMicroseconds);
         Assert.Equal(29977272, sent.Max(item => item.Event.DueMicroseconds));
         Assert.All(sent.GroupBy(item => item.Event.Key), group => Assert.Single(group.Select(item => item.Partition).Distinct()));
+    }
+
+    [Fact]
+    public async Task Given_the_committed_H02_profile_When_generating_Then_160_of_the_300_messages_go_to_partition_16()
+    {
+        var limits = Options.Create(new ScenarioLoadOptions { MaxDocumentCharacters = 100000, MaxNestingDepth = 32, MaxScalarCharacters = 10000, MaxParserEvents = 10000 });
+        LoadedScenario loaded = await new ScenarioLoader(new FileSystemScenarioSource(Root()), limits).LoadAsync("H02", TestContext.Current.CancellationToken);
+        var sent = WorkloadGenerator.Generate(loaded.Profile, 2000, 1_000_000, TestContext.Current.CancellationToken)
+            .Select(planned => (Event: planned, Partition: PartitionTarget.For(loaded.Profile.TargetPartitions!.Value, planned.Key))).ToList();
+
+        Assert.Equal(140, sent.Count(item => item.Partition == 0));
+        Assert.Equal(160, sent.Count(item => item.Partition == 16));
+        Assert.Equal(0, sent.First(item => item.Partition == 16).Event.DueMicroseconds);
+        Assert.Equal(20000000, sent.First(item => item.Partition == 0).Event.DueMicroseconds);
+        Assert.Equal(289000000, sent.Where(item => item.Partition == 0).Max(item => item.Event.DueMicroseconds));
+        Assert.Equal(299000000, sent.Where(item => item.Partition == 16).Max(item => item.Event.DueMicroseconds));
+        Assert.Equal(299000000, sent.Max(item => item.Event.DueMicroseconds));
     }
 
     // The IEEE CRC-32 check string hashes to 0xCBF43926, so the index is that value modulo the number of targets.
