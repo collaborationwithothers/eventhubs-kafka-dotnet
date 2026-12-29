@@ -1,6 +1,6 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
-The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02, K03 or K04 with the live repeat code
+The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02, K03, K04, C09 or H02 with the live repeat code
 (consumer_repeat.py) and a local command emulator in place of Phase.run. For K02, K03 and K04 the emulator also writes each member's cgroup
 files from its rendered limits (plan k02-run 3E.2); a K03 member's cgroup files also hold static memory.current, memory.peak and
 memory.events (plan k03-run 3E.2).
@@ -44,7 +44,7 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit", "C09")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit", "C09", "H02")
 DNS_SCENARIO = "K04"
 # The synthetic namespace of write_inputs, and the two hosts the emulated CoreDNS log names.
 NAMESPACE_NAME = "rehearsal"

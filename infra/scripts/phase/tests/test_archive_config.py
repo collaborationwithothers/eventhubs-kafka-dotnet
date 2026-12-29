@@ -359,6 +359,7 @@ class RunIdentityTests(unittest.TestCase):
             'K04': ('k04', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
             'C09': ('c09', {'C0': 'C0', 'C1': 'C1'}),
+            'H02': ('h02', {'C0': 'C0'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),
             'idle-observation': ('idle', {'idle-observation': None}),
@@ -388,6 +389,12 @@ class RunIdentityTests(unittest.TestCase):
                     if configuration is not None:
                         with self.assertRaises(archive.InvalidArchiveConfig):
                             archive.manifest_run({**phase, 'configuration': 'wrong'}, identity)
+
+    def test_h02_admits_only_phase_c0(self):
+        """Plan h02-run test Z3: H02 is archived in phase C0 with the prefix h02, and phase C1 is refused."""
+        identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'h02-42-1', 'phase': 'C1', 'source_commit': 'a' * 40}
+        with self.assertRaises(archive.InvalidArchiveConfig):
+            archive.manifest_run({'scenario': 'H02', 'phase': 'C1', 'configuration': 'C1'}, identity)
 
     def test_k03_admits_only_its_two_phases(self):
         """Plan k03-run test W6: K03 phases C0 and C1 are admitted with prefix k03, and phase C2 is not."""

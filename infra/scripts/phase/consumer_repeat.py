@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, K02, K03, K04) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C09, C10, C14, C18, H02, K02, K03, K04) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -206,7 +206,7 @@ def worst_case_seconds(scenario, phase="C0"):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
-    Run as a script, this module prints the sums for C01, C18, C06, C04, C02, C07 and C09; docs/operations/consumer-workflow.md records them.
+    Run as a script, this module prints the sums for C01, C18, C06, C04, C02, C07, C09 and H02; docs/operations/consumer-workflow.md records them.
     The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1"). The sum does not count the 30 s command bound
     of the pod read before the start line, because the plan fixes the sum (plan c04-redesign 3.7 P4); with it a C1 repeat is 30 s longer, still within the reserve.
     For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
@@ -322,6 +322,10 @@ K04_PHASE_SECONDS = K04_REPEAT_RESERVE_SECONDS + 4 * 600
 # 1000 s, because the default budget would not let the last repeats start.
 C09_REPEAT_RESERVE_SECONDS = 5100
 C09_PHASE_SECONDS = C09_REPEAT_RESERVE_SECONDS + 4 * 1000
+# H02 (plan h02-run Q4), policy values, not measurements: the default reserve, and a phase budget of that reserve plus four repeats of 1100 s,
+# because its member window is longer than the default budget allows five repeats for.
+H02_REPEAT_RESERVE_SECONDS = 5100
+H02_PHASE_SECONDS = H02_REPEAT_RESERVE_SECONDS + 4 * 1100
 
 
 def budget(scenario, phase="C0"):
@@ -338,6 +342,8 @@ def budget(scenario, phase="C0"):
         return K03_PHASE_SECONDS, K03_REPEAT_RESERVE_SECONDS
     if scenario == "C09":
         return C09_PHASE_SECONDS, C09_REPEAT_RESERVE_SECONDS
+    if scenario == "H02":
+        return H02_PHASE_SECONDS, H02_REPEAT_RESERVE_SECONDS
     if scenario in DNS_SCENARIOS:
         return K04_PHASE_SECONDS, K04_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
@@ -1774,7 +1780,7 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03", "K04", "C09"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03", "K04", "C09", "H02"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     for phase_name in ("C0", "C1"):
         print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")

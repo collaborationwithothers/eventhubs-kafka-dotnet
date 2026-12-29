@@ -26,6 +26,7 @@ on:
           - K04
           - K03-heap-limit
           - C09
+          - H02
           - probe-batch
           - probe-batch-2
           - idle-observation
@@ -90,8 +91,9 @@ jobs:
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
       PARCHWELL_SCENARIO: ${{ inputs.scenario || 'A01' }}
-      PARCHWELL_PHASE: ${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09') && 'C0' || 'probe' }}
+      PARCHWELL_PHASE: ${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09' || inputs.scenario == 'H02') && 'C0' || 'probe' }}
       TF_VAR_k03_producer_topic_enabled: ${{ (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && 'true' || 'false' }}
+      TF_VAR_eventhubs_legacy_log_format_enabled: ${{ inputs.scenario == 'H02' && 'true' || 'false' }}
     steps:
       - name: Require the main branch before login
         id: guard
@@ -239,7 +241,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || 'a01-probe' }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}/candidate.json
           retention-days: 90
           if-no-files-found: error
@@ -249,7 +251,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || 'a01-probe' }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -266,7 +268,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || 'a01-probe' }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_PATH }}
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_DIRECTORY }}/archive-receipt.json
@@ -313,7 +315,7 @@ jobs:
         run: bash infra/scripts/phase/phase.sh report
   full-C0:
     needs: [probe]
-    if: (inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && needs.probe.outputs.full_allowed == 'true') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    if: (inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
@@ -592,6 +594,7 @@ jobs:
           case "$PARCHWELL_SCENARIO" in
             A01) bash infra/scripts/phase/phase.sh allow-c3 ;;
             B04|B10|C03|C10|C01|C18|C06|C04|C02|C07|C14|K02|K03|K03-producer|K04|K03-heap-limit|C09) bash infra/scripts/phase/phase.sh allow-images ;;
+            H02) printf 'workload=false\n' >> "$GITHUB_OUTPUT" ;;
             *) exit 2 ;;
           esac
       - name: Prepare the dispatch-end stop

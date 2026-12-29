@@ -119,7 +119,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse((REPO / '.github/workflows/b04-scenario.yml').exists())
         self.assertEqual({'workflow_dispatch': {'inputs': {'scenario': {
             'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true',
-            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
+            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true',
                          'default': 'smoke', 'options': ['smoke', 'batch']},
             'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; idle-observation: all or ordered A02,A03,A04)',
@@ -136,9 +136,9 @@ class WorkflowTests(unittest.TestCase):
         phase = importlib.util.module_from_spec(phase_spec)
         phase_spec.loader.exec_module(phase)
         self.assertEqual(
-            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C09', 'C10', 'C14', 'C18', 'K02', 'K03', 'K03-heap-limit', 'K03-producer', 'K04'], sorted(phase.SCENARIOS))
+        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C09', 'C10', 'C14', 'C18', 'H02', 'K02', 'K03', 'K03-heap-limit', 'K03-producer', 'K04'], sorted(phase.SCENARIOS))
 
     def test_rehearsal_gate_precedes_prepare(self):
         """R3.2 of the rehearsal plan (issue 736): the gate is one step of job probe, after select and before the Terraform install."""
@@ -162,12 +162,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('needs', self.jobs['probe'])
         self.assertEqual(['probe'], self.jobs['full-C0']['needs'])
         factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
+        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
         self.assertEqual(['probe', 'full-C0'], self.jobs['full-C3']['needs'])
         self.assertEqual(f"(always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C3']['if'])
         self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['probe']['if'])
         expected_phases = {
-            'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
+            'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09' || inputs.scenario == 'H02') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
             'full-C0': ('C0', "${{ inputs.scenario || 'A01' }}"),
             'full-C3': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09') && 'C1' || 'C3' }}", "${{ inputs.scenario || 'A01' }}"),
         }
@@ -358,24 +358,71 @@ class WorkflowTests(unittest.TestCase):
     # Plan consumer-jobs T1
     def test_consumer_options_and_triggers(self):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
                          self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual('A01', self.workflow['on']['workflow_dispatch']['inputs']['scenario']['default'])
 
     # Plan consumer-jobs T2
     def test_consumer_scenarios_take_the_b04_route(self):
         expected = {'A01': ('probe', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-                    'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C01': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'), 'K03-producer': ('C0', 'C1'), 'K04': ('C0', 'C1'), 'K03-heap-limit': ('C0', 'C1'), 'C09': ('C0', 'C1')}
+                    'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C01': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'), 'K03-producer': ('C0', 'C1'), 'K04': ('C0', 'C1'), 'K03-heap-limit': ('C0', 'C1'), 'C09': ('C0', 'C1'), 'H02': ('C0', 'C3')}
         for scenario, (probe, full_c3) in expected.items():
             with self.subTest(scenario=scenario):
                 self.assertEqual(probe, self.evaluate(self.jobs['probe']['env']['PARCHWELL_PHASE'], scenario))
                 self.assertEqual(full_c3, self.evaluate(self.jobs['full-C3']['env']['PARCHWELL_PHASE'], scenario))
                 self.assertEqual(scenario == 'A01', bool(self.evaluate(self.jobs['full-C0']['if'], scenario)))
 
+    # Plan h02-run Z1 (3C.1): the workflow differs from its base version only by the H02 admissions below.
+    def without_h02(self):
+        text = self.text
+        for added, replacement, count in (
+                ("          - H02\n", '', 1), (" || inputs.scenario == 'H02') && 'C0'", ") && 'C0'", 1),
+                (" || inputs.scenario == 'H02' && 'h02-C0'", '', 3), (" && inputs.scenario != 'H02'", '', 1),
+                ("      TF_VAR_eventhubs_legacy_log_format_enabled: ${{ inputs.scenario == 'H02' && 'true' || 'false' }}\n", '', 1),
+                ("            H02) printf 'workload=false\\n' >> \"$GITHUB_OUTPUT\" ;;\n", '', 1)):
+            self.assertEqual(count, text.count(added), added)
+            text = text.replace(added, replacement)
+        return text
+
+    def test_h02_admission_is_the_only_change_to_the_scenario_workflow(self):
+        self.assertEqual('ebf8309076917db7436cfef2be4a415f7f0f07231f6e5fde6403d5e99c997c7d', hashlib.sha256(self.without_h02().encode()).hexdigest())
+
+    # Plan h02-run Z2
+    def test_h02_only_the_probe_job_runs_the_workload_and_sets_the_log_format(self):
+        expression = self.jobs['probe']['env']['TF_VAR_eventhubs_legacy_log_format_enabled']
+        for scenario, expected in (('H02', 'true'), ('C01', 'false'), ('C09', 'false')):
+            with self.subTest(scenario=scenario):
+                self.assertEqual(expected, self.evaluate(expression, scenario))
+        for name in ('full-C0', 'full-C3'):
+            self.assertNotIn('TF_VAR_eventhubs_legacy_log_format_enabled', self.jobs[name]['env'])
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'output'
+            output.touch()
+            completed = subprocess.run(['bash', '-euo', 'pipefail', '-c', self.steps(self.jobs['full-C3'])['allowed']['run']],
+                                       env={'PATH': os.environ['PATH'], 'PARCHWELL_SCENARIO': 'H02', 'GITHUB_OUTPUT': str(output)},
+                                       capture_output=True, text=True)
+            self.assertEqual((0, 'workload=false\n'), (completed.returncode, output.read_text()), completed.stderr)
+
+    # Plan h02-run Z2: with no workload, the stop-only job passes on its seven required steps and fails without any one of them.
+    def test_h02_stop_only_job_reports_on_its_required_steps(self):
+        listed = {key: value for key, value in self.steps(self.jobs['full-C3'])['report']['env'].items()
+                  if key in ('REQUIRED_STEPS', 'WORKLOAD_STEPS')}
+        required = listed['REQUIRED_STEPS'].split()
+        self.assertEqual(7, len(required))
+        for missing in (None, *required):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temporary:
+                env = dict(os.environ, **listed, STEP_RESULTS=json.dumps({step: {'outcome': 'success'} for step in required if step != missing}),
+                           JOB_STATUS='success', WORKLOAD='false', PARCHWELL_SCENARIO='H02', PARCHWELL_PHASE='C3',
+                           GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
+                env.pop('PARCHWELL_ARTIFACT_DIRECTORY', None)
+                completed = subprocess.run(['python3', 'infra/scripts/phase/phase.py', 'report'], cwd=REPO, env=env,
+                                           capture_output=True, text=True)
+                self.assertEqual(0 if missing is None else 1, completed.returncode, completed.stdout + completed.stderr)
+
     # Plan c09-run W1: the workflow differs from its base version only by the C09 admissions. Actions checks out one commit, so the base is
     # its hash: the workflow without the admissions below must be the base file byte for byte.
     def test_c09_admission_is_the_only_change_to_the_scenario_workflow(self):
-        text = self.text
+        text = self.without_h02()
         for added, count in (("          - C09\n", 1),
                              (" || inputs.scenario == 'C09') && 'C0'", 1), (" || inputs.scenario == 'C09') && 'C1'", 1),
                              (" && inputs.scenario != 'C09' && needs.probe", 1), ("|C09) bash", 1),
@@ -391,7 +438,7 @@ class WorkflowTests(unittest.TestCase):
             uploads = [step for step in self.jobs[job]['steps'] if step.get('uses', '').startswith('actions/upload-artifact@')]
             self.assertEqual(3, len(uploads))
             for step, kind in zip(uploads, ('candidate', 'pods', 'archive')):
-                for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'), ('C04', f'c04-{phase_name}'), ('C02', f'c02-{phase_name}'), ('C07', f'c07-{phase_name}'), ('C14', f'c14-{phase_name}'), ('K02', f'k02-{phase_name}'), ('K03', f'k03-{phase_name}'), ('K03-producer', f'k03-producer-{phase_name}'), ('K04', f'k04-{phase_name}'), ('K03-heap-limit', f'k03-heap-limit-{phase_name}'), ('C09', f'c09-{phase_name}'),
+                for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'), ('C04', f'c04-{phase_name}'), ('C02', f'c02-{phase_name}'), ('C07', f'c07-{phase_name}'), ('C14', f'c14-{phase_name}'), ('K02', f'k02-{phase_name}'), ('K03', f'k03-{phase_name}'), ('K03-producer', f'k03-producer-{phase_name}'), ('K04', f'k04-{phase_name}'), ('K03-heap-limit', f'k03-heap-limit-{phase_name}'), ('C09', f'c09-{phase_name}'), ('H02', 'h02-C0' if job == 'probe' else fallback),
                                          ('B04', f'b04-{phase_name}'), ('B10', f'b10-{phase_name}'), ('A01', fallback)):
                     with self.subTest(job=job, kind=kind, scenario=scenario):
                         name = self.evaluate(step['with']['name'].split('}}')[0] + '}}', scenario)
@@ -471,7 +518,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_artifacts_and_image_reuse(self):
         expected_prefixes = {
-            'probe': "${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || 'a01-probe' }}",
+            'probe': "${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}",
             'full-C0': 'a01-C0',
             'full-C3': "${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C07' && 'c07-C1' || inputs.scenario == 'C14' && 'c14-C1' || inputs.scenario == 'K02' && 'k02-C1' || inputs.scenario == 'K03' && 'k03-C1' || inputs.scenario == 'K03-producer' && 'k03-producer-C1' || inputs.scenario == 'K04' && 'k04-C1' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C1' || inputs.scenario == 'C18' && 'c18-C1' || inputs.scenario == 'C09' && 'c09-C1' || 'a01-C3' }}",
         }
@@ -493,6 +540,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual('''case "$PARCHWELL_SCENARIO" in
   A01) bash infra/scripts/phase/phase.sh allow-c3 ;;
   B04|B10|C03|C10|C01|C18|C06|C04|C02|C07|C14|K02|K03|K03-producer|K04|K03-heap-limit|C09) bash infra/scripts/phase/phase.sh allow-images ;;
+  H02) printf 'workload=false\\n' >> "$GITHUB_OUTPUT" ;;
   *) exit 2 ;;
 esac
 ''', selector['run'])
@@ -944,13 +992,13 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
         '.github/workflows/dotnet-verification.yml': 'cdb14cafa24831a6c9d627ce1328dc396efb64661a58fa06d545d3edd78cfb4b',
-        '.github/workflows/scenario.yml': 'ebf8309076917db7436cfef2be4a415f7f0f07231f6e5fde6403d5e99c997c7d',
+        '.github/workflows/scenario.yml': 'dcf4a017815e4818b65797f59e10b0ed9afd74a5efc12b872944f0be242115bb',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
     }
@@ -1101,7 +1149,7 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
         self.assertEqual(['scenario'], list(inputs))
         self.assertEqual('choice', inputs['scenario']['type'])
-        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09'], inputs['scenario']['options'])
+        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02'], inputs['scenario']['options'])
         self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
         self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual(['rehearse'], list(self.workflow['jobs']))

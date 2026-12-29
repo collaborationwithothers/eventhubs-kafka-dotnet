@@ -742,6 +742,22 @@ def c09_checks(directory):
         assert not jobs_of(rendered.stdout), key
 
 
+def h02_checks(directory):
+    """H02 C0 renders both members, the storage check and verify like any consumer scenario, with no stop value (plan h02-run Z3)."""
+    for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'verify')):
+        values = case('H02', 'C0', mode)
+        rendered = render(directory, f'h02-{index}', values)
+        assert rendered.returncode == 0, (mode, rendered.stderr)
+        if mode in ('consumer-subject', 'consumer-witness'):
+            verify_member(rendered.stdout, values)
+        if mode == 'verify':
+            verify_verifier(rendered.stdout, values)
+        output = directory / f'h02-{index}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
@@ -785,6 +801,7 @@ def main():
         k02_checks(directory)
         k04_checks(directory)
         c09_checks(directory)
+        h02_checks(directory)
         k04_dns_checks(directory)
         k03_checks(directory)
         k03_oom_checks(directory)
