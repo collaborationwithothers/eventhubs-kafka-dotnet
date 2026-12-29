@@ -16,13 +16,14 @@ Wherever a rule names `docs/agents/factory.md` as a whole, the split role files 
 
 Status: approved by Hari on 2026-10-12. Amendment log: [history.md "Factory amendment log"](history.md#factory-amendment-log).
 
-The factory advances the shortest supported path to a correct published verdict while minimising Hari's involvement and avoidable rework. Correctness, safety and existing approvals constrain that objective; see [Outcome responsibility](#outcome-responsibility). A wrong published result costs more than a slow one, but that does not justify unnecessary process on every intermediate step.
+The factory advances the shortest supported path to a correct published verdict while minimising Hari's involvement and avoidable rework. It brings Hari only what it cannot settle itself: a few items at a time, each decidable in two minutes. Correctness, safety and existing approvals constrain that objective; see [Outcome responsibility](#outcome-responsibility). A wrong published result costs more than a slow one, but that does not justify unnecessary process on every intermediate step.
 
 ## Decisions taken (2026-10-11 to 2026-10-13)
 
 | Decision | Choice |
 |---|---|
 | Goal | Shortest supported path to a correct published verdict, minimising Hari's involvement and avoidable rework; see [Outcome responsibility](#outcome-responsibility) |
+| What reaches Hari (added 2026-12-29, issue #1120) | Only what the factory cannot settle itself: a few items at a time, each decidable in two minutes |
 | Hari's touchpoints per item | Approve the item plan with `ready-for-agent`; approve each contract-grade plan that docs/agents/factory-control.md "Plan approval" reserves to him; approve the verdict from the evidence pack |
 | Live Azure runs | Started on main through the repository's workflows, for runs an approved plan names or Hari decides (AGENTS.md hard safety rule 8; docs/adr/ADR-023.md) |
 | Tools | Claude Code, Codex or Antigravity implements, chosen per issue ("Item lifecycle" step 2); Codex reviews every pull request, including its own. Claude Code and Codex run on Hari's plans (Claude Max, ChatGPT Pro), not on metered API keys. Decided 2026-10-13, ADR-018; Antigravity added on 2026-12-04 by [#726 decision 7433244066](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726#issuecomment-7433244066) |
