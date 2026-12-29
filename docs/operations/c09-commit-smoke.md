@@ -66,7 +66,7 @@ Job `smoke` set `TF_VAR_eventhubs_legacy_log_format_enabled` to `true`, so that 
 
 ## Log format query
 
-The smoke also tests whether the older format lets a consumer lag row be matched to a partition and a consumer group. Hari runs this query in the Log Analytics workspace, at least 2 hours after the smoke ends. `START` and `END` are the start and end of job `smoke`, and `RUN_ID` is the smoke's run ID, `c09s-<GitHub run id>-<attempt>`. The two consumer group IDs of the run are `<RUN_ID>-c1-r1-consumers` and `<RUN_ID>-c1-r2-consumers`. The query has not been run.
+The smoke also tested whether the older format lets a consumer lag row be matched to a partition and a consumer group. Both answers are yes: the group is in `ChildEntityName_s` and the partition in `PartitionId_s`. Hari ran the query once, on 2026-12-28, less than 2 hours after the smoke ended, and [the recorded answers](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8165621164) say what that limits. The rest of this section is the procedure as the plan set it. It had Hari run this query in the Log Analytics workspace, at least 2 hours after the smoke ended. `START` and `END` were the start and end of job `smoke`, and `RUN_ID` the smoke's run ID, `c09s-<GitHub run id>-<attempt>`. The two consumer group IDs of the run were `<RUN_ID>-c1-r1-consumers` and `<RUN_ID>-c1-r2-consumers`.
 
 ```kusto
 AzureDiagnostics
@@ -80,9 +80,9 @@ AzureDiagnostics
 | order by key asc
 ```
 
-The query is capped at 5 runs, failed and corrected ones included. When the cap is reached without an answer, the gap is recorded and goes to Hari.
+The query was capped at 5 runs, failed and corrected ones included. A cap reached without an answer would have been recorded as a gap for Hari.
 
-The answers are read over every column that the query lists, resource columns included:
+The answers were to be read over every column that the query lists, resource columns included:
 
 - Consumer group: yes when some column has `RowsWithGroup` above 0.
 - Partition: yes when the values of some column name partitions 0 and 16 and no other partition. A lag value that happens to be 0 or 16 does not count.
