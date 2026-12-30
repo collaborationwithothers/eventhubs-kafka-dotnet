@@ -7,8 +7,14 @@ namespace Parchwell.Scenarios;
 /// <summary>Checks the closed probe-v2 declarations owned by scenario-contract.md.</summary>
 internal static class ProbeV2DefinitionReader
 {
+    // The Kafka port and the path that every probe uses unless its item changes them.
+    private const int PrivateEndpointPort = 9093;
+    private const string PrivatePath = "private";
+
     private static readonly string[] RowFields =
         ["action", "role", "service_account", "topic", "partition_mode", "partition", "value_kind", "window_ms", "key_rule", "read_rule"];
+    // A05 and A06 put their fault in the client's address, so only their rows carry the two network fields.
+    private static readonly string[] NetworkRowFields = [.. RowFields, "bootstrap_port", "network_path"];
     private static readonly KafkaClientRole[] Roles = [KafkaClientRole.LoadGenProducer, KafkaClientRole.VerifierConsumer];
 
     internal static ProbeV2Definition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition)
@@ -35,11 +41,12 @@ internal static class ProbeV2DefinitionReader
             !expected.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(definition.Configurations.Keys))
             validation.Error(configurations, "probe_v2.configurations", "probe_v2_configurations", "Configurations must equal the fixed matrix.");
 
+        var rowFields = IsNetworkItem(definition.Id) ? NetworkRowFields : RowFields;
         foreach (var (id, input) in configurations.Fields)
         {
             if (!expected.TryGetValue(id, out var literal)) continue;
             var path = "probe_v2.configurations." + id;
-            if (input is not MapNode row || !ExactKeys(row, RowFields))
+            if (input is not MapNode row || !ExactKeys(row, rowFields))
             {
                 validation.Error(input, path, "probe_v2_literal", "The row must contain exactly the fixed fields.");
                 continue;
@@ -56,6 +63,11 @@ internal static class ProbeV2DefinitionReader
             Check("window_ms", Integer(row, "window_ms") == literal.WindowMs);
             Check("key_rule", Text(row, "key_rule") == literal.KeyRule);
             Check("read_rule", Text(row, "read_rule") == literal.ReadRule);
+            if (IsNetworkItem(definition.Id))
+            {
+                Check("bootstrap_port", Integer(row, "bootstrap_port") == literal.BootstrapPort);
+                Check("network_path", Text(row, "network_path") == literal.NetworkPath);
+            }
             continue;
 
             void Check(string field, bool valid)
@@ -80,6 +92,8 @@ internal static class ProbeV2DefinitionReader
         return new(expected);
     }
 
+    private static bool IsNetworkItem(string item) => item is "A05" or "A06";
+
     private static bool ExactKeys(MapNode map, string[] fields) =>
         map.Fields.Count == fields.Length && fields.All(map.Fields.ContainsKey);
 
@@ -100,7 +114,7 @@ internal static class ProbeV2DefinitionReader
                     item == "B08" ? "loadgen" : "probe", item == "B08" ? "document-events" : "document-state",
                     item == "B08" ? "automatic" : "explicit", item == "B08" ? null : 0,
                     item == "B08" ? "marker" : i == 0 ? "empty" : "null", 330000,
-                    item == "B08" ? "b08_fixed" : "e01_unique", "delivery_location");
+                    item == "B08" ? "b08_fixed" : "e01_unique", "delivery_location", PrivateEndpointPort, PrivatePath);
         }
         else if (item == "F06")
         {
@@ -112,8 +126,20 @@ internal static class ProbeV2DefinitionReader
                     producer ? KafkaClientRole.LoadGenProducer : KafkaClientRole.VerifierConsumer,
                     producer ? i % 2 == 0 ? "loadgen" : "probe" : i < 9 ? "probe" : "enrichment-consumer",
                     topics[producer ? i / 2 : (i - 6) % 3], "explicit", 0, "marker", producer ? 330000 : 120000,
-                    producer ? "f06_unique" : "f06_seed", producer ? "delivery_location" : "seeded_location");
+                    producer ? "f06_unique" : "f06_seed", producer ? "delivery_location" : "seeded_location",
+                    PrivateEndpointPort, PrivatePath);
             }
+        }
+        else if (IsNetworkItem(item))
+        {
+            // Each pair is the port and the network path of one configuration, C0 first. C0 is the control.
+            (int Port, string Path)[] network = item == "A05"
+                ? [(PrivateEndpointPort, PrivatePath), (PrivateEndpointPort, "blocked"), (9092, PrivatePath)]
+                : [(PrivateEndpointPort, PrivatePath), (PrivateEndpointPort, "public_address")];
+            for (int i = 0; i < network.Length; i++)
+                rows["C" + i.ToString(CultureInfo.InvariantCulture)] = new("produce_one", KafkaClientRole.LoadGenProducer,
+                    "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location",
+                    network[i].Port, network[i].Path);
         }
         return rows.ToImmutable();
     }

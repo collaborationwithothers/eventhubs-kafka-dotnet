@@ -158,12 +158,13 @@ public sealed record ProducerSubjectDefinition(string Topic, string StallMode, i
     public ImmutableDictionary<string, int> HeapLimitPercents { get; init; } = ImmutableDictionary<string, int>.Empty;
 }
 
-/// <summary>The validated second-batch probe rows; owning checks are in scenario-contract.md.</summary>
+/// <summary>The validated probe-v2 rows of B08, E01, F06, A05 and A06; owning checks are in scenario-contract.md.</summary>
 public sealed record ProbeV2Definition(ImmutableDictionary<string, ProbeV2Configuration> Configurations);
 
-/// <summary>One probe action with its fixed identity, location and value rules.</summary>
+/// <summary>One probe action with its fixed identity, location, value and network rules.</summary>
 public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, string ServiceAccount, string Topic,
-    string PartitionMode, int? Partition, string ValueKind, int WindowMs, string KeyRule, string ReadRule);
+    string PartitionMode, int? Partition, string ValueKind, int WindowMs, string KeyRule, string ReadRule,
+    int BootstrapPort, string NetworkPath);
 
 /// <summary>The validated idle-observation declaration of A02, A03 or A04, with its fixed timing literals; owning checks are in scenario-contract.md, "Idle observation declarations".</summary>
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);

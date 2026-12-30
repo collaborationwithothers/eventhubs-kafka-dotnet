@@ -1,0 +1,86 @@
+schema_version: 1
+id: A05
+assessment_rules:
+  observation_unit: fresh_client_single_action
+  repeats_per_configuration: 5
+  replacement_repeats: 0
+  outcome_class:
+  - result
+  - error_code
+  - is_fatal
+  - origin
+  require_one_class_in_all_five: true
+  unequal_classes: separate_full_plan_no_verdict
+  incomplete_configuration: no_verdict
+  construction_origin: untestable
+  failed_control: untestable
+  adr012_counts: not_applicable
+  error_text_compared: false
+  changed_expectations_require_human_approval: true
+hypotheses:
+  H_blocked_path:
+    question: >-
+      When the path to the namespace's private endpoint is blocked before the
+      client starts, does every send on port 9093 fail?
+    configurations:
+    - C0
+    - C1
+    holds_when: >-
+      All five C0 sends succeed and are read back, and all five C1 sends end
+      in an error.
+    contradicted_when: >-
+      Never. A C1 send that succeeds shows that the path was open, so C1 is
+      incomplete and the hypothesis stays undecided.
+  H_port_9092:
+    question: >-
+      Does nothing accept a TCP connection or a Kafka send on port 9092 at the
+      namespace's private endpoint address?
+    configurations:
+    - C0
+    - C2
+    holds_when: >-
+      All five C0 sends succeed and are read back, all five C2 sends end in an
+      error, and no attempt of the C2 connection record is connected.
+    contradicted_when: >-
+      All five C0 sends succeed and are read back, and the C2 sends succeed or
+      an attempt of the C2 connection record is connected.
+recorded_only:
+- the error codes, texts and times of the client errors and the delivery error
+- the client's log lines, which carry no time
+- the outcome of each connection attempt, refused, timed out or unreachable
+verdict:
+  confirmed: H_blocked_path and H_port_9092 both hold.
+  contradicted: H_blocked_path holds and H_port_9092 is contradicted.
+  untestable: >-
+    Reason failed_control when every configuration is complete and a C0 send
+    ends in an error, or the value read back is not the value sent. Reason
+    construction_origin when a client cannot be built.
+  no_verdict_when: >-
+    A configuration is missing, invalid or incomplete, or its repeats have
+    unequal classes. A configuration is incomplete when a send succeeded and no
+    value was read back for it. It is also incomplete when its connection record
+    is missing or malformed, belongs to another pod, names another port, did not
+    resolve the name, has an attempt that failed for an unclassified reason,
+    resolved to an address that is not private, or shows that the declared path
+    was not in place: a control that did not connect, or a blocked path that
+    did. C1 is also incomplete when any of its sends succeeds.
+  precedence: >-
+    Missing configuration, then invalid or incomplete configuration, then
+    unequal classes, each without a verdict. Then construction_origin, then
+    failed_control, then contradicted or confirmed.
+limits:
+- The result claims a blocked path. A Kubernetes network policy blocked it. No NSG was tested, although the inventory row names one.
+- Port 9092 was tried only on the namespace's private endpoint address, from one pod. The result says nothing about the public address.
+- Each configuration has one connection record, taken after its five repeats.
+- A timeout and a refusal both mean that nothing accepted the connection. The result does not say why.
+- A difference from docs/blueprint.md is reported in the result.
+sources:
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/event-hubs/apache-kafka-troubleshooting-guide.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-30'
+- url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  version: v2.16.0
+  read_date: '2026-12-30'
+- url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c
+  version: v2.16.0
+  read_date: '2026-12-30'
