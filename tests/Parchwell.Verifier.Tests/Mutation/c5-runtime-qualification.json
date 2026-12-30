@@ -126,7 +126,7 @@
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
-    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7",
+    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298",
     "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "034c6f758cb46ac63d0179be13c8e486f7772626769f780d5bb910f5707a6080",
     "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b",
@@ -2935,9 +2935,10 @@
           },
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
-              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
             ],
-            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
+            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
             "basis": [
@@ -3705,9 +3706,10 @@
           },
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
-              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
             ],
-            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
+            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -4829,9 +4831,10 @@
           },
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
-              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
             ],
-            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
+            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
