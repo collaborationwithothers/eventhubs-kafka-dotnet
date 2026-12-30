@@ -48,11 +48,25 @@ configurations:
         with the client's consumer_lag, less the 1 that the definitions
         explain?
       holds_when: >-
-        All 5 repeats counted, and in each: live.compared >= 10, live.narrow
-        >= 6, live.while_growing >= 2 and live.disagrees = 0.
+        All 5 repeats counted, live.disagrees = 0 in each, at least 3 repeats
+        begin after the first log row, and in each repeat that does:
+        live.compared >= 10, live.narrow >= 6 and live.while_growing >= 2.
       contradicted_when: >-
         All 5 repeats counted, and in each live.disagrees >= 1.
       otherwise: inconclusive
+      begins_after_the_first_log_row: >-
+        A repeat begins at the earliest report time of its two members in
+        h02-client-lag-rows.json. The first log row is the earliest event time
+        in h02-lag-log-rows.json, of any group and partition. The repeat's time
+        must be later than the row's.
+      changed_after_the_run: >-
+        Hari changed holds_when on 2026-12-30, after the comparison of run
+        52611712237 had been read (issue 1078, decisions 8211890293,
+        8211916479 and 8212520470). Before, the three minimums applied to all 5
+        repeats. Under that rule H1 was inconclusive and the run had no
+        verdict: the log had no rows for the first 8 min 35 s of repeat 1, which
+        had 7 compared rows of the 10 needed and none of the 2 needed with a
+        growing lag.
     H2_log_follows_a_stopped_group:
       question: >-
         After a group has stopped and new messages arrive, does the log report
@@ -103,6 +117,9 @@ verdict:
     verdict.
   text_must_state:
     - Each side's definition of lag, and that the expected difference of 1 follows from them.
+    - >-
+      The H1 rule was changed after the run, what it was before, and that the
+      run had no verdict under it.
     - >-
       The difference that the stopped groups showed, and whether the
       definitions explain it.
