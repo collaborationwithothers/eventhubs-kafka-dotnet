@@ -3,7 +3,7 @@
 - **Issue:** [#1133](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1133)
 - **Short name:** `gated-class-admission`
 - **Plan branch:** `antigravity/1133-plan`
-- **Revision:** 1
+- **Revision:** 2
 - **Date:** 2026-12-30
 - **Base commit (`main`):** `902fa3eb5e2eb94b18f55feeb0bb46db940c1989`
 
@@ -48,6 +48,7 @@ Files allowed to change or create:
 - `scripts/gate-route.py`
 - `scripts/tests/test_gate_route.py`
 - `.github/workflows/dotnet-verification.yml`
+- `infra/scripts/phase/tests/test_workflow.py`
 - `docs/agents/factory-merge-autonomy.md`
 
 ### Pull request 2: `admit-gated-classes`
@@ -69,7 +70,7 @@ Files allowed to change:
 ### Paths that must not change
 
 - `AGENTS.md` (currently 14083 of 14085 max bytes; its "Merge rule" section already delegates to `docs/agents/merge-procedure.md`) and `CLAUDE.md`.
-- Any file under `src/`, `tests/`, `results/`, `scenarios/`, `infra/`, or `charts/`.
+- Any file under `src/`, `tests/`, `results/`, `scenarios/`, or `charts/`, and any file under `infra/` except `infra/scripts/phase/tests/test_workflow.py` in pull request 1.
 - Existing gate scripts (`scripts/codex-review-gate.py`, `scripts/build-file-gate.py`, `scripts/check-verifier-tests.py`, `scripts/mutation-gate-inputs.py`, `scripts/check-tests.py`, `scripts/docs-skip-gate.py`, `scripts/merge-group-reuse.py`, `scripts/azure-trigger-gate.py`, `scripts/startup-bytes.py`, `scripts/factory-baseline.py`) and existing allowlist (`scripts/build-file-allowlist.txt`).
 - Any trigger (`on:`) or Azure-related job in `.github/workflows/dotnet-verification.yml`, or any other workflow under `.github/workflows/`.
 - `docs/operations/factory-overview/generate-diagrams.py` and its generated SVG files (none of their labels claim the closed list is empty).
@@ -78,7 +79,7 @@ Files allowed to change:
 ### Size estimate
 
 Estimate dated 2026-12-30, based on existing gate scripts (`scripts/gate-route.py` 338 lines, `scripts/build-file-gate.py` 490 lines, `scripts/codex-review-gate.py` 726 lines) and the edit sites counted in section 2; not a measurement:
-- Pull request 1 (`plan-scope-gate`): 6 files, estimate +950 / -25 lines (`scripts/plan-scope-gate.py` ~420 lines, `scripts/tests/test_plan_scope_gate.py` ~460 lines, small targeted edits to the other 4 files).
+- Pull request 1 (`plan-scope-gate`): 7 files, estimate +960 / -28 lines (`scripts/plan-scope-gate.py` ~425 lines, `scripts/tests/test_plan_scope_gate.py` ~470 lines, small targeted edits to the other 5 files).
 - Pull request 2 (`admit-gated-classes`): 10 files, estimate +140 / -90 lines (targeted governance, ruleset, CODEOWNERS, receipt, and startup-budget edits).
 
 ## 3. External contracts
@@ -124,18 +125,19 @@ Estimate dated 2026-12-30, based on existing gate scripts (`scripts/gate-route.p
 
 Every changed path from `git -c core.quotePath=false diff --name-status --no-renames --no-ext-diff -z <base> <target>` is checked so its status token is in `{"A", "M", "D", "T"}` and its path decodes strictly as UTF-8 and is valid (non-empty, no leading `/`, no trailing `/`, no `\\`, no `//`, no `.` or `..` path segment). Any invalid status or path triggers `invalid-diff-path`.
 
-Each valid path is assigned the first matching class below (matching `docs/agents/factory-merge-autonomy.md` "Merge autonomy" after PR 2):
+Each valid path is assigned the first matching class below (matching `docs/agents/factory-merge-autonomy.md` "Merge autonomy" after PR 2, with every human-only class preceding `A1` to `A4`):
 1. `H1`: path starts with `results/`, `docs/traces/`, or `docs/research/`; or basename equals `expected.yaml`; or path equals `README.md`.
 2. `H2`: path in `{"AGENTS.md", "CLAUDE.md", "docs/blueprint.md", "skills-lock.json"}`; or path starts with `docs/agents/`, `docs/engineering/`, `docs/adr/`, or `scripts/`; or root dot-directory (`len(parts) >= 2` and `parts[0].startswith(".")` and `parts[0] not in (".", "..")`); or basename in `{"Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"}`.
 3. `H3`: path starts with `infra/persistent/`; or `len(parts) == 3 and parts[0] == "infra" and parts[1] == "ephemeral"` and `fnmatchcase(parts[2], "identity*.tf")` or `fnmatchcase(parts[2], "network*.tf")`.
 4. `H4`: `len(parts) >= 3 and parts[0] == "src" and parts[1].startswith("Parchwell.Verifier")`.
-5. `A1` (admitted): lowercased basename ends with `.csproj`, matches `*.sln*`, equals `packages.lock.json`, or matches `packages.*.lock.json` (same predicate as `scripts/build-file-gate.py` `kind_of`).
-6. `A2` (admitted): path starts with `tests/Parchwell.Verifier.Tests/Mutation/`.
-7. `A3` (admitted): `len(parts) >= 3 and parts[0] == "tests" and parts[1].startswith("Parchwell.Verifier")`.
-8. `A4` (admitted): path starts with `docs/networking/` or path equals `CONTEXT.md`.
-9. `unprotected`: any other valid path.
+5. `H-unmatched` (human-only, per `docs/agents/factory-merge-autonomy.md` "A protected path that no class matches stays with Hari"): any path starting with `docs/` that does not start with `docs/operations/` or `docs/networking/` (for example `docs/threat-model.md`), or any root `*.md` file (`len(parts) == 1` and path ends with `.md`) other than `CONTEXT.md` (for example `SECURITY.md`).
+6. `A1` (admitted): lowercased basename ends with `.csproj`, matches `*.sln*`, equals `packages.lock.json`, or matches `packages.*.lock.json` (same predicate as `scripts/build-file-gate.py` `kind_of`).
+7. `A2` (admitted): path starts with `tests/Parchwell.Verifier.Tests/Mutation/`.
+8. `A3` (admitted): `len(parts) >= 3 and parts[0] == "tests" and parts[1].startswith("Parchwell.Verifier")`.
+9. `A4` (admitted): path starts with `docs/networking/` or path equals `CONTEXT.md`.
+10. `unprotected`: any other valid path.
 
-`G6` activates whenever at least one changed path in the diff classifies as `A1`, `A2`, `A3`, or `A4`. Because `H4` precedes `A1`, files inside `src/Parchwell.Verifier*/` (including `Parchwell.Verifier.csproj` and its lockfiles) classify as `H4` and stay human-only.
+`G6` activates whenever at least one changed path in the diff classifies as `A1`, `A2`, `A3`, or `A4`. Because `H1` to `H4` and `H-unmatched` precede `A1` to `A4`, files inside `src/Parchwell.Verifier*/` (including `Parchwell.Verifier.csproj` and its lockfiles) classify as `H4`, and protected `/docs/` or root `/*.md` paths outside `docs/operations/`, `docs/networking/`, and `CONTEXT.md` classify as `H-unmatched`; all stay human-only.
 
 ### E3. Failure codes and `RULE_POINTERS`
 
@@ -166,13 +168,13 @@ Fetched from `GET /repos/{repo}/pulls/{number}` (`body` field, never trusting an
 
 ### E5. Independent GitHub API verification rules
 
-Constants pinned in `scripts/plan-scope-gate.py`:
-- `HARI_ID = 32069184`, `HARI_TYPE = "User"`
-- `CODEX_ID = 199175422`, `CODEX_TYPE = "Bot"`
-- `TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")`
-- `RECOGNIZED_APPROVAL_LOGINS = ("haripraghash", "haripraghash-bot")`
-- `QUALIFIED_PLAN_BRANCH_PREFIXES = ("claude/",)`
-- `PAGE_SIZE = 100`, `MAX_PAGES = 50`, `MAX_PARENTS = 20`
+Fixed policy values (internal identifier names are left to the implementer; only `FAILURE_NAMES` and `RULE_POINTERS` are imported externally by `RulePointerTests`):
+- Hari GitHub identity: user id `32069184`, type `User`.
+- Codex GitHub identity: bot id `199175422`, type `Bot`.
+- Trusted author associations: `OWNER`, `MEMBER`, `COLLABORATOR`.
+- Recognized decision/approval/control-action logins: `haripraghash`, `haripraghash-bot`.
+- Qualified plan-branch prefixes for Control-session approval and Standing Approval: `("claude/",)` (matching current `docs/agents/factory-control.md` "Plan approval" condition 1 until #1132 qualifies other tools).
+- Pagination and parent caps: page size `100`, maximum `50` pages per list endpoint, maximum `20` parent issues on `Parent items:`.
 
 Verification rules:
 1. **Diff binding:**
@@ -180,10 +182,10 @@ Verification rules:
    - `pull_request`: read `pull_request.number`, `pull_request.head.sha`, `pull_request.base.ref`, `pull_request.base.sha` from `GITHUB_EVENT_PATH`; verify `HEAD` equals `pull_request.head.sha`; compute `base = git merge-base refs/remotes/origin/main <head>` (when `base.ref == "main"` and `refs/remotes/origin/main` resolves, else `git merge-base <base.sha> <head>`); compute diff over `base..head`.
 2. **Issue authorization (`issue-not-authorized`):**
    - Fetch `GET /repos/{repo}/issues/{plan_issue}`. Reject if `"pull_request" in issue`.
-   - If the issue body contains any line whose stripped text starts with `Parent items:`, extract all `#?([1-9][0-9]*)` integers on `Parent items:` lines (deduplicated in order; 0 or > `MAX_PARENTS` fails `issue-not-authorized`) and verify every listed parent issue; otherwise verify `plan_issue` itself.
-   - An issue is authorized only when (a) `"pull_request" not in issue`, (b) `"ready-for-agent"` is present in `issue["labels"]`, and (c) across all pages of `GET /repos/{repo}/issues/{n}/events?per_page=100&page=P` (up to `MAX_PAGES`), filtering to events where `event in ("labeled", "unlabeled")`, `label.name == "ready-for-agent"`, `actor.id == HARI_ID`, and `actor.type == HARI_TYPE`, at least one such event exists and the last such event has `event == "labeled"`.
+   - If the issue body contains any line whose stripped text starts with `Parent items:`, extract all `#?([1-9][0-9]*)` integers on `Parent items:` lines (deduplicated in order; 0 or > 20 fails `issue-not-authorized`) and verify every listed parent issue; otherwise verify `plan_issue` itself.
+   - An issue is authorized only when (a) `"pull_request" not in issue`, (b) `"ready-for-agent"` is present in `issue["labels"]`, and (c) across all pages of `GET /repos/{repo}/issues/{n}/events?per_page=100&page=P` (up to 50 pages), filtering to events where `event in ("labeled", "unlabeled")`, `label.name == "ready-for-agent"`, `actor.id == 32069184`, and `actor.type == "User"`, at least one such event exists and the last such event has `event == "labeled"`.
 3. **Current plan comment and file (`plan-not-current`):**
-   - Fetch all pages of `GET /repos/{repo}/issues/{plan_issue}/comments?per_page=100&page=P` (up to `MAX_PAGES`). Ignore untrusted comments (`author_association not in TRUSTED_ASSOCIATIONS`) and Codex comments (`user.id == CODEX_ID and user.type == CODEX_TYPE`).
+   - Fetch all pages of `GET /repos/{repo}/issues/{plan_issue}/comments?per_page=100&page=P` (up to 50 pages). Ignore untrusted comments (`author_association` not in `OWNER`/`MEMBER`/`COLLABORATOR`) and Codex comments (`user.id == 199175422` and `user.type == "Bot"`).
    - A trusted comment is a contract-grade plan comment when its first non-empty line matches `^#{1,6}\s+.+ contract-grade plan$`.
    - The linked plan comment must be a trusted contract-grade plan comment whose body contains exactly one unique `blob/<40-hex>/<plan_path>` link for `plan_path`, and that link's SHA must equal `plan_sha` (two different blob SHAs for `plan_path` in the same comment fail closed with `plan-not-current`).
    - No later trusted contract-grade plan comment on `plan_issue` may reference `plan_path`.
@@ -193,21 +195,25 @@ Verification rules:
    - Require at least one `change <path>` entry, and every `change` path must pass the E2 valid-path check.
    - `allowed_paths` is the set of all `change <path>` entries.
 5. **Plan approval (`plan-not-approved`):**
-   Scan trusted comments of `plan_issue` in creation order. Approval succeeds on the first matching route below (preferring `hari` > `control-session` > `standing` for reporting):
-   - **Route A (`hari`):** A trusted comment with `user.login in RECOGNIZED_APPROVAL_LOGINS` whose first non-empty line starts with `## Approval`, whose body contains `#issuecomment-<plan_comment_id>` and `plan_sha`. If its body has a line equal to `Confirmation: thumbs-up required`, fetch `GET /repos/{repo}/issues/comments/{id}/reactions` and require a reaction with `content == "+1"`, `user.id == HARI_ID`, `user.type == HARI_TYPE`, and `created_at >= comment.updated_at`.
+   Scan trusted comments of `plan_issue` in creation order. A trusted `## Plan check` comment counts as passing for `(plan_path, sha)` when it references `#issuecomment-<plan_comment_id>` or `plan_path`, names both `plan_path` and `sha`, has a top-level line (outside fenced code blocks) equal to `Blocking findings: none`, and has no top-level line equal to `Blocking findings:`. A `## Plan check` comment counts as a standing-approval check when its body also contains the case-insensitive substring `standing approval` (from the quoted prompt required by `docs/agents/factory-planning.md` "Item lifecycle step 1: Plan and plan check" and "Contract-grade plans and plan-check subagents").
+   Approval succeeds on the first matching route below (preferring `hari` > `control-session` > `standing` for reporting):
+   - **Route A (`hari`):** A trusted comment with `user.login` in `("haripraghash", "haripraghash-bot")` whose first non-empty line starts with `## Approval`, whose body contains `#issuecomment-<plan_comment_id>` and `plan_sha`. If its body has a line equal to `Confirmation: thumbs-up required`, fetch `GET /repos/{repo}/issues/comments/{id}/reactions` and require a reaction with `content == "+1"`, `user.id == 32069184`, `user.type == "User"`, and `created_at >= comment.updated_at`.
    - **Route B (`control-session`):** Requires all of:
-     - A trusted comment with `user.login in RECOGNIZED_APPROVAL_LOGINS` whose first non-empty line starts with `## Control action`, containing the exact line `Plan approval: decided by the control session` and neither `Engineering choice: decided by the control session` nor `Check cap extension: decided by the control session`, linking `#issuecomment-<plan_comment_id>` and naming `plan_sha`, and linking `#issuecomment-<check_id>` of the newest passing `## Plan check` comment below.
-     - Newest trusted `## Plan check` comment referencing `#issuecomment-<plan_comment_id>` or `plan_path` names both `plan_path` and `plan_sha`, has a top-level line (outside fenced code blocks) equal to `Blocking findings: none`, and has no top-level line equal to `Blocking findings:`.
-     - Qualified plan branch: for at least one `prefix` in `QUALIFIED_PLAN_BRANCH_PREFIXES`, `GET /repos/{repo}/compare/{plan_sha}...{prefix}{plan_issue}-plan` returns HTTP 200 with `status in ("identical", "ahead")`.
-     - Non-reserved check: no path in `allowed_paths` classifies as `H1`, `H2`, `H3`, `H4`, or starts with `scenarios/`; PR labels do not include `verdict`; no trusted `## Approval` comment on `plan_issue` references `#issuecomment-<plan_comment_id>` or `plan_path` with a different 40-hex commit SHA; and the plan file at `plan_sha` has exactly one top-level `Open questions for Hari` heading (`^## (?:\d+[A-Za-z]?\.\s+)?Open questions for Hari\s*$`, outside fenced code blocks) whose non-empty body lines up to the next `## ` heading (or EOF) equal `["None"]` or `["None."]`.
-   - **Route C (`standing`):** Requires the exact same newest passing `## Plan check` comment, qualified plan branch, non-reserved check, and `Open questions for Hari` = `None` check as Route B, with no `## Approval` or `## Control action` comment required.
+     - A trusted comment with `user.login` in `("haripraghash", "haripraghash-bot")` whose first non-empty line starts with `## Control action`, containing the exact line `Plan approval: decided by the control session` and neither `Engineering choice: decided by the control session` nor `Check cap extension: decided by the control session`, linking `#issuecomment-<plan_comment_id>` and naming `plan_sha`, and linking `#issuecomment-<check_id>` of the newest passing `## Plan check` comment below.
+     - Newest trusted `## Plan check` comment referencing `#issuecomment-<plan_comment_id>` or `plan_path` passes for `(plan_path, plan_sha)`.
+     - Qualified plan branch: for at least one qualified prefix (`"claude/"`), `GET /repos/{repo}/compare/{plan_sha}...{prefix}{plan_issue}-plan` returns HTTP 200 with `status in ("identical", "ahead")`.
+     - Non-reserved check: no path in `allowed_paths` classifies as `H1`, `H2`, `H3`, `H4`, `H-unmatched`, or starts with `scenarios/`; PR labels do not include `verdict`; no earlier revision of this plan was approved other than under control-session approval (no trusted `## Approval` comment on `plan_issue` references `#issuecomment-<plan_comment_id>` or `plan_path` with a different 40-hex commit SHA, and no earlier passing standing-approval `## Plan check` comment for `plan_path`/`plan_comment_id` names a different 40-hex commit SHA); and the plan file at `plan_sha` has exactly one top-level `Open questions for Hari` heading (`^## (?:\d+[A-Za-z]?\.\s+)?Open questions for Hari\s*$`, outside fenced code blocks) whose non-empty body lines up to the next `## ` heading (or EOF) equal `["None"]` or `["None."]`.
+   - **Route C (`standing`):** Requires all of:
+     - Newest trusted `## Plan check` comment referencing `#issuecomment-<plan_comment_id>` or `plan_path` passes for `(plan_path, plan_sha)` AND is a standing-approval check (body contains case-insensitive `standing approval`).
+     - Qualified plan branch and non-reserved path / `verdict` label / `Open questions for Hari` = `None` checks identical to Route B.
+     - No prior approval of an earlier revision (`docs/agents/factory-implementation.md` "Standing approval": "A plan revised after it is approved is an amendment and needs Hari's approval"): no trusted `## Approval` comment, no trusted `## Control action` carrying `Plan approval: decided by the control session`, and no earlier passing trusted `## Plan check` comment referencing `#issuecomment-<plan_comment_id>` or `plan_path` names a 40-hex commit SHA different from `plan_sha`. (Earlier failing `## Plan check` comments, such as the `apply in revision` flow under Standing Approval, are allowed.)
 6. **Plan scope match (`out-of-plan-scope`):**
    - Every changed path `p` in the PR diff must satisfy `p in allowed_paths`. Each path not in `allowed_paths` emits one `out-of-plan-scope` finding naming the path and its class (for example `tests/Parchwell.Verifier.Tests/ExtraTests.cs (A3) not in approved plan reading-list`).
 7. **Cross-vendor implementation trailers (`same-vendor-trailer`, `missing-tool-trailer`):**
-   - Fetch all pages of `GET /repos/{repo}/pulls/{number}/commits?per_page=100&page=P` (up to `MAX_PAGES`). If empty, emit `missing-tool-trailer`.
+   - Fetch all pages of `GET /repos/{repo}/pulls/{number}/commits?per_page=100&page=P` (up to 50 pages). If empty, emit `missing-tool-trailer`.
    - For each commit whose `parents` list has length `<= 1` (skipping merge commits with 2+ parents):
      - Scan every line of `commit.message` matching `(?i)^[ \t]*co-authored-by:[ \t]*(.+?)[ \t]*$`. If any captured value starts (case-insensitively) with `codex`, emit `same-vendor-trailer` naming the commit SHA (even when authored by Hari).
-     - Otherwise, check whether `commit["author"]` is a dict with `id == HARI_ID` and `type == HARI_TYPE`. If not Hari's account, inspect the trailing trailer paragraph (the lines after the last blank line once trailing blank lines are stripped) for a line matching `(?i)^[ \t]*co-authored-by:[ \t]*(claude|antigravity)\b`; if none is present, emit `missing-tool-trailer` naming the commit SHA.
+     - Otherwise, check whether `commit["author"]` is a dict with `id == 32069184` and `type == "User"`. If not Hari's account, inspect the trailing trailer paragraph (the lines after the last blank line once trailing blank lines are stripped) for a line matching `(?i)^[ \t]*co-authored-by:[ \t]*(claude|antigravity)\b`; if none is present, emit `missing-tool-trailer` naming the commit SHA.
 8. **Codex code and security reviews (`codex-review-incomplete`):**
    - On `merge_group` only: load `scripts/codex-review-gate.py` via `importlib` (reusing its exact `Client`, `Result`, and `check()` with the same `get`/`post` transport) in enforce mode for the merge-group commit. If `result.failures` is non-empty, emit `codex-review-incomplete` listing `",".join(result.names())`.
    - On `pull_request`: do not fail for pending asynchronous Codex review; print `plan-scope-gate: info codex-review deferred to merge_group` when all other checks pass, so passing PRs do not produce spurious `ROUTED-TO-HARI` lines before Codex finishes reviewing.
@@ -288,7 +294,7 @@ Closed numbered list enforced by `G6` whenever a PR diff touches at least one ad
 5. The plan's issue (or every `Parent items:` parent of a child issue, 1 to 20 parents) is an issue carrying Hari's (`id=32069184`) active `ready-for-agent` authorization (`issue-not-authorized`).
 6. The linked plan comment is the newest trusted non-Codex contract-grade plan comment for that plan file on the issue, points to the exact `plan_sha`, and the plan file at `plan_sha` is readable (`plan-not-current`).
 7. The plan file at `plan_sha` holds one valid ```` ```reading-list ```` block with a 40-hex `base` commit and at least one valid `change <path>` entry (`plan-reading-list-invalid`).
-8. The plan commit `plan_sha` holds recognized approval under Route A (`## Approval`, with Hari `+1` reaction if `Confirmation: thumbs-up required`), Route B (`## Control action` `Plan approval: decided by the control session` + newest passing qualified `## Plan check` + non-reserved + `None` open questions), or Route C (Standing Approval: newest passing qualified `## Plan check` + non-reserved + `None` open questions) (`plan-not-approved`).
+8. The plan commit `plan_sha` holds recognized approval under Route A (`## Approval`, with Hari `+1` reaction if `Confirmation: thumbs-up required`), Route B (`## Control action` `Plan approval: decided by the control session` + newest passing qualified `## Plan check` + non-reserved + `None` open questions + no earlier non-control-session approval), or Route C (Standing Approval: newest passing qualified `## Plan check` quoting `standing approval` + non-reserved + `None` open questions + no earlier revision approved by any route) (`plan-not-approved`).
 9. Every changed path in the PR diff belongs to the approved plan commit's `change <path>` set (`out-of-plan-scope`).
 10. No non-merge PR commit carries a `Co-Authored-By: Codex` trailer (`same-vendor-trailer`).
 11. Every non-merge PR commit not authored by Hari (`author.id == 32069184`, `type == "User"`) carries a `Co-Authored-By: Claude` or `Co-Authored-By: Antigravity` trailer, and the PR has at least one commit (`missing-tool-trailer`).
@@ -307,12 +313,12 @@ Closed numbered list enforced by `G6` whenever a PR diff touches at least one ad
 - **R7 (Authorized issue and child parent items):** WHEN the plan issue (or any `Parent items:` parent of a child issue, or an empty/>20 `Parent items:` list) is a PR, lacks the `ready-for-agent` label, or has no `labeled` event for `ready-for-agent` by Hari (`id=32069184`) after his latest `unlabeled` event, THEN `plan-scope-gate.py` emits `issue-not-authorized` and exits `1`.
 - **R8 (Current plan comment and file):** WHEN the linked plan comment is untrusted, authored by Codex, lacks a `contract-grade plan` heading, disagrees with `<plan_sha>`/`<plan_path>`, is superseded by a newer trusted contract-grade plan comment for `<plan_path>`, or `<plan_path>` cannot be read at `<plan_sha>`, THEN `plan-scope-gate.py` emits `plan-not-current` and exits `1`.
 - **R9 (Reading list validation):** WHEN the plan file at `<plan_sha>` has 0 or >1 ```` ```reading-list ```` blocks, lacks a valid `base <40-hex>` line, has 0 `change` entries, or contains a malformed `change` path, THEN `plan-scope-gate.py` emits `plan-reading-list-invalid` and exits `1`.
-- **R10 (Plan approval routes A, B, C):** WHEN `<plan_sha>` satisfies Route A (`hari`), Route B (`control-session`), or Route C (`standing`) under E5, THEN approval passes and reports the matched route label; WHEN no route holds (including: missing `+1` reaction from Hari when `Confirmation: thumbs-up required` is present, non-qualified plan branch such as `antigravity/<N>-plan` without Hari's `## Approval`, stale or failing newest `## Plan check`, non-`None` open questions, reserved `H1`..`H4` or `scenarios/` path in `allowed_paths`, `verdict` PR label, or earlier revision approved by Hari's `## Approval`), THEN `plan-scope-gate.py` emits `plan-not-approved` and exits `1`.
+- **R10 (Plan approval routes A, B, C):** WHEN `<plan_sha>` satisfies Route A (`hari`), Route B (`control-session`), or Route C (`standing`) under E5, THEN approval passes and reports the matched route label; WHEN no route holds (including: missing `+1` reaction from Hari when `Confirmation: thumbs-up required` is present, non-qualified plan branch such as `antigravity/<N>-plan` without Hari's `## Approval`, regular `plan-pr` passing check without `"standing approval"` prompt quote and without `## Control action`, stale or failing newest `## Plan check`, non-`None` open questions, reserved `H1`..`H4`, `H-unmatched` (such as `docs/threat-model.md` or `SECURITY.md`), or `scenarios/` path in `allowed_paths`, `verdict` PR label, earlier revision approved by Hari's `## Approval`, or for Route C any earlier revision already approved by any route), THEN `plan-scope-gate.py` emits `plan-not-approved` and exits `1`.
 - **R11 (Out-of-plan scope rejection):** WHEN any changed file in the PR diff (including an admitted path or an added/deleted/renamed file) is absent from `allowed_paths`, THEN `plan-scope-gate.py` emits `out-of-plan-scope` for each such file and exits `1`.
 - **R12 (Cross-vendor trailers):** WHEN any non-merge PR commit carries a `Co-Authored-By: Codex` trailer (including Hari-authored commits), THEN `plan-scope-gate.py` emits `same-vendor-trailer` and exits `1`; WHEN any non-merge commit not authored by Hari (`id=32069184`) lacks a `Claude` or `Antigravity` trailer (or the PR has 0 commits), THEN it emits `missing-tool-trailer` and exits `1`; merge commits (2+ parents) and untrailed Hari commits pass.
 - **R13 (Codex code and security reviews):** WHEN `GITHUB_EVENT_NAME` is `merge_group` and `scripts/codex-review-gate.py` `check()` reports any failure (missing/incomplete code or security review on head, or blocking findings), THEN `plan-scope-gate.py` emits `codex-review-incomplete` and exits `1`; WHEN `GITHUB_EVENT_NAME` is `pull_request` and checks 1 to 11 pass, THEN `plan-scope-gate.py` prints `plan-scope-gate: info codex-review deferred to merge_group` and the `PASS` line and exits `0`.
 - **R14 (Fail-closed API errors):** WHEN any GitHub REST/GraphQL request returns a non-expected status, malformed JSON, network error, or full 50th page, THEN `plan-scope-gate.py` emits `api-error` and exits `1`.
-- **R15 (Gate routing and workflow wiring):** WHEN `scripts/gate-route.py --gate G6` wraps `scripts/plan-scope-gate.py check` in `.github/workflows/dotnet-verification.yml`, THEN an out-of-plan edit to an admitted path fails `G6` (`exit 1`), routes to `G6 FAIL pr=<n> head=<h> reason=not-approved` on `merge_group` (and `G6 REPORT ROUTED-TO-HARI` on `pull_request`), and passes as `G6 APPROVED` only when Hari's newest non-comment review approves `<h>`; `WorkflowContractTests` and `RulePointerTests` in `scripts/tests/test_gate_route.py` enforce `G6` wiring, isolation (`python3 -I`), mutant `M13`, and rule pointers.
+- **R15 (Gate routing, workflow wiring, and workflow hash pin):** WHEN `scripts/gate-route.py --gate G6` wraps `scripts/plan-scope-gate.py check` in `.github/workflows/dotnet-verification.yml`, THEN an out-of-plan edit to an admitted path fails `G6` (`exit 1`), routes to `G6 FAIL pr=<n> head=<h> reason=not-approved` on `merge_group` (and `G6 REPORT ROUTED-TO-HARI` on `pull_request`), and passes as `G6 APPROVED` only when Hari's newest non-comment review approves `<h>`; `WorkflowContractTests` and `RulePointerTests` in `scripts/tests/test_gate_route.py` enforce `G6` wiring, isolation (`python3 -I`), mutant `M13`, and rule pointers; and `infra/scripts/phase/tests/test_workflow.py` updates `BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` (and the authorization comment directly above it) to the SHA-256 of the edited `.github/workflows/dotnet-verification.yml` while keeping every other workflow hash and `test_all_preexisting_workflows_unchanged` intact.
 - **R16 (Gate table documentation):** WHEN PR 1 adds `G6` to `docs/agents/factory-merge-autonomy.md` "Merge autonomy" (gate table and Gate routing paragraph), THEN every `plan-scope-gate` rule pointer resolves to an existing section and `RulePointerTests` passes.
 
 ### Pull request 2 (`admit-gated-classes`)
@@ -329,9 +335,9 @@ Closed numbered list enforced by `G6` whenever a PR diff touches at least one ad
 
 ### Standing fixture rule (PR 1)
 
-Modeled on [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2 (`plan-pr` Plan rule 2): when adding `G6` to `scripts/gate-route.py` causes an existing test fixture in `scripts/tests/test_gate_route.py` to fail (specifically `"unknown gate"` in `UsageTests.test_usage_errors`, which currently passes `"--gate", "G6"`), the implementer does exactly one of:
+Modeled on [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2 (`plan-pr` Plan rule 2): when adding `G6` to `scripts/gate-route.py` and `.github/workflows/dotnet-verification.yml` causes an existing test fixture in `scripts/tests/test_gate_route.py` (`"unknown gate"` in `UsageTests.test_usage_errors`, `FIXES["usage"]`) or `infra/scripts/phase/tests/test_workflow.py` (`BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']`) to fail, the implementer does exactly one of:
 - (a) changes the fixture input (`"G6"` -> `"G9"`) so it still exercises the unknown-gate rejection boundary with every assertion intact; or
-- (b) where invalid input is the test's purpose (such as `FIXES["usage"]` string pin), updates the expected literal text to match the new `G6`-inclusive usage text.
+- (b) where the expected literal matches the new planned contract (`FIXES["usage"]` string pin, or `BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` SHA-256), updates the expected literal value to match the planned change.
 
 Never remove a test case, loosen an assertion, or weaken a check. List every such fixture update in the PR implementation notes with the requirement that forces it (`R15`).
 
@@ -359,12 +365,12 @@ Every requirement maps to named tests with concrete inputs and literal expected 
 | R7 | `test_issue_authorization_and_child_parents` | (a) Issue labeled `ready-for-agent` by Hari (`32069184`) -> pass; (b) labeled by bot (`303996504`) -> fail; (c) labeled then unlabeled by Hari -> fail; (d) label absent despite old event -> fail; (e) child issue with 2 parents: both authorized -> pass, 1 unauthorized -> fail, empty `Parent items:` -> fail; (f) PR number given as issue -> fail | Unauthorized cases exit `1`, `FAIL issue-not-authorized:` | Trusting `labels` alone without Hari `actor.id == 32069184` event check |
 | R8 | `test_plan_not_current_rejections` | Untrusted plan comment (`NONE`), Codex plan comment (`199175422`), comment with wrong SHA, newer contract-grade plan comment for same path, 404 on `contents/<path>?ref=<sha>` | Exit `1`, `FAIL plan-not-current:` | Accepting stale superseded plan comment or untrusted author |
 | R9 | `test_reading_list_validation` | 0 reading-list blocks, 2 blocks, invalid `base` SHA, 0 `change` entries, `change ../escape.cs` | Exit `1`, `FAIL plan-reading-list-invalid:` | Accepting plan with empty `change` list or path traversal |
-| R10 | `test_approval_routes_hari_control_standing` | (a) Hari `## Approval` on `antigravity/1133-plan` -> pass (`approval=hari`); (b) `## Approval` with `Confirmation: thumbs-up required` without `+1` or with stale `+1` before `updated_at` -> fail; with Hari `+1` at/after `updated_at` -> pass; (c) Control-session `## Control action` + passing `claude/` check + `None` open questions -> pass (`approval=control-session`); (d) Standing Approval with passing `claude/` check + `None` open questions -> pass (`approval=standing`); (e) Standing/Control on non-qualified `antigravity/` branch -> fail; (f) Standing/Control with non-`None` open questions, `H4`/`scenarios/` in `allowed_paths`, `verdict` PR label, failing newest `## Plan check`, or earlier Hari `## Approval` -> fail | Pass cases exit `0` with exact `approval=` label; fail cases exit `1`, `FAIL plan-not-approved:` | Allowing Standing Approval on `antigravity/` branch or with open questions or `scenarios/` path |
+| R10 | `test_approval_routes_hari_control_standing` | (a) Hari `## Approval` on `antigravity/1133-plan` -> pass (`approval=hari`); (b) `## Approval` with `Confirmation: thumbs-up required` without `+1` or with stale `+1` before `updated_at` -> fail; with Hari `+1` at/after `updated_at` -> pass; (c) Control-session `## Control action` + passing `claude/` check + `None` open questions -> pass (`approval=control-session`), including a control-session amendment of an earlier control-session-approved revision; (d) Standing Approval with passing `claude/` check quoting `standing approval` + `None` open questions (including after an earlier failing check) -> pass (`approval=standing`); (e) regular `plan-pr` passing check without `standing approval` and without `## Control action` -> fail; (f) Standing amendment (earlier passing check or earlier `## Control action` for a different SHA) or Control amendment after earlier Hari `## Approval` or earlier standing approval -> fail; (g) Standing/Control on non-qualified `antigravity/` branch -> fail; (h) Standing/Control with non-`None` open questions, `H4`/`H-unmatched` (`docs/threat-model.md`, `SECURITY.md`)/`scenarios/` in `allowed_paths`, `verdict` PR label, or failing newest `## Plan check` -> fail | Pass cases exit `0` with exact `approval=` label; fail cases exit `1`, `FAIL plan-not-approved:` | Allowing regular `plan-pr` check without `## Control action`, allowing post-approval standing amendment, or allowing `H-unmatched` (`docs/threat-model.md`, `SECURITY.md`) under Route B/C |
 | R11 | `test_out_of_plan_scope_rejected_and_routed` | PR touches `tests/Parchwell.Verifier.Tests/PlannedTests.cs` (in `allowed_paths`) AND `tests/Parchwell.Verifier.Tests/UnplannedTests.cs` (not in `allowed_paths`); also test renamed admitted file where new path is unlisted; also test end-to-end through `scripts/gate-route.py --gate G6` on `merge_group` without Hari approval and then with Hari head approval | `plan-scope-gate` exits `1` with `FAIL out-of-plan-scope: tests/Parchwell.Verifier.Tests/UnplannedTests.cs (A3) not in approved plan reading-list`; via `gate-route` without Hari approval exits `1` with `gate-route: G6 FAIL pr=7 head=<h> reason=not-approved`; with Hari head approval exits `0` with `gate-route: G6 APPROVED pr=7 head=<h> review=11` | Checking only first changed file or allowing out-of-plan admitted path |
 | R12 | `test_cross_vendor_trailers` | (a) Claude trailer -> pass; (b) Antigravity trailer -> pass; (c) Codex trailer on agent commit or Hari commit -> `FAIL same-vendor-trailer:`; (d) untrailed bot commit -> `FAIL missing-tool-trailer:`; (e) untrailed Hari commit (`author.id == 32069184`) -> pass; (f) 2-parent merge commit with no trailer -> pass; (g) 0 commits -> `FAIL missing-tool-trailer:` | Exact exit `0` or exit `1` with expected code | Skipping Codex trailer check on Hari commit or trusting `git` author name instead of GitHub `author.id` |
 | R13 | `test_codex_review_enforce_vs_report` | Same PR with incomplete Codex code or security review: on `pull_request` -> exit `0` with `plan-scope-gate: info codex-review deferred to merge_group` and `PASS`; on `merge_group` -> exit `1` with `FAIL codex-review-incomplete:` naming Codex failure; on `merge_group` with completed clean Codex code + security reviews -> exit `0` with `PASS` | Exact stdout and exit codes | Failing `pull_request` on pending Codex review or skipping Codex check on `merge_group` |
 | R14 | `test_api_errors_and_page_cap` | HTTP 500 on issue/events/comments/commits; malformed JSON; full 50th page of comments/events | Exit `1`, `FAIL api-error:` (never `0`) | Treating 50th full page as complete or swallowing HTTP 500 |
-| R15, R16 | `SixthGateTests`, `RulePointerTests`, `WorkflowContractTests` (`scripts/tests/test_gate_route.py`) | `G6` enforce pass/fail/approved/exit-2, report pass/routed, `plan-scope-gate` in `RulePointerTests`, `G6` in `REQUIRED_GATES`, `test_plan_scope_gate.py` in `GATE_TEST_FILES`, mutant `M13` removing G6 step, `UsageTests` using `G9` | All tests pass; `M13` yields exactly 1 violation (`R4 dotnet-verification: --gate G6`) | Removing G6 step from `.github/workflows/dotnet-verification.yml` or breaking rule pointers |
+| R15, R16 | `SixthGateTests`, `RulePointerTests`, `WorkflowContractTests` (`scripts/tests/test_gate_route.py`) and `B10AbruptWorkflowTests.test_all_preexisting_workflows_unchanged` (`infra/scripts/phase/tests/test_workflow.py`) | `G6` enforce pass/fail/approved/exit-2, report pass/routed, `plan-scope-gate` in `RulePointerTests`, `G6` in `REQUIRED_GATES`, `test_plan_scope_gate.py` in `GATE_TEST_FILES`, mutant `M13` removing G6 step, `UsageTests` using `G9`, updated SHA-256 of `.github/workflows/dotnet-verification.yml` in `BASE_WORKFLOWS` | All tests pass; `M13` yields exactly 1 violation (`R4 dotnet-verification: --gate G6`); `test_all_preexisting_workflows_unchanged` passes on edited workflow | Removing G6 step from `.github/workflows/dotnet-verification.yml`, breaking rule pointers, or leaving stale workflow SHA-256 in `test_workflow.py` |
 
 ### Pull request 2 (`admit-gated-classes`)
 
@@ -387,7 +393,7 @@ Run locally on Linux (or on macOS via `./scripts/mac-checks.sh --python` where n
    - Expected evidence: all tests pass including `SixthGateTests`, `RulePointerTests` (covering `plan-scope-gate`), and `WorkflowContractTests` (13 mutants rejected).
 3. `python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v && python3 -I -m unittest discover -s scripts/tests -p test_merge_group_reuse.py -v && python3 -I -m unittest discover -s scripts/tests -p test_run_mutation_tests.py -v && python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v`
    - Expected evidence: all cross-platform standard-library workflow-contract and budget tests pass with zero regressions.
-4. Linux-only and pinned-tool workflow-contract suites (`test_check_verifier_tests.py`, `test_mutation_gate_inputs.py`, `test_azure_trigger_gate.py`, `test_codex_review_gate.py`): run on macOS via `./scripts/mac-checks.sh --python scripts/tests/test_check_verifier_tests.py scripts/tests/test_mutation_gate_inputs.py` (cited as a partial run under `docs/agents/session-rules.md` rule 13), and verified in full by the hosted `.NET verification` and `Lifecycle verification` checks.
+4. Linux-only and pinned-tool workflow-contract suites (`test_check_verifier_tests.py`, `test_mutation_gate_inputs.py`, `test_azure_trigger_gate.py`, `test_codex_review_gate.py`, `infra/scripts/phase/tests/test_workflow.py`): run on macOS via `./scripts/mac-checks.sh --python scripts/tests/test_check_verifier_tests.py scripts/tests/test_mutation_gate_inputs.py infra/scripts/phase/tests/test_workflow.py` (cited as a partial run under `docs/agents/session-rules.md` rule 13), and verified in full by the hosted `.NET verification` and `Lifecycle verification` checks.
 5. `python3 -I scripts/startup-bytes.py check --rev HEAD`
    - Expected evidence: exit `0`, `startup-bytes: PASS 15 cells`.
 6. `npm run check:docs` (where Node dev dependencies are installed, or in hosted `docs-advisory.yml`)
@@ -414,7 +420,7 @@ Run locally on Linux (or on macOS via `./scripts/mac-checks.sh --python` where n
    - **Completion evidence:** Live REST reads of `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/rules/branches/main`, `GET /orgs/collaborationwithothers/teams/repo-owners/members`, and `GET /orgs/collaborationwithothers/teams/<second-team>/members` recorded on issue #1133 showing both teams contain only `haripraghash` (`id: 32069184`), exclude `haripraghash-bot` (`id: 303996504`), and enforce the exact 11 + 6 patterns.
    - **Gate blocked:** Admission of classes `A1` through `A4` does not take effect until this live verification read succeeds.
 2. **Optional / separate roadmap items (not on #1133 acceptance path):**
-   - Qualifying Antigravity and Codex plan-check subagents for Control-session plan approval and Standing Approval (`QUALIFIED_PLAN_BRANCH_PREFIXES` in `scripts/plan-scope-gate.py` and `docs/agents/factory-control.md` condition 1): tracked separately by open issue #1132.
+   - Qualifying Antigravity and Codex plan-check subagents for Control-session plan approval and Standing Approval (extending the qualified plan-branch prefixes in `scripts/plan-scope-gate.py` and `docs/agents/factory-control.md` condition 1): tracked separately by open issue #1132.
    - Updating `scripts/factory-baseline.py` historical classifier (`H2_BUILD_LOCK_BASENAMES`) after admission goes live: optional measurement follow-up outside #1133's acceptance criteria.
 
 ## 10. Deployment assumptions and live facts
@@ -440,30 +446,31 @@ All reads were executed on fresh REST/git calls while idle (`haripraghash-bot`):
 ## 11. Plan-check questions (a) to (f)
 
 - **(a) Effort scaling with unknown runtime counts and caps:**
-  - Every GitHub REST list endpoint in `scripts/plan-scope-gate.py` (`issues/{n}/events`, `issues/{n}/comments`, `issues/comments/{id}/reactions`, `pulls/{n}/commits`, `commits/{head}/pulls`) is capped at `MAX_PAGES = 50` pages of `PAGE_SIZE = 100` items; a full 50th page fails closed with `api-error`.
-  - Child-issue `Parent items:` resolution is capped at `MAX_PARENTS = 20` parents; exceeding 20 fails closed with `issue-not-authorized`.
-  - Qualified plan-branch lookup iterates `QUALIFIED_PLAN_BRANCH_PREFIXES` (length 1 today).
-  - Codex review verification delegates to `scripts/codex-review-gate.py`, which already caps all REST and GraphQL pagination at `MAX_PAGES = 50` (exhaustion action: `api-error`).
+  - Every GitHub REST list endpoint in `scripts/plan-scope-gate.py` (`issues/{n}/events`, `issues/{n}/comments`, `issues/comments/{id}/reactions`, `pulls/{n}/commits`, `commits/{head}/pulls`) is capped at `50` pages of `100` items; a full 50th page fails closed with `api-error`.
+  - Child-issue `Parent items:` resolution is capped at `20` parents; exceeding 20 fails closed with `issue-not-authorized`.
+  - Qualified plan-branch lookup iterates the fixed qualified prefix list (`("claude/",)`, length 1 today).
+  - Codex review verification delegates to `scripts/codex-review-gate.py`, which already caps all REST and GraphQL pagination at `50` pages (exhaustion action: `api-error`).
 - **(b) Strictness or breadth vs binding authority:**
   - Matches Issue #1133's `Outcome` and `Acceptance criteria` without broadening: `G6` triggers only on admitted classes `A1` to `A4` (after `H1` to `H4` first-match precedence), keeps `H1` to `H4` human-only, keeps existing `claude/` plan-check isolation qualification intact (leaving multi-tool plan-check qualification to issue #1132), and checks every changed file in a PR touching an admitted path against the approved plan commit's `reading-list` `change` entries (matching AC 3 "matches the approved plan commit's allowed scope" and the contract-grade stop rule).
 - **(c) External dependencies not on `main` or in the PR:**
   - PR 1 tests depend on nothing outside `main` and PR 1 (all GitHub API interactions are tested offline with in-memory fakes and temporary git repositories).
   - PR 2 depends on PR 1 having merged to `main` (so PR 2 cites PR 1's merged commit SHA on `main` for `G6`) and on Hari creating `<second-team>` and updating live `main-protection` post-merge (listed as deployment assumption D1 and Open questions Q1/Q2).
 - **(d) Routes on `main` (`902fa3eb5e2eb94b18f55feeb0bb46db940c1989`):**
-  1. `.github/workflows/dotnet-verification.yml` (lines 275-379, required check `.NET verification`): PR 1 adds `G6` right after `G5` (line 303) and before `Download verification reports` (line 304), and adds `Test the plan scope gate` right after `Test the wider test gate` (line 328) and before `Test the aggregate checker` (line 329). Runs unconditionally including on `docs_only=true` (`A4`) and reused merge-group runs.
-  2. `scripts/tests/test_gate_route.py` (`WorkflowContractTests` lines 424-586, `RulePointerTests` lines 322-406, `UsageTests` lines 227-250): PR 1 updates `test_gate_route.py` (R15) so R1-R6, `RulePointerTests`, `SixthGateTests`, and mutant `M13` pass.
-  3. `scripts/tests/test_azure_trigger_gate.py` (`WiringTests` lines 492-505): requires `Check Azure workflow triggers` + `Test the Azure trigger gate` between `Check every test project passed` and `Test the verifier test gate`; untouched by PR 1.
-  4. `scripts/tests/test_check_verifier_tests.py` (`test_t50_workflow_wiring` lines 670-686): requires `checkout < mutation < verifier_gate < check_every_test_project < Test the verifier test gate < Test the aggregate checker`; preserved by PR 1's placement.
-  5. `scripts/tests/test_docs_skip_gate.py` (`test_t14_workflow_contract_wiring` lines 251-312): checks job ordering, header before `jobs:`, `codex-review-gate` job unchanged, and step adjacency from `Test the gate routing` onward; preserved because PR 1's test step sits before `Test the aggregate checker`.
-  6. `scripts/tests/test_merge_group_reuse.py` (`REQUIRED_JOBS` lines 29-38, workflow checks lines 610-690): no new job is added and `Test the docs skip gate` -> `Test the merge-group reuse decision` adjacency is untouched; passes.
-  7. `scripts/tests/test_mutation_gate_inputs.py` (`WorkflowStepTests` lines 607-650) and `scripts/tests/test_run_mutation_tests.py` (lines 235-242) and `scripts/tests/test_codex_review_gate.py` (lines 1288-1312): untouched steps/jobs; pass.
-  8. `scripts/startup-bytes.py` (lines 389-410, invoked at `.github/workflows/dotnet-verification.yml` line 365): PR 1 touches no startup-counted file; PR 2 updates `docs/engineering/startup-budgets.md` to exact measured byte counts (R24).
-  9. `infra/scripts/lifecycle/check-offline.sh` (`check_workflows` lines 74-127, required check `Lifecycle verification`): checks `dotnet-verification.yml` triggers (unchanged), no Azure identity on PR/merge_group jobs (unchanged), and `actionlint` syntax (valid YAML/expressions).
-  10. `scripts/docs-rules.mjs` (lines 1-129, `docs-advisory.yml` / `npm run check:docs`): `AGENTS.md` is untouched (14083 <= 14085 bytes); all new/edited prose uses ASCII punctuation, valid links/headings, and sequential ordered lists.
-  11. `main-protection` live ruleset (id `24907776`): PR 1 and PR 2 touch `H2` paths and require Hari's merge; live post-merge ruleset acceptance is tracked as deployment assumption D1 and Deferred work item 1.
+  1. `.github/workflows/dotnet-verification.yml` (lines 250-379, required check `.NET verification`): PR 1 adds `G6` right after `G5` (lines 278-281) and before `Download verification reports` (line 282), and adds `Test the plan scope gate` right after `Test the wider test gate` (lines 316-317) and before `Test the aggregate checker` (line 318). Runs unconditionally including on `docs_only=true` (`A4`) and reused merge-group runs.
+  2. `scripts/tests/test_gate_route.py` (`UsageTests` lines 228-257, `RulePointerTests` lines 336-400, `WorkflowContractTests` lines 424-589): PR 1 updates `test_gate_route.py` (R15) so R1-R6, `RulePointerTests`, `SixthGateTests`, and mutant `M13` pass.
+  3. `infra/scripts/phase/tests/test_workflow.py` (`B10AbruptWorkflowTests.BASE_WORKFLOWS` lines 1047-1060 and `test_all_preexisting_workflows_unchanged` lines 1185-1187, discovered via `infra/scripts/tests/test_phase_bridge.py` lines 1-9 in required check `Lifecycle verification` at `.github/workflows/dotnet-verification.yml` lines 440-445): PR 1 updates `BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` and its authorization comment (R15) so `test_all_preexisting_workflows_unchanged` accepts PR 1's workflow edit.
+  4. `scripts/tests/test_azure_trigger_gate.py` (`WiringTests` lines 491-505): requires `Check Azure workflow triggers` + `Test the Azure trigger gate` between `Check every test project passed` and `Test the verifier test gate`; untouched by PR 1.
+  5. `scripts/tests/test_check_verifier_tests.py` (`ErrorAndWiringTests.test_t50_workflow_wiring` lines 670-685): requires `checkout < mutation < verifier_gate < check_every_test_project < Test the verifier test gate < Test the aggregate checker`; preserved by PR 1's placement.
+  6. `scripts/tests/test_docs_skip_gate.py` (`DocsSkipGateTests.test_t14_workflow_contract_wiring` lines 251-311): checks job ordering, header before `jobs:`, `codex-review-gate` job unchanged, and step adjacency from `Test the gate routing` onward; preserved because PR 1's test step sits before `Test the aggregate checker`.
+  7. `scripts/merge-group-reuse.py` (`REQUIRED_JOBS` lines 33-42) and `scripts/tests/test_merge_group_reuse.py` (workflow checks lines 600-698): no new job is added and `Test the docs skip gate` -> `Test the merge-group reuse decision` adjacency is untouched; passes.
+  8. `scripts/tests/test_mutation_gate_inputs.py` (`WorkflowStepTests` lines 606-651) and `scripts/tests/test_run_mutation_tests.py` (lines 233-242) and `scripts/tests/test_codex_review_gate.py` (`WorkflowContractTests` lines 1287-1311): untouched steps/jobs; pass.
+  9. `scripts/startup-bytes.py` (`run` lines 384-406, invoked at `.github/workflows/dotnet-verification.yml` lines 356-357): PR 1 touches no startup-counted file; PR 2 updates `docs/engineering/startup-budgets.md` to exact measured byte counts (R24).
+  10. `infra/scripts/lifecycle/check-offline.sh` (`check_workflows` lines 76-126, `actionlint` lines 166-176, required check `Lifecycle verification`): checks `dotnet-verification.yml` triggers (unchanged), no Azure identity on PR/merge_group jobs (unchanged), and `actionlint` syntax (valid YAML/expressions).
+  11. `scripts/docs-rules.mjs` (lines 1-129, `docs-advisory.yml` / `npm run check:docs`): `AGENTS.md` is untouched (14083 <= 14085 bytes); all new/edited prose uses ASCII punctuation, valid links/headings, and sequential ordered lists.
+  12. `main-protection` live ruleset (id `24907776`): PR 1 and PR 2 touch `H2` paths and require Hari's merge; live post-merge ruleset acceptance is tracked as deployment assumption D1 and Deferred work item 1.
 - **(e) Sources of every input to `G6` (`scripts/plan-scope-gate.py`):**
   - Diff paths and parent commits: read from local git objects (`GITHUB_SHA` / `merge-base`), independent of PR text.
-  - Path classification (`H1`..`H4`, `A1`..`A4`): fixed constants in `scripts/plan-scope-gate.py` (protected `H2` path).
+  - Path classification (`H1`..`H4`, `H-unmatched`, `A1`..`A4`): fixed constants in `scripts/plan-scope-gate.py` (protected `H2` path).
   - PR body `**Approved plan/specification:**` line: read from the PR (untrusted pointer only), NEVER trusted as authority or scope! Every claim it points to is verified independently via GitHub API:
     - Issue authorization: read from GitHub issue events API (`actor.id == 32069184`, unforgeable by agents).
     - Current plan comment and commit SHA: read from trusted non-Codex comments on the issue and verified against GitHub `contents` and `commits` APIs at immutable `plan_sha`.
@@ -491,6 +498,7 @@ change scripts/tests/test_plan_scope_gate.py
 change scripts/gate-route.py
 change scripts/tests/test_gate_route.py
 change .github/workflows/dotnet-verification.yml
+change infra/scripts/phase/tests/test_workflow.py
 change docs/agents/factory-merge-autonomy.md
 change docs/agents/factory-implementation.md
 change docs/agents/factory-control.md
@@ -506,6 +514,8 @@ section CLAUDE.md lines 1-5
 section docs/agents/antigravity.md heading Identity
 section docs/agents/factory.md heading Modes of work
 section docs/agents/factory.md heading Item lifecycle
+section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and plan check
+section docs/agents/factory-planning.md heading Contract-grade plans and plan-check subagents
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section docs/agents/factory-implementation.md heading Standing approval
 section docs/agents/factory-implementation.md heading Escalation
@@ -517,7 +527,11 @@ section docs/agents/plan-check-moved-rules.md heading Question (f)
 section docs/adr/ADR-018.md lines 20-28
 section .agents/skills/control-session/SKILL.md heading Act or ask
 section .github/CODEOWNERS lines 1-19
-section .github/workflows/dotnet-verification.yml lines 275-379
+section .github/workflows/dotnet-verification.yml lines 250-379
+section .github/workflows/dotnet-verification.yml lines 440-445
+section infra/scripts/phase/tests/test_workflow.py lines 1047-1060
+section infra/scripts/phase/tests/test_workflow.py symbol B10AbruptWorkflowTests.test_all_preexisting_workflows_unchanged
+section infra/scripts/tests/test_phase_bridge.py lines 1-9
 section docs/operations/factory-overview/receipt.md lines 85-95
 section docs/operations/factory-overview/receipt.md heading Amendments
 section docs/operations/factory-overview/generate-diagrams.py lines 1-15
@@ -534,16 +548,16 @@ section scripts/check-verifier-tests.py lines 1-30
 section scripts/mutation-gate-inputs.py lines 1-30
 section scripts/check-tests.py lines 1-30
 section scripts/docs-skip-gate.py symbol classify_diff
-section scripts/merge-group-reuse.py lines 25-55
+section scripts/merge-group-reuse.py lines 33-42
 section scripts/azure-trigger-gate.py lines 1-30
 section scripts/plan-reading.py symbol parse_block
 section scripts/startup-bytes.py symbol run
 section scripts/factory-baseline.py symbol classify_protected_path
-section scripts/docs-rules.mjs lines 1-30
+section scripts/docs-rules.mjs lines 1-129
 section scripts/tests/test_azure_trigger_gate.py symbol WiringTests
 section scripts/tests/test_check_verifier_tests.py symbol ErrorAndWiringTests.test_t50_workflow_wiring
 section scripts/tests/test_docs_skip_gate.py symbol DocsSkipGateTests.test_t14_workflow_contract_wiring
-section scripts/tests/test_merge_group_reuse.py lines 20-45
+section scripts/tests/test_merge_group_reuse.py lines 600-698
 section scripts/tests/test_mutation_gate_inputs.py symbol WorkflowStepTests
 section scripts/tests/test_run_mutation_tests.py lines 230-245
 section scripts/tests/test_codex_review_gate.py symbol WorkflowContractTests
@@ -562,7 +576,8 @@ section src/Parchwell.LoadGen/packages.lock.json lines 1-5
 section src/Parchwell.Verifier/Parchwell.Verifier.csproj lines 1-5
 section src/Parchwell.Verifier/packages.lock.json lines 1-5
 section tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json lines 1-5
-section infra/scripts/lifecycle/check-offline.sh lines 74-127
+section infra/scripts/lifecycle/check-offline.sh lines 76-126
+section infra/scripts/lifecycle/check-offline.sh lines 166-176
 ```
 
 ## 14. Open questions for Hari
