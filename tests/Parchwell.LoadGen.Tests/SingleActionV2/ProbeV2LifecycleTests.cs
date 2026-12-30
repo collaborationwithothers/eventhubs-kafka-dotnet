@@ -610,6 +610,20 @@ public sealed class ProbeV2LifecycleTests
         Assert.All(Capture(fixture).Repeats, repeat => Assert.Equal(expected, repeat.Settings["bootstrap.servers"]));
     }
 
+    // A05 C2 is compared with its control C0, so nothing but the port may differ. client.id names the pod.
+    [Fact]
+    public async Task Given_AnotherPort_When_ClientIsBuilt_Then_NoOtherSettingChanges()
+    {
+        async Task<SortedDictionary<string, string>> OtherSettingsAsync(string configuration)
+        {
+            using var fixture = new Fixture(item: "A05", configuration: configuration);
+            Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+            return new(fixture.BuiltSettings[0].Where(pair => pair.Key is not ("bootstrap.servers" or "client.id"))
+                .ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
+        }
+        Assert.Equal(await OtherSettingsAsync("C0"), await OtherSettingsAsync("C2"));
+    }
+
     // Lets the connection check tests run the whole worker over this class's fake sessions.
     internal static async Task<string> RunForOutputAsync(string item, string configuration, ProbeV2ConnectionCheck check)
     {
