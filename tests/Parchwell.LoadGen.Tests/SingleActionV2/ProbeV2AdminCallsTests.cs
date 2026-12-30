@@ -161,16 +161,22 @@ public sealed class ProbeV2AdminCallsTests
         Assert.All(run.Worker.Repeats, repeat => Assert.Equal(["action:OperationCanceledException"], repeat.Diagnostics));
     }
 
-    [Fact]
-    public async Task Given_WindowUsedBeforeCall_When_Captured_Then_NoCallIsMade()
+    // Construction takes part of the 120000 ms window. A call is made only while some of the window is left.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(119999, true)]
+    [InlineData(120000, false)]
+    [InlineData(120001, false)]
+    [InlineData(240000, false)]
+    public async Task Given_WindowUsedByConstruction_When_Captured_Then_CallNeedsTimeLeft(int elapsed, bool called)
     {
         var clock = new AutoClock();
         var calls = 0;
         var run = await RunAsync("C0", (method, _) => { calls++; return Reply(method, 1); }, clock: clock,
-            construct: () => clock.Elapse(120000));
-        Assert.Equal(0, calls);
-        Assert.All(run.Worker.Repeats, repeat => Assert.Equal(["action_window_elapsed"], repeat.Diagnostics));
-        Assert.All(Read(run.Output).Repeats, repeat => Assert.False(repeat.Attempted));
+            construct: () => clock.Elapse(elapsed));
+        Assert.Equal(called ? 5 : 0, calls);
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal(called ? [] : ["action_window_elapsed"], repeat.Diagnostics));
+        Assert.All(Read(run.Output).Repeats, repeat => Assert.Equal(called, repeat.Attempted));
     }
 
     [Fact]
@@ -275,7 +281,7 @@ public sealed class ProbeV2AdminCallsTests
             ((Recorder)(object)client).Disposing = () => handler(Line("ApiKey DescribeConfigs (32) Versions 0..1"));
             return client;
         }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        for (int step = 0; step < 9; step++) await clock.StepAsync(100);
+        while (clock.Now < 900) await clock.StepAsync(100);
         log!(Line("ApiKey CreateTopics (19) Versions 0..4"));
         while (!read.IsCompleted && clock.Now < 5000) await clock.StepAsync(100);
         ProbeV2Offer offer = await read;
@@ -344,6 +350,59 @@ public sealed class ProbeV2AdminCallsTests
         (IReadOnlyList<ProbeV2ConfigEntry> recorded, _) = ProbeV2AdminCalls.ConfigEntries(
             new() { ConfigResource = new(), Entries = new() { [entry.Name] = entry } });
         Assert.Equal(new string('v', 255), recorded[0].Value);
+    }
+
+    // A different range for each call, so that no two keys can change places.
+    [Fact]
+    public async Task Given_AllFourLines_When_Read_Then_EachCallGetsItsOwnVersions()
+    {
+        ProbeV2Offer offer = await ProbeV2AdminCalls.ReadOfferAsync((_, log) =>
+        {
+            log(Line("ApiKey Metadata (3) Versions 1..2"));
+            log(Line("ApiKey CreateTopics (19) Versions 3..4"));
+            log(Line("ApiKey CreatePartitions (37) Versions 5..6"));
+            log(Line("ApiKey DescribeConfigs (32) Versions 7..8"));
+            return Admin().Client;
+        }, new Dictionary<string, string>(), new AutoClock(), TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(new("observed", new(1, 2), new(3, 4), new(5, 6), new(7, 8)), offer);
+    }
+
+    [Fact]
+    public async Task Given_D01Action_When_WorkerRuns_Then_TheLineAndOfferClientFollowTheContract()
+    {
+        var run = await RunAsync("C0", (method, _) => Reply(method, 1));
+        string line = run.Output.Split('\n').Single(value => value.StartsWith(ProbeV2AdminCalls.Marker, StringComparison.Ordinal));
+        using JsonDocument document = JsonDocument.Parse(line[ProbeV2AdminCalls.Marker.Length..]);
+        JsonElement root = document.RootElement;
+        string[] topKeys = ["schema_version", "mode", "synthetic", "run_id", "scenario_id", "configuration_id", "stage", "source_commit",
+            "job_name", "pod_name", "pod_uid", "service_account", "offer", "repeats"];
+        string[] offerKeys = ["status", "metadata", "create_topics", "create_partitions", "describe_configs"];
+        string[] versionKeys = ["min_version", "max_version"];
+        string[] repeatKeys = ["repeat", "call", "target", "requested_partitions", "replication_factor", "request_timeout_ms", "attempted",
+            "config_entries", "config_entries_truncated"];
+        Assert.Equal(topKeys, Names(root));
+        Assert.Equal(offerKeys, Names(root.GetProperty("offer")));
+        Assert.Equal(versionKeys, Names(root.GetProperty("offer").GetProperty("metadata")));
+        Assert.Equal(repeatKeys, Names(root.GetProperty("repeats")[0]));
+        ProbeV2Options options = ProbeV2OptionsTests.Options("D01", "C0", "action");
+        Assert.Equal([options.RunId, "D01", "C0", "action", options.SourceCommit, options.JobName, options.PodName, options.PodUid, "loadgen"],
+            Names(root).Skip(3).Take(9).Select(name => root.GetProperty(name).GetString()));
+        // The offer client has a repeat's settings, its own client id and the debug context.
+        var expected = new Dictionary<string, string>(run.Worker.Repeats[0].Settings, StringComparer.Ordinal)
+        { ["client.id"] = options.PodName + "-offer", ["debug"] = "feature" };
+        Assert.Equal(expected.OrderBy(pair => pair.Key, StringComparer.Ordinal), run.OfferSettings!.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.True(expected.Count > 2);
+    }
+
+    [Fact]
+    public async Task Given_NoClientCanBeBuilt_When_WorkerRuns_Then_TheLineStillFormsWithoutAnOffer()
+    {
+        var run = await RunAsync("C0", (method, _) => Reply(method, 1), construct: () => throw new InvalidOperationException("synthetic"));
+        ProbeV2AdminRecord record = Read(run.Output);
+        Assert.Equal(ProbeV2AdminCalls.NotObserved, record.Offer);
+        Assert.Null(run.OfferSettings);
+        Assert.All(record.Repeats, repeat => Assert.False(repeat.Attempted));
+        Assert.Equal(5, record.Repeats.Count);
     }
 
     [Fact]
@@ -442,6 +501,8 @@ public sealed class ProbeV2AdminCallsTests
         Assert.Equal(key is not null, parsed);
         if (parsed) Assert.Equal((key, min, max), (actual, versions!.MinVersion, versions.MaxVersion));
     }
+
+    private static List<string> Names(JsonElement element) => [.. element.EnumerateObject().Select(property => property.Name)];
 
     private static object Reply(string method, int count) => method switch
     {
