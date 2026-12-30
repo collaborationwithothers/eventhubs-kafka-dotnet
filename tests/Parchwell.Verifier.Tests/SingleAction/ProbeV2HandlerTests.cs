@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
@@ -276,6 +277,41 @@ public sealed class ProbeV2HandlerTests
         Assert.Equal("incomplete",candidate.Repeats[2].Status);
     }
 
+    [Theory]
+    [InlineData("C2",9092,true)][InlineData("C2",9093,false)][InlineData("C0",9092,false)]
+    public async Task Given_CapturedPort_When_Judged_Then_OnlyTheDeclaredPortIsFaithful(string configuration,int port,bool faithful)
+    {
+        var fixture = await Fixture.CreateAsync(configuration,item: "A05",capturedPort: port);
+        Assert.Equal(0,await ProbeV2Host.RunAsync(() => fixture.Host));
+        var candidate = ProbeV2Wire.Read<ProbeV2Candidate>(fixture.Store.Files[fixture.Prefix + "candidate.json"],16777216);
+        Assert.All(candidate.Repeats,row => Assert.Equal(!faithful,row.Reasons.Contains("v2_configuration",StringComparer.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("A05","C0",true)][InlineData("A06","C1",true)][InlineData("B08","C0",false)][InlineData("E01","C0",false)][InlineData("F06","C0",false)]
+    public async Task Given_Item_When_Judged_Then_OnlyNetworkItemsReadTheConnectionRecord(string item,string configuration,bool read)
+    {
+        var fixture = await Fixture.CreateAsync(configuration,item: item);
+        Assert.Equal(0,await ProbeV2Host.RunAsync(() => fixture.Host));
+        Assert.Equal(read,fixture.Inputs.Reads.Contains($"/run/probe-inputs/run1-{item.ToLowerInvariant()}-{configuration.ToLowerInvariant()}-action/connection.json",StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("valid",null)][InlineData("absent","v2_connection")][InlineData("oversized","v2_connection")]
+    public async Task Given_MountedConnectionRecord_When_Judged_Then_ItReachesTheJudgement(string mutation,string? reason)
+    {
+        var fixture = await Fixture.CreateAsync(item: "A05",capturedPort: 9093);
+        const string root = "/run/probe-inputs/run1-a05-c0-action/";
+        var pod = ProbeV2Wire.Read<ProbeV2Pod>(fixture.Inputs.Files[root + "pod.json"],65536);
+        var record = new ProbeV2Connection(1,"probe_v2_connection",true,"run1","A05","C0","action",ProbeV2Fixture.Source,pod.JobName,pod.PodName,pod.PodUid,
+            pod.ServiceAccount,9093,"resolved",1,[new(1,"ipv4","private","connected",5)]);
+        byte[] bytes = ProbeV2Wire.Write(record,65536);
+        if (mutation != "absent") fixture.Inputs.Files[root + "connection.json"] = mutation == "oversized" ? Pad(bytes,65537) : bytes;
+        Assert.Equal(0,await ProbeV2Host.RunAsync(() => fixture.Host));
+        var candidate = ProbeV2Wire.Read<ProbeV2Candidate>(fixture.Store.Files[fixture.Prefix + "candidate.json"],16777216);
+        Assert.All(candidate.Repeats,row => Assert.Equal(reason is null ? [] : [reason],row.Reasons.Where(x => x.StartsWith("v2_connection",StringComparison.Ordinal))));
+    }
+
     private sealed class Lifetime : IHostApplicationLifetime,IDisposable
     {
         private readonly CancellationTokenSource stopping = new();
@@ -295,7 +331,7 @@ public sealed class ProbeV2HandlerTests
         internal Store Store { get; private set; } = null!;
         internal TestHost Host { get; private set; } = null!;
         internal string Prefix => ProbeV2Matrix.Prefix(Options.RunId,Options.ScenarioId,Options.ConfigurationId);
-        internal static async Task<Fixture> CreateAsync(string configuration = "C0",string runKind = "smoke",string item = "B08",string? actionDiagnostic = null)
+        internal static async Task<Fixture> CreateAsync(string configuration = "C0",string runKind = "smoke",string item = "B08",string? actionDiagnostic = null,int? capturedPort = null)
         {
             var fixture = new Fixture { Options = ProbeV2Fixture.Options(item,configuration) }; fixture.Store = new(fixture.Events); fixture.Options.RunKind = runKind;
             var loader = new ScenarioLoader(new FileSystemScenarioSource(AppContext.BaseDirectory),Microsoft.Extensions.Options.Options.Create(fixture.Options.ScenarioLoadOptions));
@@ -309,6 +345,14 @@ public sealed class ProbeV2HandlerTests
                     return row with { Settings = resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal),
                         OmittedKeys = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
                 }).ToArray();
+                if (capturedPort is int port && evidence.Stage == "action")
+                    rows = rows.Select(row =>
+                    {
+                        var settings = row.Settings.ToDictionary(x => x.Key,x => x.Value,StringComparer.Ordinal);
+                        string bootstrap = settings["bootstrap.servers"];
+                        settings["bootstrap.servers"] = bootstrap[..bootstrap.LastIndexOf(':')] + ":" + port.ToString(CultureInfo.InvariantCulture);
+                        return row with { Settings = settings };
+                    }).ToArray();
                 if (actionDiagnostic is not null && evidence.Stage == "action") rows[2] = rows[2] with { Diagnostics = ["capture_limit",actionDiagnostic] };
                 string root = Path.Combine(fixture.Options.InputRoot,capture.JobName);
                 fixture.Inputs.Files.Add(Path.Combine(root,"registration.json"),ProbeV2Wire.Write(evidence.Registration!,65536));
@@ -326,7 +370,8 @@ public sealed class ProbeV2HandlerTests
     {
         internal Dictionary<string,byte[]> Files { get; } = new(StringComparer.Ordinal);
         internal Action? BeforeRead { get; set; }
-        public Task<byte[]?> ReadAsync(string path,int maximum,CancellationToken cancellationToken) { BeforeRead?.Invoke(); cancellationToken.ThrowIfCancellationRequested(); return Task.FromResult(Files.GetValueOrDefault(path)); }
+        internal List<string> Reads { get; } = [];
+        public Task<byte[]?> ReadAsync(string path,int maximum,CancellationToken cancellationToken) { Reads.Add(path); BeforeRead?.Invoke(); cancellationToken.ThrowIfCancellationRequested(); return Task.FromResult(Files.GetValueOrDefault(path)); }
     }
     private sealed class Store(List<string> events) : IVerifierArtifactStore
     {

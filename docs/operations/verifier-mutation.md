@@ -485,6 +485,14 @@ Issue 1066 (C09) adds the verifier target `VerifyRun/Consumer/Judgement/C09Judge
 - Rule: while any of `C09_S`, `C09_RECEIPTS` and `C09_SHARED_PINS` is `None`, the C09 rule never applies. Once all three are set, a head that descends from `C09_S` admits `C09_S` as a perTest measurement commit, and the K02, K03, K03P, K04 and K03H rules no longer apply there, so a record that names `K03H_S` is not admitted. The receipt, time, worker and pin checks are those of the K03H rule, with a limit of 4,500 seconds. At a head that does not descend from `C09_S`, every check is as before.
 - Renewal: one `renew` at the head adds the shared-input and target-source assessments. After it, `c5_runtime.py check` reports `qualified`.
 
+### A05/A06 measurement of the consumer, producer-subject and single-action targets
+
+Issue 1103 (A05 and A06) changes the target `VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs` (`items/1103/plan-a05-a06.md` revision 2, V6, on branch `claude/1103-plan`). It adds no target, cut, matrix row or Stryker setting, and the layout holds 80 shards. The A05/A06 rule replaces the C09 rule at its heads, so the 21 shards of the C09 records and the 4 shards of `single-action-configuration` are measured, 25 in all, by `verifier-c5-sizing.yml` at the source commit that `A05A06_S` in `c5_runtime.py` will name.
+
+- Run: pending.
+- Records: `layout/1103_a05a06_pertest_qualification.py constants --write` sets `A05A06_S`, `A05A06_RECEIPTS` and `A05A06_SHARED_PINS`, and then `records --write` writes the 25 records and timing rows from the artifacts. Each estimate and `observed_workers` are as for C09.
+- Rule: while any of `A05A06_S`, `A05A06_RECEIPTS` and `A05A06_SHARED_PINS` is `None`, the A05/A06 rule never applies. Once all three are set, a head that descends from `A05A06_S` admits `A05A06_S` as a perTest measurement commit, and the K02, K03, K03P, K04, K03H and C09 rules no longer apply there, so a record that names `C09_S` is not admitted. The receipt, time, worker and pin checks are those of the C09 rule, with a limit of 4,500 seconds. At a head that does not descend from `A05A06_S`, every check is as before.
+
 ### Fast-suite acceptance results
 
 The first-attempt acceptance campaign used `suite: fast` at commit `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e`. The score numerator counts killed and timed-out mutants. The denominator also includes surviving and uncovered mutants. [Campaign summary and survivors](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609562815/artifacts/15470450479) and [Terminal acceptance record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7306560667)

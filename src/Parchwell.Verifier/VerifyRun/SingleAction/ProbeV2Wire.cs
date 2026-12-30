@@ -25,6 +25,13 @@ internal sealed record ProbeV2Repeat(int Repeat, string Admission, string? Clien
 internal sealed record ProbeV2Pod(int SchemaVersion, string JobName, string PodName, string PodUid, string ServiceAccount,
     string OwnerKind, string OwnerName, string ImageDigest);
 
+// The connection record the A05 and A06 action stages write (docs/operations/single-action-contract.md).
+internal sealed record ProbeV2ConnectionAttempt(int Ordinal, string AddressFamily, string AddressClass, string Outcome, long ElapsedMs);
+internal sealed record ProbeV2Connection(int SchemaVersion, string Mode, bool Synthetic, string RunId,
+    string ScenarioId, string ConfigurationId, string Stage, string SourceCommit, string JobName,
+    string PodName, string PodUid, string ServiceAccount, int Port, string Resolution, int AddressCount,
+    IReadOnlyList<ProbeV2ConnectionAttempt> Attempts);
+
 internal static class ProbeV2Wire
 {
     internal static T Read<T>(ReadOnlyMemory<byte> bytes, long maximum) where T : class => SingleActionWire.Read<T>(bytes, maximum);

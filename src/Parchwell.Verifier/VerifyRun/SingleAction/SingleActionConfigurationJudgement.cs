@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Parchwell.Verifier.Common.SingleAction;
+using Parchwell.Verifier.Common.Serialization;
 
 namespace Parchwell.Verifier.VerifyRun.SingleAction;
 
@@ -118,6 +119,7 @@ internal static class SingleActionConfigurationJudgement
         }
     }
     private static readonly string[] V2PositiveConfigurations = ["C0","C1","C3","C5","C6","C7","C8","C9"];
+    private const int V2ConnectionBytes = 65536;
     private static readonly string[] V2ImageNames = ["loadgen", "verifier"], V2ControlNames = ["loadgen", "enrichment-consumer"];
 
     internal static bool V2Images(IReadOnlyDictionary<string,string> actual, IReadOnlyDictionary<string,string> expected) =>
@@ -159,6 +161,50 @@ internal static class SingleActionConfigurationJudgement
         if (capture.HandlerExitCode != 0 || !capture.CleanupCompleted || !capture.HostCleanupCompleted) reasons.Add("v2_completion");
         return reasons.Distinct(StringComparer.Ordinal).ToArray();
     }
+
+    internal static bool V2NeedsConnection(string item) => item is "A05" or "A06";
+
+    /// <summary>The settings a faithful client records: the resolved ones, with the port this judge expects for the stage.</summary>
+    internal static IReadOnlyDictionary<string,string> V2ExpectedSettings(ProbeV2Matrix matrix, IReadOnlyDictionary<string,string> resolved)
+    {
+        var settings = resolved.ToDictionary(x => x.Key,x => x.Value,StringComparer.Ordinal);
+        string bootstrap = settings["bootstrap.servers"];
+        settings["bootstrap.servers"] = FormattableString.Invariant($"{bootstrap[..bootstrap.LastIndexOf(':')]}:{matrix.BootstrapPort}");
+        return settings;
+    }
+
+    // Null when the record is missing, not the closed shape, from another run or pod, on another port, or unusable.
+    private static ProbeV2Connection? V2Connection(ProbeV2Options options, ProbeV2Pod? pod, byte[]? raw)
+    {
+        if (raw is null || raw.Length > V2ConnectionBytes || pod is null) return null;
+        ProbeV2Connection record;
+        try { record = ProbeV2Wire.Read<ProbeV2Connection>(raw,V2ConnectionBytes); }
+        catch (Exception exception) when (exception is FormatException or InputLimitExceededException) { return null; }
+        var matrix = ProbeV2Matrix.For(options.ScenarioId,options.ConfigurationId,"action");
+        bool identity = record.SchemaVersion == 1 && record.Mode == "probe_v2_connection" && record.Synthetic && record.RunId == options.RunId &&
+            record.ScenarioId == options.ScenarioId && record.ConfigurationId == options.ConfigurationId && record.Stage == "action" &&
+            record.SourceCommit == options.SourceCommit && record.JobName == ProbeV2Matrix.Job(options.RunId,options.ScenarioId,options.ConfigurationId,"action") &&
+            record.PodName == pod.PodName && record.PodUid == pod.PodUid && record.ServiceAccount == matrix.Account;
+        // The client tries the first four distinct addresses. A failed resolution or no address leaves nothing to judge.
+        bool usable = record.Port == matrix.BootstrapPort && record.Resolution == "resolved" && record.AddressCount > 0 &&
+            record.Attempts.Count == Math.Min(record.AddressCount,4) &&
+            record.Attempts.Select((attempt,index) => attempt.Ordinal == index + 1 && attempt.AddressFamily is "ipv4" or "ipv6" &&
+                attempt.AddressClass is "private" or "public" or "other" &&
+                attempt.Outcome is "connected" or "refused" or "timed_out" or "unreachable" && attempt.ElapsedMs >= 0).All(x => x);
+        return identity && usable ? record : null;
+    }
+
+    // True when the usable record, or a send that got through, shows that the client was not on the declared path.
+    private static bool V2PathNotInPlace(ProbeV2Options options, ProbeV2Connection record, bool delivered)
+    {
+        string path = ProbeV2Matrix.For(options.ScenarioId,options.ConfigurationId,"action").NetworkPath;
+        if (record.Attempts.Any(x => x.AddressClass != (path == "public_address" ? "public" : "private"))) return true;
+        bool connected = V2Attempted(record,"connected");
+        if (options.ConfigurationId == "C0") return !connected;
+        return path == "blocked" && (connected || delivered);
+    }
+
+    private static bool V2Attempted(ProbeV2Connection? record, string outcome) => record is not null && record.Attempts.Any(x => x.Outcome == outcome);
 
     internal static bool V2Scope(ProbeV2Options options, ProbeV2Scope? scope)
     {
@@ -211,7 +257,7 @@ internal static class SingleActionConfigurationJudgement
 
     internal static ProbeV2Candidate V2Candidate(ProbeV2Options options, IReadOnlyDictionary<(string Configuration,string Stage),ProbeV2Evidence> evidence,
         IReadOnlyDictionary<(string Configuration,string Stage),ProbeV2RepeatProjection[]> checkedSlots, ProbeV2Scope? scope,
-        IReadOnlyDictionary<string,ProbeV2Candidate> previous, ProbeV2AccessEnvelope? access = null)
+        IReadOnlyDictionary<string,ProbeV2Candidate> previous, ProbeV2AccessEnvelope? access = null, byte[]? connection = null)
     {
         var result = new List<ProbeV2RepeatProjection>();
         string item = options.ScenarioId, configuration = options.ConfigurationId;
@@ -221,6 +267,15 @@ internal static class SingleActionConfigurationJudgement
         var audit = item == "F06" && options.RunKind == "batch" ? V2AccessEvidence(options,scope,access) : new ProbeV2AccessResult([],null);
         var keys = ProbeV2Matrix.Dependencies(item,configuration);
         bool security = false, controls = true;
+        bool network = V2NeedsConnection(item);
+        var observed = network ? V2Connection(options,actionEvidence?.Pod,connection) : null;
+        // A send that got through: the client reported success or a delivery, or the probe read the message.
+        bool Delivered(int ordinal) => Raw(actionKey,ordinal) is { } sent && (sent.Result == "success" || SingleActionRepeatJudgement.V2Delivered(sent) ||
+            Raw((configuration,"read"),ordinal)?.ReadObservation.Record is not null);
+        string? pathReason = !network ? null : observed is null ? "v2_connection" :
+            V2PathNotInPlace(options,observed,Ordinals.Any(Delivered)) ? "v2_connection_path" : null;
+        // A06 C1 sends that used only the private endpoint say nothing about the public address.
+        bool privateOnly = observed is not null && observed.Attempts.All(x => x.AddressClass == "private");
         for (int ordinal = 1; ordinal <= 5; ordinal++)
         {
             ProbeV2RepeatProjection action = Slot(actionKey,ordinal);
@@ -303,12 +358,14 @@ internal static class SingleActionConfigurationJudgement
                 if (Raw((sourceConfig,"action"),ordinal)?.Result != "success") reasons.Add("v2_controls");
             }
             if (!scopeValid) reasons.Add("v2_controls");
+            if (pathReason is not null) reasons.Add(pathReason);
             bool successEvidence = raw is not null && (SingleActionRepeatJudgement.V2Delivered(raw) || raw.ReadObservation.Record is not null &&
                 raw.ReadObservation.Record.Topic == raw.Requested?.Topic && raw.ReadObservation.Record.Partition == raw.Requested?.Partition &&
                 raw.ReadObservation.Record.KeyBase64 == raw.Requested?.KeyBase64 && raw.ReadObservation.Record.Offset == raw.Requested?.Offset && raw.ReadObservation.Record.ValueBase64 == raw.Requested?.ValueBase64);
             bool fidelity = !action.Reasons.Any(x => x is "v2_identity" or "v2_configuration" or "v2_wire");
             security |= item == "F06" && configuration is "C2" or "C4" or "C10" or "C11" && fidelity && successEvidence;
-            bool positive = item != "F06" || configuration is "C0" or "C1" or "C3" or "C5" or "C6" or "C7" or "C8" or "C9";
+            security |= item == "A06" && configuration == "C1" && fidelity && !privateOnly && Delivered(ordinal);
+            bool positive = network ? configuration == "C0" : item != "F06" || configuration is "C0" or "C1" or "C3" or "C5" or "C6" or "C7" or "C8" or "C9";
             if (positive && (raw?.Result != "success" || read?.Record is null || item != "E01" && semantic.ValueMatch != true)) controls = false;
             var projected = action with { Status = invalid ? "invalid" : reasons.Count == 0 ? "complete_valid" : "incomplete",
                 Reasons = reasons.Distinct(StringComparer.Ordinal).ToArray(), SemanticOutcome = semantic, ReadObservation = read,
@@ -337,7 +394,7 @@ internal static class SingleActionConfigurationJudgement
         {
             var all = previous.ToDictionary(x => x.Key,x => x.Value,StringComparer.Ordinal);
             all[configuration] = candidateResult;
-            candidateResult = candidateResult with { ItemAssessment = V2JudgeItem(item,all) };
+            candidateResult = candidateResult with { ItemAssessment = V2JudgeItem(item,all,observed) };
         }
         return candidateResult;
 
@@ -355,6 +412,7 @@ internal static class SingleActionConfigurationJudgement
         {
             "B08" => a.DeliveredPartition == b.DeliveredPartition && a.ConsumedPartition == b.ConsumedPartition && a.KeyBase64 == b.KeyBase64 && a.ValueMatch == b.ValueMatch,
             "E01" => a.ValueKind == b.ValueKind,
+            "A05" or "A06" => a.DeliveredPartition == b.DeliveredPartition && a.ConsumedPartition == b.ConsumedPartition && a.ValueKind == b.ValueKind && a.ValueMatch == b.ValueMatch,
             "F06" => a.ConsumedPartition == b.ConsumedPartition && a.ValueKind == b.ValueKind && a.ValueMatch == b.ValueMatch &&
                 (configuration is "C0" or "C1" or "C2" or "C3" or "C4" or "C5" ? a.DeliveredPartition == b.DeliveredPartition : a.DeliveredPartition is null && b.DeliveredPartition is null),
             _ => false
@@ -362,9 +420,16 @@ internal static class SingleActionConfigurationJudgement
     }
     internal static bool V2SmokeAccepted(ProbeV2Candidate candidate) => candidate.Status == "complete_valid" && candidate.Deterministic == true &&
         !candidate.SecurityFinding && candidate.ItemAssessment is null && candidate.Diagnostics.Contains("smoke_only",StringComparer.Ordinal) && !candidate.Diagnostics.Contains("smoke_controls_failed",StringComparer.Ordinal);
-    internal static SingleActionItemAssessment V2JudgeItem(string item,IReadOnlyDictionary<string,ProbeV2Candidate> candidates)
+    private static string[] V2Labels(string item) => item switch
     {
-        string[] labels = item switch { "B08" => ["H_partition"], "E01" => ["H_transport"], "F06" => ["H_positive_scope","H_negative_surface"], _ => [] };
+        "B08" => ["H_partition"], "E01" => ["H_transport"], "F06" => ["H_positive_scope","H_negative_surface"],
+        "A05" => ["H_blocked_path","H_port_9092"], "A06" => ["H_tcp_open","H_kafka_refused"], _ => []
+    };
+
+    // connection is the final configuration's record: A05 C2 or A06 C1.
+    internal static SingleActionItemAssessment V2JudgeItem(string item,IReadOnlyDictionary<string,ProbeV2Candidate> candidates,ProbeV2Connection? connection = null)
+    {
+        string[] labels = V2Labels(item);
         var hypotheses = labels.ToDictionary(x => x,_ => "undecided",StringComparer.Ordinal);
         SingleActionItemAssessment Result(string? verdict,string? reason = null) => new(verdict,hypotheses,reason);
         string[] configurations = ProbeV2Matrix.Configurations(item);
@@ -396,6 +461,22 @@ internal static class SingleActionConfigurationJudgement
             hypotheses["H_positive_scope"] = "holds"; hypotheses["H_negative_surface"] = "recorded_only";
             return Result("undocumented");
         }
+        if (V2NeedsConnection(item))
+        {
+            if (!Success("C0") || candidates["C0"].Repeats.Any(x => x.SemanticOutcome.ValueMatch != true)) return Result("untestable","failed_control");
+            if (item == "A05")
+            {
+                // A C1 send that succeeds makes C1 incomplete above, so here the blocked path held.
+                hypotheses["H_blocked_path"] = "holds";
+                bool answered = Success("C2") || V2Attempted(connection,"connected");
+                hypotheses["H_port_9092"] = answered ? "contradicted" : "holds";
+                return Result(answered ? "contradicted" : "confirmed");
+            }
+            hypotheses["H_kafka_refused"] = "holds";
+            if (V2Attempted(connection,"connected")) { hypotheses["H_tcp_open"] = "holds"; return Result("confirmed"); }
+            if (V2Attempted(connection,"refused")) { hypotheses["H_tcp_open"] = "contradicted"; return Result("contradicted"); }
+            return Result("untestable","public_path_not_reached");
+        }
         return Result(null,"unknown_item");
     }
     private static bool V2AssessmentShape(ProbeV2Options options,string configuration,ProbeV2Candidate candidate)
@@ -409,11 +490,11 @@ internal static class SingleActionConfigurationJudgement
         if (configuration != ProbeV2Matrix.Configurations(options.ScenarioId).Last()) return candidate.ItemAssessment is null;
         var assessment = candidate.ItemAssessment;
         if (assessment is null) return true;
-        string[] labels = options.ScenarioId switch { "B08" => ["H_partition"],"E01" => ["H_transport"],_ => ["H_negative_surface","H_positive_scope"] };
+        string[] labels = V2Labels(options.ScenarioId).Order(StringComparer.Ordinal).ToArray();
         return assessment.Verdict is null or "confirmed" or "contradicted" or "undocumented" or "untestable" &&
             assessment.Hypotheses.Keys.Order(StringComparer.Ordinal).SequenceEqual(labels,StringComparer.Ordinal) &&
             assessment.Hypotheses.Values.All(x => x is "holds" or "contradicted" or "recorded_only" or "undecided") &&
-            assessment.Reason is null or "security_finding_requires_hari" or "missing_configuration" or "incomplete_configuration" or "unequal_classes_separate_full_plan" or "construction_origin" or "action_error" or "failed_control";
+            assessment.Reason is null or "security_finding_requires_hari" or "missing_configuration" or "incomplete_configuration" or "unequal_classes_separate_full_plan" or "construction_origin" or "action_error" or "failed_control" or "public_path_not_reached";
     }
     internal static bool V2Published(ProbeV2Options options,string configuration,ProbeV2Candidate? candidate,ProbeV2JudgeReceipt? receipt,byte[]? raw,string? auditHash = null)
     {
