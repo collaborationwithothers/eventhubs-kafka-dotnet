@@ -1,4 +1,11 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`409f1b02423a2b29de699adb38589773170fb9b5`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8233101559):
+- Finding 1: the outcome files now record the create of `d01-partitions` and every delete, with Azure's code and message.
+- Finding 2: section 3.4 now gives a value for every part that was skipped, the literal values of `call`, and the files of a one-item selection.
+- Finding 3: every `after` listing is now taken 60 s after the call or Job, and R4 names what stays assumed. The time limits of B11 rise with it.
+- The five P2 findings and the reading-list gap are applied. The time estimate now covers calls that all time out.
+- Findings 1 to 3 change contracts and requirements, so this revision gets a new check.
 
 # Plan: build and run the D01 and D03 smoke (d01-d03-smoke)
 
@@ -63,7 +70,7 @@ Two pull requests, in this order. Each merges green on its own. After the first,
 - Definition: the new file `scenarios/D01/scenario.yaml`; `src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs`; `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj` (one `Content` line for that file, as for F06).
 - Client: `ProbeV2Stage.cs`, `ProbeV2Worker.cs`, `ProbeV2SessionFactory.cs`, `ProbeV2Inputs.cs` and `ProbeV2Capture.cs` under `src/Parchwell.LoadGen/SingleActionV2/`, and the new file `ProbeV2AdminCalls.cs` there.
 - Chart: `charts/parchwell/templates/_probe-v2.tpl`, `charts/parchwell/values.schema.json`, `charts/parchwell/tests/test_probe_v2_chart.py`.
-- Tests: `tests/Parchwell.Scenarios.Tests/`, `tests/Parchwell.LoadGen.Tests/SingleActionV2/`, `tests/fixtures/ProbeV2MockCluster.cs`.
+- Tests: `tests/Parchwell.Scenarios.Tests/` (its `.csproj` gains one `EmbeddedResource` line for the D01 file, as for F06), `tests/Parchwell.LoadGen.Tests/SingleActionV2/`, `tests/fixtures/ProbeV2MockCluster.cs`.
 - `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, by `renew` only.
 - Contracts: `docs/operations/scenario-contract.md`, `single-action-contract.md`, `loadgen-contract.md` and `chart-contract.md` in the same folder.
 
@@ -73,20 +80,19 @@ Two pull requests, in this order. Each merges green on its own. After the first,
 - Scripts: `probe_v2.py`, `phase.py`, `namespace_state.py`, `archive.py` and `archive_nonledger.py` under `infra/scripts/phase/`.
 - Script tests in `infra/scripts/phase/tests/`: `test_probe_v2.py`, `test_phase.py`, `test_workflow.py`, `test_namespace_state.py`, `test_archive_config.py`, `test_archive_nonledger.py`, `test_archive_inventory_integration.py`.
 - Contracts: `docs/operations/single-action-contract.md`, `probe-v2-smoke-contract.md` and `archive-smoke.md` in the same folder.
-- `docs/adr/review-map.md`: a row for `infra/scripts/phase/namespace_batch.py` with records 002, 003 and 020.
 
 A test or script that only pins a list this plan extends may also change, by adding the new entry and nothing else. The implementation notes name each such file.
 
 ### Paths that must not change
 
-`.github/`, `infra/persistent/`, `infra/cluster/`, `infra/ephemeral/`, `results/`, `src/Parchwell.Verifier/`, `src/Parchwell.Kafka/`, `docs/adr/ADR-*.md`, `docs/blueprint.md`, `README.md`, and every `expected.yaml`. `scenario.yml` already admits the selections and the stop job (#1126).
+`.github/`, `infra/persistent/`, `infra/cluster/`, `infra/ephemeral/`, `results/`, `src/Parchwell.Verifier/`, `src/Parchwell.Kafka/`, `docs/adr/`, `docs/blueprint.md`, `README.md`, and every `expected.yaml`. `scenario.yml` already admits the selections and the stop job (#1126).
 
 ### Size (estimates of 2026-12-30, from the edit sites above and the size of #1130; not measurements)
 
 | Pull request | Files | Changed lines |
 |---|---|---|
 | 1 | 18 to 22 | 700 to 1000, plus the generated qualification file |
-| 2 | 16 to 18 | 900 to 1300 |
+| 2 | 15 to 17 | 900 to 1400 |
 
 ## 3. External contracts
 
@@ -160,7 +166,7 @@ An `action` stage of D01 writes one stdout line, after the registration line and
 | `synthetic` | true |
 | `run_id`, `scenario_id`, `configuration_id`, `stage`, `source_commit`, `job_name`, `pod_name`, `pod_uid`, `service_account` | as in the registration line |
 | `offer` | `status` (`observed` or `not_observed`), and `metadata`, `create_topics`, `create_partitions`, `describe_configs`: each null, or `min_version` and `max_version` |
-| `repeats` | five entries: `repeat`, `call`, `target`, `requested_partitions` (1; `1 + r`; null), `replication_factor` (1 for C0, else null), `request_timeout_ms` (60000), `attempted`, `config_entries`, `config_entries_truncated` |
+| `repeats` | five entries: `repeat`, `call` (the action name of 3.1), `target`, `requested_partitions` (1; `1 + r`; null), `replication_factor` (1 for C0, else null), `request_timeout_ms` (60000), `attempted`, `config_entries`, `config_entries_truncated` |
 
 `config_entries` is null unless DescribeConfigs succeeded. Otherwise it is a list of at most 64 entries in the broker's order, each with `name`, `value`, `is_default`, `is_read_only` and `is_sensitive`. The value of a sensitive entry is null. A name is cut at 128 characters and a value at 256. `config_entries_truncated` is true when anything was cut or left out.
 
@@ -168,14 +174,15 @@ An `action` stage of D01 writes one stdout line, after the registration line and
 
 ### 3.4 Runner records
 
-`namespace_batch.py` writes `d01-outcome.json` and `d03-outcome.json` to the artifact directory, and the same bytes to the candidate directory. Both are closed JSON with `schema_version` 1, `run_id`, `source_commit`, `complete` and `reasons`.
+`namespace_batch.py` writes `d01-outcome.json` when D01 is selected and `d03-outcome.json` when D03 is selected. Each goes to the artifact directory, and the same bytes go to the candidate directory. An unselected item has no file. Both are closed JSON with `schema_version` 1, `run_id`, `source_commit`, `complete` and `reasons`.
 
-**`d01-outcome.json`**, `mode` `d01_admin_outcome`, adds `identity` (`loadgen`), `roles` (the sorted role names that `probe_v2_role_scope` lists for `loadgen`), `permission_answer`, `security_finding` and `configurations`. Each configuration has `configuration_id`, `call`, `target`, `offered` (true, false or null), `answer`, `changed`, `listing_disagrees`, `before` and `after` (label and status), and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`.
+**`d01-outcome.json`**, `mode` `d01_admin_outcome`, adds `identity` (`loadgen`), `roles` (the sorted role names that `probe_v2_role_scope` lists for `loadgen`), `permission_answer`, `security_finding`, `setup` (the attempt to create `d01-partitions`), `deletes` and `configurations`. Each of the three configurations has `configuration_id`, `call` (`create_topics`, `create_partitions` or `describe_configs`), `target`, `offered` (true, false or null), `answer`, `changed`, `listing_disagrees`, `before` and `after` (label and status), and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`.
 
 Answer of one repeat, first match wins:
 
 | Answer | Rule |
 |---|---|
+| `not_attempted` | the configuration's Job did not start |
 | `incomplete` | no terminal result, a diagnostic, or a failed transfer |
 | `succeeded` | `result` is `success` |
 | `not_supported` | local code -165, or broker code 35 |
@@ -198,13 +205,22 @@ Answer of one configuration, first match wins:
 
 `security_finding` is true when a C0 or C1 repeat `succeeded`, or when `changed` is true for any configuration. `loadgen` should not be able to change the namespace (docs/blueprint.md line 467).
 
-**`d03-outcome.json`**, `mode` `d03_partition_outcome`, adds `cycles`. Each cycle has `cycle`, `status` (`complete` or `incomplete`), `reasons`, `fill` (two attempts), `attempt` (one, or null when it was not made), and the label and status of `start`, `full`, `after` and `clean`. An attempt has `name`, `partitions`, `outcome`, `status_text`, `code` and `message`:
+**`d03-outcome.json`**, `mode` `d03_partition_outcome`, adds `cycles`. Each cycle has `cycle`, `status` (`complete` or `incomplete`), `reasons`, `fill` (two attempts), `attempt` (one), `deletes`, and the label and status of `start`, `full`, `after` and `clean`.
+
+**Attempts.** `setup`, `fill`, `attempt` and `deletes` use one form: `name`, `partitions` (null for a delete), `outcome`, `status_text`, `code` and `message`. `deletes` lists the deletes that were made, in order.
 
 | `outcome` | Rule |
 |---|---|
-| `accepted` | the command exits 0 and returns JSON with that name and that partition count |
+| `not_made` | the command was not run. `status_text`, `code` and `message` are null |
+| `accepted` | a create exits 0 and returns JSON with that name and that partition count; a delete exits 0 |
 | `refused` | it exits other than 0, and its error text holds an HTTP reason phrase followed by a body in parentheses. `code` and `message` come from `error` in that body, or are null when it has another form |
 | `no_answer` | anything else, a time limit or a failed login included |
+
+**Parts that were skipped.** Every key is always present. A field that an answer or an outcome does not define is null: `code`, `origin` and `reason` of a repeat without an error, and `status_text`, `code` and `message` of an attempt that is `accepted` or `no_answer`.
+- A state record that was never taken keeps its label and has the status `not_taken`.
+- A configuration that is `not_attempted` has five repeats with the answer `not_attempted` and null `code`, `origin` and `reason`. Its `offered`, `changed` and `listing_disagrees` are null.
+- The second fill is made only when the first is `accepted`. Otherwise it is `not_made`.
+- `cycles` always holds one cycle in a smoke. When D03 is not started, or its `start` record is not `matched`, that cycle is `incomplete`, its reasons hold the cause, its attempts are `not_made`, each record that was not taken is `not_taken`, and `deletes` is empty.
 
 **Text safety.** In every `reason`, `message` and `status_text`, the namespace name becomes `<namespace>`, the resource group `<resource-group>` and every GUID `<id>`, and the text is cut at 1024 bytes.
 
@@ -214,7 +230,7 @@ New reason names: `start_cap`, `starting_state`, `target_setup_failed`, `safety_
 
 ### 3.6 Namespace state
 
-`observe` of `namespace_state.py` gains `wait_seconds`, 0 by default. When it is above 0, the list command repeats every 10 s until both totals match or the time is over. One record is written, of the last listing. The record's format does not change.
+`observe` of `namespace_state.py` gains `wait_seconds`, 0 by default. When it is above 0, the list command repeats every 10 s until both totals match or the time is over. One record is written, of the last listing. The record's format does not change. Every record of B2 that expects a state uses 120. The `d01-c<n>-after` records use 0, because they look for a change.
 
 ### 3.7 Azure commands of the runner
 
@@ -251,17 +267,17 @@ New reason names: `start_cap`, `starting_state`, `target_setup_failed`, `safety_
   | `d03-r1-full` | 5 and 200 |
   | `d03-r1-after` | 6 and 201 when the attempt was `accepted`, otherwise 5 and 200 |
 
-- **B3. D01 changes.** WHEN a configuration's Job has ended THEN `d01-c<n>-after` is taken with `wait_seconds` 0 and the totals of its `before` record. `changed` says whether the list of hubs differs from `before`, and is null when either record is `incomplete`. A `mismatched` record is a finding here, not a failure.
+- **B3. D01 changes.** WHEN a configuration's Job has ended THEN the runner waits 60 s and takes `d01-c<n>-after`, with `wait_seconds` 0 and the totals of its `before` record. The wait gives a change time to appear in Azure's listing (R4). A change that appears later still makes the next `before` record, or `d01-end`, not match. `changed` says whether the list of hubs differs from `before`, and is null when either record is `incomplete`. A `mismatched` record is a finding here, not a failure.
 - **B4. Agreement.** `listing_disagrees` is true when the listing does not match the answers: for C0, the hubs `d01-create-r<r>` that exist must be those of the repeats that `succeeded`; for C1, `d01-partitions` must have `1 + r` partitions for the highest `r` that `succeeded`, or 1 when none did; for C2 nothing may change. It is null when `changed` is null.
 - **B5. D01 answer.** The answers, `permission_answer` and `security_finding` follow 3.4. WHEN `offer.status` is `not_observed` THEN `offered` is null and only the repeats count.
-- **B6. D03 cycle.** A smoke runs one cycle: `start`; create `d03-r1-a` with 100 partitions and `d03-r1-b` with 32; `full`; one attempt to create `d03-r1-c` with 1 partition; `after`; delete `c`, `b` and `a`; `clean`. The attempt is made once and never repeated. WHEN a fill attempt is not `accepted` THEN the reason is `fill_failed`; WHEN `full` is not `matched` THEN it is `not_full`. In both cases the attempt is not made, and the deletes and `clean` still run. A failed delete is not an error of its own: `clean`, or the next `before` record in D01, decides.
+- **B6. D03 cycle.** A smoke runs one cycle: `start`; create `d03-r1-a` with 100 partitions and `d03-r1-b` with 32; `full`; one attempt to create `d03-r1-c` with 1 partition; a wait of 60 s; `after`; delete `c`, `b` and `a`; `clean`. The attempt is made once and never repeated. WHEN a fill attempt is not `accepted` THEN the reason is `fill_failed`; WHEN `full` is not `matched` THEN it is `not_full`. In both cases the attempt is not made, and the deletes and `clean` still run. One delete is made for each hub that the cycle tried to create, whatever that attempt's outcome was, in the order `c`, `b`, `a`. A failed delete is recorded and is not an error of its own: `clean`, or the next `before` record in D01, decides.
 - **B7. D03 status.** A cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. A `no_answer` attempt gives `attempt_unanswered`, an `after` that is not `matched` gives `after_unexpected`, and a `clean` that is not `matched` gives `not_clean`. A cycle can have more than one reason. The script does not decide whether a refusal means the limit. The second plan does, from the text that the smoke shows.
 - **B8. Archive.** WHEN D01 is selected THEN the archive holds `d01-outcome.json`, the seven `d01-` namespace records and `<job>/admin.json` of the three Jobs. WHEN D03 is selected THEN it holds `d03-outcome.json` and the four `d03-r1-` records. The list of names comes from the frozen phase. A missing file is a `monitoring_incomplete` gap. D01 has three units and no judge objects, and D03 has no unit.
-- **B9. Clean-up.** Between parts, the runner deletes only hubs whose name matches `^(d01-create-r[1-5]|d01-partitions|d03-r1-[abc])$`. WHEN a listing holds any other hub than those and the three of `infra/ephemeral/eventhubs.tf` THEN nothing more is created or deleted, and the reason is `unexpected_hub`. The run's destroy step removes the namespace in every case.
+- **B9. Clean-up.** Between parts, the runner deletes only hubs that the last listing holds, or that a D03 cycle tried to create, and whose name matches `^(d01-create-r[1-5]|d01-partitions|d03-r1-[abc])$`. WHEN a listing holds any other hub than those and the three of `infra/ephemeral/eventhubs.tf` THEN nothing more is created or deleted, and the reason is `unexpected_hub`. The run's destroy step removes the namespace in every case.
 - **B10. Transfer.** WHEN the frozen job record is a D01 `action` stage THEN `probe_v2.py` requires exactly one valid admin line between the registration and capture lines, checks its identity against the frozen record and the pod, and writes it to `<job>/admin.json`. Otherwise it writes the gap `v2_admin_record`, and the transfer fails.
-- **B11. Limits.** Each Azure command stops after 60 s. A part starts only when enough of the 14400 s batch time is left: 4380 s for D01 and 960 s for a D03 cycle (worst cases, by arithmetic from B2, B6 and the Job limits). Otherwise its reason is `start_cap`. WHEN a pod cannot be confirmed as gone THEN `safety_stop` stops every later part.
+- **B11. Limits.** Each Azure command stops after 60 s. A part starts only when enough of the 14400 s batch time is left: 4560 s for D01 and 1140 s for a D03 cycle (worst cases, by arithmetic from B2, B6 and the Job limits). Otherwise its reason is `start_cap`. WHEN a pod cannot be confirmed as gone THEN `safety_stop` stops every later part.
 - **B12. Private error text.** The error stream of each `az rest` command goes to a private file of at most 65536 bytes and is never printed, because the command line holds the subscription ID.
-- **B13. Exit.** The step exits 0 only when each selected item's outcome is `complete` and `security_finding` is false. The kind of answer does not change the exit code. Both outcome files are written on every path after the selection is accepted, so that the candidate upload always has a file.
+- **B13. Exit.** The step exits 0 only when each selected item's outcome is `complete` and `security_finding` is false. The kind of answer does not change the exit code. The outcome file of each selected item is written on every path after the selection is accepted, so that the candidate upload always has a file.
 - **B14. Other batches.** `probe-batch-2` keeps its selections, jobs, reports and exit codes.
 
 D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, and `d01-end` is `matched`. Otherwise it holds the reason of each part that failed, and `not_clean` for `d01-end`.
@@ -274,7 +290,7 @@ When an existing test's fixture is rejected by a new check, the implementer does
 
 This never permits removing a case, loosening an assertion or changing a check. The implementation notes list each change with the check that forces it. The cold review and Codex review check each one. Model: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567), point 2.
 
-Known cases: `test_batch_3_items_need_their_own_limit` renders D01 C0 `action` and expects `item mismatch`, so D01 moves to the new positive cases and D03 stays. `test_probe_batch_3_refuses_every_selection_without_configurations` keeps its 12 cases except D01, D03 and `D01,D03` with `smoke`, which move to the admitted test. The same three move in the lists of `test_v2_stop_rejects_case_variants_and_invalid_selection_before_private_or_azure_work` and `test_capture_validation_and_actual_stop_prerequisites`.
+Known cases: `test_batch_3_items_need_their_own_limit` renders D01 C0 `action` and expects `item mismatch`, so D01 moves to the new positive cases and D03 stays. `test_probe_batch_3_refuses_every_selection_without_configurations` keeps its 12 cases except D01, D03 and `D01,D03` with `smoke`, which move to the admitted test. `test_connection_record_is_required_ordered_and_closed` transfers a D01 `action` with no admin line, which B10 refuses, so that case gets one valid admin line and keeps both assertions. The same three selections move in the lists of `test_v2_stop_rejects_case_variants_and_invalid_selection_before_private_or_azure_work` and `test_capture_validation_and_actual_stop_prerequisites`.
 
 ## 5. Invariants and safety rules
 
@@ -282,7 +298,7 @@ Known cases: `test_batch_3_items_need_their_own_limit` renders D01 C0 `action` a
 - Terraform stays the way this project creates topics (ADR-002). The hubs that the runner creates are test objects of D01 and D03. They exist only during the run, and no worker sends to them.
 - `document-events`, `document-state` and `document-events-dlq` are never changed or deleted by the runner.
 - Only the workflow reaches Azure. No agent session holds credentials (AGENTS.md hard safety rules 2 and 3).
-- No public record holds a namespace name, resource group, subscription ID or tenant ID (3.4, B12).
+- The outcome files, `admin.json` and the output of the runner's `az rest` commands hold no namespace name, resource group, subscription ID or tenant ID (3.4, A5, B12). Other public output already holds the first two today, such as the Terraform plan in the job log. This plan does not change that.
 - No expected outcome or verdict is written.
 
 ## 6. Test map
@@ -303,17 +319,20 @@ The mock cluster is the client library's own. `tests/fixtures/ProbeV2MockCluster
 | A6, A7 | `test_d01_action_renders_with_reader_limits` (`test_probe_v2_chart.py`) | C0, C1, C2; then C3, stage `read`, stage `judge`, role `probe` | `activeDeadlineSeconds` 900, `ProbeV2__ProcessLifetimeSeconds` 840, no evidence volume; four failures | the producer limits of 1980 and 1920; a chart that accepts C3 |
 | B1 | `test_d01_d03_smoke_is_admitted_and_batch_refused` (`test_phase.py`) | three selections with both run kinds, through `validate-batch` and `prepare-stop`; `A05` | exit 0 for `smoke`; exit 2 for `batch` and `A05`, with no directory made | an admission that ignores the run kind; a stop job that refuses the smoke and leaves the cluster on |
 | B2, B3 | `test_d01_runs_in_order_and_records_state` (`test_namespace_batch.py`) with a fake phase and fake Azure | unchanged namespace; `d01-c1-before` stuck at 3 and 68; a refused `d01-partitions`; `d01-end` at 4 and 69 | labels and totals of B2 in order; C1, C2 and D03 not attempted with `starting_state`, and the same with `target_setup_failed`; D01 incomplete with `not_clean` and D03 not attempted | a run that goes on from a wrong state |
+| B2, 3.4 | `test_setup_and_delete_causes_are_recorded` | `d01-partitions` refused with `Forbidden({"error":{"code":"X","message":"m"}})`; a delete refused the same way; a time limit | `setup` `refused` with `X` and `m`; the same in `deletes`; `no_answer` with nulls | an outcome that holds only `target_setup_failed` |
+| 3.4 | `test_skipped_parts_have_fixed_values` | D01 stopped at `d01-c0-before`; first fill refused; `D01`, `D03` and `D01,D03` selected | the values of "Parts that were skipped", key by key; second fill `not_made`; one, one and two files in each directory | a missing key; a file for an unselected item |
+| B3, B6 | `test_after_listing_waits` | a fake clock and command log | 60 s between the end of each Job, or the attempt, and its `after` listing | a listing taken at once |
 | B4 | `test_listing_must_agree_with_answers` | C0 success for `r` 2 only with that hub listed, with none, and with `r3` listed; C1 success for `r` 1 to 3 with 4 and with 3 partitions; C2 error with a new hub; an `incomplete` listing | false, true, true; false, true; true; null | a check of totals only, which accepts `r3` for `r2` |
 | B5 | `test_answer_tables` | codes 0, -165, 35, 29, 31, -185, -195, 42 and a diagnostic; offers true, false and null; five repeats equal, or one different | the tables of 3.4; five -185 with offer false give `not_supported`, with true or null `no_answer`; five -165 with offer true give `mixed` | a rule that calls every -185 unsupported; one that calls code 31 `other_error` |
 | B5 | `test_permission_answer_order` | (`not_supported` x3); (`not_allowed`, `no_answer`, `not_supported`); (`other_error`, `not_supported` x2); (`incomplete`, `not_allowed`, `not_supported`); (`succeeded` for C2 only) | `not_needed`; `matters`; `unclear`; `incomplete`; `not_needed` with `security_finding` false | an order that hides `not_allowed` behind `unclear` |
-| B6, B7 | `test_d03_cycle` | refused with a `Forbidden({"error":{"code":"X","message":"m"}})` text; accepted; time limit; second fill refused; `full` at 199; refused with `after` at 6 and 201; `clean` stuck | `complete`; `complete` with `after` 6 and 201; `attempt_unanswered`; `fill_failed`; `not_full`, both with no attempt but with deletes; `after_unexpected`; `not_clean` | an attempt made below 200 partitions; a second try after a refusal |
+| B6, B7 | `test_d03_cycle` | refused with a `Forbidden({"error":{"code":"X","message":"m"}})` text; accepted; time limit; second fill refused; `full` at 199; refused with `after` at 6 and 201; `clean` stuck | `complete`; `complete` with `after` 6 and 201; `attempt_unanswered`; `fill_failed`; `not_full`, both with no attempt but with deletes of the hubs that were tried; `after_unexpected`; `not_clean` | an attempt made below 200 partitions; a second try after a refusal |
 | B6 | `test_refusal_text_forms` | body with `error`; a JSON body without it; a body that is not JSON; no parentheses; 429 `Too Many Requests({...})` | code and message; nulls twice; `no_answer`; `refused` with that `status_text` | a parser that reads a login failure as a refusal |
 | B8 | `test_batch_3_namespace_records_are_archived` (`test_archive_inventory_integration.py`), and rows in `test_archive_config.py` and `test_archive_nonledger.py` | `D01,D03` with all files; without `d03-r1-full`; with an extra file; `D03` alone | 11 D01 and 5 D03 names, 3 units, no judge object; one gap; the extra file ignored; no units | an archive that lists the directory and so cannot miss a file |
 | B9 | `test_only_test_hubs_are_deleted` | a listing with `d01-create-r1`; one with `other`; `document-events` missing | one delete; no command after it and `unexpected_hub`, twice | a delete of everything that is not in the baseline |
 | B10 | `test_admin_record_is_required_ordered_and_closed` (`test_probe_v2.py`) | one valid line; none; two; after the capture; an unknown key; a wrong pod UID; four repeats; B08 with none | `admin.json` for the first; `v2_admin_record` for six; B08 transfers | a transfer that accepts a missing line |
-| B11 | `test_parts_start_only_with_time_left` | 4379, 4380, 959 and 960 s left | `start_cap`, start, `start_cap`, start | an off-by-one start |
+| B11 | `test_parts_start_only_with_time_left` | 4559, 4560, 1139 and 1140 s left | `start_cap`, start, `start_cap`, start | an off-by-one start |
 | B12, 3.4 | `test_no_private_name_is_published` | error texts and command lines that hold the namespace, group and a GUID; 1025 bytes | none of the three in any output or public file; 1024 bytes | printing the command, as `Phase.run` does |
-| B13 | `test_exit_and_outcome_files` | complete with `not_allowed`; `security_finding`; `incomplete`; an exception in the middle | 0; 1; 1; 1, and both files exist in both directories each time | an exit code that depends on the answer |
+| B13 | `test_exit_and_outcome_files` | complete with `not_allowed`; `security_finding`; `incomplete`; an exception in the middle | 0; 1; 1; 1, and both files exist in both directories each time for `D01,D03` | an exit code that depends on the answer |
 | B14 | every existing `probe-batch-2` test | unchanged | unchanged | any change to batch 2 |
 | 3.6 | `test_observe_waits_for_the_expected_state` (`test_namespace_state.py`) | match on the third list; never; `wait_seconds` 0 | one `matched` record after 20 s; one `mismatched` after 120 s; one command | a record for each try |
 
@@ -322,7 +341,7 @@ The mock cluster is the client library's own. `tests/fixtures/ProbeV2MockCluster
 Run on Linux from the repository root, with the pinned tools of `infra/scripts/lifecycle/install-tools.sh` on `PATH`.
 
 - **C-1** (both): `python3 -m unittest discover -s infra/scripts/phase/tests -p 'test_*.py'`. Evidence: `OK`.
-- **C-2** (both): `bash infra/scripts/lifecycle/check-offline.sh`, with CPython 3.12. Evidence: exit 0. It includes the chart tests.
+- **C-2** (both): `PARCHWELL_TOOLS_DIRECTORY=<tools directory> bash infra/scripts/lifecycle/check-offline.sh`, with the tools installed there by `install-tools.sh <tools directory> ci` under CPython 3.12. Evidence: exit 0. It includes the chart tests.
 - **C-3** (1): `./scripts/verify-dotnet.sh`. Evidence: exit 0.
 - **C-4** (1): on the committed head with full git history, `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head <head> --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis <text>`, a commit, then `c5_runtime.py check --base <merge base> --head <head> --qualification <the same file>`. Evidence: `status` is not `rejected`.
 - **C-5** (2): `PARCHWELL_SCENARIO=probe-batch-3 PARCHWELL_RUN_KIND=<kind> PARCHWELL_BATCH_ITEMS=D01,D03 python3 infra/scripts/phase/phase.py validate-batch`. Evidence: exit 0 for `smoke` and exit 2 for `batch`.
@@ -330,7 +349,7 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
 
 **The Azure run.** After pull request 2 has merged, the control session dispatches the workflow `Scenario` (`.github/workflows/scenario.yml`) on `main` with exactly: `scenario=probe-batch-3`, `run_kind=smoke`, `items=D01,D03`, and the three boolean inputs false.
 - **Cap: 2 runs.** The second is allowed only when the first ended without two `complete` outcomes and its cause is either a failure outside this code or fixed by a merged pull request. Exhaustion action: `record the gap and continue`. The control session then records what is missing on #1104, and the second plan starts from it.
-- **Time:** 20 to 50 minutes (the [proposal's](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8188110765) estimate of 2026-12-29, basis there).
+- **Time:** 20 to 61 minutes, an estimate of 2026-12-30. The low end is the [proposal's](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8188110765). The high end is for 15 calls that all time out: 20 minutes of calls and statistics (15 x 80 s), 3 of waits, and the proposal's upper figures of 18 for setup and 20 for D03.
 - **Evidence:** both outcome files `complete`, the archive without gaps, and the destroy and stop steps successful.
 - **What happens next:**
 
@@ -346,8 +365,8 @@ Repeat timeline, in seconds, from the limits of A6 and B2 (limits, not measureme
 | Part | Timeline |
 |---|---|
 | D01, one repeat | construct and call 0 to 120 (the call itself at most 60), statistics 20, cleanup 10 |
-| D01, one configuration | `before` up to 180; five repeats up to 750; offer up to 30; collection up to 120; `after` up to 60 |
-| D03, one cycle | `start` up to 180; two creates up to 120; `full` up to 180; attempt up to 60; `after` up to 60; three deletes up to 180; `clean` up to 180 |
+| D01, one configuration | `before` up to 180; five repeats up to 750; offer up to 30; collection up to 120; wait 60; `after` up to 60 |
+| D03, one cycle | `start` up to 180; two creates up to 120; `full` up to 180; attempt up to 60; wait 60; `after` up to 180; three deletes up to 180; `clean` up to 180 |
 
 No verifier completion or counting rule applies, because no message is sent.
 
@@ -378,12 +397,13 @@ No offline test covers these. Each fails visibly, and the smoke itself is the te
   - Not shown by any record: this command for an event hub, or the text of a refused partition count.
 - **R2. Event Hubs answers the client's version request, so that `offer` is observed.** The client sends that request before it authenticates (`rdkafka_broker.c` lines 2782 to 2795). No record shows the reply, because no run has used the `debug` setting for it. Without it `offered` is null, and a timeout stays `no_answer`.
 - **R3. Azure frees the partitions of a deleted event hub within 120 s.** No record shows the time. If it takes longer, the run stops with `starting_state` or `not_clean`.
+- **R4. A change to the namespace appears in Azure's listing within 60 s.** No record shows the delay. A later change after C0 or C1 stops the run at the next record. For C0 or C1 the result could be wrong only if a call also got no answer and the change stayed hidden until after that next record.
 
 The risk that the identity cannot list event hubs was accepted as D1 in [approval 8199536733](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1102#issuecomment-8199536733) until this smoke.
 
 ## 9a. Plan-check questions
 
-(a) **Effort that scales.** The Azure run is capped at 2, with its exhaustion action in section 7. Every list and loop is fixed.
+(a) **Effort that scales.** The Azure run is capped at 2, with its exhaustion action in section 7. Every list and loop is fixed. The C5 mutation run of section 8 has a size known only at runtime, and docs/agents/session-rules.md rule 11 governs it.
 
 (b) **Stricter or broader than the authority.**
 - Narrower: this plan does not reach the issue's whole outcome. Section 1 says which criteria wait and why.
@@ -399,6 +419,8 @@ The risk that the identity cannot list event hubs was accepted as D1 in [approva
 | Route | Evidence that it accepts the change |
 |---|---|
 | `phase.py` admission, lines 166 to 172 | B1 changes it |
+| Frozen selection, `probe_v2.py` symbol `ProbeV2.batch_3_selection`, called from `phase.py` lines 1578 and 1617 | It refuses an item with no configurations. B1 changes it for D01 and D03 |
+| Azure CLI wrapper, `scripts/azure-cli-session/az` | It passes `az rest` through and keeps its exit code and error text |
 | Batch and stop jobs of `scenario.yml`, lines 835 and 1059 | They name `probe-batch-3` and the six selections. `validate-batch` and `prepare-stop` (`phase.py` line 611) refuse `batch` |
 | Candidate upload, `scenario.yml` lines 985 to 994 | It fails when the directory is empty. B13 always writes a file |
 | `phase.py` report, lines 1945 to 1965 | It reads `modes`, `not_selected` and `candidates` of the status. D01 adds only Job records, and D03 adds none |
@@ -407,7 +429,7 @@ The risk that the identity cannot list event hubs was accepted as D1 in [approva
 | `check-loadgen-host.sh`, which runs `test_loadgen_host.py` | It asserts 49 V2 cases (line 99). The D01 cases stay out of `positive_cases()` |
 | Mutation qualification in `.NET verification` | C-4 |
 | Test gates in `.NET verification` | The moved cases and the changed file under `tests/fixtures/` may send a pull request to Hari, who merges both in any case |
-| Build-file gate | The one `Content` line in `Parchwell.LoadGen.csproj` needs Hari's review |
+| Build-file gate | The `Content` line in `Parchwell.LoadGen.csproj` and the `EmbeddedResource` line in `Parchwell.Scenarios.Tests.csproj` need Hari's review |
 | `destroy-ephemeral` | `infra/ephemeral/providers.tf` lets a resource group go with resources in it, and the namespace is deleted with its hubs |
 
 (e) **Where each check's inputs come from.**
@@ -475,7 +497,7 @@ change docs/operations/loadgen-contract.md
 change docs/operations/chart-contract.md
 change docs/operations/probe-v2-smoke-contract.md
 change docs/operations/archive-smoke.md
-change docs/adr/review-map.md
+change tests/Parchwell.Scenarios.Tests/Parchwell.Scenarios.Tests.csproj
 section src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs lines 1-120
 section src/Parchwell.LoadGen/Parchwell.LoadGen.csproj lines 9-51
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Stage.cs lines 1-51
@@ -527,8 +549,9 @@ section infra/ephemeral/outputs.tf lines 24-50
 section infra/ephemeral/providers.tf lines 1-12
 section docs/adr/ADR-002.md lines 1-17
 section docs/adr/ADR-003.md lines 1-23
-section docs/adr/review-map.md lines 1-18
-section docs/adr/review-map.md lines 130-140
+section tests/Parchwell.Scenarios.Tests/Parchwell.Scenarios.Tests.csproj lines 10-30
+section scripts/azure-cli-session/az lines 376-420
+section docs/agents/session-rules.md heading Rules
 section docs/blueprint.md lines 465-468
 section docs/blueprint.md lines 672-681
 section docs/operations/scenario-contract.md lines 105-112
@@ -551,7 +574,7 @@ section scripts/decision-log.py lines 1-30
 
 **Q1. Do you approve the smoke of section 7, with a cap of 2 runs?** Recommended: yes. It adds no permission. This part of the approval needs your thumbs-up.
 
-**Q2. Do you accept R1, R2 and R3 of section 9 by name until the smoke tests them?** Recommended: yes. Each one ends the run or leaves an answer empty. None can produce a wrong answer.
+**Q2. Do you accept R1, R2, R3 and R4 of section 9 by name until the smoke tests them?** Recommended: yes. The first three end the run or leave an answer empty. R4 could hide a very late change, but only behind a call that got no answer, and the smoke publishes no result.
 
 **Q3. May D01 and D03 be judged by a script on the runner, with no verifier Job and no `scenario.yaml` for D03?** Recommended: yes. H02's comparison is a script of the same kind (`infra/scripts/phase/h02_lag_compare.py`). D03 is a set of Azure calls with no Kafka client, so the scenario format has nothing to describe. The other choice is new verifier code for both items, which touches the judge of every V2 item and costs a mutation measurement if a target file changes.
 
