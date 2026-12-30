@@ -1,4 +1,11 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`5c75259a5b5ca458a7e16fc8167f274cf37f479b`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8233188383):
+- F1: a send that succeeds in A05 C1 now means that the block was not in place, so the configuration is incomplete. It no longer contradicts A05. The policy's start is the named risk D4, and the script waits 30 s after the read-back. This changes a verdict rule, so this revision gets a new check.
+- F2: a send that succeeds in A06 C1 is not a security finding when the record shows only private addresses.
+- F3: D3 and Q3 name the error-limit risk for A06, and D3 says how its evidence is taken.
+- F6: the cross-reference of criterion 5 is corrected.
+- Non-blocking findings: the evidence files are named, two gates join the routes, and 9b (a) names the mutants.
 
 # Plan: what a client reports when port 9093 is blocked (A05), and when the name resolves to the public address (A06)
 
@@ -31,7 +38,7 @@ The issue's `Acceptance criteria`, quoted and numbered by this plan:
 > 9. Every Azure run is named, with its cap, in an approved plan or in a decision by Hari.
 > 10. Hari has approved each expected outcome before the dispatch, and each verdict after it.
 
-Where each is met: 1 in 3.1 and C2. 2 in 3.6 and R7. 3, 4, 6 and 7 in the `limits` of 3.3, which bind the verdict pull requests. 5 in 3.4, R5 and C2. 8 in R3 to R6 and section 5. 9 in section 9. 10 in Q1 and section 8.
+Where each is met: 1 in 3.1 and C2. 2 in 3.6 and R7. 3, 4, 6 and 7 in the `limits` of 3.3, which bind the verdict pull requests. 5 in 3.4, R6 and C2. 8 in R3 to R6 and section 5. 9 in section 9. 10 in Q1 and section 8.
 
 Goal. After the four pull requests merge and the two runs of section 9 end, the evidence for both verdicts exists, or the reason why it does not is recorded.
 
@@ -179,7 +186,8 @@ hypotheses:
       All five C0 sends succeed and are read back, and all five C1 sends end
       in an error.
     contradicted_when: >-
-      All five C0 sends succeed and are read back, and the C1 sends succeed.
+      Never. A C1 send that succeeds shows that the path was open, so C1 is
+      incomplete and the hypothesis stays undecided.
   H_port_9092:
     question: >-
       Does nothing accept a TCP connection or a Kafka send on port 9092 at the
@@ -199,7 +207,7 @@ recorded_only:
 - the outcome of each connection attempt, refused, timed out or unreachable
 verdict:
   confirmed: H_blocked_path and H_port_9092 both hold.
-  contradicted: at least one of the two is contradicted.
+  contradicted: H_blocked_path holds and H_port_9092 is contradicted.
   untestable: >-
     Reason failed_control when a C0 send fails or its value is not read back.
     Reason construction_origin when a client cannot be built.
@@ -208,7 +216,8 @@ verdict:
     unequal classes. A configuration is incomplete when its connection record
     is missing or malformed, names another port, resolved to an address that is
     not private, or shows that the declared path was not in place: a control
-    that did not connect, or a blocked path that did.
+    that did not connect, or a blocked path that did. C1 is also incomplete
+    when any of its sends succeeds.
 limits:
 - The result claims a blocked path. A Kubernetes network policy blocked it. No NSG was tested, although the inventory row names one.
 - Port 9092 was tried only on the namespace's private endpoint address, from one pod. The result says nothing about the public address.
@@ -272,7 +281,8 @@ hypotheses:
     - C1
     holds_when: All five C1 sends end in an error.
     contradicted_when: >-
-      Not decided by the judge. A C1 send that succeeds is a security finding.
+      Not decided by the judge. A C1 send that succeeds is a security finding,
+      unless the C1 connection record shows only private addresses.
 recorded_only:
 - the error codes, texts and times of the client errors and the delivery error
 - the client's log lines, which carry no time
@@ -285,8 +295,8 @@ verdict:
     Reason public_path_not_reached when H_tcp_open is undecided.
     Reason construction_origin when a client cannot be built.
   no_verdict_when: >-
-    A C1 send succeeds, which is a security finding for Hari. Or a
-    configuration is missing, invalid or incomplete, or its repeats have
+    A C1 send succeeds, which is a security finding for Hari unless the C1
+    connection record shows only private addresses. Or a configuration is missing, invalid or incomplete, or its repeats have
     unequal classes. A configuration is incomplete when its connection record
     is missing or malformed, names another port, or shows an address of the
     wrong kind: C0 must resolve to private addresses only and connect, and C1
@@ -320,7 +330,7 @@ New reasons in a repeat's `reasons`. Each is added to all five repeats of the co
 | Reason | When |
 |---|---|
 | `v2_connection` | The record is missing, over the limit, not the closed shape, or its identity differs from the judge's own options and the action's pod; or `port` is not the port of 3.1; or `resolution` is `failed`; or `address_count` is 0; or an attempt's `outcome` is `failed` |
-| `v2_connection_path` | `v2_connection` does not apply, and one of these holds: an `address_class` is not `private` (`private` and `blocked` rows) or not `public` (`public_address` row); no attempt is `connected` in A05 C0 or A06 C0; an attempt is `connected` in A05 C1 |
+| `v2_connection_path` | `v2_connection` does not apply, and one of these holds: an `address_class` is not `private` (`private` and `blocked` rows) or not `public` (`public_address` row); no attempt is `connected` in A05 C0 or A06 C0; an attempt is `connected` in A05 C1; any A05 C1 repeat delivered its message or had it read back |
 
 New assessment labels: A05 `H_blocked_path` and `H_port_9092`; A06 `H_tcp_open` and `H_kafka_refused`. New assessment reason: `public_path_not_reached`. The candidate's keys, its version and the receipt do not change.
 
@@ -329,8 +339,8 @@ New assessment labels: A05 `H_blocked_path` and `H_port_9092`; A06 `H_tcp_open` 
 The existing precedence stays first (docs/operations/single-action-contract.md "Scientific decision table"): security finding, missing configuration, incomplete configuration, unequal classes, construction origin.
 
 1. Both items: a C0 result other than `success`, or a C0 repeat whose value was not read back exactly, gives `untestable`, reason `failed_control`, both labels `undecided`.
-2. A05: `H_blocked_path` is `contradicted` when the C1 class is `success`, otherwise `holds`. `H_port_9092` is `contradicted` when the C2 class is `success` or an attempt of the C2 record is `connected`, otherwise `holds`. The verdict is `contradicted` when either label is, otherwise `confirmed`. The reason is null.
-3. A06: a C1 repeat that delivered its message, or whose message was read back, is a security finding for that configuration, as in F06's narrow configurations. Otherwise `H_kafka_refused` is `holds`. `H_tcp_open` is `holds` when an attempt is `connected`; `contradicted` when none is and one is `refused`; otherwise `undecided`. The verdict is `confirmed`, `contradicted` or `untestable` in that order of cases. Only the last has a reason, `public_path_not_reached`.
+2. A05: `H_blocked_path` is `holds`. A C1 success cannot reach this rule, because 3.4 makes C1 incomplete. `H_port_9092` is `contradicted` when the C2 class is `success` or an attempt of the C2 record is `connected`, otherwise `holds`. The verdict is `contradicted` when `H_port_9092` is, otherwise `confirmed`. The reason is null.
+3. A06: a C1 repeat that delivered its message, or whose message was read back, is a security finding for that configuration, as in F06's narrow configurations. The one exception is a record to which `v2_connection` does not apply and whose addresses are all `private`: the sends then used the private endpoint, and the configuration gets `v2_connection_path` alone. A missing or malformed record, or one with any other address, does not remove the finding. Without a finding, `H_kafka_refused` is `holds`. `H_tcp_open` is `holds` when an attempt is `connected`; `contradicted` when none is and one is `refused`; otherwise `undecided`. The verdict is `confirmed`, `contradicted` or `untestable` in that order of cases. Only the last has a reason, `public_path_not_reached`.
 
 Smoke. The positive control rule of the smoke applies to C0 of each item only. An error in A05 C1, A05 C2 or A06 C1 does not add `smoke_controls_failed`. The checks of 3.4 apply to smoke and batch alike. A smoke has no item assessment, as today.
 
@@ -369,7 +379,7 @@ In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>
 | Client errors and log lines | `<job>/client-report.json` | The same projection holds the capture and the lines |
 | Policy, public address, host alias | the two files above, and `pods.json` | Not copied, except what `read_job_pods` keeps |
 
-The lasting public copy is `results/<ID>/<utc-date>.json`. Each verdict pull request embeds the four files of its item there unchanged, with the SHA-256 of each and the artifact's ID, before the artifact expires (section 8).
+The lasting public copy is `results/<ID>/<utc-date>.json`. Each verdict pull request embeds these files of its item there unchanged: `connection.json` and `client-report.json` of each `action` Job, and `network-policy.json` for A05 or `public-address.json` for A06. That is 7 files for A05 and 5 for A06. It gives the `hostAliases` entry of the A06 C1 pod too, with the SHA-256 of each and the artifact's ID, before the artifact expires (section 8).
 
 ### 3.8 Public address lookup
 
@@ -407,7 +417,7 @@ An answer is usable when it is at most 65535 bytes, its question and ID match th
 
 - **V1.** WHEN the judge computes the expected settings of a repeat THEN it uses the port of 3.1 from its own matrix, for the stage it judges. A capture that records another port gets `v2_configuration`, as any wrong setting does today.
 - **V2.** WHEN the item is A05 or A06 THEN the judge applies 3.4 to its own `action` stage. WHEN it is any other item THEN it does not look for the record.
-- **V3.** WHEN the final configuration of A05 or A06 is judged in a batch THEN the item assessment follows 3.5. The A05 C1 check of 3.4 is applied when C1 is judged, so an unblocked path makes C1 incomplete and the item gets no verdict.
+- **V3.** WHEN the final configuration of A05 or A06 is judged in a batch THEN the item assessment follows 3.5. The A05 C1 check of 3.4 is applied when C1 is judged, so an open path makes C1 incomplete and the item gets no verdict.
 - **V4.** WHEN a smoke is judged THEN 3.5 "Smoke" applies.
 - **V5.** WHEN the item is B08, E01 or F06 THEN every candidate is what it is today.
 - **V6. Mutation route.** `SingleActionConfigurationJudgement.cs` is a mutation target, so its change needs a new measurement. The route is the one of `items/1066/plan-c09-run.md` 3C.6 on branch `claude/1066-plan`, with these values:
@@ -421,7 +431,7 @@ An answer is usable when it is at most 65535 bytes, its question and ID match th
 
 - **R1. Admission.** WHEN `scenario` is `probe-batch-3`, the run kind is `smoke` or `batch`, and `items` is `A05`, `A06` or `A05,A06` THEN `validate-batch` and `prepare-stop` accept it. The three selections with D01 or D03 stay refused.
 - **R2. Tables.** `probe_v2.py`, `archive.py` and `archive_nonledger.py` hold the configurations and stages of 3.1, and `assessment_shape` holds the four labels of 3.4. The paths of A05 C1 and A06 C1 are in one table of `probe_v2.py`, and a test compares it with the two `scenario.yaml` files.
-- **R3. Policy before the Job.** WHEN the stage is A05 C1 `action` THEN the script creates a network policy with the shape of `stall_policy` (`k03_producer_smoke.py` line 132) for exactly that Job name and the private endpoint address, reads it back, and only then applies the Job. The policy is confirmed when the read-back has the same name and the same `spec`.
+- **R3. Policy before the Job.** WHEN the stage is A05 C1 `action` THEN the script creates a network policy with the shape of `stall_policy` (`k03_producer_smoke.py` line 132) for exactly that Job name and the private endpoint address, reads it back, waits 30 s, and only then applies the Job. The 30 s is a policy choice, not a measurement: Kubernetes gives no signal that a policy is in force (D4). The policy is confirmed when the read-back has the same name and the same `spec`.
 - **R4. Policy failure.** WHEN the policy cannot be created or confirmed THEN the script does not apply the Job, records the stage as `not_attempted` with the reason `network_policy_unconfirmed`, and skips the configuration's `read` stage with the same reason. The judge still runs, and the batch goes on with the next configuration. WHEN an apply may have happened THEN the script still deletes the policy. WHEN the stage is skipped for any other reason, such as the batch clock or a safety stop, THEN no policy is created.
 - **R5. Policy end.** WHEN the Job's pod has ended or was removed, or the stage fails at any later point THEN the script deletes the policy and confirms that it is gone, before the next stage. WHEN that is not confirmed THEN `delete_confirmed` is false and the batch does not pass. No safety stop follows, because the policy selects only that Job's pod. `delete-workload` then deletes `jobs,configmaps,networkpolicies` of the run for `probe-batch-3`. WHEN the runner is lost before that THEN the policy can stay until the next dispatch resets the namespace. It selects only a Job name that no later run uses.
 - **R6. Host alias.** WHEN the stage is A06 C1 `action` THEN the script looks up the public address by 3.8 directly before it renders the Job, writes `public-address.json`, and passes the address to the chart. WHEN no resolver gives a usable answer, or the address equals the private endpoint address, THEN the stage and the `read` stage are `not_attempted` with the reason `public_address_unavailable`, the judge still runs, and the batch goes on.
@@ -466,15 +476,15 @@ Existing assertions that must change in pull request 4, because they pin the sta
 | C2 | `Given_NetworkItem_When_WorkerRuns_Then_ConnectionLineUsesTheClientsPort` (`ProbeV2ConnectionCheckTests`) | a full worker run of A05 C2 and A06 C1 `action` with fake sessions and an injected check | exactly one line, between registration and capture, with `port` 9092 and 9093 | a check that reads the port before the override |
 | C3 | `Given_NetworkItem_When_StageIsSelected_Then_OnlyTheMatrixIsAccepted` (`ProbeV2OptionsTests`) | A05 C0 to C3, A06 C0 to C2, stages `action`, `read`, `seed` | accepted for 3.1; `v2_configuration` for A05 C3 and A06 C2; `v2_stage` for `seed` | a fallback to F06's rules |
 | V1 | `Given_CapturedPort_When_Judged_Then_OnlyTheDeclaredPortIsFaithful` (`ProbeV2HandlerTests`) | A05 C2 `action` captured with 9092 and with 9093; A05 C0 with 9092 | valid; `v2_configuration`; `v2_configuration` | expected settings taken from the capture |
-| V2 | `Given_ConnectionRecord_When_Judged_Then_EachProblemIsNamed` (`ProbeV2ConnectionJudgementTests`, new) | A05 C0: valid; missing; 65537 bytes; an extra key; another pod UID; port 9092; `resolution` `failed`; `address_count` 0; outcome `failed`; class `public`; all `timed_out`. A05 C1: all `timed_out`; one of two `connected`. A06 C1: class `public`; one `private` of two; class `other` | no reason; `v2_connection` for the next eight; `v2_connection_path` for the last two of C0; none, `v2_connection_path`; none, `v2_connection_path`, `v2_connection_path`; all five repeats carry it and are `incomplete` | a check of the first attempt only |
+| V2 | `Given_ConnectionRecord_When_Judged_Then_EachProblemIsNamed` (`ProbeV2ConnectionJudgementTests`, new) | A05 C0: valid; missing; 65537 bytes; an extra key; another pod UID; port 9092; `resolution` `failed`; `address_count` 0; outcome `failed`; class `public`; all `timed_out`. A05 C1: all `timed_out`; one of two `connected`; all `timed_out` with one delivered repeat; the same with five. A06 C1: class `public`; one `private` of two; class `other` | no reason; `v2_connection` for the next eight; `v2_connection_path` for the last two of C0; none, then `v2_connection_path` three times; none, `v2_connection_path`, `v2_connection_path`; all five repeats carry it and are `incomplete` | a check of the first attempt only, or one that trusts a late record over a delivered message |
 | V2, V5 | `Given_OtherItem_When_Judged_Then_NoConnectionRecordIsRead` (same file) | B08, E01, F06 with no record | today's candidates, and no read of `connection.json` | a check applied to every item |
-| V3 | `Given_A05Evidence_When_FinalBatchJudged_Then_AssessmentFollowsTheRules` (same file) | C1 error or success; C2 error with `refused`, `timed_out`, `unreachable`, `connected`, or C2 success; C0 error; C0 with a wrong value; C1 incomplete | `confirmed` for C1 error with the first three C2 outcomes; `contradicted` with `H_port_9092` contradicted for the next two; `contradicted` with `H_blocked_path` contradicted for C1 success; `untestable`, `failed_control`; the same; null, `incomplete_configuration` | a rule that judges 9092 by the sends alone |
-| V3 | `Given_A06Evidence_When_FinalBatchJudged_Then_AssessmentFollowsTheRules` (same file) | C1 error with `connected`; `refused`; `timed_out`; `unreachable`; `refused` and `connected`; C1 success with `connected`; C0 error | `confirmed`; `contradicted`; `untestable`, `public_path_not_reached`, twice; `confirmed`; null, `security_finding_requires_hari`, with `security_finding` true; `untestable`, `failed_control` | a timeout counted as a contradiction |
+| V3 | `Given_A05Evidence_When_FinalBatchJudged_Then_AssessmentFollowsTheRules` (same file) | C1 error; C2 error with `refused`, `timed_out`, `unreachable`, `connected`, or C2 success; C0 error; C0 with a wrong value; C1 success with a record that is all `timed_out` | `confirmed` for C1 error with the first three C2 outcomes; `contradicted` with `H_port_9092` contradicted for the next two; `untestable`, `failed_control`; the same; null, `incomplete_configuration`, with both labels `undecided` | a rule that judges 9092 by the sends alone, or that reads a late block as a contradiction |
+| V3 | `Given_A06Evidence_When_FinalBatchJudged_Then_AssessmentFollowsTheRules` (same file) | C1 error with `connected`; `refused`; `timed_out`; `unreachable`; `refused` and `connected`; C1 success with a public `connected`; C1 success with no record; C1 success with one private and one public address; C1 success with only private addresses; C0 error | `confirmed`; `contradicted`; `untestable`, `public_path_not_reached`, twice; `confirmed`; null, `security_finding_requires_hari`, with `security_finding` true, three times; null, `incomplete_configuration`, with `security_finding` false and `v2_connection_path`; `untestable`, `failed_control` | a timeout counted as a contradiction, or an alarm for a send over the private endpoint |
 | V4 | `Given_ExpectedFaultErrors_When_SmokeJudged_Then_OnlyControlsMustSucceed` (`ProbeV2SmokeControlTests`) | A05 C1, C2 and A06 C1 errors; A05 C0 error; A05 C1 with a `connected` attempt | accepted three times; `smoke_controls_failed`; `incomplete` | a smoke that fails because the fault works |
 | V6 | the `A05A06RuleTests` class (`test_c5_runtime.py`), modelled on the C09 rule's class | the pinned commit, receipts and pins; one changed in each case | accepted; rejected for each change | a rule that admits a record of `C09_S` at its heads |
 | R1 | `test_probe_batch_3_admits_network_items` (`test_phase.py`) | real tables; the six selections, both run kinds, for `validate-batch` and `prepare-stop` | exit 0 for the three with A05 or A06; exit 2 and `unsupported probe batch selection` for the others | an admission of D01 |
 | R2 | `test_network_table_matches_the_scenario_files` (`test_probe_v2.py`) | the table and the two files | equal: `blocked` for A05 C1, `public_address` for A06 C1, `private` for the rest | a table that drifts |
-| R3, R5 | `test_blocked_path_is_in_place_before_the_job_and_removed_after` (`test_probe_v2.py`) | A05 C1 `action` through a recorded command list | order: policy apply, policy read, Job apply, Job wait, collection, policy delete, policy read; the selector is that one Job name; the exception is `<ip>/32` | a policy applied after the Job |
+| R3, R5 | `test_blocked_path_is_in_place_before_the_job_and_removed_after` (`test_probe_v2.py`) | A05 C1 `action` through a recorded command list | order: policy apply, policy read, a 30 s wait, Job apply, Job wait, collection, policy delete, policy read; the selector is that one Job name; the exception is `<ip>/32` | a policy applied after the Job |
 | R3 to R5 | `test_unconfirmed_policy_stops_only_its_configuration` (same file) | the policy apply fails; the read-back has another `spec`; the Job apply fails; the collection raises; the delete read still shows it | for the first two no Job apply, `network_policy_unconfirmed` for `action` and `read`, the judge runs and C2 runs; a delete in all five; `delete_confirmed` false and exit 1 in the last | a leak on the error path |
 | R3, R6 | `test_only_the_two_fault_stages_change_the_network` (same file) | all 15 stages of the two items | one policy, for A05 C1 `action`; one `public_bootstrap_ip`, for A06 C1 `action` | a fault on a control or a `read` stage |
 | R6 | `test_public_address.py` | recorded and built DNS messages: CNAME, CNAME, A; a wrong ID; a wrong question; response code 3; the truncation bit; no A record; a private A record; 65536 bytes; a compression pointer loop; a timeout; the first resolver failing and the second answering; all four failing | the address; unusable for the next eight; the next resolver is asked after each; `google-https`; `failed` with `resolver` null | a parser that takes a private address, or that never ends |
@@ -512,10 +522,10 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
 | Item | On the verdict path | Why it may wait | Who and when | Done when |
 |---|---|---|---|---|
 | Runs 2 to 4 of section 9 | Yes | They are allowed only on `main` after the merge | The control session, in that order | Section 9 |
-| The two verdict pull requests, one for each item | Yes | Their content is the evidence of run 4 | A planning session for each, after run 4. Each plan keeps the `limits` of 3.2 or 3.3, embeds the files of 3.7 in `results/`, and answers criteria 2 to 7 | Hari merges each |
+| The two verdict pull requests, one for each item | Yes | Their content is the evidence of run 4 | A planning session for each, after run 4. Each plan keeps the `limits` of 3.2 or 3.3, embeds the files that 3.7 names in `results/`, and answers criteria 2 to 7 | Hari merges each |
 | Text changes in docs/blueprint.md that a verdict makes necessary: line 152 on port 9092, and FM-07 | No | The outcome is not known. Criterion 7 is met by the report | The verdict plan of each item | In or after each verdict pull request |
 
-The artifact with the four files expires 90 days after run 4. The verdict pull requests must open before that. When one cannot, its planning session copies the files into its plan branch first.
+The artifact with these files expires 90 days after run 4. The verdict pull requests must open before that. When one cannot, its planning session copies the files into its plan branch first.
 
 ## 9. The runs
 
@@ -534,7 +544,7 @@ A passing run of the same workflow and suite that other work makes on a later co
 1. All five candidates are `accepted` and `smoke_valid`.
 2. `network-policy.json` has `confirmed` and `delete_confirmed` true.
 3. `public-address.json` has `status` `resolved`, and the A06 C1 connection record has an attempt that is `connected` or `refused`.
-4. No A06 C1 send succeeded. A send that did is a security finding. The control session tells Hari at once.
+4. No A05 C1 or A06 C1 send succeeded, and no candidate has `security_finding` true. The control session tells Hari at once of a security finding.
 5. Each of the five `client-report.json` files exists, and no repeat has `v2_client_error_limit`.
 
 When one fails, run 4 does not start. The handoff to Hari names the failed point. The smoke's outcomes are never published as a result, and they change no expected outcome.
@@ -545,6 +555,7 @@ When one fails, run 4 does not start. The handoff to Hari names the failed point
 
 | Phase of one `action` repeat | Control (A05 C0, A06 C0) | Fault (A05 C1, A05 C2, A06 C1) |
 |---|---|---|
+| Wait after the policy read-back, once for each Job | none | 30 s, A05 C1 only |
 | Client start to the terminal outcome | seconds; at most 330 s | about 300 s, the `message.timeout.ms` default (CONFIGURATION.md line 192); at most 330 s |
 | Statistics after the terminal outcome | 20 s | 20 s |
 | Client cleanup | at most 10 s | at most 10 s |
@@ -567,20 +578,28 @@ When one fails, run 4 does not start. The handoff to Hari names the failed point
 - **D2. A pod can open a connection to a public address on port 9093.**
   - Read: `infra/cluster/aks.tf` line 31 sets `outbound_type` `loadBalancer`, and no file under `infra/` defines a network security group or a route table. Rules that a platform team sets outside this repository are not visible in it, and no run record shows such a connection.
   - If it is wrong: the attempts time out, and the gate stops run 4. In a batch the result would be `untestable`, never a false claim. Evidence would come from run 3, on a fresh connection, idle.
-- **D3. 32 recorded client errors are enough.** Hari accepted this risk by name until the first smoke of this issue ([approval 8199536733](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1102#issuecomment-8199536733), point 2, D2). Source L1 makes it less likely for a blocked path, because the setup timeout does not reach the application. Run 3 tests it.
+- **D3. 32 recorded client errors are enough.** The evidence would come from run 3, on fresh connections, idle.
+  - For A05, Hari accepted this risk by name until the first smoke of this issue: "32 recorded errors may be too few for a client whose port is blocked" ([approval 8199536733](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1102#issuecomment-8199536733), point 2). L1 makes it less likely, because the setup timeout does not reach the application.
+  - For A06 the risk is new. TCP is expected to connect and the service to refuse, so a client can fail fast and retry. About 36 attempts fit in 300 s (estimate of 2026-12-30 by the plan check, from the default backoff of 100 ms to 10 s, without jitter). librdkafka holds back a repeated error for 30 s only when its text is identical (`rdkafka_broker.c` lines 632 to 636).
+  - Read: `results/F02/2026-11-01.md` lines 67 to 71. A failing login passed the limit of 8 in all five repeats. No record shows the number for a refused public address.
+  - If it is wrong: the configuration is incomplete with `v2_client_error_limit`, and the gate stops run 4.
+- **D4. The network policy is in force 30 s after its read-back.**
+  - Kubernetes says that a pod created before the network plugin has handled the policy "may be started unprotected", and that "there is no way to tell from the Kubernetes API when exactly that happens" (section 10).
+  - Read: the K03 producer smoke, run 51425270495 of 2026-12-23. In trials 1 and 2 the same policy was applied before the Job on this cluster, and no message was delivered in the window ([record 8009466976](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009466976)). It also shows that the workflow identity may create, read and delete a policy. Two trials do not prove the timing of a later run.
+  - If it is wrong: a send succeeds, A05 C1 is incomplete, and there is no false verdict. In run 3 the gate stops run 4. Evidence would come from run 3, on fresh connections, idle.
 
 Shown, so not assumed:
-- **The policy blocks from the start.** Kubernetes: "All newly created pods affected by a given NetworkPolicy will be isolated before they are started" (section 10). The K03 producer smoke, run 51425270495, applied the same policy before the Job in trials 1 and 2 on this cluster, and no message was delivered in the window ([record 8009466976](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009466976)). It also shows that the workflow identity may create, read and delete a policy. The judge checks the effect in every run (3.4).
 - **The alias wins over DNS.** The worker image's base layer has `hosts: files dns` in `/etc/nsswitch.conf` (read on 2026-12-30 from the layer of the pinned digest in `Parchwell.LoadGen.csproj` line 8). librdkafka resolves with `getaddrinfo` (`src/rdaddr.c` line 195). The judge checks the address class in every run.
 
 ## 9b. Plan-check questions
 
-(a) **Effort that scales.** None. Configurations, repeats, resolvers and connection attempts are fixed. Section 9 caps each run.
+(a) **Effort that scales.** One: the number of new mutants in the changed target is not known. It is bounded by 25 shards of at most 4500 s each and the caps of runs 1 and 2. Configurations, repeats, resolvers and connection attempts are fixed.
 
 (b) **Stricter or broader than the authority.**
 - Broader: the judge reads the connection record. #1102 wrote that it does not. Criteria 4 and 5 rest on that record, so a verdict that ignores it could be wrong.
 - Broader: the client report publishes log lines. Criterion 2 asks for what the client reported, and L1 shows that the main symptom of a blocked path is only in the log.
 - Stricter: A05 `contradicted` includes a TCP connection on 9092 without a Kafka success. The inventory row asks for "no listener".
+- Stricter: `H_blocked_path` can hold or stay undecided, but not be contradicted. A delivered message proves that the path was open.
 - Stricter: a failed connection record costs the configuration its verdict, although the sends may be complete.
 - The smoke costs as much as the batch. The item plan asks for one.
 - The A05 row says "by an NSG". Decision 8188989593 point 2 replaces that.
@@ -592,6 +611,8 @@ Shown, so not assumed:
 | Route | Evidence that it accepts the change |
 |---|---|
 | Mutation qualification, `dotnet-verification.yml` lines 199 to 245 | Rejects a change to the target today: a trial edit gave `layout_mismatch`, `stale_inputs` and `unaccounted_inputs`, and `renew` refused with `target sources changed`. V6 and run 1 change the route so that it accepts |
+| Build-file gate, `dotnet-verification.yml` lines 159 to 196 | It allows only reference changes, so it rejects the `Content` lines of pull request 1. The merge queue then needs Hari's approving review of the head commit. He merges this pull request anyway |
+| Mutation gate inputs, lines 215 to 225 and 263 to 273 | They compare the targets, cuts and budgets, and none of these changes. A failure would go to Hari (`scripts/gate-route.py`) |
 | `verifier-c5-sizing.yml` | Its jobs run on `ubuntu-24.04` and use no environment. It takes its matrix from `c5-sizing-rows.json` at `source_sha`. C09 measured 21 rows with it in run 52491249521 |
 | Verifier and wider test gates, lines 274 to 281 | They may send the changed assertions of section 4 to Hari, who merges the pull requests anyway |
 | `Lifecycle verification`, `check-offline.sh` and `charts/parchwell/tests/check-loadgen-host.sh` | They run the chart tests. The 49 cases and the workflow's pinned hash do not change |
@@ -611,7 +632,7 @@ Shown, so not assumed:
 | Port fidelity (V1) | The capture's settings are judged. The expected port comes from the matrix |
 | Item rules (3.5) | The candidates and the final configuration's record are judged. The rules are constants |
 | Scenario rows (S2) | The file is judged. The matrix is a constant in the loader |
-| Policy read-back (R3) | The cluster's answer is judged against the policy that the script built |
+| Policy read-back (R3) | The cluster's answer is judged against the policy that the script built. It shows that the policy exists, not that it is in force. The sends and the connection record show that (3.4) |
 | Public address (3.8) | The resolver's answer is judged against the query, the address ranges, which are constants, and the private endpoint address from the Terraform output |
 | Admission and archive (R1, R9) | The frozen phase is judged against constants |
 
@@ -632,11 +653,11 @@ Read on 2026-12-30 with `curl` unless a line says otherwise.
 
 ## 11. Open questions for Hari
 
-**Q1. Do you approve the two expected outcomes of 3.2 and 3.3?** Recommended: yes. Three points carry the judgement. A05 is `confirmed` only when both parts hold. A TCP connection on 9092 contradicts it even when Kafka fails there. A06 is `untestable`, not `contradicted`, when TCP times out, because our own network could be the cause.
+**Q1. Do you approve the two expected outcomes of 3.2 and 3.3?** Recommended: yes. Four points carry the judgement. The blocked-path half of A05 can hold or stay undecided, but never be contradicted, because a message that arrives proves that the block was not in place. A05 is `confirmed` only when both parts hold. A TCP connection on 9092 contradicts it even when Kafka fails there. A06 is `untestable`, not `contradicted`, when TCP times out, because our own network could be the cause.
 
-**Q2. Do you approve one smoke and one batch run of `scenario.yml`, each about 105 to 118 minutes?** Recommended: yes. They cost about GBP 5 to 6 together. Skipping the smoke would save half, but the batch would then be the first live test of three new parts.
+**Q2. Do you approve one smoke and one batch run of `scenario.yml`, each about 105 to 118 minutes?** Recommended: yes. They cost about GBP 5 to 6 together. Skipping the smoke would save half, but the batch would then be the first live test of three new parts and four named risks.
 
-**Q3. Do you accept the risks D1 and D2 by name until the smoke tests them?** Recommended: yes. Both fail visibly, and the gate then stops the batch.
+**Q3. Do you accept four risks by name until the smoke tests them: D1, that no public resolver answers; D2, that a pod cannot reach a public address on port 9093; D3 for A06, that 32 recorded errors are too few for a refused client; and D4, that the network policy takes effect late?** Recommended: yes. Each fails visibly, none can give a false verdict, and the gate then stops the batch.
 
 **Q4. Do you accept the mutation route of V6, with the same exception to a stop rule that you gave for C09?** Recommended: yes. Some tests must fail at the measured commit, because the measurement does not exist yet.
 
