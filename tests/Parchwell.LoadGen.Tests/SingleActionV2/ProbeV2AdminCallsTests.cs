@@ -281,7 +281,7 @@ public sealed class ProbeV2AdminCallsTests
             ((Recorder)(object)client).Disposing = () => handler(Line("ApiKey DescribeConfigs (32) Versions 0..1"));
             return client;
         }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        while (clock.Now < 900) await clock.StepAsync(100);
+        while (!read.IsCompleted && clock.Now < 900) await clock.StepAsync(100);
         log!(Line("ApiKey CreateTopics (19) Versions 0..4"));
         while (!read.IsCompleted && clock.Now < 5000) await clock.StepAsync(100);
         ProbeV2Offer offer = await read;
@@ -422,6 +422,11 @@ public sealed class ProbeV2AdminCallsTests
         Assert.Equal(2, lines.Length);
         Assert.StartsWith("PARCHWELL_PROBE_V2_REGISTRATION ", lines[0], StringComparison.Ordinal);
         Assert.StartsWith(ProbeV2AdminCalls.Marker, lines[1], StringComparison.Ordinal);
+        using (JsonDocument document = JsonDocument.Parse(lines[1][ProbeV2AdminCalls.Marker.Length..]))
+        {
+            string[] entryKeys = ["name", "value", "is_default", "is_read_only", "is_sensitive"];
+            Assert.Equal(entryKeys, Names(document.RootElement.GetProperty("repeats")[0].GetProperty("config_entries")[0]));
+        }
         ProbeV2AdminRecord record = Read(lines[1]);
         Assert.Equal((1, "probe_v2_admin", true, "D01", "C2", "loadgen"),
             (record.SchemaVersion, record.Mode, record.Synthetic, record.ScenarioId, record.ConfigurationId, record.ServiceAccount));
