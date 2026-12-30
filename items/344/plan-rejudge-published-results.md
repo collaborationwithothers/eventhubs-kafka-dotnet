@@ -38,18 +38,21 @@ The remaining work splits into four ordered pull requests under `docs/agents/fac
 | Order | PR short name | Purpose | Depends on | Size estimate (2026-12-30) |
 |---|---|---|---|---|
 | PR 1 | `keep-published-inputs` | Published run registry, `judge_settings.py`, `keep.py`, manual keep workflow, tests, evidence-pack bullet and operator runbook | None for code/merge (see Q3); live keep dispatch depends on Hari applying `infra/persistent` and `published-inputs-smoke.yml` passing | 9 files, ~1,100 lines |
-| PR 2 | `future-consumer-archive` | Consumer-verify deferred message-list capture, `live-readings.json`, `IVerifierKafkaSession`, all `VerifyRunHandler.cs` changes in one PR, `archive.py` capture + `live-readings.json` + `judge-settings.json`, tests, mutation qualification and docs | PR 1 (shares `judge_settings.py`) | 16 files, ~1,200 lines |
+| PR 2 | `future-consumer-archive` | Consumer-verify deferred message-list capture, `live-readings.json`, `IVerifierKafkaSession`, all `VerifyRunHandler.cs` changes in one PR, `archive.py` capture + `live-readings.json` + `judge-settings.json`, tests, hosted `verify-run-handler` sizing and mutation qualification, and docs | PR 1 (shares `judge_settings.py`) | 17 files, ~1,250 lines |
 | PR 3 | `offline-rejudge-command` | `Parchwell.Verifier --rejudge`, `RejudgeHost`, `RejudgeReport`, `FileArtifactStores`, Kafka replay (`Replay*`), `RebuiltMessageList`, `FileProducerSubjectLedger`, unit/component tests, mutation renewal and docs | PR 2 (uses `IVerifierKafkaSession` and `LiveReadings`) | 16 files, ~2,200 lines |
 | PR 4 | `rejudge-workflow-and-pins` | `fetch.py`, manual `rejudge.yml` workflow, tests, and pinning `judge_settings_sha256` values in `published_runs.json` from the completed keep run's public table | PR 3 merged and keep run completed for pre-PR-2 results | 5 files, ~550 lines |
 
 ### Authorized workflow runs named by this plan
 
 For `docs/agents/factory-control.md` "Scenario workflow dispatch" and AGENTS.md hard safety rule 8:
-1. `.github/workflows/published-inputs-smoke.yml` on `main` (no inputs): up to **2** runs (1 initial + 1 repeat).
-2. `.github/workflows/keep-published-inputs.yml` on `main` (no inputs): up to **3** runs (resumable, expiry-ordered).
-3. `.github/workflows/rejudge.yml` on `main`: **1** run with `target: all-old`, plus up to **3** single-result runs (4 runs total).
+1. `.github/workflows/published-inputs-smoke.yml` on `main` (no inputs; uses `parchwell-scenarios`): up to **2** runs (1 initial + 1 repeat).
+2. `.github/workflows/keep-published-inputs.yml` on `main` (no inputs; uses `parchwell-scenarios`): up to **3** runs (resumable, expiry-ordered).
+3. `.github/workflows/rejudge.yml` on `main` (uses `parchwell-scenarios`): **1** run with `target: all-old`, plus up to **3** single-result runs (4 runs total).
 
-Any additional run or rerun requires a new `## Decision` with Hari's thumbs-up. Later verdict issues name their own keep run in their own item plan (FR-002).
+Non-Azure hosted sizing workflow (no `parchwell-scenarios` environment, `contents: read` only):
+4. `.github/workflows/verifier-c5-sizing.yml` on `main` (input `source_sha`: PR 2 branch commit): up to **2** dispatches (`timeout-minutes: 90` per shard) to measure modified mutation target `verify-run-handler` (`VerifyRunHandler.cs`).
+
+Any additional run or rerun of workflows 1-3 requires a new `## Decision` with Hari's thumbs-up; exhausting workflow 4's cap stops PR 2 and hands off `-wip` to Hari (`docs/agents/session-rules.md` rule 11). Later verdict issues name their own keep run in their own item plan (FR-002).
 
 ## 3. Scope
 
@@ -82,7 +85,9 @@ Allowed files to create or change:
 - Create `tests/Parchwell.Verifier.Tests/VerifyRun/ConsumerLiveEvidencePublicationTests.cs`
 - Change `infra/scripts/phase/tests/test_archive_config.py`
 - Change `infra/scripts/phase/tests/test_archive_consumer.py`
-- Change `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` (and sizing/layout script under `tests/Parchwell.Verifier.Tests/Mutation/layout/344_future_consumer_archive.py` if needed for `VerifyRunHandler.cs` timing qualification under `docs/agents/factory-scenarios.md` "Layout scripts")
+- Change `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`
+- Create `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` (one row for shard `verify-run-handler`, matching `tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py:24-30`, removed or kept per repo sizing convention after qualification; `c5_runtime.py` does not include it in `input_maps`)
+- Create `tests/Parchwell.Verifier.Tests/Mutation/layout/344_future_consumer_archive.py` (computes the updated `kind: "measured"` qualification record for `verify-run-handler` from the `verifier-c5-sizing.yml` artifact under `docs/agents/factory-scenarios.md` "Layout scripts")
 - Change `docs/operations/archive-smoke.md`
 - Change `docs/operations/verifier-contract.md`
 
@@ -136,12 +141,12 @@ Schema version `1`. Top-level JSON object:
   - `run_id`: positive integer (GitHub Actions workflow run ID)
   - `run_attempt`: positive integer
   - `source_commit`: 40 lowercase hex chars, matching `publication.run.head_sha` (or `source_commit`) in `result_file`
-  - `message_list`: `"missing"` or `"stored"` (`"missing"` for pre-PR-2 consumer runs; `"not_applicable"` for producer-subject runs; `"stored"` for consumer runs after PR 2)
+  - `message_list`: `"missing"`, `"stored"`, or `"not_applicable"` (`"missing"` for pre-PR-2 consumer runs; `"stored"` for post-PR-2 consumer runs; `"not_applicable"` for producer-subject runs)
   - `phases`: object keyed by the scenario's declared phases (`C0` and `C1`, except `H02` which declares `C0` only per `ConsumerPlanValidation.HasConfiguration`), each phase having exact keys:
     - `manifest_artifact_id`: positive integer
     - `manifest_sha256`: 64 lowercase hex chars (SHA-256 of `archive-manifest.json` inside the archive ZIP, matching `publication.archives.<phase>.manifest_sha256` in `result_file`)
-    - `pods_artifact_id`: positive integer
-    - `pods_sha256`: 64 lowercase hex chars (GitHub Actions artifact digest without `sha256:`)
+    - `pods_artifact_id`: positive integer or `null` (required non-null when `archive-manifest.json` has no `kind == "judge_settings"` object; may be `null` for post-PR-2 runs whose archive manifest already includes `judge_settings`)
+    - `pods_sha256`: 64 lowercase hex chars or `null` (non-null if and only if `pods_artifact_id` is non-null; GitHub Actions artifact digest without `sha256:`)
     - `expires_at`: UTC RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SSZ`)
     - `judge_settings_sha256`: 64 lowercase hex chars or `null` (`null` until populated by PR 4 for pre-PR-2 phases whose `archive-manifest.json` has no `judge_settings` object; optional/null when the manifest lists `judge_settings`)
 
@@ -179,10 +184,12 @@ All 64-hex digests are stored in full in `published_runs.json` and cross-checked
 <scenario_id>/<run_id>-<run_attempt>/<phase>/
   archive-manifest.json
   judge-settings.json
-  objects/<container>/<name>
+  objects/<container>/<source.name>   (source.container in ledger, verifier, consumer-record)
+  runner/<source.name>                (source.container == "runner" except kind == "judge_settings": phase_status, consumer_pod_stop, consumer_overlap_start, consumer_pause; mirrors archive.py:711-712)
   kept-manifest.json
 ```
 
+- **Path and source selection for `judge-settings.json`:** In post-PR-2 runs, `archive.py` archives `judge-settings.json` with `kind: "judge_settings"`, `source.container: "runner"`, `source.name: "judge-settings.json"`, `destination_name: "<prefix>runner/judge-settings.json"`. When `archive-manifest.json` contains a `kind == "judge_settings"` object, `keep.py` copies it from `run-evidence` (verifying its length/SHA-256 against the manifest and scanning it), stores it ONCE at `<phase>/judge-settings.json` (not duplicated under `<phase>/runner/`), and does NOT download any pods ZIP. When `archive-manifest.json` has no `kind == "judge_settings"` object (pre-PR-2 runs), `keep.py` requires non-null `pods_artifact_id`/`pods_sha256` in `published_runs.json`, downloads and verifies the pods ZIP, builds `judge-settings.json` via `judge_settings.py`, scans it, and stores it at `<phase>/judge-settings.json`.
 - `kept-manifest.json` (written last; human record only, never trusted by `--rejudge`): `schema_version` (`1`), `scenario_id`, `run_id`, `run_attempt`, `phase`, `source_commit`, `archive_manifest_sha256`, `judge_settings_sha256`, `archive_complete`, `gaps` (copied verbatim from `archive-manifest.json`), `state` (`"kept"` when `not_kept` is empty, `"partly_kept"` otherwise), `objects` (`[{"name","bytes","sha256","kind"}]`), `not_kept` (`[{"name","reason","problem_kind"}]`).
 - Public artifact of `keep-published-inputs.yml`: `keep-published-inputs-<run_id>-<run_attempt>/keep-report.json` and `keep-report.md`, containing per-phase state, `judge_settings_sha256`, and per-file table (`name`, `sha256`, `status` in `kept` | `already_kept` | `missing` | `mismatch` | `failed_scan`, `problem_kind` when `failed_scan`). Never contains secret values, raw input rows, account names or IDs.
 
@@ -223,7 +230,7 @@ Allowlist:
 
 ### 4.6 Live readings (`<run>/<phase>/r<repeat>/live-readings.json`, PR 2)
 
-Schema version `1`, archived under kind `verifier_output`:
+Schema version `1`, archived under kind `verifier_output`. Records every live Kafka and timing observation made during a `consumer-verify` repeat so future runs can be re-judged without reading original `result.json` (FR-009, SC-003):
 ```json
 {
   "schema_version": 1,
@@ -235,14 +242,30 @@ Schema version `1`, archived under kind `verifier_output`:
   "job_name": "<job_name>",
   "pod_uid": "<pod_uid>",
   "source_commit": "<40 hex>",
-  "watermark_read_started_utc": "<ISO-8601 UTC 'O'>",
-  "completion_deadline_utc": "<ISO-8601 UTC 'O'>"
+  "watermark_read_started_utc": "<ISO-8601 UTC 'O' or null>",
+  "completion_deadline_utc": "<ISO-8601 UTC 'O' or null>",
+  "end_high_watermarks": [ { "partition": 0, "offset": 123 } ],
+  "drain_duration_ms": 1234.5,
+  "stop_duration_ms": null,
+  "offset_read": {
+    "outcome": "success",
+    "requested_partitions": [0, 1],
+    "started_utc": "<ISO-8601 UTC 'O' or null>",
+    "ended_utc": "<ISO-8601 UTC 'O' or null>",
+    "error_code": null,
+    "offsets": [ { "partition": 0, "offset": 123 } ]
+  }
 }
 ```
-Written by `VerifyRunHandler` in live `consumer-verify` mode only, AFTER `ConsumerRepeatExtension.EvaluateAsync`, Kafka `Cleanup`, and `result.json` publication, subject to the remaining-lifetime gate:
-`remaining = options.ProcessLifetime - elapsed` must satisfy `remaining > (uploads_needed * options.BlobIoTimeout) + options.CleanupTimeout + Program.FinalReceiptBudget(options)`, where `uploads_needed` is `3` when the deferred capture has a chunk (chunk + `capture.json` + `live-readings.json`) or `2` when the capture has 0 rows (`capture.json` + `live-readings.json`). If the gate is not met, or any upload throws/times out, the write is skipped and `VerifyRunHandler` still writes `verify-completion.json` and returns the unchanged scientific exit code.
+- `end_high_watermarks` is `null` when `ReadHighWatermarks` threw `VerifierKafkaOperationException`; `watermark_read_started_utc` and `completion_deadline_utc` are `null` if that failure occurred before `beforeFirstWatermark`.
+- `drain_duration_ms` and `stop_duration_ms` match `VerifyRunHandler.cs:181` (`Milliseconds(drain?.DrainDuration)` and `Milliseconds(drain?.StopDuration)`).
+- `offset_read` is extracted by `VerifyRunHandler` from `result.Consumer`'s `offset_read` property (matching `ConsumerOffsetRead` in `src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerOffsetRead.cs:4-5`), so `ConsumerRepeatExtension.cs` is not edited.
+- Written by `VerifyRunHandler` in live `consumer-verify` mode (`publishLiveEvidence == true`) even when watermark read failed (recording `null` fields and `not_attempted` `offset_read`), AFTER `ConsumerRepeatExtension.EvaluateAsync`, Kafka `Cleanup`, and `result.json` publication, subject to the remaining-lifetime gate:
+`remaining = options.ProcessLifetime - elapsed` must satisfy `remaining > (uploads_needed * options.BlobIoTimeout) + options.CleanupTimeout + Program.FinalReceiptBudget(options)`, where `uploads_needed` is `3` when the deferred capture has a chunk (chunk + `capture.json` + `live-readings.json`), `2` when the capture has 0 rows (`capture.json` + `live-readings.json`), or `1` when `window.CanAssign` was `false` (`live-readings.json` only). If the gate is not met, or any upload throws/times out, the write is skipped and `VerifyRunHandler` still writes `verify-completion.json` and returns the unchanged scientific exit code.
 
 In `consumer-verify` mode, `ConsumedMetadataCapture` spools to a single local temporary file during `WindowConsumer.Drain` and performs zero Blob uploads during the drain. If an additional row would exceed `MaxChunkBytes` (128 MiB), it stops capturing and records a `byte_limit` gap rather than rolling over mid-drain. Non-consumer modes keep immediate upload behaviour unchanged. `ConsumedMetadataOptions` keeps its exact four properties (`Enabled`, `MaxRowBytes`, `MaxChunkBytes`, `MaxBytes`) so `charts/parchwell/tests/test_chart.py:33` stays unchanged.
+
+For `VerifierKafkaSessionFactory.cs`: keep `public VerifierKafkaSession Create(CancellationToken)` returning `VerifierKafkaSession` unchanged for the five out-of-scope handlers (`StartLineHandler`, `B10SweepLineHandler`, `B10SweepHandler`, `B10AbruptVerifyHandler`, `B10FinalSweepHandler`), and add `public IVerifierKafkaSession CreateSession(CancellationToken)` used by `VerifyRunHandler` plus `internal static VerifierKafkaSessionFactory FromSessionFactory(Func<CancellationToken, IVerifierKafkaSession> create)` for replay/tests (keeping the existing `Func<CancellationToken, VerifierKafkaSession>` test constructor with zero overload ambiguity).
 
 ### 4.7 Offline re-judge CLI (`Parchwell.Verifier --rejudge`, PR 3)
 
@@ -272,37 +295,57 @@ Parchwell.Verifier --rejudge \
   - `WorkloadIdentityClientId` / `AZURE_CLIENT_ID`: `00000000-0000-0000-0000-000000000000`
   - `FederatedTokenFilePath` / `AZURE_FEDERATED_TOKEN_FILE`: `/nonexistent/rejudge-token`
 - Outputs: `<out>/report/report.json` and `<out>/report/report.md` (publishable); `<out>/private/` (re-judged `result.json`, receipts, `candidate.json`; never published). Never writes outside `--out`.
-- File store read rule: for `result.json`, `verify-completion.json`, `candidate.json`, and `judge-completion.json`, reads look ONLY in `<out>/private/` during judge execution and never fall back to the original input copies.
+- File store read rule: for `result.json`, `verify-completion.json`, `candidate.json`, and `judge-completion.json`, `FileArtifactStores` looks ONLY in `<out>/private/` during judge execution and never falls back to the original input copies. For pre-PR-2 runs (`message_list: "missing"`), `RejudgeHost` pre-extracts the legacy replay inputs (`end_line`, `drain_duration_ms`, `stop_duration_ms`, `consumer.offset_read`, and original `counts` for `RebuiltMessageList`) from verified original `result.json` BEFORE invoking `VerifyRunHandler`, outside `FileArtifactStores`. For post-PR-2 runs (`message_list: "stored"`), `RejudgeHost` reads all live replay inputs exclusively from verified `live-readings.json` and never reads original `result.json` for replay (only for the separate receipt-integrity check in `RejudgeReport`).
 - `VerifyRunHandler` receives an optional `bool publishLiveEvidence = true` parameter (default `true`); `RejudgeHost` passes `false` so offline re-judge validates the original `judge-settings.json` untouched while never starting `ConsumedMetadataCapture` or writing `live-readings.json`.
 
-### 4.8 Rebuilt message list (`RebuiltMessageList`, PR 3)
+### 4.8 Rebuilt message list and replay inputs (`RebuiltMessageList`, `ReplayKafkaSession`, `ReplayClock`, PR 3)
 
 Used ONLY when the run's `published_runs.json` entry has `"message_list": "missing"` (never when `"stored"`, even if the capture file is absent). For each repeat, all three preconditions must hold, otherwise all message-dependent values of that repeat are `carried over, not rechecked` with the failing precondition named as `reason`:
 1. Original `result.json` has `counts.loss == 0`, `counts.phantom == 0`, `counts.reported_failure == 0`, and `counts.duplicate == 0`.
 2. Sum of `(end - start)` over window partitions equals the count of delivered ledger rows in that repeat.
-3. Every `processed` consumer row joins one delivered ledger row (matching `instance_id`, `attempt_id`, `key`, `sequence`) and lies within `[start, end)` of its partition.
+3. Every `processed` consumer row joins one delivered ledger row (matching `instance_id`, `attempt_id`, `key`, `sequence`), lies within `[start, end)` of its partition, and has no contradiction across rows (no two `processed` rows name different delivered identities at the same `(partition, offset)`, and no two `processed` rows name the same delivered identity at different `(partition, offset)` positions).
 
 Pairing: each window position referenced by a `processed` row gets that row's delivered identity; remaining positions get remaining delivered identities in ledger order. C14 zombie positions (`C14Judgement.ZombieClass`) depend only on window positions, zombie rows and committed offsets and are rebuilt when the preconditions hold.
 
-Replay clock (`ReplayClock`, PR 3):
-- For `"message_list": "stored"`, start = `live-readings.json` `watermark_read_started_utc`.
-- For `"message_list": "missing"`, start = `offset_read.started_utc - drain_duration_ms` from original `result.json` (if either is missing, the repeat is not replayed and all its values are `carried over, not rechecked` with reason `missing_timing_inputs`). Advances by `drain_duration_ms` when the last message is served, and to `offset_read.ended_utc` when the recorded `consumer.offset_read` delegate runs.
+Replay inputs (`ReplayKafkaSession`, `ReplayClock`, `ConsumerOffsetReader`, PR 3):
+- **Source of replay readings:**
+  - For `"message_list": "stored"`: read `watermark_read_started_utc`, `end_high_watermarks`, `drain_duration_ms`, `stop_duration_ms`, and `offset_read` from verified `live-readings.json` only.
+  - For `"message_list": "missing"`: pre-extract `end_high_watermarks` (from `end_line`), `drain_duration_ms`, `stop_duration_ms`, and `offset_read` (from `consumer.offset_read`) from verified original `result.json` outside `FileArtifactStores`; derive `watermark_read_started_utc` as `offset_read.started_utc - drain_duration_ms` (if `end_high_watermarks` is non-null and either `offset_read.started_utc` or `drain_duration_ms` is null/missing, do not replay the repeat and mark all its values `carried over, not rechecked` with reason `missing_timing_inputs`).
+- **Null watermarks:** When `end_high_watermarks` is `null`, `ReplayKafkaSession.ReadHighWatermarks` throws `VerifierKafkaOperationException` so `VerifyRunHandler` records check 11 failed identically to live.
+- **Drain vs safety-stop clock progression (`ReplayClock`):** Starts at `watermark_read_started_utc` (or `DateTimeOffset.UnixEpoch` if `watermark_read_started_utc` is `null` because watermark read failed). When `stop_duration_ms` is non-null (safety stop hit), `ReplayClock` advances by `stop_duration_ms` (reaching `>= options.SafetyStop`) during `WindowConsumer.Drain` so check 10 fails identically to live. Otherwise, `ReplayClock` advances by `drain_duration_ms` when the last message is served, and moves to `offset_read.ended_utc` (when non-null) when the `ConsumerOffsetReader` delegate returns the recorded `offset_read`.
 
 ### 4.9 Re-judge report and closed label table (`RejudgeReport`, PR 3)
 
-`report.json` holds: `schema_version` (`1`), `scenario_id`, `run_id`, `run_attempt`, `judge_commit`, `scenario_commit`, `published_file`, `published_file_sha256`, `phases` (per phase: `archive_manifest_sha256`, `judge_settings_sha256`, `archive_complete`, `gaps`, `inputs` `[ {name, sha256} ]`), `checks`, `values`, `not_compared`, `differing_count`.
-Each entry of `checks` and `values` has `path`, `published`, `new`, `equal`, `label` (one of `"rechecked"`, `"rebuilt from the producer's list"`, `"carried over, not rechecked"`), and `reason` (required when carried over, null otherwise). Any candidate field without an explicit rule throws and fails report generation (exit 1), guaranteeing SC-004.
+`report.json` holds: `schema_version` (`1`), `scenario_id`, `run_id`, `run_attempt`, `judge_commit`, `scenario_commit`, `published_file`, `published_file_sha256`, `phases` (per phase: `archive_manifest_sha256`, `judge_settings_sha256`, `archive_complete`, `gaps`, `inputs` `[ {name, sha256} ]`), `checks`, `values`, `not_compared`, `differing_count`, `carried_over_differing_count`.
+Each entry of `checks` and `values` has `path`, `published`, `new`, `equal`, `label` (one of `"rechecked"`, `"rebuilt from the producer's list"`, `"carried over, not rechecked"`), and `reason` (required when carried over, null otherwise). Any `candidates.<phase>` field without an explicit rule below throws and fails report generation (exit `1`), guaranteeing SC-004.
+
+Difference counting and exit code rule (consistent across Section 4.7, Section 4.9, and R3.7):
+- `report.json` compares the union of keys of published `candidates.<phase>` and newly generated `candidate.json`, setting `equal: false` whenever values differ or a key exists on only one side.
+- `differing_count` counts every entry in `checks` or `values` whose `equal == false` AND whose `label` is `"rechecked"` or `"rebuilt from the producer's list"`.
+- `carried_over_differing_count` separately counts entries with `equal == false` whose `label` is `"carried over, not rechecked"` (for example, `duplicate_breakdown` emitted by current `JudgeHandler.cs:370` when absent from pre-C14 published results such as `results/C03/2026-11-19.json`).
+- Exit code `0` when `differing_count == 0`; exit code `3` when `differing_count > 0` (matching FR-022 / SC-002).
 
 Closed label rules:
-- **Receipt integrity check** (`checks`): verifies original `verify-completion.json` names original `result.json`'s SHA-256 and original `judge-completion.json` names original `candidate.json`'s SHA-256 -> `rechecked`.
+- **Separate `checks` entries in `report.json`** (outside `candidates.<phase>`):
+  - `receipt_integrity.<phase>.r<1..5>.verify_completion` (original `verify-completion.json` names original `result.json`'s SHA-256) and `receipt_integrity.<phase>.judge_completion` (original `judge-completion.json` names original `candidate.json`'s SHA-256) -> `rechecked`.
+  - `repeat_checks.<phase>.r<1..5>.consumer_completion_deadline` -> `carried over, not rechecked` for `message_list: "missing"` (derived clock start); `rechecked` for `message_list: "stored"` (from `live-readings.json`).
+  - `repeat_checks.<phase>.r<1..5>.kafka_window_and_drain` (verifier checks 9, 10, 11 and message-list half of check 6) -> `carried over, not rechecked` for `message_list: "missing"`; `rechecked` for `message_list: "stored"`.
 - **Not compared** (`not_compared`): `timings.*` and SHA-256 values of files newly written by the judge.
-- **K03-producer** (and `K03-heap-limit` if Q2 is yes): every compared field and check -> `rechecked`.
-- **Consumer runs with `message_list: "stored"`** (and complete capture): every compared field and check -> `rechecked` (incomplete/missing capture carries over message-dependent fields with the archive gap reason and never rebuilds).
-- **Consumer runs with `message_list: "missing"`** (pre-PR-2 consumer runs, including `K04` and `C09`):
-  - `consumer.counts.*` (repeat and phase) and C14 `consumer.zombie.consumed_messages`: `rebuilt from the producer's list` (or `carried over, not rechecked` if any Part 4.8 precondition or timing input fails).
-  - `counts.*` (`ok`, `loss`, `phantom`, `reported_failure`, `duplicate`, `reorder`), `duplicate_breakdown.*`, checks 9/10/11, message-list half of check 6, message-list half of `consumer_processed_unjoined`, `consumer.offset_read.*`, and `consumer_completion_deadline`: `carried over, not rechecked`.
-  - `status` and `reasons` (repeat, consumer, phase): `carried over, not rechecked` when equal to published (combines redone and carried checks); `rechecked` when a redone check changes it.
-  - All other compared fields (`members`, `partitions`, `reassignment`, `shutdown_margin`, `consumer_errors`, `partition_events`, `subject_commit_entries_after_stop`, `steady_run`, `witness_rejoin`, `witness_rebalance`, `successor_same_partitions`, `overlap_assigned_before_stop`, `witness_held_at_start`, `witness_revoked`, `witness_gap`, `member_consumer_errors`, `rebalance_events`, `restart_rebalance`, `membership`, `subject_commit_coverage`, `fenced`, `fence_takeover`, `member_errors`, `k02.*`, `k03.*`, `k04.*`, `c09.*`, `broker_count`, `configuration_fidelity`, `checks` J1-J6 and ledger half of check 6): `rechecked`.
+- **K03-producer** (and `K03-heap-limit` if Q2 is yes): every compared field of `candidates.<phase>` (`schema_version`, `mode`, `synthetic`, `scenario_id`, `run_id`, `phase`, `configuration_id`, `source_commit`, `image_digests.*`, `status`, `gate`, `memory_limit_mib`, `heap_limit.*`, `stall_mode`, `late_delivery_ms`, `managed_version`, `native_version`, `repeats[*].{repeat,status,reasons,pod.*,registration.*,ending.*,produce.*,memory.*,broker_count.*,client_errors.*}`) and receipt check -> `rechecked`.
+- **Consumer runs with `message_list: "stored"`** (and complete capture + `live-readings.json`): every compared `candidates.<phase>` field and check -> `rechecked` (if capture or `live-readings.json` is incomplete/missing, message-dependent or timing-dependent fields are `carried over, not rechecked` with the archive gap reason and never rebuilt).
+- **Consumer runs with `message_list: "missing"`** (pre-PR-2 consumer runs, covering every key of `PhaseCandidateCodec.cs` across all 13 published consumer results on `main`):
+  - **`rebuilt from the producer's list`** (or `carried over, not rechecked` if any Section 4.8 precondition or timing input fails):
+    - `consumer.counts.*` (phase aggregate)
+    - `repeats[*].consumer.counts.*` (`processed_once`, `processed_again`, `processed_again_extra_rows`, `committed_never_processed`)
+    - `repeats[*].consumer.zombie.consumed_messages` (C14 C0)
+  - **`carried over, not rechecked`**:
+    - `counts.*` and `repeats[*].counts.*` (`ok`, `loss`, `phantom`, `reported_failure`, `duplicate`, `reorder` -- assumed by the rebuilt list)
+    - `duplicate_breakdown.*` and `repeats[*].duplicate_breakdown.*` (assumed by the rebuilt list; absent on pre-C14 published results)
+    - `repeats[*].consumer.offset_read.*` (original live Kafka offset read is the input)
+    - `status`, `gate`, `reasons`, `consumer.status`, `consumer.reasons`, `repeats[*].status`, `repeats[*].reasons`, `repeats[*].consumer.status`, `repeats[*].consumer.reasons` when `equal == true` (they join redone and carried checks); **`rechecked`** when a redone/rebuilt check makes `equal == false`.
+  - **`rechecked`**:
+    - Top-level & repeat headers/bookkeeping: `schema_version`, `synthetic`, `scenario_id`, `configuration_id`, `run_id`, `phase`, `source_commit`, `versions.*`, `image_digests.*`, `diagnostics.*`, `repeats[*].repeat`, `repeats[*].identity`, `repeats[*].probe_observation`, `repeats[*].workload_observation`, `repeats[*].broker_count`, `repeats[*].checks.*` (`j1_repeat_slots`, `j2_publication_unaccepted`, `j3_verifier_receipt`, `j4_producer_job_binding`, `j5_registered_producer_count`, `j6_broker_inventory_coverage`, `j8_probe_inconclusive`).
+    - Consumer repeat fields: `repeats[*].consumer.group_id`, `repeats[*].consumer.kill_count`, `repeats[*].consumer.zombie.{held_at_start,partitions,consumed_rows}`, and all scenario-specific blocks (`membership.*`, `reassignment.*`, `shutdown_margin.*`, `consumer_errors.*`, `partition_events.*`, `subject_commit_entries_after_stop`, `steady_run.*`, `witness_rejoin.*`, `witness_rebalance.*`, `successor_same_partitions`, `overlap_assigned_before_stop`, `witness_held_at_start`, `witness_revoked.*`, `witness_gap.*`, `member_consumer_errors.*`, `rebalance_events.*`, `restart_rebalance.*`, `subject_commit_coverage.*`, `member_errors.*`, `fenced.*`, `fence_takeover.*`, `k02.*`, `k03.*`, `k04.*`, `c09.*`).
 
 ### 4.10 Manual workflows (PR 1 and PR 4)
 
@@ -319,7 +362,7 @@ Both `.github/workflows/keep-published-inputs.yml` and `.github/workflows/rejudg
 ### PR 1 requirements (`keep-published-inputs`)
 
 - **R1.1**: WHEN `test_published_runs.py` runs against `main`, THEN every published result under `results/` whose scenario is in `covered_consumer_scenarios` or `covered_producer_scenarios` has exactly one entry in `published_runs.json` (no duplicate `result_file` or `(scenario_id, run_id, run_attempt)`), its `source_commit` and manifest SHA-256 values match the result file, `covered_consumer_scenarios` equals `ConsumerPlanValidation.IsConsumerScenario`, and each phase's key set matches `ConsumerPlanValidation.HasConfiguration` (or `{C0, C1}` for producer-subject scenarios).
-- **R1.2**: WHEN `keep.py` runs, THEN it validates `published_runs.json` (exiting `2` on duplicate entries or schema errors before any Azure call), loads the repository name from `scripts/repository.json` (exiting `2` if missing/invalid), orders unkept phases by ascending `expires_at` (C03 first), downloads and verifies each archive manifest against `manifest_sha256` and each pre-PR-2 pods ZIP against `pods_sha256` (stopping the phase with `missing` or `mismatch` and writing no `kept-manifest.json` on failure), rejects any unknown object kind, records any kept-kind object with `state != "verified"` in `not_kept` as `archive_state_<state>` without downloading it, verifies every verified kept object's length and SHA-256 against the manifest, scans every kept object and `judge-settings.json` with the Section 4.4 scanner, uploads create-only (`--if-none-match '*' --overwrite false`) to `published-inputs` and reads back to verify SHA-256, and writes `kept-manifest.json` last.
+- **R1.2**: WHEN `keep.py` runs, THEN it validates `published_runs.json` (exiting `2` on duplicate entries or schema errors before any Azure call), loads the repository name from `scripts/repository.json` (exiting `2` if missing/invalid), orders unkept phases by ascending `expires_at` (C03 first), downloads and verifies each archive manifest against `manifest_sha256`, rejects any unknown object kind, copies `source.container != "runner"` kept objects to `<phase>/objects/<container>/<source.name>` and non-`judge_settings` `source.container == "runner"` objects to `<phase>/runner/<source.name>`, obtains `<phase>/judge-settings.json` either by copying `kind == "judge_settings"` from `run-evidence` (when present in the manifest) or by downloading and verifying the pods ZIP against `pods_sha256` and running `judge_settings.py` (when absent, stopping the phase with `missing` or `mismatch` on failure), records any kept-kind object with `state != "verified"` in `not_kept` as `archive_state_<state>` without downloading it, scans every kept object and `judge-settings.json` with the Section 4.4 scanner, uploads create-only (`--if-none-match '*' --overwrite false`) to `published-inputs` and reads back to verify SHA-256, and writes `kept-manifest.json` last.
 - **R1.3**: WHEN any file fails the secret/ID scan, THEN `keep.py` does not upload that file, continues checking remaining files, marks the phase `partly_kept`, records `name` and `problem_kind` without any matched value, and exits non-zero.
 - **R1.4**: WHEN a phase already has `kept-manifest.json` in `published-inputs` matching the manifest SHA-256, OR an object already exists with matching SHA-256, THEN `keep.py` skips re-uploading it; if an existing object has a different SHA-256, THEN `keep.py` fails the phase with `mismatch` and never overwrites it.
 - **R1.5**: WHEN less than 20 minutes remain before the 180-minute job timeout before starting a new phase, THEN `keep.py` stops cleanly, writes the partial report, and exits non-zero so a subsequent authorized run resumes without lost work.
@@ -329,7 +372,7 @@ Both `.github/workflows/keep-published-inputs.yml` and `.github/workflows/rejudg
 ### PR 2 requirements (`future-consumer-archive`)
 
 - **R2.1**: WHEN `PhasePaths.ConsumedCaptureId` is called with mode `consumer-verify`, THEN it returns `consumer-verify-<job>-<podUid>-w<index:D4>` with the same segment/length bounds as `verify`.
-- **R2.2**: WHEN `VerifyRunHandler` runs in live `consumer-verify` mode (`publishLiveEvidence == true`), THEN `ConsumedMetadataCapture` spools to one local temporary file during `WindowConsumer.Drain` (when `window.CanAssign` is true), performs zero Blob uploads during the drain, stops with a `byte_limit` gap if a row would exceed `MaxChunkBytes`, and publishes chunk + `capture.json` + `live-readings.json` ONLY AFTER `ConsumerRepeatExtension.EvaluateAsync`, Kafka `Cleanup`, and `result.json` publication, and ONLY when remaining `ProcessLifetime` satisfies the Section 4.6 gate (and `live-readings.json` is written only when `watermark_read_started_utc` was recorded; if `WindowConsumer.Drain` throws, the temp file is disposed without uploading).
+- **R2.2**: WHEN `VerifyRunHandler` runs in live `consumer-verify` mode (`publishLiveEvidence == true`), THEN `ConsumedMetadataCapture` spools to one local temporary file during `WindowConsumer.Drain` (when `window.CanAssign` is true), performs zero Blob uploads during the drain, stops with a `byte_limit` gap if a row would exceed `MaxChunkBytes`, and publishes chunk + `capture.json` + `live-readings.json` (holding `watermark_read_started_utc`, `completion_deadline_utc`, `end_high_watermarks`, `drain_duration_ms`, `stop_duration_ms`, and `offset_read`) ONLY AFTER `ConsumerRepeatExtension.EvaluateAsync`, Kafka `Cleanup`, and `result.json` publication, and ONLY when remaining `ProcessLifetime` satisfies the Section 4.6 gate (if `WindowConsumer.Drain` throws, the temp file is disposed without uploading).
 - **R2.3**: WHEN deferred capture or `live-readings.json` upload is skipped by the lifetime gate, blocks until `BlobIoTimeout`, or fails with an I/O error, THEN `result.json`, `verify-completion.json`, and `VerifyRunHandler`'s exit code are identical to a fast successful upload.
 - **R2.4**: WHEN `VerifyRunHandler` runs with `publishLiveEvidence == false`, THEN it does not start `ConsumedMetadataCapture` and does not write `live-readings.json`.
 - **R2.5**: WHEN `archive.py` archives a consumer phase, THEN it requires `live-readings.json` (`verifier_output`) in both `collect_ordinary` and `ordinary_fixed_inventory`, collects the `consumer-verify` consumed-metadata capture (`capture_name` and `capture_inventory` accepting `consumer-verify` with index `0` and kind `ordinary`), records missing/partial captures as archive gaps, and builds, scans and archives `judge-settings.json` (`kind: judge_settings`, `source.container: runner`) for consumer and producer-subject phases (recording a `monitoring_incomplete` gap `"judge settings unavailable"` or `"judge settings failed scan"` without uploading the file or aborting the rest of the phase when extraction or scan fails).
@@ -342,7 +385,7 @@ Both `.github/workflows/keep-published-inputs.yml` and `.github/workflows/rejudg
 - **R3.4**: WHEN `ReplayConsumer` replays a stored message list, THEN it supports `Assign`, `Position` and `Consume`, throws `NotSupportedException` on all other `IConsumer<byte[], byte[]>` members, enforces `ConsumedRecordBudget` using recorded `payload.length` without allocating payload bytes, and reconstructs key and ordered headers for `MessageIdentityReader`.
 - **R3.5**: WHEN a consumer entry has `message_list: "missing"`, THEN `RebuiltMessageList` runs only if all three Section 4.8 preconditions hold and `offset_read.started_utc` and `drain_duration_ms` are present, producing rebuilt message counts (and C14 zombie counts) labelled `rebuilt from the producer's list`; when any precondition fails or `message_list == "stored"` with a missing/incomplete capture, it never rebuilds and marks affected values `carried over, not rechecked` with reason.
 - **R3.6**: WHEN `RejudgeHost` runs `K03-producer` (or `K03-heap-limit` if Q2 is yes), THEN it validates `judge-settings.json` plus Section 4.7 placeholders through `ProducerSubjectJudgeOptions.Read(IDictionary)` without mutating process environment, runs `ProducerSubjectJudgeHandler` with `FileProducerSubjectLedger`, and labels every compared field `rechecked`.
-- **R3.7**: WHEN judging finishes, THEN `RejudgeReport` verifies original receipts, compares new `candidate.json` against `candidates.<phase>` in `result_file` across the union of keys (reporting any key present on only one side as `equal: false`), copies each phase's `archive_complete` and `gaps` verbatim (including C04's 8 and 10 gaps), assigns a closed label to every compared field (failing with exit `1` if any field is unmapped), writes `<out>/report/report.json` and `report.md` containing zero raw input rows, leaves every file under `--results` byte-for-byte unchanged, and exits `0` when all compared values match or `3` when any value differs.
+- **R3.7**: WHEN judging finishes, THEN `RejudgeReport` verifies original receipts, compares new `candidate.json` against `candidates.<phase>` in `result_file` across the union of keys (reporting any key present on only one side as `equal: false`), copies each phase's `archive_complete` and `gaps` verbatim (including C04's 8 and 10 gaps), assigns a closed label to every compared field (failing with exit `1` if any field is unmapped), writes `<out>/report/report.json` and `report.md` containing zero raw input rows, leaves every file under `--results` byte-for-byte unchanged, and exits `0` when `differing_count == 0` (all `rechecked` and `rebuilt from the producer's list` entries equal published) or `3` when `differing_count > 0` (while still reporting `carried_over_differing_count` in `report.json`).
 
 ### PR 4 requirements (`rejudge-workflow-and-pins`)
 
@@ -368,8 +411,8 @@ Modeled on [#404 decision 6830544567](https://github.com/collaborationwithothers
 - (b) where invalid/absent input is the test's purpose, keeps the input and updates the expected values to exactly what PR 2's checks produce.
 
 Never remove a test case, loosen an assertion, or weaken a check. Known affected existing tests in PR 2 (each listed in PR 2 implementation notes with its forcing check):
-- `tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs` (`PhasePaths_ConsumedCaptureNamesAreConfined`): add `"consumer-verify"` to the accepted mode array (keeps `"judge"` and bad-name refusals).
-- `infra/scripts/phase/tests/test_archive_consumer.py` (`Phase` helper and `test_complete_consumer_phase`): supply `live-readings.json`, consumer-verify capture (`capture.json` + chunk) and pod env in `Phase`, and update `test_complete_consumer_phase`'s `manifest['captures']` expectation from `[]` to the 5 complete `consumer-verify` captures.
+- `tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs`: do NOT edit `PhasePaths_ConsumedCaptureNamesAreConfined` (which still passes unchanged and would trigger G2 `changed-test-body`); add a new `[Fact]` method `PhasePaths_ConsumedCaptureIdAcceptsConsumerVerifyMode` instead.
+- `infra/scripts/phase/tests/test_archive_consumer.py` (`Phase` helper, `test_complete_consumer_phase`, and `K03ProducerArchiveTests`/`K03HeapLimitArchiveTests` `harness()` at lines 1302-1352): supply `live-readings.json`, consumer-verify capture (`capture.json` + chunk) and pod env in `Phase`, supply producer-subject judge pod env in `K03ProducerArchiveTests.harness()` (inherited by `K03HeapLimitArchiveTests`), and update `test_complete_consumer_phase`'s `manifest['captures']` expectation from `[]` to the 5 complete `consumer-verify` captures.
 - `infra/scripts/phase/tests/test_archive_config.py` (`test_expected_objects_derive_from_jobs_even_without_listing`, `test_capture_name_matches_verifier_path`): keep existing A01 assertions untouched and add consumer-scenario cases.
 
 ## 6. Invariants and safety rules
@@ -379,7 +422,7 @@ Never remove a test case, loosen an assertion, or weaken a check. Known affected
 - Verdict integrity: `--rejudge` never writes to `results/`, `scenarios/`, or any path outside `--out`.
 - No raw input data, setting value, account name or matched secret text ever enters a public artifact, log or report.
 - `keep.py` and `fetch.py` never delete any object from `published-inputs`.
-- Mutation testing (`docs/agents/factory-scenarios.md` "Evidence pack"): PR 2 modifies mutation target `VerifyRunHandler.cs` (`c5_workflow.py:58`), so PR 2 runs `c5_runtime.py` runtime qualification before merge and requires an accepted mutation run on `main` after merge. PR 3 modifies shared input `Program.cs` and adds `.cs` files without touching any mutation target, so PR 3 renews `c5-runtime-qualification.json` via `c5_runtime.py renew` before merge and requires mutation acceptance on `main` after merge.
+- Mutation testing (`docs/agents/factory-scenarios.md` "Evidence pack"): PR 2 modifies mutation target `VerifyRunHandler.cs` (`c5_workflow.py:58`, shard `verify-run-handler`), which `c5_runtime.py renew` refuses. Before PR 2 merges, the implementer measures `verify-run-handler` via hosted `.github/workflows/verifier-c5-sizing.yml` on `main` (input `source_sha` pointing to the PR 2 commit holding `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` with one row for `verify-run-handler`; cap: 2 dispatches, `timeout-minutes: 90` per shard; exhaustion action: push `-wip` and hand off to Hari with the sizing receipts), generates the `kind: "measured"` qualification record via `tests/Parchwell.Verifier.Tests/Mutation/layout/344_future_consumer_archive.py`, and verifies `c5_runtime.py check` passes without raising `budget_seconds` (4500 s). After PR 2 merges, a passing mutation acceptance run on `main` is required. PR 3 modifies shared input `Program.cs` and adds `.cs` files without touching any mutation target, so PR 3 renews `c5-runtime-qualification.json` via `c5_runtime.py renew` before merge and requires mutation acceptance on `main` after merge.
 
 ## 7. Test map
 
@@ -392,14 +435,14 @@ Each requirement maps to named tests with concrete inputs, literal expected outp
 | R1.3 | `infra/scripts/tests/test_rejudge_keep.py` (`test_scanner_rejects_each_secret_kind_without_leaking_value`) | 6 synthetic inputs containing tenant ID (hyphenated & 32-hex), subscription ID, client ID, `SharedAccessKey=SECRET`, JWT `eyJ...`, PEM private key -> each returns `failed_scan`, 0 uploads for that blob, report contains `problem_kind` and does NOT contain the sentinel substring | Scanner that logs the matched line or only checks hyphenated GUIDs |
 | R1.6 | `infra/scripts/tests/test_rejudge_keep.py` (`test_judge_settings_allowlist_and_fieldref`) | Synthetic verify, judge and producer-subject `pods.json` containing `BlobServiceUri`, `TenantId`, `WorkloadIdentityClientId`, `FederatedTokenFilePath`, `Telemetry__ConnectionString`, and `valueFrom.fieldRef` for `metadata.name`/`metadata.uid` -> output contains exact allowlisted keys, resolves pod name/UID, omits all 5 forbidden keys | Allowlist that passes `ProducerSubjectJudge__WorkloadIdentityClientId` or leaves `fieldRef` empty |
 | R1.7, R4.2 | `infra/scripts/tests/test_rejudge_workflows.py` (`test_keep_workflow_guards`, `test_rejudge_workflow_guards`) | Parses `.github/workflows/keep-published-inputs.yml` and `rejudge.yml`: asserts trigger is `workflow_dispatch` only, `environment == parchwell-scenarios`, `timeout-minutes == 180`, main-ref + GUID guard before `azure/login`, `fetch-depth: 0` and `if: always()` cleanup in `rejudge.yml` | Workflow missing `fetch-depth: 0`, allowing non-`main`, or uploading private inputs |
-| R2.1 | `tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs` (`PhasePaths_ConsumedCaptureNamesAreConfined`) | `PhasePaths.ConsumedCaptureId("consumer-verify", "job", "pod", 0)` returns `"consumer-verify-job-pod-w0000"`; `"judge"` and `"../job"` still throw `ArgumentException` | `ConsumedCaptureId` still rejecting `"consumer-verify"` or accepting `"judge"` |
-| R2.2, R2.3, R2.4 | `tests/Parchwell.Verifier.Tests/VerifyRun/ConsumerLiveEvidencePublicationTests.cs` (`Given_SlowStore_When_ConsumerVerifyRuns_Then_NoUploadBeforeOffsetReadAndOutcomeUnchanged`, `Given_RemainingLifetimeBoundary_When_Publishing_Then_GateEnforced`, `Given_ConsumerCaptureExceedsSingleChunk_When_Draining_Then_ByteLimitGapWithoutMidDrainUpload`, `Given_PublishLiveEvidenceFalse_When_Rejudging_Then_NoCaptureOrLiveReadingsWritten`) | 7200-record consumer verify with blocking store: asserts 0 capture/live-readings uploads occur before offset-read delegate finishes, and `result.json`, receipt and exit code `0` equal fast store; lifetime boundary tested at `needed - 1 ms` (skipped), `needed` (skipped), `needed + 1 ms` (published); 2-chunk size triggers `byte_limit` with 0 mid-drain uploads; `publishLiveEvidence: false` produces 0 capture and 0 `live-readings.json` writes | Handler that uploads inside `WindowConsumer.Drain` or fails the exit code when `live-readings.json` upload times out |
-| R2.5 | `infra/scripts/phase/tests/test_archive_consumer.py` & `test_archive_config.py` (`test_complete_consumer_phase`, `test_missing_or_partial_consumer_capture_is_gap`, `test_missing_live_readings_is_gap`, `test_judge_settings_archived_without_secrets`) | Complete consumer phase yields 5 complete `consumer-verify` captures, 5 `live-readings.json` (`verifier_output`) and 1 `judge-settings.json` (`judge_settings`); missing `capture.json` yields `capture_missing`, partial yields `capture_incomplete`, missing `live-readings.json` fails `archive_complete` | `archive.py` that skips `consumer-verify` in `capture_inventory` or omits `live-readings.json` from `ordinary_fixed_inventory` |
+| R2.1 | `tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs` (`PhasePaths_ConsumedCaptureIdAcceptsConsumerVerifyMode`) | New `[Fact]` asserting `PhasePaths.ConsumedCaptureId("consumer-verify", "job", "pod", 0)` returns `"consumer-verify-job-pod-w0000"` and bad segments throw `ArgumentException` (without editing existing `PhasePaths_ConsumedCaptureNamesAreConfined`) | `ConsumedCaptureId` still rejecting `"consumer-verify"` or accepting bad path segments |
+| R2.2, R2.3, R2.4 | `tests/Parchwell.Verifier.Tests/VerifyRun/ConsumerLiveEvidencePublicationTests.cs` (`Given_SlowStore_When_ConsumerVerifyRuns_Then_NoUploadBeforeOffsetReadAndOutcomeUnchanged`, `Given_RemainingLifetimeBoundary_When_Publishing_Then_GateEnforced`, `Given_ConsumerCaptureExceedsSingleChunk_When_Draining_Then_ByteLimitGapWithoutMidDrainUpload`, `Given_WatermarkReadFails_When_ConsumerVerifyRuns_Then_LiveReadingsRecordsNullWatermarks`, `Given_PublishLiveEvidenceFalse_When_Rejudging_Then_NoCaptureOrLiveReadingsWritten`) | 7200-record consumer verify with blocking store: asserts 0 capture/live-readings uploads occur before offset-read delegate finishes, `live-readings.json` holds `watermark_read_started_utc`, `end_high_watermarks`, `drain_duration_ms`, `stop_duration_ms`, and `offset_read`, and `result.json`, receipt and exit code `0` equal fast store; lifetime boundary tested at `needed - 1 ms` (skipped), `needed` (skipped), `needed + 1 ms` (published); 2-chunk size triggers `byte_limit` with 0 mid-drain uploads; failed watermark read writes `live-readings.json` with null watermarks and `not_attempted` offset read; `publishLiveEvidence: false` produces 0 capture and 0 `live-readings.json` writes | Handler that uploads inside `WindowConsumer.Drain`, omits `offset_read`/`end_high_watermarks` from `live-readings.json`, or fails the exit code when `live-readings.json` upload times out |
+| R2.5 | `infra/scripts/phase/tests/test_archive_consumer.py` & `test_archive_config.py` (`test_complete_consumer_phase`, `test_missing_or_partial_consumer_capture_is_gap`, `test_missing_live_readings_is_gap`, `test_judge_settings_archived_without_secrets`, `K03ProducerArchiveTests`, `K03HeapLimitArchiveTests`) | Complete consumer phase yields 5 complete `consumer-verify` captures, 5 `live-readings.json` (`verifier_output`) and 1 `judge-settings.json` (`judge_settings`, `source.container: runner`); missing `capture.json` yields `capture_missing`, partial yields `capture_incomplete`, missing `live-readings.json` fails `archive_complete`; K03-producer/K03-heap-limit archive `judge-settings.json` and record `judge settings unavailable` gap when judge pod env is absent | `archive.py` that skips `consumer-verify` in `capture_inventory`, omits `live-readings.json` from `ordinary_fixed_inventory`, or fails to archive producer-subject `judge-settings.json` |
 | R3.1, R3.2 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeHostTests.cs` (`Given_UncoveredScenario_Then_Exit2NamesKind`, `Given_TamperedFileAndKeptManifest_Then_Exit4NamesFile`, `Given_AzureEnvVarsSet_Then_IgnoredAndZeroClientsRegistered`, `Given_AllCoveredKinds_Then_RealValidatorsAcceptPlaceholders`) | Scenario `"A01"` exits `2` naming `A01` and covered kinds; modifying both an object and `kept-manifest.json` exits `4` naming the object (trust starts at `published_runs.json`); setting `AZURE_CLIENT_ID`/`Verifier__Mode` env vars has no effect; service graph has 0 `BlobServiceClient`/`BlobContainerClient`/`IConsumer` registrations; real `VerifierHostOptionsValidator` and `ProducerSubjectJudgeOptions.Read` accept settings + placeholders | Host that trusts `kept-manifest.json`, reads `AZURE_*` env vars, or bypasses real validators |
-| R3.3, R3.4 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeReplayTests.cs` (`Given_StoredCapture_When_RejudgedOffline_Then_MatchesLiveOutcome`, `Given_PayloadLengthExceedsBudget_When_ReplayingEmptyValue_Then_ThrowsInputLimitExceeded`, `Given_UnsupportedConsumerMember_Then_ThrowsNotSupported`) | Replays rehearsal consumer evidence with `message_list: "stored"` -> exit `0`, all fields `rechecked`, output matches live `candidate.json`; record with `payload.length = MaxConsumedBytes + 1` and empty value throws `InputLimitExceededException`; calling `Commit`/`Subscribe` on `ReplayConsumer` throws `NotSupportedException` | `ReplayConsumer` that budgets `Message.Value.Length` (0) instead of recorded `payload.length` |
-| R3.5 | `tests/Parchwell.Verifier.Tests/Rejudge/RebuiltMessageListTests.cs` (`Given_OldRunMeetsThreeConditions_Then_CountsAndC14ZombieRebuilt`, `Given_EachPreconditionViolated_Then_CarriedOverWithReason`, `Given_StoredEntryWithMissingCapture_Then_NeverRebuilt`, `Given_MissingDrainDuration_Then_RepeatCarriedOver`) | Tests valid old C03/C14/K04/C09 fixtures -> counts & C14 zombie labelled `rebuilt from the producer's list`; each of 3 conditions broken individually (`loss=1`, window/ledger count mismatch, unjoined processed row) -> `carried over, not rechecked`; `message_list: "stored"` with missing capture -> never rebuilt; missing `drain_duration_ms` -> repeat carried over | Rebuilder that infers old-run mode from missing file or rebuilds when `duplicate > 0` |
+| R3.3, R3.4 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeReplayTests.cs` (`Given_StoredCaptureAndLiveReadings_When_RejudgedOffline_Then_MatchesLiveOutcomeWithoutReadingOriginalResult`, `Given_NullWatermarksOrStopDuration_When_Replaying_Then_FailsCheck11OrCheck10`, `Given_PayloadLengthExceedsBudget_When_ReplayingEmptyValue_Then_ThrowsInputLimitExceeded`, `Given_UnsupportedConsumerMember_Then_ThrowsNotSupported`) | Replays rehearsal consumer evidence with `message_list: "stored"` reading only `live-readings.json` (original `result.json` unreadable by `FileArtifactStores`) -> exit `0`, all fields `rechecked`, matches live `candidate.json`; null `end_high_watermarks` fails check 11 and non-null `stop_duration_ms` fails check 10; record with `payload.length = MaxConsumedBytes + 1` and empty value throws `InputLimitExceededException`; calling `Commit`/`Subscribe` on `ReplayConsumer` throws `NotSupportedException` | Replay path that reads original `result.json` for `stored` runs or budgets `Message.Value.Length` (0) instead of recorded `payload.length` |
+| R3.5 | `tests/Parchwell.Verifier.Tests/Rejudge/RebuiltMessageListTests.cs` (`Given_OldRunMeetsThreeConditions_Then_CountsAndC14ZombieRebuilt`, `Given_EachPreconditionOrContradictoryProcessedRowsViolated_Then_CarriedOverWithReason`, `Given_StoredEntryWithMissingCapture_Then_NeverRebuilt`, `Given_MissingDrainDuration_Then_RepeatCarriedOver`) | Tests valid old C03/C14/K04/C09 fixtures -> counts & C14 zombie labelled `rebuilt from the producer's list`; each of 3 conditions broken individually (`loss=1`, window/ledger count mismatch, unjoined or contradictory processed rows at same offset / duplicate identity) -> `carried over, not rechecked`; `message_list: "stored"` with missing capture -> never rebuilt; missing `drain_duration_ms` -> repeat carried over | Rebuilder that infers old-run mode from missing file, ignores contradictory processed rows, or rebuilds when `duplicate > 0` |
 | R3.6 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeProducerSubjectTests.cs` (`Given_K03ProducerInputs_When_Rejudged_Then_MatchesCandidateAndAllRechecked`) | Synthetic K03-producer phase inputs + `judge-settings.json` -> exit `0`, all fields `rechecked`, process env unchanged | Host that mutates `Environment.SetEnvironmentVariable` or skips `ProducerSubjectJudgeOptions.Read` |
-| R3.7 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeReportTests.cs` (`Given_Difference_Then_Exit3AndResultsUnchanged`, `Given_UnknownCandidateField_Then_FailsClosed`, `Given_ReportWritten_Then_ZeroRawInputRowsAndReceiptsChecked`) | Altered published value -> exit `3`, `differing_count == 1`, SHA-256 of every file under `--results` unchanged before/after; injected unmapped field in candidate -> throws (exit `1`); unique sentinel in input rows absent from `report.json` and `report.md`; corrupted `verify-completion.json` fails receipt check | Report writer that defaults unknown fields to `rechecked` or skips receipt hash check |
+| R3.7 | `tests/Parchwell.Verifier.Tests/Rejudge/RejudgeReportTests.cs` (`Given_RecheckedDifference_Then_Exit3AndResultsUnchanged`, `Given_CarriedOverSchemaAdditionOnly_Then_Exit0AndCarriedOverDifferingCountRecorded`, `Given_UnknownCandidateField_Then_FailsClosed`, `Given_ReportWritten_Then_ZeroRawInputRowsAndReceiptsChecked`) | Altered rechecked value -> exit `3`, `differing_count == 1`, SHA-256 of every file under `--results` unchanged; `duplicate_breakdown` absent in old published JSON -> exit `0`, `differing_count == 0`, `carried_over_differing_count >= 1`; injected unmapped field in candidate -> throws (exit `1`); unique sentinel in input rows absent from `report.json` and `report.md`; corrupted `verify-completion.json` fails receipt check | Report writer that exits `3` on carried-over `duplicate_breakdown` drift, defaults unknown fields to `rechecked`, or skips receipt hash check |
 | R4.1 | `infra/scripts/tests/test_rejudge_fetch.py` (`test_fetch_verifies_manifest_and_objects`, `test_fetch_rejects_hash_mismatch_and_unknown_target`) | Stub `az` downloads phase files, verifies against `published_runs.json` and `archive-manifest.json`; corrupted byte fails before returning; unknown target exits `2` | Fetcher that skips SHA-256 verification against `archive-manifest.json` |
 
 ## 8. Deployment assumptions and live facts
@@ -414,7 +457,7 @@ Live facts checked on 2026-12-30 via GitHub REST API (`gh api`):
 | # | Assumption | Connection & load condition | Evidence / settlement | Status |
 |---|---|---|---|---|
 | D1 | Workflow identity can create, read and delete in `published-inputs` after Hari applies `infra/persistent`. | Fresh CLI connections, idle storage | `published-inputs-smoke.yml` has 0 runs on 2026-12-30; settled by `published-inputs-smoke.yml` before `keep-published-inputs.yml` dispatches | Gated on smoke run |
-| D2 | 90-day lifecycle deletion rule (`prefix_match = ["run-evidence/"]` in `infra/persistent/archive.tf:42`) spares `published-inputs`. | Service background policy | Supported by official [Microsoft Learn lifecycle prefix docs](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-policy-structure) (prefix must start with container name) | Supported by docs |
+| D2 | 90-day lifecycle deletion rule (`prefix_match = ["run-evidence/"]` in `infra/persistent/archive.tf:55`) spares `published-inputs`. | Service background policy | Supported by official [Microsoft Learn lifecycle prefix docs](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-policy-structure) (prefix must start with container name) | Supported by docs |
 | D3 | Archived judge input objects of all 14 (or 15) covered runs still exist in `run-evidence` and match their manifests. | Fresh CLI connections, idle storage | 1 object per old phase settled by `published-inputs-smoke.yml`; all objects verified by `keep-published-inputs.yml` | Gated on smoke & keep runs |
 | D4 | Private runner has >= 5 GB free in `RUNNER_TEMP` for one result's inputs plus .NET build. | Fresh runner job, idle/build load | Partial prior evidence: `archive.py:126` (~537 MB spool check) passed on 2026-12-29 (C09 run `52565347642`); full 5 GB check settled by `published-inputs-smoke.yml` | Gated on smoke run |
 | D5, D6 | Current verifier and settings resolver accept all pre-PR-2 archived files. | Offline command on runner, single-result load | Verified offline by unit/component tests; proved end-to-end by `rejudge.yml` `all-old` run | Tested by `all-old` run |
@@ -464,7 +507,7 @@ On macOS (partial local runs only; never cited as the CI gate):
 - **(a) Scaling with runtime-unknown counts**:
   - `keep.py` scales with object count: known to be 2,874 objects across 14 covered runs (2,920 if Q2 adds `K03-heap-limit`), bounded by 180-minute job timeout, 20-minute pre-phase stop margin, and a cap of 3 runs (exhaustion: hand off to Hari).
   - `rejudge.yml` `all-old` differences count is unknown until run; cap is reporting all differences in `report.json`/`report.md` (no mutation of `results/`), capped at 1 `all-old` + 3 single-result runs (exhaustion: hand off to Hari).
-  - PR 2 mutation sizing for `VerifyRunHandler.cs` (1 shard in `c5_workflow.py:58`): bounded by `c5_runtime.py` single-shard timing measurement; if measurement hits the first-measurement stop rule (`docs/agents/session-rules.md` rule 11), record count/estimate and hand off.
+  - PR 2 mutation sizing for `VerifyRunHandler.cs` (1 shard `verify-run-handler` in `c5_workflow.py:58`, currently `estimated_seconds: 3403` vs `budget_seconds: 4500`): measured via hosted `.github/workflows/verifier-c5-sizing.yml` on `main` (cap: 2 dispatches, `timeout-minutes: 90` per shard; exhaustion action: push `-wip` and hand off to Hari with sizing receipts; never raise `budget_seconds`).
 - **(b) Stricter or broader than approved outcome**:
   - Keeping `consumer_pod_stop`, `consumer_overlap_start`, `consumer_pause`, and `phase_status` keeps small workflow control files (already verified as part of judge settings provenance in Spec Kit rev 2 check `8063357846`, which found no broadening).
   - Covering `K03-producer`, `K04`, and `C09` is directly required by FR-002 ("each later published result of a covered kind") and FR-011 ("consumer judge and the K03 producer judge").
@@ -475,13 +518,16 @@ On macOS (partial local runs only; never cited as the CI gate):
 - **(d) Routes on `main` (`6ea44b705a55124fc579da789463bc0c899fdee0`)**:
   - Python test discovery: `.github/workflows/dotnet-verification.yml:443` runs `infra/scripts/tests/test_*.py`, and `infra/scripts/tests/test_phase_bridge.py:8-9` discovers `infra/scripts/phase/tests/test_*.py`; accepts all new and updated Python tests.
   - Offline workflow & chart check: `.github/workflows/dotnet-verification.yml:451` runs `infra/scripts/lifecycle/check-offline.sh:96-123` (workflow trigger/environment check + `actionlint`) and `charts/parchwell/tests/test_chart.py:33`; accepts both new `workflow_dispatch`-only workflows and unchanged `ConsumedMetadataOptions`.
+  - Azure workflow trigger gate: `.github/workflows/dotnet-verification.yml:310` runs `scripts/azure-trigger-gate.py:1-35`; accepts both new workflows because they carry only `workflow_dispatch`.
+  - Build-file gate G4 and mutation gate inputs G3: `.github/workflows/dotnet-verification.yml:191,270-275`, `scripts/build-file-gate.py:1-25`, `scripts/mutation-gate-inputs.py:1-25`; accept because no build file changes, `budget_seconds` is unchanged, and no `.cs` file is renamed into a mutation-excluded path.
+  - Startup read budgets: `.github/workflows/dotnet-verification.yml:359`, `docs/engineering/startup-budgets.md:1-40`; accepts because no listed startup file changes.
   - Architecture tests: `tests/Parchwell.ArchitectureTests/CompiledArchitectureTests.cs:55-81` isolates feature folders while permitting root namespace `Parchwell.Verifier` (`RejudgeHost`, `RejudgeReport`) to coordinate `VerifyRun` and `Judge`, and `Common/` (`IVerifierKafkaSession`, `FileArtifactStores`, `LiveReadings`) to be shared; lines `120-137` keep `ProducerSubject` and `Consumer.Judgement` free of Kafka client dependencies (our `Replay*` types stay in `VerifyRun/Replay`, not `Consumer/Judgement` or `ProducerSubject`).
-  - Test weakening gates G2 and G5: `.github/workflows/dotnet-verification.yml:278,281`, `scripts/check-verifier-tests.py:1-15`, `scripts/check-tests.py:1-15`; PR 2's edit to `ConsumedMetadataCaptureTests.cs` adds `"consumer-verify"` without removing/weakening any assertion, and Hari approves PR 2's head as a Hari-only path.
-  - Mutation qualification & acceptance: `.github/workflows/dotnet-verification.yml:245`, `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py:58` (`verify-run-handler`), `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py:1056-1090` (`input_maps`); PR 2 qualifies `VerifyRunHandler.cs`, PR 3 renews shared inputs via `c5_runtime.py renew`, and post-merge runs satisfy `docs/agents/factory-scenarios.md`.
+  - Test weakening gates G2 and G5: `.github/workflows/dotnet-verification.yml:278,281`, `scripts/check-verifier-tests.py:1-25`, `scripts/check-tests.py:1-25`; PR 2 adds a new `[Fact]` in `ConsumedMetadataCaptureTests.cs` without modifying any existing C# test body (zero G2 findings).
+  - Mutation qualification & acceptance: `.github/workflows/dotnet-verification.yml:245`, `.github/workflows/verifier-c5-sizing.yml:1-90`, `tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py:1-35`, `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py:58` (`verify-run-handler`), `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py:1056-1090` (`input_maps`); PR 2 qualifies `VerifyRunHandler.cs` via hosted `verifier-c5-sizing.yml` (cap 2 dispatches) and layout script, PR 3 renews shared inputs via `c5_runtime.py renew`, and post-merge runs satisfy `docs/agents/factory-scenarios.md`.
   - Validators: `src/Parchwell.Verifier/VerifierHostOptionsValidator.cs:41,452-455` and `src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs:104-146`; Section 4.7 synthetic placeholders satisfy every check without modifying either validator.
-  - Archive collector: `infra/scripts/phase/archive.py:426-456,548-558,878-894,2289,2327-2337`; PR 2 updates all five sites consistently (R2.5).
+  - Archive collector: `infra/scripts/phase/archive.py:426-456,548-558,711-712,878-894,2289,2327-2337`; PR 2 updates all sites consistently (R2.5).
   - Scenario workflow dispatch rule: `docs/agents/factory-control.md` "Scenario workflow dispatch"; Section 2 names all workflows, inputs and caps for Hari's thumbs-up approval.
-  - Lifecycle deletion rule: `infra/persistent/archive.tf:42`; spares `published-inputs` per D2.
+  - Lifecycle deletion rule: `infra/persistent/archive.tf:55`; spares `published-inputs` per D2.
 - **(e) Sources of inputs for every check defined by this plan**:
   - `test_published_runs.py`: reads `results/` on `main` and `ConsumerPlanValidation.cs` (independent of `published_runs.json`).
   - `keep.py`: reads pinned manifest SHA-256 from `published_runs.json` (in repo), object digests from verified `archive-manifest.json`, and scan IDs/patterns from workflow secrets and code (all independent of downloaded blobs).
@@ -531,6 +577,7 @@ change tests/Parchwell.Verifier.Tests/VerifyRun/ConsumerLiveEvidencePublicationT
 change infra/scripts/phase/tests/test_archive_config.py
 change infra/scripts/phase/tests/test_archive_consumer.py
 change tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json
+change tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json
 change tests/Parchwell.Verifier.Tests/Mutation/layout/344_future_consumer_archive.py
 change docs/operations/archive-smoke.md
 change docs/operations/verifier-contract.md
@@ -565,12 +612,17 @@ section Directory.Packages.props lines 1-18
 section infra/persistent/archive.tf lines 1-60
 section .github/workflows/c18-attribution-extract.yml lines 1-60
 section .github/workflows/published-inputs-smoke.yml lines 1-67
-section .github/workflows/dotnet-verification.yml lines 240-290
+section .github/workflows/verifier-c5-sizing.yml lines 1-90
+section .github/workflows/dotnet-verification.yml lines 190-290
+section .github/workflows/dotnet-verification.yml lines 305-365
 section .github/workflows/dotnet-verification.yml lines 440-460
 section scripts/repository.json lines 1-5
 section scripts/repository-settings.py lines 1-30
 section scripts/decision-log.py lines 1-25
 section scripts/issue-context.py lines 1-25
+section scripts/azure-trigger-gate.py lines 1-35
+section scripts/build-file-gate.py lines 1-25
+section scripts/mutation-gate-inputs.py lines 1-25
 section scripts/check-verifier-tests.py lines 1-25
 section scripts/check-tests.py lines 1-25
 section scripts/mac-checks.sh lines 1-35
@@ -583,10 +635,12 @@ section infra/scripts/phase/archive.py symbol ordinary_fixed_inventory
 section infra/scripts/phase/archive.py symbol capture_inventory
 section infra/scripts/phase/archive.py symbol capture_name
 section infra/scripts/phase/archive.py lines 120-135
+section infra/scripts/phase/archive.py lines 700-725
 section infra/scripts/phase/archive.py lines 2285-2345
 section infra/scripts/phase/tests/test_archive_config.py lines 55-70
 section infra/scripts/phase/tests/test_archive_config.py lines 205-245
 section infra/scripts/phase/tests/test_archive_consumer.py lines 215-240
+section infra/scripts/phase/tests/test_archive_consumer.py lines 1300-1355
 section src/Parchwell.Verifier/Program.cs lines 40-70
 section src/Parchwell.Verifier/Common/Phase/PhasePaths.cs lines 15-45
 section src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSession.cs lines 1-45
@@ -599,17 +653,21 @@ section src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs lines
 section src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs lines 170-225
 section src/Parchwell.Verifier/VerifyRun/Window/WindowConsumer.cs lines 25-95
 section src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs lines 1-62
+section src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerOffsetRead.cs lines 1-7
 section src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs lines 100-175
 section src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C14Judgement.cs lines 70-108
 section src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs lines 100-150
 section src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHandler.cs lines 1-60
 section src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs lines 1-30
 section src/Parchwell.Verifier/Judge/JudgeHandler.cs lines 1-45
+section src/Parchwell.Verifier/Judge/JudgeHandler.cs lines 360-380
+section src/Parchwell.Verifier/Judge/PhaseCandidateCodec.cs lines 40-110
 section tests/Parchwell.ArchitectureTests/Parchwell.ArchitectureTests.csproj lines 1-20
 section tests/Parchwell.ArchitectureTests/CompiledArchitectureTests.cs lines 50-140
 section tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj lines 1-25
 section tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs lines 280-305
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py lines 25-70
+section tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py lines 1-35
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
 section results/C01/2026-11-23.json lines 1-30
 section results/C02/2026-12-08.json lines 1-30
