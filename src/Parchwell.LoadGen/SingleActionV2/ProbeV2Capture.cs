@@ -68,6 +68,12 @@ internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, l
             ObserveTerminal("error", value, value.ObservedElapsedMs);
         }
     }
+    // The end of a call that has no delivery report and reads no record. A null error is success.
+    internal void Answer(Error? error)
+    {
+        if (error is not null) { Exception(error, constructing: false); return; }
+        lock (gate) ObserveTerminal("success", null, ElapsedMs);
+    }
     internal void Delivery(DeliveryReport<byte[], byte[]> report)
     {
         lock (gate)
@@ -171,7 +177,7 @@ internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, l
     internal void CaptureLimit() { lock (gate) MarkLimit(); }
     internal void CaptureLimit(string name, long observed, long allowed) { lock (gate) MarkLimit(name, observed, allowed); }
     internal ProbeV2Repeat Snapshot(int repeat, string clientId, ProbeV2Stage stage, IReadOnlyDictionary<string, string> settings,
-        IReadOnlyList<string> omitted, int[]? metadata, ProbeV2Requested requested)
+        IReadOnlyList<string> omitted, int[]? metadata, ProbeV2Requested? requested)
     {
         lock (gate) return new(repeat, "required", clientId, stage.Action, terminal, terminal ? terminalElapsed : ElapsedMs,
             terminalUnix, settings, omitted, metadata, requested, delivery, new(recordsSeen, eofCount, record), result,

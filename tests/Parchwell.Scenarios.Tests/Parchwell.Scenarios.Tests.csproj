@@ -27,5 +27,6 @@
     <EmbeddedResource Include="../../scenarios/B08/scenario.yaml" LogicalName="Parchwell.Scenarios.Tests.ProbeV2.B08.scenario.yaml" />
     <EmbeddedResource Include="../../scenarios/E01/scenario.yaml" LogicalName="Parchwell.Scenarios.Tests.ProbeV2.E01.scenario.yaml" />
     <EmbeddedResource Include="../../scenarios/F06/scenario.yaml" LogicalName="Parchwell.Scenarios.Tests.ProbeV2.F06.scenario.yaml" />
+    <EmbeddedResource Include="../../scenarios/D01/scenario.yaml" LogicalName="Parchwell.Scenarios.Tests.ProbeV2.D01.scenario.yaml" />
   </ItemGroup>
 </Project>

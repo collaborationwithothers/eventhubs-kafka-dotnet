@@ -15,6 +15,7 @@ internal sealed class ProbeV2MockCluster : IDisposable
     private readonly DestroyHandle destroyClient;
     private readonly DestroyHandle destroyCluster;
     private readonly CreateMockTopic createTopic;
+    private readonly SetController setController;
     private nint owner;
     private nint cluster;
 
@@ -33,6 +34,7 @@ internal sealed class ProbeV2MockCluster : IDisposable
             destroyClient = Export<DestroyHandle>("rd_kafka_destroy");
             destroyCluster = Export<DestroyHandle>("rd_kafka_mock_cluster_destroy");
             createTopic = Export<CreateMockTopic>("rd_kafka_mock_topic_create");
+            setController = Export<SetController>("rd_kafka_mock_set_controller_id");
             // A null configuration requests native defaults, so there is no separate
             // configuration allocation to leak if rd_kafka_new fails.
             byte[] error = new byte[512];
@@ -60,6 +62,14 @@ internal sealed class ProbeV2MockCluster : IDisposable
         ObjectDisposedException.ThrowIf(cluster == nint.Zero, this);
         int error = createTopic(cluster, name, partitions, replication);
         if (error != 0) throw new InvalidOperationException("mock_topic: " + error);
+    }
+
+    // Without a controller, an admin client waits for one until its request times out.
+    internal void SetControllerId(int brokerId)
+    {
+        ObjectDisposedException.ThrowIf(cluster == nint.Zero, this);
+        int error = setController(cluster, brokerId);
+        if (error != 0) throw new InvalidOperationException("mock_controller: " + error);
     }
 
     internal async Task<string> CaptureProducerStatisticsAsync(string topic, string clientId, CancellationToken cancellationToken)
@@ -115,4 +125,6 @@ internal sealed class ProbeV2MockCluster : IDisposable
     private delegate void DestroyHandle(nint handle);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int CreateMockTopic(nint cluster, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int partitions, int replication);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int SetController(nint cluster, int brokerId);
 }

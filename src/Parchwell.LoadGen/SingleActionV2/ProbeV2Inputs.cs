@@ -10,6 +10,7 @@ internal sealed partial class ProbeV2Inputs(ProbeV2Options options, TimeProvider
 
     internal async Task<(string Admission, ProbeV2Requested? Requested)> AdmitAsync(ProbeV2Stage stage, int repeat, CancellationToken token)
     {
+        if (stage.IsAdminCall) return ("required", null);
         byte[] key = stage.Key(options, repeat);
         byte[]? value = stage.Value(options, repeat);
         var requested = new ProbeV2Requested(stage.Topic, stage.PartitionMode, stage.Partition, null,

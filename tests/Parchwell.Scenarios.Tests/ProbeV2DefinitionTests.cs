@@ -79,6 +79,7 @@ public sealed class ProbeV2DefinitionTests
     [InlineData("B08")]
     [InlineData("E01")]
     [InlineData("F06")]
+    [InlineData("D01")]
     public async Task Given_MissingDeclaration_When_Loading_Then_RequiresProbeV2(string item) =>
         await Reject(item, Text(item).Split("probe_v2:", StringSplitOptions.None)[0], "probe_v2_required");
 
@@ -131,6 +132,36 @@ public sealed class ProbeV2DefinitionTests
     {
         var yaml = Text("B08").Replace("gate:\n  kind: none", "gate:\n  kind: probe\n  configuration: C0\n  repeats: 5\n  configurations: [C1]\n  predicate: {id: stats.broker.throttle.max, role: LoadGenProducer, operator: greater_than, threshold_ms: 1}", StringComparison.Ordinal);
         await Reject("B08", yaml, "probe_v2_literal");
+    }
+
+    [Fact]
+    public async Task Given_D01_When_Loaded_Then_RowsAreExact()
+    {
+        var definition = (await Load("D01")).Definition;
+        var probe = Assert.IsType<ProbeV2Definition>(definition.ProbeV2);
+        Assert.Equal([KafkaClientRole.LoadGenProducer], definition.Roles);
+        Assert.Equal(["single_action.client_errors", "single_action.outcome"], definition.Measures.Select(m => m.Id).Order(StringComparer.Ordinal));
+        Assert.All(definition.Measures, measure => Assert.Equal(KafkaClientRole.LoadGenProducer, measure.Role));
+        Assert.Equal(5, definition.Repeats);
+        (string Action, string Topic)[] rows = [("create_topics", "d01-create"), ("create_partitions", "d01-partitions"), ("describe_configs", "document-events")];
+        Assert.Equal(3, probe.Configurations.Count);
+        for (int index = 0; index < rows.Length; index++)
+            Assert.Equal(new(rows[index].Action, KafkaClientRole.LoadGenProducer, "loadgen", rows[index].Topic, "none", null, "none", 120000, "none", "azure_listing"),
+                probe.Configurations["C" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+    }
+
+    [Theory]
+    [InlineData("window_ms: 120000", "window_ms: 330000", "probe_v2_literal")]
+    [InlineData("topic: d01-create", "topic: document-state", "probe_v2_literal")]
+    [InlineData("- LoadGenProducer\n", "- LoadGenProducer\n- VerifierConsumer\n", "probe_v2_literal")]
+    [InlineData("probe_v2:", "- id: single_action.outcome\n  role: VerifierConsumer\nprobe_v2:", null)]
+    [InlineData("  C2: {}\n", "", "probe_v2_configurations")]
+    public async Task Given_ChangedD01_When_Loading_Then_Rejects(string before, string after, string? code)
+    {
+        var yaml = Text("D01").Replace(before, after, StringComparison.Ordinal);
+        Assert.NotEqual(Text("D01"), yaml);
+        var error = await Assert.ThrowsAsync<ScenarioValidationException>(async () => await Load("D01", yaml));
+        if (code is not null) Assert.Contains(error.Diagnostics, diagnostic => diagnostic.Code == code);
     }
 
     private static ProbeV2Configuration Expected(string item, int index)

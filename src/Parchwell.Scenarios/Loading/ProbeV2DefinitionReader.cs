@@ -10,6 +10,8 @@ internal static class ProbeV2DefinitionReader
     private static readonly string[] RowFields =
         ["action", "role", "service_account", "topic", "partition_mode", "partition", "value_kind", "window_ms", "key_rule", "read_rule"];
     private static readonly KafkaClientRole[] Roles = [KafkaClientRole.LoadGenProducer, KafkaClientRole.VerifierConsumer];
+    // D01 makes admin calls from the producer identity only, so it has no consumer role.
+    private static readonly KafkaClientRole[] ProducerOnly = [KafkaClientRole.LoadGenProducer];
 
     internal static ProbeV2Definition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition)
     {
@@ -63,10 +65,11 @@ internal static class ProbeV2DefinitionReader
                 if (!valid) validation.Error(row.Fields[field], path + "." + field, "probe_v2_literal", "The field must equal the fixed matrix input.");
             }
         }
+        KafkaClientRole[] roles = definition.Id == "D01" ? ProducerOnly : Roles;
         if (definition.Repeats != 5 || definition.Fault.Live.Kind != LiveFaultKind.None ||
             definition.Fault.Component.Kind != ComponentFaultKind.None || definition.Gate is not NoGate ||
-            !Roles.ToHashSet().SetEquals(definition.Roles) || definition.Measures.Length != 4 ||
-            Roles.Any(role => definition.Measures.Count(m => m.Role == role && m.Id == "single_action.outcome") != 1 ||
+            !roles.ToHashSet().SetEquals(definition.Roles) || definition.Measures.Length != roles.Length * 2 ||
+            roles.Any(role => definition.Measures.Count(m => m.Role == role && m.Id == "single_action.outcome") != 1 ||
                 definition.Measures.Count(m => m.Role == role && m.Id == "single_action.client_errors") != 1))
             validation.Error(node, "probe_v2", "probe_v2_literal", "Repeats, faults, gate, roles and measures must equal the fixed experiment.");
 
@@ -101,6 +104,14 @@ internal static class ProbeV2DefinitionReader
                     item == "B08" ? "automatic" : "explicit", item == "B08" ? null : 0,
                     item == "B08" ? "marker" : i == 0 ? "empty" : "null", 330000,
                     item == "B08" ? "b08_fixed" : "e01_unique", "delivery_location");
+        }
+        else if (item == "D01")
+        {
+            (string Action, string Topic)[] calls =
+                [("create_topics", "d01-create"), ("create_partitions", "d01-partitions"), ("describe_configs", "document-events")];
+            for (int i = 0; i < calls.Length; i++)
+                rows["C" + i.ToString(CultureInfo.InvariantCulture)] = new(calls[i].Action, KafkaClientRole.LoadGenProducer,
+                    "loadgen", calls[i].Topic, "none", null, "none", 120000, "none", "azure_listing");
         }
         else if (item == "F06")
         {

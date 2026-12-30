@@ -98,14 +98,15 @@ def expected_env(values):
     runtime = values['runtime']; judge = runtime['stage'] == 'judge'
     prefix = 'ProbeV2Judge__' if judge else 'ProbeV2__'
     role = runtime['action_role']
-    producer = runtime['stage'] == 'seed' or (runtime['stage'] == 'action' and
-        (values['scenario_id'] != 'F06' or int(values['configuration_id'][1:]) < 6))
+    # D01 makes one admin call, so its action stage has the reader limits.
+    producer = values['scenario_id'] != 'D01' and (runtime['stage'] == 'seed' or (runtime['stage'] == 'action' and
+        (values['scenario_id'] != 'F06' or int(values['configuration_id'][1:]) < 6)))
     fields = dict(ScenarioId=values['scenario_id'], ConfigurationId=values['configuration_id'],
         RunId=runtime['run_id'], SourceCommit=runtime['source_commit'], JobName=job_name(values),
         NamespaceName=runtime['eventhubs']['namespace_name'], ServiceAccount=role,
         WorkloadIdentityClientId=runtime['service_accounts'][role]['client_id'], ScenarioRoot='/app',
         InputRoot='/run/probe-inputs', Stage=runtime['stage'])
-    fields.update({'Limits__' + key: value for key, value in LIMITS['capture'].items()})
+    fields.update({'Limits__' + key: value for key, value in runtime['bounds']['probe_v2']['capture'].items()})
     fields.update({'ScenarioLoadOptions__' + key: value for key, value in LIMITS['parsing'].items()})
     if judge:
         fields.update(RunKind=runtime['run_kind'], BlobServiceUri=runtime['blob']['account_url'], VerifierContainer='verifier',
@@ -215,7 +216,7 @@ def test_batch_3_items_need_their_own_limit(directory):
         rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
         assert rendered.returncode != 0, rendered.stdout
         return rendered.stderr
-    for item in ('A05', 'A06', 'D01', 'D03'):
+    for item in ('A05', 'A06', 'D03'):
         # No stage exists yet, so an admitted value set reaches the template and fails there.
         assert 'probe-v2 item mismatch' in refusal(batch_3_case(item, BATCH_3_LIMITS))
         for bad in (batch_3_case(item, LIMITS), batch_3_case(item, BATCH_3_LIMITS, namespace_roles=True)):
@@ -225,6 +226,38 @@ def test_batch_3_items_need_their_own_limit(directory):
     wrong['runtime']['bounds']['probe_v2'] = deepcopy(BATCH_3_LIMITS)
     error = refusal(wrong)
     assert 'values don\'t meet the specifications' in error, error
+
+
+def d01_case(config='C0', stage='action', role='loadgen'):
+    values = case('B08', config, stage, role, namespace_roles=False)
+    values['scenario_id'] = 'D01'
+    values['runtime']['bounds']['probe_v2'] = deepcopy(BATCH_3_LIMITS)
+    return values
+
+
+def test_d01_action_renders_with_reader_limits(directory):
+    fixture = directory / 'd01.yaml'
+    for config in ('C0', 'C1', 'C2'):
+        values = d01_case(config); with_case(values, fixture)
+        rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+        assert rendered.returncode == 0, (config, rendered.stderr)
+        verify(rendered.stdout, values)
+        job = next(o for o in yaml.safe_load_all(rendered.stdout) if o['kind'] == 'Job')
+        env = {e['name']: e.get('value') for e in job['spec']['template']['spec']['containers'][0]['env']}
+        assert job['spec']['activeDeadlineSeconds'] == 900 and env['ProbeV2__ProcessLifetimeSeconds'] == '840'
+        assert not any(v['name'].startswith('evidence-') for v in job['spec']['template']['spec']['volumes'])
+        output = directory / 'd01.rendered.yaml'; output.write_text(rendered.stdout)
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    wrong_limit = d01_case(); wrong_limit['runtime']['bounds']['probe_v2'] = deepcopy(LIMITS)
+    namespace_roles = d01_case(); namespace_roles['runtime']['probe_namespace_data_roles'] = True
+    for bad, expected in ((d01_case('C3'), 'configuration mismatch'), (d01_case(stage='read'), 'mismatch'),
+                          (d01_case(stage='judge'), 'mismatch'), (d01_case(role='probe'), 'mismatch'),
+                          (wrong_limit, "values don't meet the specifications"),
+                          (namespace_roles, "values don't meet the specifications")):
+        with_case(bad, fixture)
+        rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+        assert rendered.returncode != 0 and expected in rendered.stderr, (expected, rendered.stderr)
 
 
 def main():
@@ -317,6 +350,7 @@ def main():
             rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
             assert rendered.returncode != 0, (index, rendered.stdout)
         test_batch_3_items_need_their_own_limit(directory)
+        test_d01_action_renders_with_reader_limits(directory)
         print(f'probe V2 chart acceptance passed: {len(cases)} positive, {len(negatives)} negative')
 
 

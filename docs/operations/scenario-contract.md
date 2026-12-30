@@ -110,6 +110,10 @@ B08, E01 and F06 use the closed `probe_v2.configurations` declaration, mutually 
 
 All use five repeats, no replacement, no fault/gate, and one single_action.outcome/client_errors measure for each declared role. B08 C0 has no delta; C1 changes only partitioner from consistent_random to murmur2_random. E01/F06 have no Kafka deltas. Both worker images package these definitions and their existing workload profile. [Smoke-only admission](probe-v2-smoke-contract.md) does not add expected-outcome files or scientific verdicts.
 
+## D01 definition
+
+D01 uses the same `probe_v2.configurations` declaration with three rows, C0 to C2: `create_topics` on `d01-create`, `create_partitions` on `d01-partitions` and `describe_configs` on `document-events`. Each row has role LoadGenProducer, account loadgen, partition_mode none, partition null, value_kind none, window_ms 120000, key_rule none and read_rule azure_listing. It declares one role, LoadGenProducer, and one single_action.outcome/client_errors measure for it, because it has no consumer. It uses five repeats, no fault, no gate and no Kafka delta. Only the LoadGen image packages it. The [admin call rules](single-action-contract.md#d01-admin-calls) own what each row does.
+
 ## Idle observation declarations
 
 A02, A03 and A04 use the closed `idle_observation` declaration, under the [five proposal decisions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6562996229) and the [split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6563452228). The experiment is one producer that produces, stays idle with nothing to send, and produces again. The [idle-observation contract](idle-observation-contract.md) owns the worker that runs it, its wire format and its bounds.
