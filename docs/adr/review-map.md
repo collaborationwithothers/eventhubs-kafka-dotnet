@@ -157,6 +157,8 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `scripts/repository-settings.py` | 023 | Reads the account that approves Azure runs |
 | `scripts/prerequisites.ps1` | 003 004 010 011 020 | Creates the shared DNS zones |
 | `scripts/azure-trigger-gate.py` | 023 | Guards which events reach Azure |
+| `scripts/dispatch-budget-gate.py` | 023 | Verifies authorization, rehearsal, and run budget before Azure access |
+| `scripts/tests/test_dispatch_budget_gate.py` | 023 | Tests the pre-environment dispatch budget gate |
 | `scripts/verify-worker-images.sh` | 016 017 020 | Checks the worker images |
 | `scripts/run-mutation-tests.py` | 016 017 020 | Runs the verifier's tests against mutants |
 | `scripts/mac-checks.sh` | 011 016 017 020 | Runs the checks in a container |
@@ -210,6 +212,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/operations/archive-smoke.md` | 003 004 006 012 020 022 024 | Keeping the evidence |
 | `docs/operations/rehearsal.md` | 002 003 006 013 016 020 021 022 023 024 | Runs without Azure, and waits |
 | `docs/operations/wait-timer-test.md` | 016 023 | Runs without Azure, and waits |
+| `docs/operations/dispatch-budget-gate.md` | 023 | Pre-environment dispatch budget gate contract |
 | `docs/operations/a01-runner.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/a01-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/a01-workflow.md` | 001 002 003 004 006 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
