@@ -30,6 +30,10 @@ DIGEST = r"sha256:[0-9a-f]{64}"
 LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 REGISTRATION_MARKER = b"PARCHWELL_PROBE_V2_REGISTRATION "
 CAPTURE_MARKER = b"PARCHWELL_PROBE_V2_CAPTURE "
+# A05 and A06 also report how their pod reached the bootstrap host, once, after the action's repeats.
+CONNECTION_MARKER = b"PARCHWELL_PROBE_V2_CONNECTION "
+CONNECTION_ITEMS = ("A05", "A06")
+CONNECTION_BYTES = 65536
 IDENTITY_KEYS = "schema_version mode synthetic run_id scenario_id configuration_id stage source_commit job_name pod_name pod_uid service_account".split()
 CANDIDATE_KEYS = "schema_version mode synthetic run_id scenario_id configuration_id source_commit managed_version native_version image_digests status repeats deterministic outcome_class adr012_counts diagnostics security_finding item_assessment".split()
 RECEIPT_KEYS = "schema_version mode run_id scenario_id configuration_id source_commit job_name pod_name pod_uid candidate_name candidate_sha256 handler_exit_code cleanup_completed".split()
@@ -43,6 +47,11 @@ class TransferLimit(ValueError):
     def __init__(self, limit, observed, allowed):
         super().__init__("v2_transport_limit")
         self.details = {"limit": limit, "observed": observed, "allowed": allowed}
+
+
+class ConnectionRecordError(ValueError):
+    def __init__(self):
+        super().__init__("v2_connection_record")
 
 
 def closed(value, keys):
@@ -109,6 +118,42 @@ def private_json(path, value):
         path.chmod(0o600)
         stream.write(encoded)
     return encoded
+
+
+def connection_shape(document):
+    attempts = document["attempts"] if closed(document, IDENTITY_KEYS + ["port", "resolution", "address_count", "attempts"]) else None
+    if (not isinstance(attempts, list) or type(document["schema_version"]) is not int or document["schema_version"] != 1
+            or document["mode"] != "probe_v2_connection" or document["synthetic"] is not True
+            or not integer(document["port"], 1) or document["port"] > 65535 or not integer(document["address_count"])):
+        return False
+    # The client tries the first four distinct addresses, and none when resolution failed.
+    if document["resolution"] == "failed":
+        if document["address_count"] or attempts:
+            return False
+    elif document["resolution"] != "resolved" or len(attempts) != min(document["address_count"], 4):
+        return False
+    return all(closed(attempt, "ordinal address_family address_class outcome elapsed_ms")
+               and type(attempt["ordinal"]) is int and attempt["ordinal"] == ordinal
+               and attempt["address_family"] in ("ipv4", "ipv6")
+               and attempt["address_class"] in ("private", "public", "other")
+               and attempt["outcome"] in ("connected", "refused", "timed_out", "unreachable", "failed")
+               and integer(attempt["elapsed_ms"])
+               for ordinal, attempt in enumerate(attempts, 1))
+
+
+def connection_record(lines, indexes, expected):
+    """The one connection line between the registration and capture lines, checked against the frozen record and pod."""
+    try:
+        matches = [(index, line[len(CONNECTION_MARKER):].removesuffix(b"\n").removesuffix(b"\r"))
+                   for index, line in enumerate(lines) if line.startswith(CONNECTION_MARKER)]
+        if len(matches) != 1 or not indexes["registration.json"] < matches[0][0] < indexes["capture.json"]:
+            raise ConnectionRecordError()
+        document = decode(matches[0][1], CONNECTION_BYTES)
+        if not connection_shape(document) or any(document[k] != v for k, v in expected.items()):
+            raise ConnectionRecordError()
+        return document
+    except (ValueError, KeyError, TypeError) as exception:
+        raise ConnectionRecordError() from exception
 
 
 def final_configuration(item):
@@ -416,7 +461,7 @@ class ProbeV2:
             lines = log.splitlines(keepends=True)
             found = {}
             indexes = {}
-            capture_document = None
+            capture_document = expected = None
             for key, marker, bound in (("registration.json", REGISTRATION_MARKER, self.limits["capture"]["MaxRegistrationBytes"]), ("capture.json", CAPTURE_MARKER, self.limits["capture"]["MaxCaptureBytes"])):
                 matches = [(index, line[len(marker):].removesuffix(b"\n").removesuffix(b"\r")) for index, line in enumerate(lines) if line.startswith(marker)]
                 if len(matches) != 1:
@@ -441,6 +486,8 @@ class ProbeV2:
                 indexes[key] = index
             if indexes["registration.json"] >= indexes["capture.json"]:
                 raise ValueError("v2_receipt_order")
+            if record["stage"] == "action" and record["item"] in CONNECTION_ITEMS:
+                private_json(self.p.artifacts / record["job"] / "connection.json", connection_record(lines, indexes, expected))
             found["pod.json"] = json.dumps(pod, separators=(",", ":")).encode("utf-8")
             decode(found["pod.json"], self.limits["capture"]["MaxPodBytes"])
             capture = found.pop("capture.json")
@@ -465,7 +512,8 @@ class ProbeV2:
                 self.p.save_state(state)
             return transferred
         except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError) as exception:
-            gap = {"job": record["job"], "reason": "v2_evidence_transport"}
+            gap = {"job": record["job"], "reason": "v2_connection_record" if isinstance(exception, ConnectionRecordError)
+                   else "v2_evidence_transport"}
             if isinstance(exception, TransferLimit):
                 gap.update(exception.details)
             private_json(self.p.artifacts / record["job"] / "v2-transfer-gap.json", gap)

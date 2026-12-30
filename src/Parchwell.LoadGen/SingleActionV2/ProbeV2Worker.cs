@@ -26,6 +26,25 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             { Repeats.Add(ProbeV2Wire.Skipped(repeat, stage.Action, admission)); continue; }
             Repeats.Add(await CaptureAsync(stage, resolved, repeat, requested!, logs, token).ConfigureAwait(false));
         }
+        // After the last repeat, so that the check cannot act on a measured first connection.
+        await ObserveConnectionAsync(ProbeV2ConnectionCheck.Default(clock), resolved, output, logs, token).ConfigureAwait(false);
+    }
+    // The line is an extra observation. Nothing that happens here may change the repeats, the capture or the exit code.
+    internal async Task ObserveConnectionAsync(ProbeV2ConnectionCheck check, ResolvedRoleConfiguration resolved,
+        TextWriter output, TextWriter logs, CancellationToken token)
+    {
+        if (!ProbeV2ConnectionCheck.AppliesTo(options.ScenarioId, options.Stage)) return;
+        try
+        {
+            ProbeV2Connection? record = await check.CheckAsync(options, resolved.Settings["bootstrap.servers"].Value, token).ConfigureAwait(false);
+            if (record is not null)
+                await WriteAsync(output, ProbeV2ConnectionCheck.Marker, record, ProbeV2ConnectionCheck.MaxRecordBytes, token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            await logs.WriteLineAsync($"probe_v2_connection_check_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
+                CancellationToken.None).ConfigureAwait(false);
+        }
     }
     internal async Task<ProbeV2Repeat> CaptureAsync(ProbeV2Stage stage, ResolvedRoleConfiguration resolved, int repeat,
         ProbeV2Requested requested, TextWriter logs, CancellationToken token)
