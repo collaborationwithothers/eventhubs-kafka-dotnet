@@ -95,7 +95,11 @@ class RegistryValidationTests(unittest.TestCase):
             return data
 
         def missing_probe_phase(_root, data):
-            data["scenarios"]["A01"]["workflow"]["probe_phase"] = "C1"
+            data["scenarios"]["A01"]["workflow"]["probe_phase"] = "C3"
+            return data
+
+        def probe_phase_absent_in_phases(_root, data):
+            data["scenarios"]["C01"]["workflow"]["probe_phase"] = "probe"
             return data
 
         def batch_item_orphan(_root, data):
@@ -122,18 +126,139 @@ class RegistryValidationTests(unittest.TestCase):
             data["smokes"]["c18-stop-smoke"]["artifact_subpath"] = "../escape"
             return data
 
+        def bool_schema_version(_root, data):
+            data["schema_version"] = True
+            return data
+
+        def empty_scenarios(_root, data):
+            data["scenarios"] = {}
+            return data
+
+        def empty_batches(_root, data):
+            data["batches"] = {}
+            return data
+
+        def empty_smokes(_root, data):
+            data["smokes"] = {}
+            return data
+
+        def missing_dispatch_mode_a01(_root, data):
+            del data["scenarios"]["A01"]["dispatch_mode"]
+            return data
+
+        def missing_dispatch_mode_b01(_root, data):
+            del data["scenarios"]["B01"]["dispatch_mode"]
+            return data
+
+        def non_object_scenario(_root, data):
+            data["scenarios"]["A01"] = []
+            return data
+
+        def unhashable_probe_phase(_root, data):
+            data["scenarios"]["A01"]["workflow"]["probe_phase"] = ["probe"]
+            return data
+
+        def unhashable_dispatch_mode(_root, data):
+            data["scenarios"]["A01"]["dispatch_mode"] = {"mode": "standard"}
+            return data
+
+        def unhashable_selection_mode(_root, data):
+            data["batches"]["probe-batch"]["selection_mode"] = ["ordered_subset"]
+            return data
+
+        def unhashable_full_c3_phase(_root, data):
+            data["scenarios"]["A01"]["workflow"]["full_c3_phase"] = ["C3"]
+            return data
+
+        def unhashable_final_mode(_root, data):
+            data["scenarios"]["A01"]["workflow"]["final_workload_mode"] = {"mode": "allow-c3"}
+            return data
+
+        def unhashable_chart_kind(_root, data):
+            data["scenarios"]["A01"]["chart_kind"] = ["standard"]
+            return data
+
+        def unhashable_config_id(_root, data):
+            data["scenarios"]["A01"]["phases"]["C0"] = ["C0"]
+            return data
+
+        def unhashable_smoke_phase(_root, data):
+            data["smokes"]["c18-stop-smoke"]["phase"] = ["C0"]
+            return data
+
+        def unhashable_smoke_configuration(_root, data):
+            data["smokes"]["c18-stop-smoke"]["configuration"] = ["C0"]
+            return data
+
+        def leftover_prefix_when_disabled(_root, data):
+            data["scenarios"]["A01"]["workflow"]["leftover_policy_run_prefix"] = "unexpected"
+            return data
+
+        def leftover_prefix_missing_when_enabled(_root, data):
+            data["scenarios"]["K03-producer"]["workflow"]["leftover_policy_run_prefix"] = None
+            return data
+
+        def run_id_prefix_when_no_cleanup(_root, data):
+            data["smokes"]["c18-stop-smoke"]["run_id_prefix"] = "unexpected"
+            return data
+
+        def run_id_prefix_missing_with_cleanup(_root, data):
+            data["smokes"]["k03-producer-smoke"]["run_id_prefix"] = None
+            return data
+
+        def batch_rehearsal_true(_root, data):
+            data["scenarios"]["B01"]["rehearsal"] = True
+            return data
+
+        def batch_nonempty_phases(_root, data):
+            data["scenarios"]["B01"]["phases"] = {"C0": "C0"}
+            return data
+
+        def reverse_orphan_batch_item(_root, data):
+            data["scenarios"]["Z98"] = copy.deepcopy(data["scenarios"]["B01"])
+            return data
+
+        def rehearsal_scenario_not_gated(_root, data):
+            data["smokes"]["c18-stop-smoke"]["rehearsal_scenario"] = "A01"
+            return data
+
         cases = [
             ("duplicate_key", duplicate_key),
             ("missing_file", missing_file),
             ("malformed_json", malformed_json),
             ("wrong_schema_version", wrong_schema_version),
+            ("bool_schema_version", bool_schema_version),
             ("extra_top_key", extra_top_key),
+            ("empty_scenarios", empty_scenarios),
+            ("empty_batches", empty_batches),
+            ("empty_smokes", empty_smokes),
             ("bad_scenario_id", bad_scenario_id),
+            ("missing_dispatch_mode_a01", missing_dispatch_mode_a01),
+            ("missing_dispatch_mode_b01", missing_dispatch_mode_b01),
+            ("non_object_scenario", non_object_scenario),
+            ("unhashable_probe_phase", unhashable_probe_phase),
+            ("unhashable_full_c3_phase", unhashable_full_c3_phase),
+            ("unhashable_final_mode", unhashable_final_mode),
+            ("unhashable_dispatch_mode", unhashable_dispatch_mode),
+            ("unhashable_chart_kind", unhashable_chart_kind),
+            ("unhashable_config_id", unhashable_config_id),
+            ("unhashable_selection_mode", unhashable_selection_mode),
+            ("unhashable_smoke_phase", unhashable_smoke_phase),
+            ("unhashable_smoke_configuration", unhashable_smoke_configuration),
             ("consumer_mismatch", consumer_mismatch),
             ("missing_probe_phase", missing_probe_phase),
+            ("probe_phase_absent_in_phases", probe_phase_absent_in_phases),
+            ("leftover_prefix_when_disabled", leftover_prefix_when_disabled),
+            ("leftover_prefix_missing_when_enabled", leftover_prefix_missing_when_enabled),
+            ("batch_rehearsal_true", batch_rehearsal_true),
+            ("batch_nonempty_phases", batch_nonempty_phases),
             ("batch_item_orphan", batch_item_orphan),
+            ("reverse_orphan_batch_item", reverse_orphan_batch_item),
             ("duplicate_smoke_command", duplicate_smoke_command),
             ("missing_smoke_module", missing_smoke_module),
+            ("run_id_prefix_when_no_cleanup", run_id_prefix_when_no_cleanup),
+            ("run_id_prefix_missing_with_cleanup", run_id_prefix_missing_with_cleanup),
+            ("rehearsal_scenario_not_gated", rehearsal_scenario_not_gated),
             ("missing_scenario_yaml", missing_scenario_yaml),
             ("legacy_log_format_outside_h02", legacy_log_format_outside_h02),
             ("artifact_subpath_traversal", artifact_subpath_traversal),
@@ -316,6 +441,7 @@ class ResolveDispatchTests(unittest.TestCase):
                 self.assertEqual(0, code)
                 parsed = dict(line.split("=", 1) for line in text.splitlines())
                 self.assertEqual(20, len(parsed))
+                self.assertEqual(env_vars["PARCHWELL_SCENARIO"], parsed["scenario"])
                 self.assertEqual("true", parsed["is_batch"])
                 self.assertEqual("true", parsed["run_batch"])
                 self.assertEqual("true", parsed["run_batch_stop"])
@@ -338,6 +464,8 @@ class ResolveDispatchTests(unittest.TestCase):
              "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA": "true", "PARCHWELL_TEST_HANDLER_REFRESH_PATH": "true",
              "PARCHWELL_TEST_NATIVE_AUTHENTICATION": "true"},
             {"PARCHWELL_SCENARIO": "A01", "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA": "true"},
+            {"PARCHWELL_SCENARIO": "A01", "PARCHWELL_TEST_HANDLER_REFRESH_PATH": "true"},
+            {"PARCHWELL_SCENARIO": "A01", "PARCHWELL_TEST_NATIVE_AUTHENTICATION": "true"},
         ]
         for env_vars in cases:
             with self.subTest(env=env_vars):
@@ -390,26 +518,89 @@ class ResolveSmokeTests(unittest.TestCase):
             return code, out.read_text(encoding="utf-8")
 
     def test_smoke_targets_and_rejections(self):
-        smokes = registry.load_registry(REPO)["smokes"]
-        self.assertEqual(7, len(smokes))
-        for target in smokes:
+        no_rehearsal_required = "guard checkout tools prepare azure_session"
+        rehearsal_required = "guard checkout rehearsal tools prepare azure_session"
+        workload_no_cleanup = (
+            "images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply "
+            "dns credentials namespace smoke_run collect upload_smoke delete_workload destroy"
+        )
+        workload_with_cleanup = (
+            "images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply "
+            "dns credentials namespace smoke_run collect upload_smoke delete_policies delete_workload destroy"
+        )
+        stop_no_cleanup = "guard checkout stop_prepare azure_session stop"
+        stop_with_cleanup = "guard checkout stop_prepare azure_session tools credentials delete_policies stop"
+        expected_targets = {
+            "c18-stop-smoke": {
+                "target": "c18-stop-smoke", "scenario": "C03", "rehearsal_scenario": "", "phase": "C0",
+                "configuration": "C0", "purpose": "c18_stop_smoke", "prepare_cmd": "prepare-c18-stop-smoke",
+                "run_cmd": "run-c18-stop-smoke", "collect_cmd": "collect-c18-stop-smoke", "cleanup_cmd": "",
+                "has_cleanup": "false", "run_id_prefix": "", "artifact_subpath": "c18-stop-smoke",
+                "artifact_prefix": "c18-stop-smoke", "tf_var_k03_producer_topic_enabled": "false",
+                "smoke_required_steps": no_rehearsal_required, "smoke_workload_steps": workload_no_cleanup,
+                "stop_required_steps": stop_no_cleanup,
+            },
+            "c06-static-smoke": {
+                "target": "c06-static-smoke", "scenario": "C06", "rehearsal_scenario": "", "phase": "C1",
+                "configuration": "C1", "purpose": "c06_static_smoke", "prepare_cmd": "prepare-c06-static-smoke",
+                "run_cmd": "run-c06-static-smoke", "collect_cmd": "collect-c06-static-smoke", "cleanup_cmd": "",
+                "has_cleanup": "false", "run_id_prefix": "", "artifact_subpath": "c06-static-smoke",
+                "artifact_prefix": "c06-static-smoke", "tf_var_k03_producer_topic_enabled": "false",
+                "smoke_required_steps": no_rehearsal_required, "smoke_workload_steps": workload_no_cleanup,
+                "stop_required_steps": stop_no_cleanup,
+            },
+            "c14-fencing-smoke": {
+                "target": "c14-fencing-smoke", "scenario": "C06", "rehearsal_scenario": "C14", "phase": "C1",
+                "configuration": "C1", "purpose": "c14_fencing_smoke", "prepare_cmd": "prepare-c14-fencing-smoke",
+                "run_cmd": "run-c14-fencing-smoke", "collect_cmd": "collect-c14-fencing-smoke", "cleanup_cmd": "",
+                "has_cleanup": "false", "run_id_prefix": "", "artifact_subpath": "c14-fencing-smoke",
+                "artifact_prefix": "c14-fencing-smoke", "tf_var_k03_producer_topic_enabled": "false",
+                "smoke_required_steps": rehearsal_required, "smoke_workload_steps": workload_no_cleanup,
+                "stop_required_steps": stop_no_cleanup,
+            },
+            "k02-cpu-smoke": {
+                "target": "k02-cpu-smoke", "scenario": "K02", "rehearsal_scenario": "K02", "phase": "C0",
+                "configuration": "C0", "purpose": "k02_cpu_smoke", "prepare_cmd": "prepare-k02-cpu-smoke",
+                "run_cmd": "run-k02-cpu-smoke", "collect_cmd": "collect-k02-cpu-smoke", "cleanup_cmd": "",
+                "has_cleanup": "false", "run_id_prefix": "", "artifact_subpath": "k02-cpu-smoke",
+                "artifact_prefix": "k02-cpu-smoke", "tf_var_k03_producer_topic_enabled": "false",
+                "smoke_required_steps": rehearsal_required, "smoke_workload_steps": workload_no_cleanup,
+                "stop_required_steps": stop_no_cleanup,
+            },
+            "k03-memory-smoke": {
+                "target": "k03-memory-smoke", "scenario": "K03", "rehearsal_scenario": "K03", "phase": "C0",
+                "configuration": "C0", "purpose": "k03_memory_smoke", "prepare_cmd": "prepare-k03-memory-smoke",
+                "run_cmd": "run-k03-memory-smoke", "collect_cmd": "collect-k03-memory-smoke", "cleanup_cmd": "",
+                "has_cleanup": "false", "run_id_prefix": "", "artifact_subpath": "k03-memory-smoke",
+                "artifact_prefix": "k03-memory-smoke", "tf_var_k03_producer_topic_enabled": "false",
+                "smoke_required_steps": rehearsal_required, "smoke_workload_steps": workload_no_cleanup,
+                "stop_required_steps": stop_no_cleanup,
+            },
+            "k03-producer-smoke": {
+                "target": "k03-producer-smoke", "scenario": "K03-producer", "rehearsal_scenario": "K03-producer", "phase": "C0",
+                "configuration": "C0", "purpose": "k03_producer_smoke", "prepare_cmd": "prepare-k03-producer-smoke",
+                "run_cmd": "run-k03-producer-smoke", "collect_cmd": "collect-k03-producer-smoke", "cleanup_cmd": "cleanup-k03-producer-smoke",
+                "has_cleanup": "true", "run_id_prefix": "k03p", "artifact_subpath": "k03-producer-smoke",
+                "artifact_prefix": "k03-producer-smoke", "tf_var_k03_producer_topic_enabled": "true",
+                "smoke_required_steps": rehearsal_required, "smoke_workload_steps": workload_with_cleanup,
+                "stop_required_steps": stop_with_cleanup,
+            },
+            "k03-heap-cluster-trial": {
+                "target": "k03-heap-cluster-trial", "scenario": "K03-heap-limit", "rehearsal_scenario": "K03-heap-limit", "phase": "C0",
+                "configuration": "C0", "purpose": "k03_heap_cluster_trial", "prepare_cmd": "prepare-k03-heap-cluster-trial",
+                "run_cmd": "run-k03-heap-cluster-trial", "collect_cmd": "collect-k03-heap-cluster-trial", "cleanup_cmd": "cleanup-k03-heap-cluster-trial",
+                "has_cleanup": "true", "run_id_prefix": "k03h", "artifact_subpath": "k03-heap-cluster-trial",
+                "artifact_prefix": "k03-heap-cluster-trial", "tf_var_k03_producer_topic_enabled": "true",
+                "smoke_required_steps": rehearsal_required, "smoke_workload_steps": workload_with_cleanup,
+                "stop_required_steps": stop_with_cleanup,
+            },
+        }
+        for target, expected in expected_targets.items():
             with self.subTest(target=target):
                 code, text = self._run(target, "true")
                 self.assertEqual(0, code)
                 parsed = dict(line.split("=", 1) for line in text.splitlines())
-                self.assertEqual(18, len(parsed))
-                if target == "c14-fencing-smoke":
-                    self.assertEqual("C06", parsed["scenario"])
-                    self.assertEqual("C14", parsed["rehearsal_scenario"])
-                    self.assertEqual("false", parsed["has_cleanup"])
-                    self.assertEqual("", parsed["run_id_prefix"])
-                    self.assertEqual("guard checkout rehearsal tools prepare azure_session", parsed["smoke_required_steps"])
-                    self.assertEqual("guard checkout stop_prepare azure_session stop", parsed["stop_required_steps"])
-                if target == "k03-producer-smoke":
-                    self.assertEqual("true", parsed["has_cleanup"])
-                    self.assertEqual("k03p", parsed["run_id_prefix"])
-                    self.assertEqual("cleanup-k03-producer-smoke", parsed["cleanup_cmd"])
-                    self.assertEqual("guard checkout stop_prepare azure_session tools credentials delete_policies stop", parsed["stop_required_steps"])
+                self.assertEqual(expected, parsed)
         for target, confirm in (("c18-stop-smoke", "false"), ("c18-stop-smoke", None), ("unknown-smoke", "true"), ("", "true")):
             with self.subTest(target=target, confirm=confirm):
                 code, text = self._run(target, confirm)
@@ -456,6 +647,13 @@ class OnboardingProofTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PARCHWELL_REPOSITORY": str(root), "PARCHWELL_SCENARIO": "C99"}, clear=True):
                 # Without token/repo it returns 1 ("unavailable"), proving C99 entered the rehearsal gate.
                 self.assertEqual(1, phase.require_rehearsal())
+
+            shutil.copy2(REPO / "infra/scripts/phase/registry.py", root / "infra/scripts/phase/registry.py")
+            shutil.copy2(REPO / "infra/scripts/phase/rehearsal.py", root / "infra/scripts/phase/rehearsal.py")
+            scratch_spec = importlib.util.spec_from_file_location("scratch_rehearsal_c99", root / "infra/scripts/phase/rehearsal.py")
+            scratch_rehearsal = importlib.util.module_from_spec(scratch_spec)
+            scratch_spec.loader.exec_module(scratch_rehearsal)
+            self.assertIn("C99", scratch_rehearsal.SUPPORTED)
 
     def test_adding_smoke_target_needs_only_registry_entry(self):
         with tempfile.TemporaryDirectory() as tmp:

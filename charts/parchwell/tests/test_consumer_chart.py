@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 import json
 import re
+import shutil
 import tempfile
 
 import yaml
@@ -818,6 +819,34 @@ def main():
             assert checked.returncode == 0, checked.stdout + checked.stderr
         baseline = render(directory, 'a01-verify-baseline', other_scenario_verify())
         assert baseline.returncode == 0, baseline.stderr  # the A01 rejection below is the two values, nothing else
+        unregistered = other_scenario_verify()
+        unregistered['scenario_id'] = 'Z99'
+        unknown = render(directory, 'z99-verify-unregistered', unregistered)
+        assert unknown.returncode != 0, unknown.stdout + unknown.stderr
+        assert not jobs_of(unknown.stdout), unknown.stdout
+        assert 'unknown scenario_id in scenario-registry.json: Z99' in unknown.stderr, unknown.stderr
+        for bad_id, expected_error in (('B01', 'single-action scenario B01 rejects mode verify'),
+                                       ('B08', 'probe-v2 scenario B08 rejects mode verify')):
+            wrong_mode = other_scenario_verify()
+            wrong_mode['scenario_id'] = bad_id
+            bad_render = render(directory, f'{bad_id.lower()}-verify-rejected', wrong_mode)
+            assert bad_render.returncode != 0, bad_render.stdout + bad_render.stderr
+            assert not jobs_of(bad_render.stdout), bad_render.stdout
+            assert expected_error in bad_render.stderr, bad_render.stderr
+        scratch_chart = directory / 'scratch-chart'
+        shutil.copytree(CHART, scratch_chart)
+        scratch_registry = json.loads((scratch_chart / 'scenario-registry.json').read_text())
+        scratch_registry['scenarios']['C99'] = json.loads(json.dumps(scratch_registry['scenarios']['C09']))
+        (scratch_chart / 'scenario-registry.json').write_text(json.dumps(scratch_registry, indent=2) + '\n')
+        c99_values = case('C99', 'C0', 'consumer-subject')
+        c99_file = directory / 'c99.yaml'
+        with_case(c99_values, c99_file)
+        c99_render = run(['helm', 'template', 'synthetic', str(scratch_chart), '--namespace', 'parchwell', '-f', str(c99_file)])
+        assert c99_render.returncode == 0, c99_render.stdout + c99_render.stderr
+        c99_jobs = jobs_of(c99_render.stdout)
+        assert len(c99_jobs) == 1
+        c99_env = {e['name']: e.get('value') for e in c99_jobs[0]['spec']['template']['spec']['containers'][0]['env']}
+        assert c99_env['ConsumerProcessing__ScenarioId'] == 'C99'
         bad_cases = negatives() + storage_check_negatives()
         for index, values in enumerate(bad_cases):
             rendered = render(directory, f'negative-{index}', values)

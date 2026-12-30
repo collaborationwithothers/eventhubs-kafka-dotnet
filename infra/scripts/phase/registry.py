@@ -135,7 +135,7 @@ def _validate_workflow(scenario_id, workflow, phases):
     _require_exact_keys(workflow, _WORKFLOW_KEYS, label)
 
     probe_phase = workflow["probe_phase"]
-    if probe_phase not in _PROBE_PHASES or probe_phase not in phases:
+    if not isinstance(probe_phase, str) or probe_phase not in _PROBE_PHASES or probe_phase not in phases:
         raise RegistryError(f"{label}.probe_phase must be 'probe' or 'C0' and exist in phases")
 
     run_full_c0 = workflow["run_full_c0"]
@@ -145,11 +145,11 @@ def _validate_workflow(scenario_id, workflow, phases):
         raise RegistryError(f"{label}.run_full_c0 requires 'C0' in phases")
 
     full_c3_phase = workflow["full_c3_phase"]
-    if full_c3_phase not in _FULL_C3_PHASES:
+    if not isinstance(full_c3_phase, str) or full_c3_phase not in _FULL_C3_PHASES:
         raise RegistryError(f"{label}.full_c3_phase must be 'C1' or 'C3'")
 
     final_mode = workflow["final_workload_mode"]
-    if final_mode not in _FINAL_WORKLOAD_MODES:
+    if not isinstance(final_mode, str) or final_mode not in _FINAL_WORKLOAD_MODES:
         raise RegistryError(f"{label}.final_workload_mode invalid: {final_mode!r}")
     if final_mode != "stop-only" and full_c3_phase not in phases:
         raise RegistryError(f"{label}.full_c3_phase {full_c3_phase!r} must exist in phases when final_workload_mode != 'stop-only'")
@@ -192,9 +192,9 @@ def _validate_scenarios(root, scenarios, batches):
         rehearsal = entry["rehearsal"]
         workflow = entry["workflow"]
 
-        if dispatch_mode not in _DISPATCH_MODES:
+        if not isinstance(dispatch_mode, str) or dispatch_mode not in _DISPATCH_MODES:
             raise RegistryError(f"{label}.dispatch_mode invalid: {dispatch_mode!r}")
-        if chart_kind not in _CHART_KINDS:
+        if not isinstance(chart_kind, str) or chart_kind not in _CHART_KINDS:
             raise RegistryError(f"{label}.chart_kind invalid: {chart_kind!r}")
         if not _is_bool(consumer) or not _is_bool(rehearsal):
             raise RegistryError(f"{label}.consumer and rehearsal must be booleans")
@@ -211,7 +211,8 @@ def _validate_scenarios(root, scenarios, batches):
             if not phases:
                 raise RegistryError(f"{label}.phases must be non-empty for standard scenarios")
             for phase_name, config_id in phases.items():
-                if phase_name not in _PHASE_NAMES or config_id not in _CONFIG_NAMES:
+                if (not isinstance(phase_name, str) or phase_name not in _PHASE_NAMES
+                        or not isinstance(config_id, str) or config_id not in _CONFIG_NAMES):
                     raise RegistryError(f"{label}.phases mapping invalid: {phase_name!r} -> {config_id!r}")
             _validate_workflow(scenario_id, workflow, phases)
         else:
@@ -265,7 +266,7 @@ def _validate_batches(batches, scenarios):
             raise RegistryError(f"{label}.artifact_prefix must match ^[a-z0-9-]+$")
 
         selection_mode = entry["selection_mode"]
-        if selection_mode not in _SELECTION_MODES:
+        if not isinstance(selection_mode, str) or selection_mode not in _SELECTION_MODES:
             raise RegistryError(f"{label}.selection_mode invalid: {selection_mode!r}")
 
         allowed_selections = entry["allowed_selections"]
@@ -317,7 +318,7 @@ def _validate_smokes(root, smokes, scenarios):
 
         phase = entry["phase"]
         configuration = entry["configuration"]
-        if phase not in scenario_entry["phases"] or configuration != scenario_entry["phases"][phase]:
+        if not isinstance(phase, str) or phase not in scenario_entry["phases"] or configuration != scenario_entry["phases"][phase]:
             raise RegistryError(f"{label} phase/configuration {phase!r}/{configuration!r} does not match scenarios.{scenario_id}.phases")
 
         purpose = entry["purpose"]
@@ -372,8 +373,8 @@ def validate_registry(repo_root=None):
     scenarios = document["scenarios"]
     batches = document["batches"]
     smokes = document["smokes"]
-    _validate_batches(batches, scenarios)
     _validate_scenarios(root, scenarios, batches)
+    _validate_batches(batches, scenarios)
     _validate_smokes(root, smokes, scenarios)
     return document
 
