@@ -255,7 +255,7 @@ The latest full LoadGen acceptance after the evidence-drain handshake fix passed
 
 ## Schema-two capture
 
-`--single-action-v2` runs the isolated actor/helper slice; `--validate-single-action-v2-configuration` validates its closed environment without Kafka, Blob, token-file or input-file access. It uses the [V2 wire and admission contract](single-action-contract.md#schema-two-live-probes), validated `ProbeV2__` options, TimeProvider, existing configuration/authentication factories and actual Confluent interfaces. It registers before construction and emits the final capture only after client and host cleanup. It has no Blob publication dependency.
+`--single-action-v2` runs the isolated actor/helper slice; `--validate-single-action-v2-configuration` validates its closed environment without Kafka, Blob, token-file or input-file access. It uses the [V2 wire and admission contract](single-action-contract.md#schema-two-live-probes), validated `ProbeV2__` options, TimeProvider, existing configuration/authentication factories and actual Confluent interfaces. It registers before construction and emits the final capture only after client and host cleanup. It has no Blob publication dependency. An A05 or A06 action also writes one [connection record](single-action-contract.md#connection-record-and-namespace-state) between the two.
 
 NamespaceName is the Event Hubs namespace; the Kubernetes namespace remains parchwell. The chart supplies exact finite limits from [the runtime table](probe-v2-runtime-limits.json), with the [per-item error limit](single-action-contract.md#schema-two-live-probes), and the [smoke contract](probe-v2-smoke-contract.md) restricts live dispatch. Telemetry participation follows ADR-020. Existing schema-one paths remain unchanged.
 

@@ -1286,11 +1286,113 @@ class ProbeV2Tests(unittest.TestCase):
                 with self.subTest(transferred=item, count=count):
                     record = self.record(item=item)
                     log, raw_registration, _ = self.evidence(record)
-                    log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n' + v2.CAPTURE_MARKER
+                    # An A05 action transfer also needs its connection line.
+                    connected = b'' if item != 'A05' else v2.CONNECTION_MARKER + json.dumps({
+                        **json.loads(raw_registration), 'schema_version': 1, 'mode': 'probe_v2_connection', 'port': 9092,
+                        'resolution': 'failed', 'address_count': 0, 'attempts': []}).encode() + b'\n'
+                    log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n' + connected + v2.CAPTURE_MARKER
                                     + json.dumps(document(count, item)).encode() + b'\n')
                     for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
                         manifest.unlink()
                     self.assertIs(accepted, self.subject.transfer(record))
+
+    def test_connection_record_is_required_ordered_and_closed(self):
+        def connection(identity):
+            return {**identity, 'schema_version': 1, 'mode': 'probe_v2_connection', 'port': 9093, 'resolution': 'resolved',
+                    'address_count': 1, 'attempts': [{'ordinal': 1, 'address_family': 'ipv4', 'address_class': 'private',
+                                                      'outcome': 'connected', 'elapsed_ms': 3}]}
+
+        def transfer(item, lines_for):
+            record = self.record(item=item)
+            log, reg, cap = self.evidence(record)
+            identity = registration(item, record['configuration'], record['stage'], record['role'])
+            registered, captured = v2.REGISTRATION_MARKER + reg + b'\n', v2.CAPTURE_MARKER + cap + b'\n'
+            log.write_bytes(b''.join(lines_for(registered, captured, identity)))
+            for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
+                manifest.unlink()
+            directory = self.artifacts / record['job']
+            for name in ('connection.json', 'v2-transfer-gap.json'):
+                (directory / name).unlink(missing_ok=True)
+            with patch.object(self.p, 'run', return_value=0):
+                return self.subject.transfer(record), directory
+
+        def line(value):
+            return v2.CONNECTION_MARKER + json.dumps(value).encode() + b'\n'
+
+        def changed(**values):
+            return lambda r, c, i: (r, line({**connection(i), **values}), c)
+
+        def attempt(**values):
+            return {'ordinal': 1, 'address_family': 'ipv4', 'address_class': 'private', 'outcome': 'connected',
+                    'elapsed_ms': 3, **values}
+
+        five = [attempt(ordinal=n) for n in range(1, 6)]
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'A06')):
+            for item in ('A05', 'A06'):
+                ok, directory = transfer(item, changed())
+                self.assertTrue(ok)
+                self.assertEqual(connection(registration(item, 'C0', 'action', 'loadgen')),
+                                 json.loads((directory / 'connection.json').read_text()))
+            for name, lines_for in (
+                    ('failed resolution', changed(resolution='failed', address_count=0, attempts=[])),
+                    ('five addresses, four attempts', changed(address_count=5, attempts=five[:4])),
+                    *((f'{key} {value}', changed(attempts=[attempt(**{key: value})])) for key, values in (
+                        ('address_family', ('ipv4', 'ipv6')), ('address_class', ('private', 'public', 'other')),
+                        ('outcome', ('connected', 'refused', 'timed_out', 'unreachable', 'failed'))) for value in values)):
+                with self.subTest(accepted=name):
+                    self.assertTrue(transfer('A05', lines_for)[0])
+            for name, lines_for in (
+                    ('none', lambda r, c, i: (r, c)),
+                    ('two', lambda r, c, i: (r, line(connection(i)), line(connection(i)), c)),
+                    ('after the capture', lambda r, c, i: (r, c, line(connection(i)))),
+                    ('before the registration', lambda r, c, i: (line(connection(i)), r, c)),
+                    ('unknown key', changed(host='synthetic')),
+                    ('wrong pod', changed(pod_uid='other-pod')),
+                    ('five attempts', changed(address_count=5, attempts=five)),
+                    ('missing attempt', changed(address_count=2)),
+                    ('failed with addresses', changed(resolution='failed')),
+                    ('failed with a count only', changed(resolution='failed', attempts=[])),
+                    ('failed with an attempt only', changed(resolution='failed', address_count=0)),
+                    ('boolean address count', changed(address_count=True)),
+                    ('boolean port', changed(port=True)),
+                    ('port above the range', changed(port=65536)),
+                    ('unknown outcome', changed(attempts=[attempt(outcome='reset')])),
+                    ('address in an attempt', changed(attempts=[attempt(address='10.0.0.4')])),
+                    ('not JSON', lambda r, c, i: (r, v2.CONNECTION_MARKER + b'{\n', c)),
+                    ('over the byte limit', lambda r, c, i: (r, line(connection(i))[:-1] + b' ' * 65536 + b'\n', c)),
+                    ('wrong schema version', changed(schema_version=2)),
+                    ('boolean schema version', changed(schema_version=True)),
+                    ('wrong mode', changed(mode='single-action-v2')),
+                    ('not synthetic', changed(synthetic=False)),
+                    ('port zero', changed(port=0)),
+                    ('text address count', changed(address_count='1')),
+                    ('negative address count', changed(resolution='failed', address_count=-1, attempts=[])),
+                    ('unknown resolution', changed(resolution='cached')),
+                    ('wrong ordinal', changed(attempts=[attempt(ordinal=2)])),
+                    ('boolean ordinal', changed(attempts=[attempt(ordinal=True)])),
+                    ('unknown family', changed(attempts=[attempt(address_family='unix')])),
+                    ('unknown class', changed(attempts=[attempt(address_class='10.0.0.4')])),
+                    ('negative time', changed(attempts=[attempt(elapsed_ms=-1)])),
+                    ('boolean time', changed(attempts=[attempt(elapsed_ms=True)]))):
+                with self.subTest(rejected=name):
+                    ok, directory = transfer('A05', lines_for)
+                    self.assertFalse(ok)
+                    self.assertEqual('v2_connection_record',
+                                     json.loads((directory / 'v2-transfer-gap.json').read_text())['reason'])
+                    self.assertFalse((directory / 'connection.json').exists())
+                    self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+        ok, directory = transfer('B08', lambda r, c, i: (r, c))
+        self.assertTrue(ok)
+        self.assertFalse((directory / 'connection.json').exists())
+        # Only the action stage of A05 and A06 needs the line.
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'D01')):
+            for item, stage, role in (('A05', 'read', 'probe'), ('D01', 'action', 'loadgen')):
+                with self.subTest(without_line=(item, stage)):
+                    record = self.record(stage=stage, item=item, role=role)
+                    self.evidence(record)
+                    with patch.object(self.p, 'run', return_value=0):
+                        self.assertTrue(self.subject.transfer(record))
+                    self.assertFalse((self.artifacts / record['job'] / 'connection.json').exists())
 
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
