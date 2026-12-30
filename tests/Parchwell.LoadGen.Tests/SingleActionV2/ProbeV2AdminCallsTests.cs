@@ -392,8 +392,9 @@ public sealed class ProbeV2AdminCallsTests
         Assert.DoesNotContain(ProbeV2AdminCalls.Marker, stopped.Output, StringComparison.Ordinal);
         var other = await RunAsync("C0", (_, _) => throw new InvalidOperationException("synthetic"), item: "B08");
         Assert.DoesNotContain(ProbeV2AdminCalls.Marker, other.Output, StringComparison.Ordinal);
-        // A send that gets no delivery still says that its window passed.
-        Assert.All(other.Worker.Repeats, repeat => Assert.Equal(["action_window_elapsed"], repeat.Diagnostics));
+        // A send that never starts, here for want of metadata, keeps the diagnostic it had before D01.
+        var unready = await RunAsync("C0", (_, _) => null, item: "B08", partitions: 31);
+        Assert.All(unready.Worker.Repeats, repeat => Assert.Equal(["metadata_partition_input", "action_window_elapsed"], repeat.Diagnostics));
     }
 
     [Fact]
@@ -465,7 +466,7 @@ public sealed class ProbeV2AdminCallsTests
 
     private static async Task<(ProbeV2Worker Worker, string Output, string Logs, IReadOnlyDictionary<string, string>? OfferSettings)> RunAsync(
         string configuration, Func<string, object?[], object?> answer, string item = "D01", CancellationTokenSource? stopping = null,
-        AutoClock? clock = null, Action? construct = null, Func<Action<LogMessage>, IDisposable>? offer = null, bool disposeFailure = false)
+        AutoClock? clock = null, Action? construct = null, Func<Action<LogMessage>, IDisposable>? offer = null, bool disposeFailure = false, int partitions = 32)
     {
         string root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Parchwell.slnx"))) root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException("repository_root");
@@ -493,7 +494,7 @@ public sealed class ProbeV2AdminCallsTests
                 return producer;
             },
             (_, _, _) => throw new InvalidOperationException("synthetic"),
-            (_, _, _) => [.. Enumerable.Range(0, 32)],
+            (_, _, _) => [.. Enumerable.Range(0, partitions)],
             admin: _ => Admin(answer).Client,
             offerClient: (settings, log, _) =>
             {
