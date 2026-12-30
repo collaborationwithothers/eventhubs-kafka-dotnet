@@ -13,7 +13,7 @@ internal static class ProbeV2DefinitionReader
 
     private static readonly string[] RowFields =
         ["action", "role", "service_account", "topic", "partition_mode", "partition", "value_kind", "window_ms", "key_rule", "read_rule"];
-    // A05 and A06 put their fault in the client's address, so only their rows carry the two network fields.
+    // A05 and A06 vary the port or the network path between configurations, so only their rows carry these two fields.
     private static readonly string[] NetworkRowFields = [.. RowFields, "bootstrap_port", "network_path"];
     private static readonly KafkaClientRole[] Roles = [KafkaClientRole.LoadGenProducer, KafkaClientRole.VerifierConsumer];
 
