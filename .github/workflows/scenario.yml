@@ -3,35 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: Scenario definition to run
-        type: choice
+        description: Scenario or batch identifier from charts/parchwell/scenario-registry.json
+        type: string
         required: true
         default: A01
-        options:
-          - A01
-          - B04
-          - B10
-          - C03
-          - C10
-          - C01
-          - C18
-          - C06
-          - C04
-          - C02
-          - C07
-          - C14
-          - K02
-          - K03
-          - K03-producer
-          - K04
-          - K03-heap-limit
-          - C09
-          - H02
-          - probe-batch
-          - probe-batch-2
-          - probe-batch-3
-          - idle-observation
-          - ledger-batch
       run_kind:
         description: Probe batch run kind
         type: choice
@@ -41,7 +16,7 @@ on:
           - smoke
           - batch
       items:
-        description: "Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; idle-observation: all or ordered A02,A03,A04)"
+        description: Batch items selector (see charts/parchwell/scenario-registry.json)
         type: string
         required: false
         default: all
@@ -70,7 +45,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: (inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    needs: [resolve]
+    if: needs.resolve.outputs.run_probe == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
@@ -91,10 +67,10 @@ jobs:
       PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
-      PARCHWELL_SCENARIO: ${{ inputs.scenario || 'A01' }}
-      PARCHWELL_PHASE: ${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09' || inputs.scenario == 'H02') && 'C0' || 'probe' }}
-      TF_VAR_k03_producer_topic_enabled: ${{ (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && 'true' || 'false' }}
-      TF_VAR_eventhubs_legacy_log_format_enabled: ${{ inputs.scenario == 'H02' && 'true' || 'false' }}
+      PARCHWELL_SCENARIO: ${{ needs.resolve.outputs.scenario }}
+      PARCHWELL_PHASE: ${{ needs.resolve.outputs.probe_phase }}
+      TF_VAR_k03_producer_topic_enabled: ${{ needs.resolve.outputs.tf_var_k03_producer_topic_enabled }}
+      TF_VAR_eventhubs_legacy_log_format_enabled: ${{ needs.resolve.outputs.legacy_log_format }}
     steps:
       - name: Require the main branch before login
         id: guard
@@ -242,7 +218,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.probe_artifact_prefix }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}/candidate.json
           retention-days: 90
           if-no-files-found: error
@@ -252,7 +228,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.probe_artifact_prefix }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -269,7 +245,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.probe_artifact_prefix }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_PATH }}
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_DIRECTORY }}/archive-receipt.json
@@ -282,7 +258,7 @@ jobs:
         run: bash infra/scripts/phase/phase.sh delete-workload
       - name: Turn off CoreDNS query logging
         id: disable_dns_logging
-        if: always() && inputs.scenario == 'K04' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'
+        if: always() && needs.resolve.outputs.cleanup_disable_dns_logging == 'true' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'
         timeout-minutes: 10
         shell: bash
         run: bash infra/scripts/phase/phase.sh disable-dns-logging
@@ -315,8 +291,8 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   full-C0:
-    needs: [probe]
-    if: (inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    needs: [resolve, probe]
+    if: needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
@@ -332,7 +308,7 @@ jobs:
       PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
-      PARCHWELL_SCENARIO: ${{ inputs.scenario || 'A01' }}
+      PARCHWELL_SCENARIO: ${{ needs.resolve.outputs.scenario }}
       PARCHWELL_PHASE: C0
     steps:
       - name: Require the main branch before login
@@ -474,7 +450,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: a01-C0-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c0_artifact_prefix }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}/candidate.json
           retention-days: 90
           if-no-files-found: error
@@ -484,7 +460,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: a01-C0-pods-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c0_artifact_prefix }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -501,7 +477,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: a01-C0-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c0_artifact_prefix }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_PATH }}
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_DIRECTORY }}/archive-receipt.json
@@ -541,8 +517,8 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   full-C3:
-    needs: [probe, full-C0]
-    if: (always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    needs: [resolve, probe, full-C0]
+    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
@@ -558,9 +534,9 @@ jobs:
       PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
-      PARCHWELL_SCENARIO: ${{ inputs.scenario || 'A01' }}
-      PARCHWELL_PHASE: ${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09') && 'C1' || 'C3' }}
-      TF_VAR_k03_producer_topic_enabled: ${{ (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && 'true' || 'false' }}
+      PARCHWELL_SCENARIO: ${{ needs.resolve.outputs.scenario }}
+      PARCHWELL_PHASE: ${{ needs.resolve.outputs.full_c3_phase }}
+      TF_VAR_k03_producer_topic_enabled: ${{ needs.resolve.outputs.tf_var_k03_producer_topic_enabled }}
     steps:
       - name: Require the main branch before login
         id: guard
@@ -591,13 +567,7 @@ jobs:
           LOADGEN_DIGEST: ${{ needs.probe.outputs.loadgen_digest }}
           VERIFIER_DIGEST: ${{ needs.probe.outputs.verifier_digest }}
           ENRICHMENT_DIGEST: ${{ needs.probe.outputs.enrichment_digest }}
-        run: |
-          case "$PARCHWELL_SCENARIO" in
-            A01) bash infra/scripts/phase/phase.sh allow-c3 ;;
-            B04|B10|C03|C10|C01|C18|C06|C04|C02|C07|C14|K02|K03|K03-producer|K04|K03-heap-limit|C09) bash infra/scripts/phase/phase.sh allow-images ;;
-            H02) printf 'workload=false\n' >> "$GITHUB_OUTPUT" ;;
-            *) exit 2 ;;
-          esac
+        run: bash infra/scripts/phase/phase.sh allow-final
       - name: Prepare the dispatch-end stop
         id: stop_prepare
         shell: bash
@@ -631,7 +601,7 @@ jobs:
           terraform_wrapper: false
       - name: Install and verify pinned lifecycle tools
         id: tools
-        if: steps.allowed.outputs.workload == 'true' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit'
+        if: steps.allowed.outputs.workload == 'true' || needs.resolve.outputs.cleanup_leftover_credentials == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -738,7 +708,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C07' && 'c07-C1' || inputs.scenario == 'C14' && 'c14-C1' || inputs.scenario == 'K02' && 'k02-C1' || inputs.scenario == 'K03' && 'k03-C1' || inputs.scenario == 'K03-producer' && 'k03-producer-C1' || inputs.scenario == 'K04' && 'k04-C1' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C1' || inputs.scenario == 'C18' && 'c18-C1' || inputs.scenario == 'C09' && 'c09-C1' || 'a01-C3' }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c3_artifact_prefix }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}/candidate.json
           retention-days: 90
           if-no-files-found: error
@@ -748,7 +718,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C07' && 'c07-C1' || inputs.scenario == 'C14' && 'c14-C1' || inputs.scenario == 'K02' && 'k02-C1' || inputs.scenario == 'K03' && 'k03-C1' || inputs.scenario == 'K03-producer' && 'k03-producer-C1' || inputs.scenario == 'K04' && 'k04-C1' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C1' || inputs.scenario == 'C18' && 'c18-C1' || inputs.scenario == 'C09' && 'c09-C1' || 'a01-C3' }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c3_artifact_prefix }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -765,7 +735,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C07' && 'c07-C1' || inputs.scenario == 'C14' && 'c14-C1' || inputs.scenario == 'K02' && 'k02-C1' || inputs.scenario == 'K03' && 'k03-C1' || inputs.scenario == 'K03-producer' && 'k03-producer-C1' || inputs.scenario == 'K04' && 'k04-C1' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C1' || inputs.scenario == 'C18' && 'c18-C1' || inputs.scenario == 'C09' && 'c09-C1' || 'a01-C3' }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.full_c3_artifact_prefix }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_PATH }}
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_DIRECTORY }}/archive-receipt.json
@@ -783,21 +753,21 @@ jobs:
         run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral
       - name: Get cluster credentials for leftover network policies
         id: leftover_credentials
-        if: always() && (inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit') && steps.credentials.outcome != 'success' && steps.azure_session.outcome == 'success' && steps.tools.outcome == 'success'
+        if: always() && needs.resolve.outputs.cleanup_leftover_credentials == 'true' && steps.credentials.outcome != 'success' && steps.azure_session.outcome == 'success' && steps.tools.outcome == 'success'
         timeout-minutes: 10
         shell: bash
         run: bash infra/scripts/lifecycle/lifecycle.sh credentials
       - name: Delete leftover network policies
         id: leftover_policies
-        if: always() && (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && steps.leftover_credentials.outcome == 'success'
+        if: always() && needs.resolve.outputs.cleanup_leftover_policies == 'true' && steps.leftover_credentials.outcome == 'success'
         timeout-minutes: 10
         shell: bash
         env:
-          PARCHWELL_RUN_ID: ${{ inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit' || 'k03-producer' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          PARCHWELL_RUN_ID: ${{ needs.resolve.outputs.leftover_policy_run_prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: bash infra/scripts/phase/phase.sh cleanup-k03-producer-smoke
       - name: Turn off CoreDNS query logging
         id: disable_dns_logging
-        if: always() && inputs.scenario == 'K04' && steps.azure_session.outcome == 'success' && (steps.credentials.outcome == 'success' || steps.leftover_credentials.outcome == 'success')
+        if: always() && needs.resolve.outputs.cleanup_disable_dns_logging == 'true' && steps.azure_session.outcome == 'success' && (steps.credentials.outcome == 'success' || steps.leftover_credentials.outcome == 'success')
         timeout-minutes: 10
         shell: bash
         run: bash infra/scripts/phase/phase.sh disable-dns-logging
@@ -832,7 +802,8 @@ jobs:
           WORKLOAD_STEPS: tools prepare images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   batch:
-    if: (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    needs: [resolve]
+    if: needs.resolve.outputs.run_batch == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
@@ -848,7 +819,7 @@ jobs:
       PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
-      PARCHWELL_SCENARIO: ${{ inputs.scenario }}
+      PARCHWELL_SCENARIO: ${{ needs.resolve.outputs.scenario }}
       PARCHWELL_PHASE: single-action
       PARCHWELL_RUN_KIND: ${{ inputs.run_kind }}
       PARCHWELL_BATCH_ITEMS: ${{ inputs.items }}
@@ -898,7 +869,7 @@ jobs:
           S_EPHEMERAL_BACKEND: ${{ secrets.PARCHWELL_EPHEMERAL_BACKEND }}
           S_EPHEMERAL_TFVARS: ${{ secrets.PARCHWELL_EPHEMERAL_TFVARS }}
           S_PERSISTENT_OUTPUTS: ${{ secrets.PARCHWELL_PERSISTENT_OUTPUTS }}
-          S_PROBE_V2_EFFECTIVE_SCOPE: ${{ inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && secrets.PARCHWELL_PROBE_V2_EFFECTIVE_SCOPE || '' }}
+          S_PROBE_V2_EFFECTIVE_SCOPE: ${{ needs.resolve.outputs.use_probe_v2_effective_scope == 'true' && secrets.PARCHWELL_PROBE_V2_EFFECTIVE_SCOPE || '' }}
         run: bash infra/scripts/phase/phase.sh prepare-batch
       - name: Existing environment OIDC login
         id: login
@@ -988,7 +959,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.batch_artifact_prefix }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -998,7 +969,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.batch_artifact_prefix }}-pods-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}
           retention-days: 90
           if-no-files-found: error
@@ -1015,7 +986,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         timeout-minutes: 5
         with:
-          name: ${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.resolve.outputs.batch_artifact_prefix }}-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_PATH }}
             ${{ env.PARCHWELL_ARCHIVE_MANIFEST_DIRECTORY }}/archive-receipt.json
@@ -1055,8 +1026,8 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace seed batch upload_candidates upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   batch-stop:
-    needs: [batch]
-    if: (always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('["all","B08","E01","F06","B08,E01","B08,F06","E01,F06","B08,E01,F06"]'), inputs.items)))) || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('["A05","A06","A05,A06","D01","D03","D01,D03"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('["all","A02","A03","A04","A02,A03","A02,A04","A03,A04","A02,A03,A04"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))) && (!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata)) && (!inputs.test_native_authentication || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata && !inputs.test_handler_refresh_path))
+    needs: [resolve, batch]
+    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-sweeper
     timeout-minutes: 360
@@ -1072,7 +1043,7 @@ jobs:
       PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
       PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
       PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
-      PARCHWELL_SCENARIO: ${{ inputs.scenario }}
+      PARCHWELL_SCENARIO: ${{ needs.resolve.outputs.scenario }}
       PARCHWELL_PHASE: single-action
       PARCHWELL_RUN_KIND: ${{ inputs.run_kind }}
       PARCHWELL_BATCH_ITEMS: ${{ inputs.items }}
@@ -1135,3 +1106,53 @@ jobs:
           REQUIRED_STEPS: guard checkout stop_prepare azure_session stop
           WORKLOAD_STEPS: ''
         run: bash infra/scripts/phase/phase.sh report
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      scenario: ${{ steps.dispatch.outputs.scenario }}
+      is_batch: ${{ steps.dispatch.outputs.is_batch }}
+      run_probe: ${{ steps.dispatch.outputs.run_probe }}
+      run_full_c0: ${{ steps.dispatch.outputs.run_full_c0 }}
+      run_full_c3: ${{ steps.dispatch.outputs.run_full_c3 }}
+      run_batch: ${{ steps.dispatch.outputs.run_batch }}
+      run_batch_stop: ${{ steps.dispatch.outputs.run_batch_stop }}
+      probe_phase: ${{ steps.dispatch.outputs.probe_phase }}
+      full_c3_phase: ${{ steps.dispatch.outputs.full_c3_phase }}
+      probe_artifact_prefix: ${{ steps.dispatch.outputs.probe_artifact_prefix }}
+      full_c0_artifact_prefix: ${{ steps.dispatch.outputs.full_c0_artifact_prefix }}
+      full_c3_artifact_prefix: ${{ steps.dispatch.outputs.full_c3_artifact_prefix }}
+      batch_artifact_prefix: ${{ steps.dispatch.outputs.batch_artifact_prefix }}
+      tf_var_k03_producer_topic_enabled: ${{ steps.dispatch.outputs.tf_var_k03_producer_topic_enabled }}
+      legacy_log_format: ${{ steps.dispatch.outputs.legacy_log_format }}
+      cleanup_leftover_credentials: ${{ steps.dispatch.outputs.cleanup_leftover_credentials }}
+      cleanup_leftover_policies: ${{ steps.dispatch.outputs.cleanup_leftover_policies }}
+      cleanup_disable_dns_logging: ${{ steps.dispatch.outputs.cleanup_disable_dns_logging }}
+      leftover_policy_run_prefix: ${{ steps.dispatch.outputs.leftover_policy_run_prefix }}
+      use_probe_v2_effective_scope: ${{ steps.dispatch.outputs.use_probe_v2_effective_scope }}
+    env:
+      PARCHWELL_SCENARIO: ${{ inputs.scenario }}
+      PARCHWELL_RUN_KIND: ${{ inputs.run_kind }}
+      PARCHWELL_BATCH_ITEMS: ${{ inputs.items }}
+      PARCHWELL_CAPTURE_AUTHENTICATION_METADATA: ${{ inputs.capture_authentication_metadata && 'true' || 'false' }}
+      PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}
+      PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}
+    steps:
+      - name: Require the main branch
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve scenario dispatch from registry
+        id: dispatch
+        shell: bash
+        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"

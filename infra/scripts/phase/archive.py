@@ -309,7 +309,15 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03', 'K04', 'C09', 'H02')
+def _load_registry():
+    spec = importlib.util.spec_from_file_location('parchwell_registry_archive', Path(__file__).with_name('registry.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRY = _load_registry()
+CONSUMER_SCENARIOS = _REGISTRY.consumer_scenarios()
 # C18 and C06 stop their subject by deleting its pod. C06 then replaces it by a successor Job with the same name (plan c06-run 3B.6): the successor
 # has its own `consumer-successor` record, whose Job is the subject Job, and its evidence is collected into "<subject job>.successor".
 STOP_SCENARIOS = ('C02', 'C06', 'C07', 'C09', 'C18')
@@ -328,7 +336,7 @@ ZOMBIE_SCENARIOS = ('C14',)
 INSTANCE_SCENARIOS = ('C04',)
 INSTANCE_MODES = ('consumer-instance-2', 'consumer-instance-3')
 # The two scenarios whose repeat is one producer-subject pod; their units and objects are the same.
-PRODUCER_SCENARIOS = ('K03-producer', 'K03-heap-limit')
+PRODUCER_SCENARIOS = _REGISTRY.producer_scenarios()
 # The four objects one producer-subject pod publishes to the ledger container.
 PRODUCER_SUBJECT_OBJECTS = (('registration.json', 'producer_registration'), ('journal.jsonl', 'producer_journal'),
                             ('manifest.json', 'producer_manifest'), ('completion.json', 'producer_completion'))
@@ -962,7 +970,7 @@ def publication_inventory(data, prefix, identity):
 # Batch 3 items and their configurations. Issues 1103 and 1104 add the configurations, here and in
 # archive_nonledger.py, which checks the same phase independently.
 BATCH_3 = {'A05': (), 'A06': (), 'D01': (), 'D03': ()}
-BATCH_3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
+BATCH_3_SELECTIONS = _REGISTRY.batch_3_selections()
 
 
 def batch_3_matrix(phase):

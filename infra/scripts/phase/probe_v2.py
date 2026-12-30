@@ -3,6 +3,7 @@
 import hashlib
 import base64
 import binascii
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -19,7 +20,15 @@ BATCHES = {
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},
     "probe-batch-3": {"A05": {}, "A06": {}, "D01": {}, "D03": {}},
 }
-BATCH_3_SELECTIONS = ("A05", "A06", "A05,A06", "D01", "D03", "D01,D03")
+def _load_registry():
+    spec = importlib.util.spec_from_file_location("parchwell_registry_probe_v2", Path(__file__).with_name("registry.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRY = _load_registry()
+BATCH_3_SELECTIONS = _REGISTRY.batch_3_selections()
 ITEMS = tuple(BATCHES["probe-batch-2"])
 AUTHENTICATION_CONTROLS = (("F06", "C6"), ("F06", "C9"))
 NATIVE_STAGES = (("nativejwt", "jwt-bearer"), ("nativeimds", "azure-imds-workload"), ("nativeimdsnode", "azure-imds-default"))

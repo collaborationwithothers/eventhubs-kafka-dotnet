@@ -529,7 +529,8 @@ def k02_case(mode, limit=None, scenario='K02'):
 def k02_checks(directory):
     """k02-cpu-smoke R1-11, R1-12 and R1-15: K02 renders in every mode the smoke uses, and the subject CPU limit shapes only the subject's resources."""
     schema = json.loads((CHART / 'values.schema.json').read_text())
-    assert 'K02' in schema['properties']['scenario_id']['enum']
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
+    assert 'K02' in registry['scenarios']
     runtime_schema = schema['properties']['runtime']['properties']['consumer_cpu_limit_millicores']
     assert runtime_schema == {'type': 'integer', 'minimum': 100, 'maximum': 1500}
     for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
@@ -579,7 +580,8 @@ def k03_case(mode, limit=None, scenario='K03'):
 def k03_checks(directory):
     """k03-memory-smoke M8: K03 renders in every mode the smoke uses, and the subject memory limit shapes only the subject's memory resources."""
     schema = json.loads((CHART / 'values.schema.json').read_text())
-    assert 'K03' in schema['properties']['scenario_id']['enum']
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
+    assert 'K03' in registry['scenarios']
     runtime_schema = schema['properties']['runtime']['properties']['consumer_memory_limit_mib']
     assert runtime_schema == {'type': 'integer', 'minimum': 128, 'maximum': 4096}
     for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
@@ -760,9 +762,10 @@ def h02_checks(directory):
 
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03'} <= set(registry['scenarios'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())

@@ -44,7 +44,15 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit", "C09", "H02")
+def _load_registry():
+    spec = importlib.util.spec_from_file_location("parchwell_registry_rehearsal", Path(__file__).with_name("registry.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRY = _load_registry()
+SUPPORTED = _REGISTRY.rehearsal_gated()
 DNS_SCENARIO = "K04"
 # The synthetic namespace of write_inputs, and the two hosts the emulated CoreDNS log names.
 NAMESPACE_NAME = "rehearsal"
@@ -64,7 +72,7 @@ HEAP_SCENARIO = "K03-heap-limit"
 COMMIT_SCENARIO = "C09"  # its configurations have further conditions for `counted` (plan c09-run 3D.1)
 COMMIT_PARTITIONS = {0, 16}  # scenarios/profiles/c09-consumer.yaml target_partitions, one for each member
 # The scenarios whose subject Job is the two-container producer subject, with a paused broker for the NetworkPolicy.
-PRODUCER_SCENARIOS = (PRODUCER_SCENARIO, HEAP_SCENARIO)
+PRODUCER_SCENARIOS = _REGISTRY.producer_scenarios()
 HEAP_VARIABLE = "DOTNET_GCHeapHardLimitPercent"
 PRODUCER_MEMORY_STAT = "anon 0\nfile 0\n"
 PRODUCER_PID_VARIABLE = "PARCHWELL_REHEARSAL_PRODUCER_PID_FILE"

@@ -3,8 +3,11 @@
 scenario.yml is the one workflow that an approved plan names for it: job probe sets the variable, true for scenario H02 only.
 """
 from pathlib import Path
+import importlib.util
+import os
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -12,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / '.github/workflows'
 VARIABLE = 'eventhubs_legacy_log_format'  # part of TF_VAR_eventhubs_legacy_log_format_enabled and of a `-var` argument
 ENVIRONMENT = 'TF_VAR_eventhubs_legacy_log_format_enabled'
-VALUE = "${{ inputs.scenario == 'H02' && 'true' || 'false' }}"
+VALUE = '${{ needs.resolve.outputs.legacy_log_format }}'
 ALLOWED = ['scenario.yml']
 
 
@@ -68,6 +71,19 @@ class LogFormatVariableTests(unittest.TestCase):
         self.assertEqual(1, len(rows))
         self.assertIn('`scenario.yml`', rows[0])
         self.assertIn('H02', rows[0])
+
+    def test_only_h02_resolves_legacy_log_format_true(self):
+        spec = importlib.util.spec_from_file_location('phase_for_log_format', ROOT / 'infra/scripts/phase/phase.py')
+        phase = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(phase)
+        for scenario in phase.SCENARIOS:
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temporary:
+                out = Path(temporary) / 'out'
+                out.touch()
+                with mock.patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario}, clear=True):
+                    self.assertEqual(0, phase.main(['resolve-dispatch', '--github-output', str(out)]))
+                parsed = dict(line.split('=', 1) for line in out.read_text(encoding='utf-8').splitlines())
+                self.assertEqual('true' if scenario == 'H02' else 'false', parsed['legacy_log_format'])
 
 
 if __name__ == '__main__':

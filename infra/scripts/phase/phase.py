@@ -24,27 +24,23 @@ from urllib.parse import urlsplit
 MIB = 1024 * 1024
 # Hari's policy wait, not a measured readiness time (decision 6765011642).
 STORAGE_READINESS_WAIT_SECONDS = 120
-SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
-             "B04": {"C0": "C0", "C1": "C1"},
-             "B10": {"C0": "C0", "C1": "C1"},
-             "C03": {"C0": "C0", "C1": "C1"},
-             "C10": {"C0": "C0", "C1": "C1"},
-             "C01": {"C0": "C0", "C1": "C1"},
-             "C06": {"C0": "C0", "C1": "C1"},
-             "C04": {"C0": "C0", "C1": "C1"},
-             "C18": {"C0": "C0", "C1": "C1"},
-             "C02": {"C0": "C0", "C1": "C1"},
-             "C07": {"C0": "C0", "C1": "C1"},
-             "C14": {"C0": "C0", "C1": "C1"},
-             "K02": {"C0": "C0", "C1": "C1"},
-             "K03": {"C0": "C0", "C1": "C1"},
-             "K03-producer": {"C0": "C0", "C1": "C1"},
-             "K04": {"C0": "C0", "C1": "C1"},
-             "K03-heap-limit": {"C0": "C0", "C1": "C1"},
-             "C09": {"C0": "C0", "C1": "C1"},
-             "H02": {"C0": "C0"}}
+@functools.cache
+def registry_module():
+    """Load registry.py once, so that every caller reads the same registry schema."""
+    source = Path(__file__).with_name("registry.py")
+    spec = importlib.util.spec_from_file_location("parchwell_registry", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRY = registry_module()
+_REGISTRY_DATA = _REGISTRY.load_registry()
+_BATCH_ITEMS = _REGISTRY.batch_items_map()
+
+SCENARIOS = _REGISTRY.standard_scenarios()
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04", "C09", "H02")
+CONSUMER_SCENARIOS = _REGISTRY.consumer_scenarios()
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -64,15 +60,18 @@ SINGLE_ACTION_CONFIGURATIONS = (
     ('F04', 'C2', 'probe'), ('F04', 'C3', 'loadgen'),
     ('F04', 'C4', 'probe'),
 )
-SINGLE_ACTION_ITEMS = ('B01', 'B03', 'B05', 'C08', 'C12', 'F04')
+SINGLE_ACTION_ITEMS = _BATCH_ITEMS["probe-batch"]
 SINGLE_ACTION_MODES = ("single-action", "single-action-judge", "single-action-seed")
 IDLE_MODE = "idle-observation"
 IDLE_JUDGE_MODE = "idle-observation-judge"
-IDLE_ITEMS = ("A02", "A03", "A04")
+IDLE_ITEMS = _BATCH_ITEMS["idle-observation"]
 LEDGER_MODE = "ledger-batch"
 # The batches that run on the single-action V2 route; their items are in probe_v2.py.
-V2_BATCHES = ("probe-batch-2", "probe-batch-3")
-LEDGER_ITEMS = ("B06", "B07")
+V2_BATCHES = tuple(
+    name for name, entry in _REGISTRY_DATA["batches"].items()
+    if all(_REGISTRY_DATA["scenarios"][item]["chart_kind"] == "probe-v2" for item in entry["items"])
+)
+LEDGER_ITEMS = _BATCH_ITEMS["ledger-batch"]
 SMOKE_MARKER = {"native_loaded": True, "scenario_files": 3, "uid_expected": 1654}
 SEED_SMOKE_MARKER = {"mode": "single-action-seed-smoke", "native_loaded": True, "uid_expected": 1654}
 SEED_RECEIPT_MARKER = "PARCHWELL_F04_SEED_RECEIPT "
@@ -620,6 +619,30 @@ class Phase:
         append_lines(environment, [f"PARCHWELL_PRIVATE_DIRECTORY={private}"])
         append_lines(output, [f"private_directory={private}"])
         return 0
+
+    def allow_final(self):
+        data = _REGISTRY.load_registry(self.repo)
+        selected = os.environ.get("PARCHWELL_SCENARIO", "A01")
+        entry = data["scenarios"].get(selected)
+        if not entry or entry["dispatch_mode"] != "standard":
+            raise Failure("unsupported scenario")
+        mode = entry["workflow"]["final_workload_mode"]
+        if mode == "allow-c3":
+            return self.allow_c3()
+        if mode == "allow-images":
+            if os.environ.get("PARCHWELL_REPOSITORY"):
+                names = ("LOADGEN_DIGEST", "VERIFIER_DIGEST") + (("ENRICHMENT_DIGEST",) if entry["consumer"] else ())
+                allowed = all(re.fullmatch(DIGEST, os.environ.get(name, "")) is not None for name in names)
+                decision = "workload=" + str(allowed).lower()
+                append_lines(require("GITHUB_OUTPUT"), [decision])
+                print(decision)
+                return 0
+            return self.allow_images()
+        if mode == "stop-only":
+            append_lines(require("GITHUB_OUTPUT"), ["workload=false"])
+            print("workload=false")
+            return 0
+        raise Failure("unsupported scenario")
 
     def allow_c3(self):
         allowed = all(os.environ.get(name, "") == value for name, value in
@@ -1968,15 +1991,203 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
+def _write_github_outputs(output_path, mapping):
+    lines = []
+    for key, value in mapping.items():
+        text = str(value)
+        if "\n" in text or "\r" in text:
+            raise Failure(f"invalid output value for {key}")
+        lines.append(f"{key}={text}")
+    target = Path(output_path)
+    descriptor, tmp_name = tempfile.mkstemp(prefix=".parchwell-out-", dir=str(target.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write("".join(line + "\n" for line in lines))
+        os.replace(tmp_name, target)
+    except Exception:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+
+
+def _parse_bool_env(name, default="false"):
+    value = os.environ.get(name, default)
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    raise Failure(f"invalid boolean for {name}")
+
+
+def _resolve_dispatch_impl(phase_obj, output_path):
+    data = _REGISTRY.load_registry(phase_obj.repo)
+    selected = os.environ.get("PARCHWELL_SCENARIO", "A01")
+    if not selected:
+        raise Failure("unsupported scenario")
+    run_kind = os.environ.get("PARCHWELL_RUN_KIND", "smoke")
+    if run_kind not in ("smoke", "batch"):
+        raise Failure("unsupported probe batch selection")
+    items = os.environ.get("PARCHWELL_BATCH_ITEMS", "all")
+    capture = _parse_bool_env("PARCHWELL_CAPTURE_AUTHENTICATION_METADATA")
+    refresh_test = _parse_bool_env("PARCHWELL_TEST_HANDLER_REFRESH_PATH")
+    native_test = _parse_bool_env("PARCHWELL_TEST_NATIVE_AUTHENTICATION")
+
+    scenarios = data["scenarios"]
+    batches = data["batches"]
+    if selected in scenarios and scenarios[selected]["dispatch_mode"] == "standard":
+        if capture or refresh_test or native_test:
+            raise Failure("unsupported probe batch selection")
+        entry = scenarios[selected]
+        workflow = entry["workflow"]
+        probe_phase = workflow["probe_phase"]
+        run_full_c0 = workflow["run_full_c0"]
+        full_c3_phase = workflow["full_c3_phase"]
+        final_mode = workflow["final_workload_mode"]
+        infra_flags = workflow["infra_flags"]
+        cleanup_flags = workflow["cleanup_flags"]
+        leftover_prefix = workflow["leftover_policy_run_prefix"] or ""
+        slug = selected.lower()
+        outputs = {
+            "scenario": selected,
+            "is_batch": "false",
+            "run_probe": "true",
+            "run_full_c0": str(run_full_c0).lower(),
+            "run_full_c3": "true",
+            "run_batch": "false",
+            "run_batch_stop": "false",
+            "probe_phase": probe_phase,
+            "full_c3_phase": full_c3_phase,
+            "probe_artifact_prefix": f"{slug}-{probe_phase}",
+            "full_c0_artifact_prefix": f"{slug}-C0" if run_full_c0 else "",
+            "full_c3_artifact_prefix": "" if final_mode == "stop-only" else f"{slug}-{full_c3_phase}",
+            "batch_artifact_prefix": "",
+            "tf_var_k03_producer_topic_enabled": str(infra_flags["k03_producer_topic_enabled"]).lower(),
+            "legacy_log_format": str(infra_flags["eventhubs_legacy_log_format_enabled"]).lower(),
+            "cleanup_leftover_credentials": str(cleanup_flags["leftover_credentials_on_skip"]).lower(),
+            "cleanup_leftover_policies": str(cleanup_flags["leftover_policies"]).lower(),
+            "cleanup_disable_dns_logging": str(cleanup_flags["disable_dns_logging"]).lower(),
+            "leftover_policy_run_prefix": leftover_prefix,
+            "use_probe_v2_effective_scope": "false",
+        }
+        _write_github_outputs(output_path, outputs)
+        return 0
+
+    if selected in batches:
+        batch_entry = batches[selected]
+        if run_kind not in batch_entry["allowed_run_kinds"]:
+            raise Failure("unsupported probe batch selection")
+        saved = {key: os.environ.get(key) for key in (
+            "PARCHWELL_SCENARIO",
+            "PARCHWELL_RUN_KIND",
+            "PARCHWELL_BATCH_ITEMS",
+            "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA",
+            "PARCHWELL_TEST_HANDLER_REFRESH_PATH",
+            "PARCHWELL_TEST_NATIVE_AUTHENTICATION",
+        )}
+        try:
+            os.environ["PARCHWELL_SCENARIO"] = selected
+            os.environ["PARCHWELL_RUN_KIND"] = run_kind
+            os.environ["PARCHWELL_BATCH_ITEMS"] = items
+            os.environ["PARCHWELL_CAPTURE_AUTHENTICATION_METADATA"] = str(capture).lower()
+            os.environ["PARCHWELL_TEST_HANDLER_REFRESH_PATH"] = str(refresh_test).lower()
+            os.environ["PARCHWELL_TEST_NATIVE_AUTHENTICATION"] = str(native_test).lower()
+            phase_obj.validate_batch()
+        finally:
+            for key, old in saved.items():
+                if old is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = old
+        use_scope = bool(batch_entry["use_probe_v2_effective_scope_on_smoke"] and run_kind == "smoke")
+        outputs = {
+            "scenario": selected,
+            "is_batch": "true",
+            "run_probe": "false",
+            "run_full_c0": "false",
+            "run_full_c3": "false",
+            "run_batch": "true",
+            "run_batch_stop": "true",
+            "probe_phase": "",
+            "full_c3_phase": "",
+            "probe_artifact_prefix": "",
+            "full_c0_artifact_prefix": "",
+            "full_c3_artifact_prefix": "",
+            "batch_artifact_prefix": batch_entry["artifact_prefix"],
+            "tf_var_k03_producer_topic_enabled": "false",
+            "legacy_log_format": "false",
+            "cleanup_leftover_credentials": "false",
+            "cleanup_leftover_policies": "false",
+            "cleanup_disable_dns_logging": "false",
+            "leftover_policy_run_prefix": "",
+            "use_probe_v2_effective_scope": str(use_scope).lower(),
+        }
+        _write_github_outputs(output_path, outputs)
+        return 0
+
+    raise Failure("unsupported scenario")
+
+
+def _resolve_smoke_impl(phase_obj, output_path):
+    data = _REGISTRY.load_registry(phase_obj.repo)
+    target = os.environ.get("PARCHWELL_SMOKE_TARGET", "")
+    confirm = os.environ.get("PARCHWELL_CONFIRM_SMOKE", "")
+    if confirm != "true" or not target or target not in data["smokes"]:
+        raise Failure("unsupported smoke dispatch")
+    entry = data["smokes"][target]
+    rehearsal_scenario = entry["rehearsal_scenario"]
+    commands = entry["commands"]
+    has_cleanup = commands["cleanup"] is not None
+    smoke_required = (
+        "guard checkout rehearsal tools prepare azure_session"
+        if rehearsal_scenario is not None
+        else "guard checkout tools prepare azure_session"
+    )
+    smoke_workload = (
+        "images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply "
+        "dns credentials namespace smoke_run collect upload_smoke delete_policies delete_workload destroy"
+        if has_cleanup
+        else "images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply "
+             "dns credentials namespace smoke_run collect upload_smoke delete_workload destroy"
+    )
+    stop_required = (
+        "guard checkout stop_prepare azure_session tools credentials delete_policies stop"
+        if has_cleanup
+        else "guard checkout stop_prepare azure_session stop"
+    )
+    outputs = {
+        "target": target,
+        "scenario": entry["scenario"],
+        "rehearsal_scenario": rehearsal_scenario or "",
+        "phase": entry["phase"],
+        "configuration": entry["configuration"],
+        "purpose": entry["purpose"],
+        "prepare_cmd": commands["prepare"],
+        "run_cmd": commands["run"],
+        "collect_cmd": commands["collect"],
+        "cleanup_cmd": commands["cleanup"] or "",
+        "has_cleanup": str(has_cleanup).lower(),
+        "run_id_prefix": entry["run_id_prefix"] or "",
+        "artifact_subpath": entry["artifact_subpath"],
+        "artifact_prefix": entry["artifact_prefix"],
+        "tf_var_k03_producer_topic_enabled": str(entry["infra_flags"]["k03_producer_topic_enabled"]).lower(),
+        "smoke_required_steps": smoke_required,
+        "smoke_workload_steps": smoke_workload,
+        "stop_required_steps": stop_required,
+    }
+    _write_github_outputs(output_path, outputs)
+    return 0
+
+
 # The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 2 of plan k04-run, 3B.2, for the scenario; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow; H02 from pull request 3 of plan h02-run, 3C.3, for the scenario).
-REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit", "C09", "H02")
+REHEARSAL_GATED = _REGISTRY.rehearsal_gated()
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
 
 def require_rehearsal():
     """Pass only when a rehearsal of this commit and scenario concluded success; fail closed otherwise."""
     selected = os.environ.get("PARCHWELL_SCENARIO", "A01")
-    if selected not in REHEARSAL_GATED:
+    repo_override = os.environ.get("PARCHWELL_REPOSITORY")
+    gated = _REGISTRY.rehearsal_gated(repo_override) if repo_override else REHEARSAL_GATED
+    if selected not in gated:
         print("rehearsal_gate=not_applicable")
         return 0
     repository, sha, token = (os.environ.get(name, "") for name in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_TOKEN"))
@@ -2022,6 +2233,7 @@ def main(argv):
     commands = {"archive": (0, "archive"), "prepare-b10-abrupt-trial": (0, "prepare_b10_abrupt_trial"),
                 "run-b10-abrupt-trial": (0, "run_b10_abrupt_trial"),
                 "collect-b10-abrupt-trial": (0, "collect_b10_abrupt_trial"), "prepare": (1, "prepare"), "prepare-stop": (0, "prepare_stop"), "allow-c3": (0, "allow_c3"),
+                "allow-final": (0, "allow_final"),
                 "validate-batch": (0, "validate_batch"), "prepare-batch": (0, "prepare_batch"),
                 "single-action-seed": (0, "single_action_seed"), "run-single-action-batch": (0, "run_single_action_batch"),
                 "validate-scenario": (0, "validate_scenario"), "allow-images": (0, "allow_images"),
@@ -2029,26 +2241,14 @@ def main(argv):
                 "run-repeats": (0, "run_repeats"), "judge": (0, "judge"), "candidate": (0, "candidate"),
                 "delete-workload": (0, "delete_workload"), "report": (0, "report"), "disable-dns-logging": (0, "disable_dns_logging")}
     try:
+        if len(argv) == 3 and argv[0] == "resolve-dispatch" and argv[1] == "--github-output":
+            return _resolve_dispatch_impl(Phase(), argv[2])
+        if len(argv) == 3 and argv[0] == "resolve-smoke" and argv[1] == "--github-output":
+            return _resolve_smoke_impl(Phase(), argv[2])
         if len(argv) == 2 and argv[0] == "resolve":
             print(json.dumps(sorted({answer[4][0] for answer in socket.getaddrinfo(argv[1], 443, type=socket.SOCK_STREAM)})))
             return 0
-        smoke = {"prepare-c18-stop-smoke": ("c18_stop_smoke.py", "prepare"), "run-c18-stop-smoke": ("c18_stop_smoke.py", "run"),
-                 "collect-c18-stop-smoke": ("c18_stop_smoke.py", "collect"),
-                 "prepare-c06-static-smoke": ("c06_static_smoke.py", "prepare"), "run-c06-static-smoke": ("c06_static_smoke.py", "run"),
-                 "collect-c06-static-smoke": ("c06_static_smoke.py", "collect"),
-                 "prepare-c14-fencing-smoke": ("c14_fencing_smoke.py", "prepare"), "run-c14-fencing-smoke": ("c14_fencing_smoke.py", "run"),
-                 "collect-c14-fencing-smoke": ("c14_fencing_smoke.py", "collect"),
-                 "prepare-k02-cpu-smoke": ("k02_cpu_smoke.py", "prepare"), "run-k02-cpu-smoke": ("k02_cpu_smoke.py", "run"),
-                 "collect-k02-cpu-smoke": ("k02_cpu_smoke.py", "collect"),
-                 "prepare-k03-memory-smoke": ("k03_memory_smoke.py", "prepare"), "run-k03-memory-smoke": ("k03_memory_smoke.py", "run"),
-                 "collect-k03-memory-smoke": ("k03_memory_smoke.py", "collect"),
-                 "prepare-k03-producer-smoke": ("k03_producer_smoke.py", "prepare"), "run-k03-producer-smoke": ("k03_producer_smoke.py", "run"),
-                 "collect-k03-producer-smoke": ("k03_producer_smoke.py", "collect"),
-                 "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup"),
-                 "prepare-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "prepare"),
-                 "run-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "run"),
-                 "collect-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "collect"),
-                 "cleanup-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "cleanup")}
+        smoke = _REGISTRY.smoke_commands(Phase().repo)
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
             source = Path(__file__).with_name(file)

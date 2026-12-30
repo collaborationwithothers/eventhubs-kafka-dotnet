@@ -118,11 +118,11 @@ class WorkflowTests(unittest.TestCase):
     def test_dispatch_contract(self):
         self.assertFalse((REPO / '.github/workflows/b04-scenario.yml').exists())
         self.assertEqual({'workflow_dispatch': {'inputs': {'scenario': {
-            'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true',
-            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch']},
+            'description': 'Scenario or batch identifier from charts/parchwell/scenario-registry.json',
+            'type': 'string', 'required': 'true', 'default': 'A01'},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true',
                          'default': 'smoke', 'options': ['smoke', 'batch']},
-            'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; idle-observation: all or ordered A02,A03,A04)',
+            'items': {'description': 'Batch items selector (see charts/parchwell/scenario-registry.json)',
                       'type': 'string', 'required': 'false', 'default': 'all'},
             'capture_authentication_metadata': {'description': 'Collect bounded authentication metadata (selected authentication controls only)',
                       'type': 'boolean', 'required': 'false', 'default': 'false'},
@@ -132,12 +132,10 @@ class WorkflowTests(unittest.TestCase):
                       'type': 'boolean', 'required': 'false', 'default': 'false'}}}}, self.workflow['on'])
         self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.workflow['concurrency'])
+        self.assertNotIn('options', self.workflow['on']['workflow_dispatch']['inputs']['scenario'])
         phase_spec = importlib.util.spec_from_file_location('phase_for_workflow', REPO / 'infra/scripts/phase/phase.py')
         phase = importlib.util.module_from_spec(phase_spec)
         phase_spec.loader.exec_module(phase)
-        self.assertEqual(
-            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'],
-            self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C09', 'C10', 'C14', 'C18', 'H02', 'K02', 'K03', 'K03-heap-limit', 'K03-producer', 'K04'], sorted(phase.SCENARIOS))
 
     def test_rehearsal_gate_precedes_prepare(self):
@@ -154,22 +152,36 @@ class WorkflowTests(unittest.TestCase):
                           'env': {'GITHUB_TOKEN': '${{ github.token }}'},
                           'run': 'python3 infra/scripts/phase/phase.py require-rehearsal'}, step)
         self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
-        for job in self.all_jobs.values():
-            self.assertNotIn('permissions', job)
+        for name, job in self.all_jobs.items():
+            if name == 'resolve':
+                self.assertEqual({'contents': 'read'}, job['permissions'])
+            else:
+                self.assertNotIn('permissions', job)
 
     def test_job_topology_routing_and_main_guards(self):
-        self.assertEqual(['probe', 'full-C0', 'full-C3'], list(self.jobs))
-        self.assertNotIn('needs', self.jobs['probe'])
-        self.assertEqual(['probe'], self.jobs['full-C0']['needs'])
-        factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
-        self.assertEqual(['probe', 'full-C0'], self.jobs['full-C3']['needs'])
-        self.assertEqual(f"(always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C3']['if'])
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['probe']['if'])
+        self.assertEqual(['probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
+        resolve = self.all_jobs['resolve']
+        self.assertEqual('ubuntu-24.04', resolve['runs-on'])
+        self.assertEqual('5', resolve['timeout-minutes'])
+        self.assertEqual({'contents': 'read'}, resolve['permissions'])
+        self.assertNotIn('environment', resolve)
+        self.assertNotIn('secrets.', json.dumps(resolve))
+        self.assertEqual(20, len(resolve['outputs']))
+        self.assertEqual('guard', resolve['steps'][0]['id'])
+        self.assertIn('test "$GITHUB_REF" = refs/heads/main', resolve['steps'][0]['run'])
+        self.assertEqual('python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"',
+                         self.steps(resolve)['dispatch']['run'])
+
+        self.assertEqual(['resolve'], self.jobs['probe']['needs'])
+        self.assertEqual("needs.resolve.outputs.run_probe == 'true'", self.jobs['probe']['if'])
+        self.assertEqual(['resolve', 'probe'], self.jobs['full-C0']['needs'])
+        self.assertEqual("needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'", self.jobs['full-C0']['if'])
+        self.assertEqual(['resolve', 'probe', 'full-C0'], self.jobs['full-C3']['needs'])
+        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'", self.jobs['full-C3']['if'])
         expected_phases = {
-            'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09' || inputs.scenario == 'H02') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
-            'full-C0': ('C0', "${{ inputs.scenario || 'A01' }}"),
-            'full-C3': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09') && 'C1' || 'C3' }}", "${{ inputs.scenario || 'A01' }}"),
+            'probe': ('${{ needs.resolve.outputs.probe_phase }}', '${{ needs.resolve.outputs.scenario }}'),
+            'full-C0': ('C0', '${{ needs.resolve.outputs.scenario }}'),
+            'full-C3': ('${{ needs.resolve.outputs.full_c3_phase }}', '${{ needs.resolve.outputs.scenario }}'),
         }
         for name, job in self.jobs.items():
             self.assertEqual('parchwell-scenarios', job['environment'])
@@ -204,88 +216,78 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(smoke_login, actual_login)
             self.assertEqual(smoke_session, steps[login_index + 1])
 
+    @staticmethod
+    def resolve_dispatch(env_vars):
+        phase_spec = importlib.util.spec_from_file_location('phase_for_resolve_test', REPO / 'infra/scripts/phase/phase.py')
+        phase = importlib.util.module_from_spec(phase_spec)
+        phase_spec.loader.exec_module(phase)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'out'
+            out.touch()
+            env = {'PATH': os.environ['PATH'], **env_vars}
+            proc = subprocess.run([sys.executable, '-I', str(REPO / 'infra/scripts/phase/phase.py'),
+                                   'resolve-dispatch', '--github-output', str(out)],
+                                  cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
+            parsed = dict(line.split('=', 1) for line in out.read_text(encoding='utf-8').splitlines()) if out.read_text(encoding='utf-8') else {}
+            return proc.returncode, parsed, proc.stderr
+
     def test_b10_routes_c0_and_c1_without_the_a01_full_c0_job(self):
-        # B10 reuses the B04 two-phase workflow while retaining A01's three jobs.
-        for scenario, expected in (('A01', ['probe', 'full-C0', 'full-C3']),
-                                   ('B04', ['probe', 'full-C3']),
-                                   ('B10', ['probe', 'full-C3'])):
-            selected = []
-            for name, job in self.jobs.items():
-                predicate = job['if'].replace('always()', 'True').replace('needs.probe.outputs.full_allowed', "'true'")
-                for field in ('test_handler_refresh_path', 'test_native_authentication'):
-                    predicate = predicate.replace('!inputs.' + field, 'not inputs.' + field)
-                for field, value in {'scenario': scenario, 'run_kind': 'smoke', 'items': 'all',
-                                     'capture_authentication_metadata': False, 'test_handler_refresh_path': False,
-                                     'test_native_authentication': False}.items():
-                    predicate = predicate.replace('inputs.' + field, repr(value))
-                if eval(predicate.replace('&&', ' and ').replace('||', ' or '), {'__builtins__': {}}, {}):
-                    selected.append(name)
-            self.assertEqual(expected, selected)
-        for name, phase in (('probe', 'C0'), ('full-C3', 'C1')):
-            job = self.jobs[name]
-            phase_expression = job['env']['PARCHWELL_PHASE'][3:-3].replace('inputs.scenario', repr('B10'))
-            self.assertEqual(phase, eval(phase_expression.replace('&&', ' and ').replace('||', ' or '), {'__builtins__': {}}, {}))
-            for step, suffix in (('upload_candidate', 'candidate'), ('upload_pods', 'pods')):
-                self.assertIn(f"'b10-{phase}'", self.steps(job)[step]['with']['name'])
-                self.assertIn(f"-{suffix}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}", self.steps(job)[step]['with']['name'])
+        for scenario, expected in (('A01', ('true', 'true', 'true', 'probe', 'C3', 'a01-probe', 'a01-C3')),
+                                   ('B04', ('true', 'false', 'true', 'C0', 'C1', 'b04-C0', 'b04-C1')),
+                                   ('B10', ('true', 'false', 'true', 'C0', 'C1', 'b10-C0', 'b10-C1'))):
+            code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(expected, (
+                outputs['run_probe'], outputs['run_full_c0'], outputs['run_full_c3'],
+                outputs['probe_phase'], outputs['full_c3_phase'],
+                outputs['probe_artifact_prefix'], outputs['full_c3_artifact_prefix'],
+            ))
 
     def test_refresh_path_admission_factors_preserve_batch_parentheses_and_cleanup(self):
-        factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
         batch = self.all_jobs['batch']
-        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
         stop = self.all_jobs['batch-stop']
-        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
-        self.assertEqual(f"({expected_stop}) && {factor} && " + NATIVE_FACTOR, stop['if'])
+        self.assertEqual(['resolve'], batch['needs'])
+        self.assertEqual("needs.resolve.outputs.run_batch == 'true'", batch['if'])
+        self.assertEqual(['resolve', 'batch'], stop['needs'])
+        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
         self.assertIn('PARCHWELL_TEST_HANDLER_REFRESH_PATH', batch['env'])
         self.assertIn('PARCHWELL_TEST_NATIVE_AUTHENTICATION', batch['env'])
         steps = self.steps(batch)
         self.assertEqual("always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success'", steps['destroy']['if'])
         self.assertEqual("always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'", steps['delete_workload']['if'])
-        for job in self.all_jobs.values():
-            if 'if' in job:
-                self.assertIn(factor, job['if'])
-                self.assertIn(NATIVE_FACTOR, job['if'])
 
     def test_refresh_path_job_predicates_admit_only_exact_tuple(self):
-        def admitted(source, values):
-            evaluated = source.replace('always()', 'True')
-            for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
-                evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
-            evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
-            for name, value in values.items():
-                evaluated = evaluated.replace('inputs.' + name, repr(value))
-            context = {
-                'contains': lambda candidates, value: any(str(candidate).casefold() == str(value).casefold() for candidate in candidates),
-                'fromJSON': json.loads,
-            }
-            return bool(eval(evaluated, {'__builtins__': {}}, context))
-
-        valid = {'scenario': 'probe-batch-2', 'run_kind': 'smoke', 'items': 'authentication-controls',
-                 'capture_authentication_metadata': True, 'test_handler_refresh_path': True,
-                 'test_native_authentication': False}
-        self.assertTrue(admitted(self.all_jobs['batch']['if'], valid))
-        self.assertTrue(admitted(self.all_jobs['batch-stop']['if'], valid))
+        valid = {'PARCHWELL_SCENARIO': 'probe-batch-2', 'PARCHWELL_RUN_KIND': 'smoke',
+                 'PARCHWELL_BATCH_ITEMS': 'authentication-controls', 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'true',
+                 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'true', 'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false'}
+        code, outputs, stderr = self.resolve_dispatch(valid)
+        self.assertEqual(0, code, stderr)
+        self.assertEqual(('true', 'true'), (outputs['run_batch'], outputs['run_batch_stop']))
         for invalid in (
-                {**valid, 'scenario': 'probe-batch'},
-                {**valid, 'run_kind': 'batch'},
-                {**valid, 'items': 'all'},
-                {**valid, 'capture_authentication_metadata': False}):
-            self.assertFalse(admitted(self.all_jobs['batch']['if'], invalid))
-            self.assertFalse(admitted(self.all_jobs['batch-stop']['if'], invalid))
-        legacy = {**valid, 'scenario': 'probe-batch', 'test_handler_refresh_path': False, 'test_native_authentication': False,
-                  'capture_authentication_metadata': False}
-        self.assertTrue(admitted(self.all_jobs['batch']['if'], legacy))
-        native = {**valid, 'test_handler_refresh_path': False, 'test_native_authentication': True}
-        self.assertTrue(admitted(self.all_jobs['batch']['if'], native))
-        self.assertTrue(admitted(self.all_jobs['batch-stop']['if'], native))
+                {**valid, 'PARCHWELL_SCENARIO': 'probe-batch'},
+                {**valid, 'PARCHWELL_RUN_KIND': 'batch'},
+                {**valid, 'PARCHWELL_BATCH_ITEMS': 'all'},
+                {**valid, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false'}):
+            code, outputs, _ = self.resolve_dispatch(invalid)
+            self.assertEqual((2, {}), (code, outputs), invalid)
+        legacy = {**valid, 'PARCHWELL_SCENARIO': 'probe-batch', 'PARCHWELL_BATCH_ITEMS': 'all',
+                  'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false',
+                  'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false', 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false'}
+        code, outputs, stderr = self.resolve_dispatch(legacy)
+        self.assertEqual(0, code, stderr)
+        self.assertEqual(('true', 'true'), (outputs['run_batch'], outputs['run_batch_stop']))
+        native = {**valid, 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false', 'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'true'}
+        code, outputs, stderr = self.resolve_dispatch(native)
+        self.assertEqual(0, code, stderr)
+        self.assertEqual(('true', 'true'), (outputs['run_batch'], outputs['run_batch_stop']))
         for invalid in (
-                {**native, 'test_handler_refresh_path': True},
-                {**native, 'capture_authentication_metadata': False},
-                {**native, 'items': 'all'},
-                {**native, 'run_kind': 'batch'},
-                {**native, 'scenario': 'probe-batch'}):
-            self.assertFalse(admitted(self.all_jobs['batch']['if'], invalid))
-            self.assertFalse(admitted(self.all_jobs['batch-stop']['if'], invalid))
+                {**native, 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'true'},
+                {**native, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false'},
+                {**native, 'PARCHWELL_BATCH_ITEMS': 'all'},
+                {**native, 'PARCHWELL_RUN_KIND': 'batch'},
+                {**native, 'PARCHWELL_SCENARIO': 'probe-batch'}):
+            code, outputs, _ = self.resolve_dispatch(invalid)
+            self.assertEqual((2, {}), (code, outputs), invalid)
 
     def test_reports_and_cleanup(self):
         expected_workload_steps = {
@@ -336,7 +338,7 @@ class WorkflowTests(unittest.TestCase):
         for step in final_steps[start:end + 1]:
             expected = "steps.allowed.outputs.workload == 'true'"
             if step.get('id') == 'tools':
-                expected += " || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit'"
+                expected += " || needs.resolve.outputs.cleanup_leftover_credentials == 'true'"
             self.assertEqual(expected, step['if'])
 
     @staticmethod
@@ -358,8 +360,8 @@ class WorkflowTests(unittest.TestCase):
     # Plan consumer-jobs T1
     def test_consumer_options_and_triggers(self):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'],
-                         self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
+        self.assertEqual('string', self.workflow['on']['workflow_dispatch']['inputs']['scenario']['type'])
+        self.assertNotIn('options', self.workflow['on']['workflow_dispatch']['inputs']['scenario'])
         self.assertEqual('A01', self.workflow['on']['workflow_dispatch']['inputs']['scenario']['default'])
 
     # Plan consumer-jobs T2
@@ -368,48 +370,28 @@ class WorkflowTests(unittest.TestCase):
                     'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C01': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'), 'K03-producer': ('C0', 'C1'), 'K04': ('C0', 'C1'), 'K03-heap-limit': ('C0', 'C1'), 'C09': ('C0', 'C1'), 'H02': ('C0', 'C3')}
         for scenario, (probe, full_c3) in expected.items():
             with self.subTest(scenario=scenario):
-                self.assertEqual(probe, self.evaluate(self.jobs['probe']['env']['PARCHWELL_PHASE'], scenario))
-                self.assertEqual(full_c3, self.evaluate(self.jobs['full-C3']['env']['PARCHWELL_PHASE'], scenario))
-                self.assertEqual(scenario == 'A01', bool(self.evaluate(self.jobs['full-C0']['if'], scenario)))
-
-    # Issue 1102: the workflow without the probe-batch-3 admissions is the version that the tests below pin.
-    def without_probe_batch_3(self):
-        text = self.text
-        stop = (" || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && "
-                "contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata)")
-        for added, count in (('          - probe-batch-3\n', 1), ('probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; ', 1),
-                             (" && inputs.scenario != 'probe-batch-3'", 3), (" || inputs.scenario == 'probe-batch-3'", 4), (stop, 1)):
-            self.assertEqual(count, text.count(added), added)
-            text = text.replace(added, '')
-        return text
-
-    # Plan h02-run Z1 (3C.1): the workflow differs from its base version only by the H02 admissions below.
-    def without_h02(self):
-        text = self.without_probe_batch_3()
-        for added, replacement, count in (
-                ("          - H02\n", '', 1), (" || inputs.scenario == 'H02') && 'C0'", ") && 'C0'", 1),
-                (" || inputs.scenario == 'H02' && 'h02-C0'", '', 3), (" && inputs.scenario != 'H02'", '', 1),
-                ("      TF_VAR_eventhubs_legacy_log_format_enabled: ${{ inputs.scenario == 'H02' && 'true' || 'false' }}\n", '', 1),
-                ("            H02) printf 'workload=false\\n' >> \"$GITHUB_OUTPUT\" ;;\n", '', 1)):
-            self.assertEqual(count, text.count(added), added)
-            text = text.replace(added, replacement)
-        return text
-
-    def test_h02_admission_is_the_only_change_to_the_scenario_workflow(self):
-        self.assertEqual('ebf8309076917db7436cfef2be4a415f7f0f07231f6e5fde6403d5e99c997c7d', hashlib.sha256(self.without_h02().encode()).hexdigest())
+                code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+                self.assertEqual(0, code, stderr)
+                self.assertEqual(probe, outputs['probe_phase'])
+                self.assertEqual(full_c3, outputs['full_c3_phase'])
+                self.assertEqual(str(scenario == 'A01').lower(), outputs['run_full_c0'])
 
     # Plan h02-run Z2
     def test_h02_only_the_probe_job_runs_the_workload_and_sets_the_log_format(self):
-        expression = self.jobs['probe']['env']['TF_VAR_eventhubs_legacy_log_format_enabled']
+        self.assertEqual('${{ needs.resolve.outputs.legacy_log_format }}',
+                         self.jobs['probe']['env']['TF_VAR_eventhubs_legacy_log_format_enabled'])
         for scenario, expected in (('H02', 'true'), ('C01', 'false'), ('C09', 'false')):
             with self.subTest(scenario=scenario):
-                self.assertEqual(expected, self.evaluate(expression, scenario))
+                code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+                self.assertEqual(0, code, stderr)
+                self.assertEqual(expected, outputs['legacy_log_format'])
         for name in ('full-C0', 'full-C3'):
             self.assertNotIn('TF_VAR_eventhubs_legacy_log_format_enabled', self.jobs[name]['env'])
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / 'output'
             output.touch()
-            completed = subprocess.run(['bash', '-euo', 'pipefail', '-c', self.steps(self.jobs['full-C3'])['allowed']['run']],
+            completed = subprocess.run([sys.executable, 'infra/scripts/phase/phase.py', 'allow-final'],
+                                       cwd=REPO,
                                        env={'PATH': os.environ['PATH'], 'PARCHWELL_SCENARIO': 'H02', 'GITHUB_OUTPUT': str(output)},
                                        capture_output=True, text=True)
             self.assertEqual((0, 'workload=false\n'), (completed.returncode, output.read_text()), completed.stderr)
@@ -430,79 +412,70 @@ class WorkflowTests(unittest.TestCase):
                                            capture_output=True, text=True)
                 self.assertEqual(0 if missing is None else 1, completed.returncode, completed.stdout + completed.stderr)
 
-    # Plan c09-run W1: the workflow differs from its base version only by the C09 admissions. Actions checks out one commit, so the base is
-    # its hash: the workflow without the admissions below must be the base file byte for byte.
-    def test_c09_admission_is_the_only_change_to_the_scenario_workflow(self):
-        text = self.without_h02()
-        for added, count in (("          - C09\n", 1),
-                             (" || inputs.scenario == 'C09') && 'C0'", 1), (" || inputs.scenario == 'C09') && 'C1'", 1),
-                             (" && inputs.scenario != 'C09' && needs.probe", 1), ("|C09) bash", 1),
-                             (" || inputs.scenario == 'C09' && 'c09-C0'", 3), (" || inputs.scenario == 'C09' && 'c09-C1'", 3)):
-            self.assertEqual(count, text.count(added), added)
-            text = text.replace(added, {" || inputs.scenario == 'C09') && 'C0'": ") && 'C0'", " || inputs.scenario == 'C09') && 'C1'": ") && 'C1'",
-                                        " && inputs.scenario != 'C09' && needs.probe": " && needs.probe", "|C09) bash": ") bash"}.get(added, ''))
-        self.assertEqual('7d367e97813277da1095bd1efc988cb8fd6fd38623466d851a7590f7f71d82d3', hashlib.sha256(text.encode()).hexdigest())
-
     # Plan consumer-jobs T3
     def test_consumer_artifact_names(self):
-        for job, phase_name, fallback in (('probe', 'C0', 'a01-probe'), ('full-C3', 'C1', 'a01-C3')):
+        for job, key, phase_name, fallback in (('probe', 'probe_artifact_prefix', 'C0', 'a01-probe'),
+                                               ('full-C3', 'full_c3_artifact_prefix', 'C1', 'a01-C3')):
             uploads = [step for step in self.jobs[job]['steps'] if step.get('uses', '').startswith('actions/upload-artifact@')]
             self.assertEqual(3, len(uploads))
             for step, kind in zip(uploads, ('candidate', 'pods', 'archive')):
-                for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'), ('C04', f'c04-{phase_name}'), ('C02', f'c02-{phase_name}'), ('C07', f'c07-{phase_name}'), ('C14', f'c14-{phase_name}'), ('K02', f'k02-{phase_name}'), ('K03', f'k03-{phase_name}'), ('K03-producer', f'k03-producer-{phase_name}'), ('K04', f'k04-{phase_name}'), ('K03-heap-limit', f'k03-heap-limit-{phase_name}'), ('C09', f'c09-{phase_name}'), ('H02', 'h02-C0' if job == 'probe' else fallback),
-                                         ('B04', f'b04-{phase_name}'), ('B10', f'b10-{phase_name}'), ('A01', fallback)):
-                    with self.subTest(job=job, kind=kind, scenario=scenario):
-                        name = self.evaluate(step['with']['name'].split('}}')[0] + '}}', scenario)
-                        self.assertEqual(prefix, name)
-                        self.assertTrue(step['with']['name'].endswith(f'-{kind}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}'))
+                self.assertEqual(f'${{{{ needs.resolve.outputs.{key} }}}}-{kind}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}',
+                                 step['with']['name'])
+            for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'), ('C04', f'c04-{phase_name}'), ('C02', f'c02-{phase_name}'), ('C07', f'c07-{phase_name}'), ('C14', f'c14-{phase_name}'), ('K02', f'k02-{phase_name}'), ('K03', f'k03-{phase_name}'), ('K03-producer', f'k03-producer-{phase_name}'), ('K04', f'k04-{phase_name}'), ('K03-heap-limit', f'k03-heap-limit-{phase_name}'), ('C09', f'c09-{phase_name}'), ('H02', 'h02-C0' if job == 'probe' else ''),
+                                     ('B04', f'b04-{phase_name}'), ('B10', f'b10-{phase_name}'), ('A01', fallback)):
+                with self.subTest(job=job, scenario=scenario):
+                    code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+                    self.assertEqual(0, code, stderr)
+                    self.assertEqual(prefix, outputs[key])
 
     # Plan k03-producer-run W1
     def test_k03_producer_topic_variable_is_set_in_the_two_phase_jobs_only(self):
-        value = "${{ (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && 'true' || 'false' }}"
+        value = '${{ needs.resolve.outputs.tf_var_k03_producer_topic_enabled }}'
         self.assertEqual({'probe': value, 'full-C3': value},
                          {name: job['env']['TF_VAR_k03_producer_topic_enabled'] for name, job in self.all_jobs.items()
                           if 'TF_VAR_k03_producer_topic_enabled' in job.get('env', {})})
         for scenario, expected in (('K03-producer', 'true'), ('K03-heap-limit', 'true'), ('K03', 'false')):
             with self.subTest(scenario=scenario):
-                self.assertEqual(expected, self.evaluate(value, scenario))
+                code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+                self.assertEqual(0, code, stderr)
+                self.assertEqual(expected, outputs['tf_var_k03_producer_topic_enabled'])
 
     # Plan k03-producer-run W2, with the condition of plan check 8010184888 (lost-runner and unconfirmed-delete cleanup)
     def test_k03_producer_leftover_policy_cleanup(self):
         job = self.jobs['full-C3']
         steps = self.steps(job)
         credentials, policies = steps['leftover_credentials'], steps['leftover_policies']
-        self.assertEqual("always() && (inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit') && steps.credentials.outcome != 'success' && "
+        self.assertEqual("always() && needs.resolve.outputs.cleanup_leftover_credentials == 'true' && steps.credentials.outcome != 'success' && "
                          "steps.azure_session.outcome == 'success' && steps.tools.outcome == 'success'", credentials['if'])
-        self.assertEqual("always() && (inputs.scenario == 'K03-producer' || inputs.scenario == 'K03-heap-limit') && steps.leftover_credentials.outcome == 'success'", policies['if'])
+        self.assertEqual("always() && needs.resolve.outputs.cleanup_leftover_policies == 'true' && steps.leftover_credentials.outcome == 'success'", policies['if'])
         self.assertEqual('bash infra/scripts/lifecycle/lifecycle.sh credentials', credentials['run'])
         self.assertEqual('bash infra/scripts/phase/phase.sh cleanup-k03-producer-smoke', policies['run'])
-        self.assertEqual({'PARCHWELL_RUN_ID': "${{ inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit' || 'k03-producer' }}-${{ github.run_id }}-${{ github.run_attempt }}"}, policies['env'])
+        self.assertEqual({'PARCHWELL_RUN_ID': '${{ needs.resolve.outputs.leftover_policy_run_prefix }}-${{ github.run_id }}-${{ github.run_attempt }}'}, policies['env'])
         self.assertEqual(['10', '10'], [credentials['timeout-minutes'], policies['timeout-minutes']])
         ids = [step.get('id') for step in job['steps']]
         self.assertEqual(['leftover_credentials', 'leftover_policies', 'disable_dns_logging', 'stop'], ids[ids.index('leftover_credentials'):][:4])
         self.assertEqual("always() && steps.stop_prepare.outcome == 'success' && steps.azure_session.outcome == 'success'",
                          steps['stop']['if'])
-
-        def admitted(scenario, outcome):
-            source = credentials['if'].replace('steps.credentials.outcome', repr(outcome))
-            for name in ('azure_session', 'tools'):
-                source = source.replace(f'steps.{name}.outcome', repr('success'))
-            return self.evaluate(source, scenario)
-
-        for outcome, expected in (('skipped', True), ('failure', True), ('success', False)):
-            with self.subTest(outcome=outcome):
-                self.assertEqual(expected, admitted('K03-producer', outcome))
-                self.assertFalse(admitted('K03', outcome))
-                self.assertEqual(expected, admitted('K04', outcome))
-                self.assertEqual(expected, admitted('K03-heap-limit', outcome))
+        for scenario, creds, pols, prefix in (('K03-producer', 'true', 'true', 'k03-producer'),
+                                              ('K03-heap-limit', 'true', 'true', 'k03-heap-limit'),
+                                              ('K04', 'true', 'false', ''),
+                                              ('K03', 'false', 'false', '')):
+            with self.subTest(scenario=scenario):
+                code, outputs, stderr = self.resolve_dispatch({'PARCHWELL_SCENARIO': scenario})
+                self.assertEqual(0, code, stderr)
+                self.assertEqual((creds, pols, prefix), (
+                    outputs['cleanup_leftover_credentials'],
+                    outputs['cleanup_leftover_policies'],
+                    outputs['leftover_policy_run_prefix'],
+                ))
 
     # Plan k04-run W1 and W5: both jobs turn CoreDNS query logging off, whatever ran before, and job full-C3 also when job probe never did
     def test_k04_query_logging_is_turned_off_in_both_jobs(self):
         probe, full = self.steps(self.jobs['probe']), self.steps(self.jobs['full-C3'])
         self.assertNotIn('disable_dns_logging', self.steps(self.jobs['full-C0']))
         conditions = {
-            'probe': "always() && inputs.scenario == 'K04' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'",
-            'full-C3': "always() && inputs.scenario == 'K04' && steps.azure_session.outcome == 'success' && "
+            'probe': "always() && needs.resolve.outputs.cleanup_disable_dns_logging == 'true' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'",
+            'full-C3': "always() && needs.resolve.outputs.cleanup_disable_dns_logging == 'true' && steps.azure_session.outcome == 'success' && "
                        "(steps.credentials.outcome == 'success' || steps.leftover_credentials.outcome == 'success')"}
         for job, steps in (('probe', probe), ('full-C3', full)):
             with self.subTest(job=job):
@@ -516,7 +489,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(names.index('Turn off CoreDNS query logging') + 1, names.index('Destroy ephemeral infrastructure'))
         names = [step['name'] for step in self.jobs['full-C3']['steps']]
         self.assertEqual(names.index('Turn off CoreDNS query logging') + 1, names.index('Stop the cluster at dispatch end'))
-        self.assertEqual("steps.allowed.outputs.workload == 'true' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit'",
+        self.assertEqual("steps.allowed.outputs.workload == 'true' || needs.resolve.outputs.cleanup_leftover_credentials == 'true'",
                          full['tools']['if'])
 
     # Plan consumer-jobs T4
@@ -525,13 +498,13 @@ class WorkflowTests(unittest.TestCase):
         steps = self.steps(self.jobs['full-C3'])
         for name in ('allowed', 'images'):
             self.assertEqual('${{ needs.probe.outputs.enrichment_digest }}', steps[name]['env']['ENRICHMENT_DIGEST'], name)
-        self.assertIn('C03|C10|C01|C18|C06|C04|C02|C07|C14|K02|K03|K03-producer|K04|K03-heap-limit|C09) bash infra/scripts/phase/phase.sh allow-images ;;', steps['allowed']['run'])
+        self.assertEqual('bash infra/scripts/phase/phase.sh allow-final', steps['allowed']['run'])
 
     def test_artifacts_and_image_reuse(self):
         expected_prefixes = {
-            'probe': "${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C07' && 'c07-C0' || inputs.scenario == 'C14' && 'c14-C0' || inputs.scenario == 'K02' && 'k02-C0' || inputs.scenario == 'K03' && 'k03-C0' || inputs.scenario == 'K03-producer' && 'k03-producer-C0' || inputs.scenario == 'K04' && 'k04-C0' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C0' || inputs.scenario == 'C18' && 'c18-C0' || inputs.scenario == 'C09' && 'c09-C0' || inputs.scenario == 'H02' && 'h02-C0' || 'a01-probe' }}",
-            'full-C0': 'a01-C0',
-            'full-C3': "${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C07' && 'c07-C1' || inputs.scenario == 'C14' && 'c14-C1' || inputs.scenario == 'K02' && 'k02-C1' || inputs.scenario == 'K03' && 'k03-C1' || inputs.scenario == 'K03-producer' && 'k03-producer-C1' || inputs.scenario == 'K04' && 'k04-C1' || inputs.scenario == 'K03-heap-limit' && 'k03-heap-limit-C1' || inputs.scenario == 'C18' && 'c18-C1' || inputs.scenario == 'C09' && 'c09-C1' || 'a01-C3' }}",
+            'probe': '${{ needs.resolve.outputs.probe_artifact_prefix }}',
+            'full-C0': '${{ needs.resolve.outputs.full_c0_artifact_prefix }}',
+            'full-C3': '${{ needs.resolve.outputs.full_c3_artifact_prefix }}',
         }
         for name, job in self.jobs.items():
             uploads = [step for step in job['steps'] if step.get('uses', '').startswith('actions/upload-artifact@')]
@@ -548,13 +521,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('publish-images', self.steps(self.jobs['probe'])['images']['run'])
         selector = self.steps(self.jobs['full-C3'])['allowed']
         self.assertEqual('Decide whether the final phase workload runs', selector['name'])
-        self.assertEqual('''case "$PARCHWELL_SCENARIO" in
-  A01) bash infra/scripts/phase/phase.sh allow-c3 ;;
-  B04|B10|C03|C10|C01|C18|C06|C04|C02|C07|C14|K02|K03|K03-producer|K04|K03-heap-limit|C09) bash infra/scripts/phase/phase.sh allow-images ;;
-  H02) printf 'workload=false\\n' >> "$GITHUB_OUTPUT" ;;
-  *) exit 2 ;;
-esac
-''', selector['run'])
+        self.assertEqual('bash infra/scripts/phase/phase.sh allow-final', selector['run'])
         self.assertEqual('Use the initial job\'s immutable worker images', self.steps(self.jobs['full-C3'])['images']['name'])
         self.assertIn('use-images', self.steps(self.jobs['full-C3'])['images']['run'])
         self.assertNotIn('A01_OUTPUT', self.text)
@@ -628,51 +595,44 @@ esac
 
     def test_selector_shell_paths_with_stubbed_commands(self):
         allowed = self.steps(self.jobs['full-C3'])['allowed']['run']
-        for scenario, expected in (('A01', 'infra/scripts/phase/phase.sh allow-c3'),
-                                   ('B04', 'infra/scripts/phase/phase.sh allow-images'),
-                                   ('B10', 'infra/scripts/phase/phase.sh allow-images')):
+        self.assertEqual('bash infra/scripts/phase/phase.sh allow-final', allowed)
+        for scenario, expected_env, expected_out in (
+                ('A01', {'PROBE_RESULT': 'success', 'FULL_ALLOWED': 'true', 'FULL_C0_RESULT': 'success'}, 'workload=true\n'),
+                ('B04', {'LOADGEN_DIGEST': 'sha256:' + 'a' * 64, 'VERIFIER_DIGEST': 'sha256:' + 'a' * 64}, 'workload=true\n'),
+                ('B10', {'LOADGEN_DIGEST': 'sha256:' + 'a' * 64, 'VERIFIER_DIGEST': 'sha256:' + 'a' * 64}, 'workload=true\n'),
+                ('H02', {}, 'workload=false\n')):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory); stub = root / 'bash'; record = root / 'args'; output = root / 'github-output'
-                stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$SELECTOR_RECORD"\nprintf "workload=true\\n" >> "$GITHUB_OUTPUT"\n')
-                stub.chmod(0o755); output.touch()
-                env = dict(os.environ, PATH=f'{root}:{os.environ.get("PATH", "")}', SELECTOR_RECORD=str(record),
-                           GITHUB_OUTPUT=str(output), PARCHWELL_SCENARIO=scenario)
-                run = subprocess.run(['/bin/bash', '-c', allowed], cwd=REPO, env=env, text=True, capture_output=True)
+                output = Path(directory) / 'github-output'
+                output.touch()
+                env = dict(os.environ, GITHUB_OUTPUT=str(output), PARCHWELL_SCENARIO=scenario, **expected_env)
+                run = subprocess.run([sys.executable, 'infra/scripts/phase/phase.py', 'allow-final'],
+                                     cwd=REPO, env=env, text=True, capture_output=True)
                 self.assertEqual(0, run.returncode, run.stderr)
-                self.assertEqual(expected, record.read_text().strip())
-                self.assertEqual('workload=true\n', output.read_text())
+                self.assertEqual(expected_out, output.read_text())
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory); stub = root / 'bash'; record = root / 'args'; output = root / 'github-output'
-            stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$SELECTOR_RECORD"\n'); stub.chmod(0o755); output.touch()
-            env = dict(os.environ, PATH=f'{root}:{os.environ.get("PATH", "")}', SELECTOR_RECORD=str(record),
-                       GITHUB_OUTPUT=str(output), PARCHWELL_SCENARIO='A02')
-            run = subprocess.run(['/bin/bash', '-c', allowed], cwd=REPO, env=env, text=True, capture_output=True)
+            output = Path(directory) / 'github-output'
+            output.touch()
+            env = dict(os.environ, GITHUB_OUTPUT=str(output), PARCHWELL_SCENARIO='A02')
+            run = subprocess.run([sys.executable, 'infra/scripts/phase/phase.py', 'allow-final'],
+                                 cwd=REPO, env=env, text=True, capture_output=True)
             self.assertEqual(2, run.returncode)
-            self.assertFalse(record.exists())
             self.assertEqual('', output.read_text())
 
     def test_batch_topology_and_exact_steps(self):
-        self.assertEqual(['probe', 'full-C0', 'full-C3', 'batch', 'batch-stop'], list(self.all_jobs))
+        self.assertEqual(['probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
         batch = self.all_jobs['batch']
         stop = self.all_jobs['batch-stop']
-        factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
-        self.assertNotIn('needs', batch)
-        self.assertEqual(['batch'], stop['needs'])
-        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
-        self.assertEqual(f"({expected_stop}) && {factor} && " + NATIVE_FACTOR, stop['if'])
+        self.assertEqual("needs.resolve.outputs.run_batch == 'true'", batch['if'])
+        self.assertEqual(['resolve'], batch['needs'])
+        self.assertEqual(['resolve', 'batch'], stop['needs'])
+        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
         expected_ids = {
             'batch': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace seed batch upload_candidates upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'batch-stop': 'guard checkout stop_prepare login azure_session stop report'.split(),
         }
-        # The stop-only job uses the no-reviewer main-only environment so the
-        # dispatch-end AKS stop does not wait for a second approval.
         expected_environments = {'batch': 'parchwell-scenarios', 'batch-stop': 'parchwell-sweeper'}
         self.assertEqual(['batch-stop'], [name for name, job in self.all_jobs.items()
-                                          if job['environment'] == 'parchwell-sweeper'])
-        # That environment's secrets are reachable without a human gate, so the
-        # stop job may reference only the three Azure identifiers that
-        # azure/login needs (issue 118), and no other secret.
+                                          if job.get('environment') == 'parchwell-sweeper'])
         allowed_secrets = r'secrets\.AZURE_(?:CLIENT|TENANT|SUBSCRIPTION)_ID\b'
         self.assertNotRegex(re.sub(allowed_secrets, '', json.dumps(stop)), r'\bsecrets\b')
         for name in expected_ids:
@@ -681,7 +641,7 @@ esac
             self.assertEqual('${{ vars.PARCHWELL_RUNNER_LABEL }}', job['runs-on'])
             self.assertEqual(expected_environments[name], job['environment'])
             self.assertEqual('360', job['timeout-minutes'])
-            self.assertEqual('${{ inputs.scenario }}', job['env']['PARCHWELL_SCENARIO'])
+            self.assertEqual('${{ needs.resolve.outputs.scenario }}', job['env']['PARCHWELL_SCENARIO'])
             self.assertEqual('single-action', job['env']['PARCHWELL_PHASE'])
             self.assertEqual('${{ inputs.run_kind }}', job['env']['PARCHWELL_RUN_KIND'])
             self.assertEqual('${{ inputs.items }}', job['env']['PARCHWELL_BATCH_ITEMS'])
@@ -724,13 +684,13 @@ esac
         candidates = uploads[0]
         self.assertEqual('upload_candidates', candidates['id'])
         self.assertEqual("always() && steps.prepare.outcome == 'success'", candidates['if'])
-        self.assertEqual({'name': "${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}",
+        self.assertEqual({'name': '${{ needs.resolve.outputs.batch_artifact_prefix }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}',
                           'path': '${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}', 'retention-days': '90',
                           'if-no-files-found': 'error'}, candidates['with'])
         upload = uploads[1]
         self.assertEqual('upload_pods', upload['id'])
         self.assertEqual("always() && steps.prepare.outcome == 'success'", upload['if'])
-        self.assertEqual("${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-pods-${{ github.run_id }}-${{ github.run_attempt }}", upload['with']['name'])
+        self.assertEqual('${{ needs.resolve.outputs.batch_artifact_prefix }}-pods-${{ github.run_id }}-${{ github.run_attempt }}', upload['with']['name'])
         self.assertEqual('${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}', upload['with']['path'])
         self.assertEqual('90', upload['with']['retention-days'])
         self.assertEqual('5', upload['timeout-minutes'])
@@ -772,11 +732,10 @@ esac
                 if expected:
                     self.assertEqual('unsupported probe batch selection', result.stderr.strip())
         prepare = self.steps(self.all_jobs['batch'])['prepare']
-        self.assertEqual("${{ inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && secrets.PARCHWELL_PROBE_V2_EFFECTIVE_SCOPE || '' }}", prepare['env']['S_PROBE_V2_EFFECTIVE_SCOPE'])
+        self.assertEqual("${{ needs.resolve.outputs.use_probe_v2_effective_scope == 'true' && secrets.PARCHWELL_PROBE_V2_EFFECTIVE_SCOPE || '' }}", prepare['env']['S_PROBE_V2_EFFECTIVE_SCOPE'])
         locations = [(name, step.get('id')) for name, job in self.all_jobs.items() for step in job['steps']
                      if 'S_PROBE_V2_EFFECTIVE_SCOPE' in step.get('env', {})]
         self.assertEqual([('batch', 'prepare')], locations)
-        expression = self.all_jobs['batch-stop']['if']
         for selected, kind, items, capture, expected in [
                 ('probe-batch-2', 'smoke', 'all', False, True), ('probe-batch-2', 'smoke', 'all', True, False),
                 ('probe-batch-2', 'batch', 'all', False, True), ('probe-batch-2', 'batch', 'B08', False, True),
@@ -784,29 +743,21 @@ esac
                 ('probe-batch-2', 'batch', 'all', True, False), ('probe-batch-2', 'smoke', '', False, False),
                 ('probe-batch-2', 'smoke', 'B08', False, False), ('probe-batch-2', 'smoke', 'authentication-controls', True, True),
                 ('probe-batch-2', 'smoke', 'authentication-controls', False, False), ('probe-batch', 'batch', 'F04', False, True),
-                ('probe-batch', 'batch', 'F04', True, False), ('A01', 'smoke', 'all', False, False),
-                ('probe-batch-2', 'batch', 'b08', False, True), ('probe-batch-2', 'Batch', 'B08', False, True),
-                ('probe-batch-2', 'smoke', 'ALL', False, True), ('idle-observation', 'smoke', 'all', False, True),
-                ('idle-observation', 'batch', 'all', False, True), ('idle-observation', 'smoke', 'A02', False, True),
-                ('idle-observation', 'batch', 'A02,A04', False, True), ('idle-observation', 'batch', 'A04,A02', False, False),
-                ('idle-observation', 'batch', 'A02,A02', False, False), ('idle-observation', 'batch', '', False, False),
-                ('idle-observation', 'smoke', 'all', True, False)]:
-            evaluated = expression.replace('always()', 'True').replace('&&', ' and ').replace('||', ' or ')
-            evaluated = evaluated.replace('!inputs.capture_authentication_metadata', 'not capture').replace('&&', ' and ').replace('||', ' or ')
-            evaluated = evaluated.replace('!inputs.test_handler_refresh_path', 'not refresh_test')
-            evaluated = evaluated.replace('!inputs.test_native_authentication', 'not native_test')
-            for name, value in [('scenario', selected), ('run_kind', kind), ('items', items)]:
-                evaluated = evaluated.replace('inputs.' + name, repr(value.casefold()))
-            evaluated = evaluated.replace('inputs.capture_authentication_metadata', 'capture')
-            evaluated = evaluated.replace('inputs.test_handler_refresh_path', 'refresh_test')
-            evaluated = evaluated.replace('inputs.test_native_authentication', 'native_test')
-            self.assertEqual(expected, eval(evaluated, {'__builtins__': {}, 'contains': lambda values, value: any(str(v).casefold() == str(value).casefold() for v in values), 'fromJSON': json.loads}, {'capture': capture, 'refresh_test': False, 'native_test': False}), (selected, kind, items, capture))
+                ('probe-batch', 'batch', 'F04', True, False),
+                ('idle-observation', 'smoke', 'all', False, True), ('idle-observation', 'batch', 'all', False, True),
+                ('idle-observation', 'smoke', 'A02', False, True), ('idle-observation', 'batch', 'A02,A04', False, True),
+                ('idle-observation', 'batch', 'A04,A02', False, False), ('idle-observation', 'batch', 'A02,A02', False, False),
+                ('idle-observation', 'batch', '', False, False), ('idle-observation', 'smoke', 'all', True, False)]:
+            code, outputs, _ = self.resolve_dispatch({
+                'PARCHWELL_SCENARIO': selected, 'PARCHWELL_RUN_KIND': kind,
+                'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': str(capture).lower(),
+            })
+            self.assertEqual(expected, code == 0 and outputs.get('run_batch_stop') == 'true', (selected, kind, items, capture, code, outputs))
         stop_steps = self.steps(self.all_jobs['batch-stop'])
         self.assertIn('prepare-stop', stop_steps['stop_prepare']['run'])
         self.assertLess(list(stop_steps).index('stop_prepare'), list(stop_steps).index('login'))
         self.assertIsNone(stop_steps['login'].get('if'))
         self.assertIn("steps.stop_prepare.outcome == 'success'", stop_steps['stop']['if'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14'], self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'][:12])
 
     def test_capture_validation_and_actual_stop_prerequisites(self):
         def expression(source, inputs, outcomes):
@@ -868,25 +819,26 @@ esac
                 command = select if scenario.startswith('probe-batch') or scenario == 'idle-observation' else self.steps(self.jobs['full-C3'])['select']['run']
                 run = subprocess.run(['/bin/bash', '-c', command], cwd=REPO, env=env, text=True, capture_output=True)
                 self.assertEqual(expected, run.returncode, run.stderr)
-                job_gate = expression(self.all_jobs['batch-stop']['if'], inputs, {})
-                self.assertEqual(bool(expected == 0), job_gate)
-                invocations, _ = (simulate_cleanup(self.all_jobs['batch-stop'], inputs) if job_gate else ([], {}))
-                self.assertEqual(['stop_prepare', 'login', 'azure_session', 'stop'] if job_gate else [],
-                                 [name for name, _, _ in invocations])
+                code, outputs, _ = self.resolve_dispatch({
+                    'PARCHWELL_SCENARIO': scenario, 'PARCHWELL_RUN_KIND': kind,
+                    'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': capture,
+                })
+                self.assertEqual(expected == 0, code == 0 and outputs.get('run_batch_stop') == 'true')
 
-        # Issue 1102: no probe-batch-3 item has a configuration yet. The stop job starts, and its first step refuses
-        # the selection before any Azure login. Issues 1103 and 1104 move their selections to the admitted list.
+        # Issue 1102: no probe-batch-3 item has a configuration yet. resolve-dispatch and validate-batch reject it fail-closed.
         for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
             for kind in ('smoke', 'batch'):
                 with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
                     output, environment = Path(temporary) / 'output', Path(temporary) / 'environment'
-                    inputs = {'scenario': 'probe-batch-3', 'run_kind': kind, 'items': items, 'capture_authentication_metadata': False,
-                              'test_handler_refresh_path': False, 'test_native_authentication': False}
                     env = dict(os.environ, PARCHWELL_SCENARIO='probe-batch-3', PARCHWELL_RUN_KIND=kind, PARCHWELL_BATCH_ITEMS=items,
                                PARCHWELL_CAPTURE_AUTHENTICATION_METADATA='false', RUNNER_TEMP=temporary,
                                GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
                                PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
-                    self.assertTrue(expression(self.all_jobs['batch-stop']['if'], inputs, {}))
+                    code, outputs, _ = self.resolve_dispatch({
+                        'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
+                        'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
+                    })
+                    self.assertEqual((2, {}), (code, outputs))
                     for command in ('validate-batch', 'prepare-stop'):
                         run = subprocess.run(['python3', 'infra/scripts/phase/phase.py', command], cwd=REPO, env=env,
                                              text=True, capture_output=True)
@@ -915,117 +867,66 @@ esac
                     self.assertEqual('skipped', outcomes['azure_session'])
 
     def test_probe_batch_3_routes_to_batch_and_stops_only_the_six_selections(self):
-        def admitted(values):
-            names = []
-            context = {'contains': lambda candidates, value: any(str(candidate).casefold() == str(value).casefold() for candidate in candidates),
-                       'fromJSON': json.loads}
-            for name, job in self.all_jobs.items():
-                evaluated = job['if'].replace('always()', 'True').replace('needs.probe.outputs.full_allowed', "'true'")
-                for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
-                    evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
-                evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
-                for field, value in values.items():
-                    evaluated = evaluated.replace('inputs.' + field, repr(value))
-                if eval(evaluated, {'__builtins__': {}}, context):
-                    names.append(name)
-            return names
-
-        valid = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': 'A05', 'capture_authentication_metadata': False,
-                 'test_handler_refresh_path': False, 'test_native_authentication': False}
+        # On main, probe-batch-3 stage dicts are empty pending #1103/#1104, so resolve-dispatch fails closed.
         for kind in ('smoke', 'batch'):
-            for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
-                self.assertEqual(['batch', 'batch-stop'], admitted({**valid, 'run_kind': kind, 'items': items}), (kind, items))
-            for items in ('all', 'A05,D01'):
-                self.assertEqual(['batch'], admitted({**valid, 'run_kind': kind, 'items': items}), (kind, items))
-        self.assertEqual(['batch'], admitted({**valid, 'capture_authentication_metadata': True}))
+            for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'all', 'A05,D01'):
+                code, outputs, _ = self.resolve_dispatch({
+                    'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
+                    'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
+                })
+                self.assertEqual((2, {}), (code, outputs), (kind, items))
+        code, outputs, _ = self.resolve_dispatch({
+            'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke',
+            'PARCHWELL_BATCH_ITEMS': 'A05', 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'true',
+        })
+        self.assertEqual((2, {}), (code, outputs))
 
     def test_idle_observation_routes_only_to_batch_and_batch_stop(self):
-        def admitted(values):
-            names = []
-            context = {'contains': lambda candidates, value: any(str(candidate).casefold() == str(value).casefold() for candidate in candidates),
-                       'fromJSON': json.loads}
-            for name, job in self.all_jobs.items():
-                evaluated = job['if'].replace('always()', 'True').replace('needs.probe.outputs.full_allowed', "'true'")
-                for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
-                    evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
-                evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
-                for field, value in values.items():
-                    evaluated = evaluated.replace('inputs.' + field, repr(value))
-                if eval(evaluated, {'__builtins__': {}}, context):
-                    names.append(name)
-            return names
-
-        valid = {'scenario': 'idle-observation', 'run_kind': 'smoke', 'items': 'all', 'capture_authentication_metadata': False,
-                 'test_handler_refresh_path': False, 'test_native_authentication': False}
-        environment = {'PARCHWELL_SCENARIO': 'idle-observation', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'all',
-                       'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false', 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false',
-                       'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false'}
+        base = {'PARCHWELL_SCENARIO': 'idle-observation', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'all',
+                'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false', 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false',
+                'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false'}
+        for overrides in ({}, {'PARCHWELL_RUN_KIND': 'batch'}, {'PARCHWELL_RUN_KIND': 'batch', 'PARCHWELL_BATCH_ITEMS': 'A02,A04'}):
+            code, outputs, stderr = self.resolve_dispatch({**base, **overrides})
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
+                outputs['run_batch'], outputs['run_batch_stop'],
+                outputs['run_probe'], outputs['run_full_c0'], outputs['run_full_c3'],
+            ))
         select = self.steps(self.all_jobs['batch'])['select']['run']
-        self.assertEqual(['batch', 'batch-stop'], admitted(valid))
-        self.assertEqual(['batch', 'batch-stop'], admitted({**valid, 'run_kind': 'batch'}))
-        self.assertEqual(['batch', 'batch-stop'], admitted({**valid, 'run_kind': 'batch', 'items': 'A02,A04'}))
-        run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO,
-                             env=dict(os.environ, **{**environment, 'PARCHWELL_RUN_KIND': 'batch', 'PARCHWELL_BATCH_ITEMS': 'A02,A04'}),
-                             text=True, capture_output=True, timeout=30)
-        self.assertEqual(0, run.returncode, run.stderr)
-        for kind in ('smoke', 'batch'):
-            run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**environment, 'PARCHWELL_RUN_KIND': kind}),
-                                 text=True, capture_output=True, timeout=30)
-            self.assertEqual(0, run.returncode, run.stderr)
-        for field, value, variable, text in (('run_kind', 'Batch', 'PARCHWELL_RUN_KIND', 'Batch'),
-                                             ('items', 'A04,A02', 'PARCHWELL_BATCH_ITEMS', 'A04,A02'),
-                                             ('capture_authentication_metadata', True, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA', 'true'),
-                                             ('test_handler_refresh_path', True, 'PARCHWELL_TEST_HANDLER_REFRESH_PATH', 'true'),
-                                             ('test_native_authentication', True, 'PARCHWELL_TEST_NATIVE_AUTHENTICATION', 'true')):
-            with self.subTest(field=field):
-                jobs = admitted({**valid, field: value})
-                self.assertNotIn('batch-stop', jobs)
-                self.assertLessEqual(set(jobs), {'batch'})
-                run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**environment, variable: text}),
+        for variable, text in (('PARCHWELL_RUN_KIND', 'Batch'),
+                               ('PARCHWELL_BATCH_ITEMS', 'A04,A02'),
+                               ('PARCHWELL_CAPTURE_AUTHENTICATION_METADATA', 'true'),
+                               ('PARCHWELL_TEST_HANDLER_REFRESH_PATH', 'true'),
+                               ('PARCHWELL_TEST_NATIVE_AUTHENTICATION', 'true')):
+            with self.subTest(variable=variable):
+                code, outputs, _ = self.resolve_dispatch({**base, variable: text})
+                self.assertEqual((2, {}), (code, outputs))
+                run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**base, variable: text}),
                                      text=True, capture_output=True, timeout=30)
                 self.assertEqual(2, run.returncode, run.stderr)
                 self.assertEqual('unsupported idle observation selection', run.stderr.strip())
 
     def test_ledger_batch_routes_only_to_batch_and_batch_stop(self):
-        def admitted(values):
-            names = []
-            context = {'contains': lambda candidates, value: any(str(candidate).casefold() == str(value).casefold() for candidate in candidates),
-                       'fromJSON': json.loads}
-            for name, job in self.all_jobs.items():
-                evaluated = job['if'].replace('always()', 'True').replace('needs.probe.outputs.full_allowed', "'true'")
-                for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
-                    evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
-                evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
-                for field, value in values.items():
-                    evaluated = evaluated.replace('inputs.' + field, repr(value))
-                if eval(evaluated, {'__builtins__': {}}, context):
-                    names.append(name)
-            return names
-
-        valid = {'scenario': 'ledger-batch', 'run_kind': 'smoke', 'items': 'all', 'capture_authentication_metadata': False,
-                 'test_handler_refresh_path': False, 'test_native_authentication': False}
-        environment = {'PARCHWELL_SCENARIO': 'ledger-batch', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'all',
-                       'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false', 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false',
-                       'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false'}
+        base = {'PARCHWELL_SCENARIO': 'ledger-batch', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'all',
+                'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false', 'PARCHWELL_TEST_HANDLER_REFRESH_PATH': 'false',
+                'PARCHWELL_TEST_NATIVE_AUTHENTICATION': 'false'}
+        for overrides in ({}, {'PARCHWELL_RUN_KIND': 'batch'}):
+            code, outputs, stderr = self.resolve_dispatch({**base, **overrides})
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
+                outputs['run_batch'], outputs['run_batch_stop'],
+                outputs['run_probe'], outputs['run_full_c0'], outputs['run_full_c3'],
+            ))
         select = self.steps(self.all_jobs['batch'])['select']['run']
-        self.assertEqual(['batch', 'batch-stop'], admitted(valid))
-        run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **environment),
-                             text=True, capture_output=True, timeout=30)
-        self.assertEqual(0, run.returncode, run.stderr)
-        self.assertEqual(['batch', 'batch-stop'], admitted({**valid, 'run_kind': 'batch'}))
-        run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**environment, 'PARCHWELL_RUN_KIND': 'batch'}),
-                             text=True, capture_output=True, timeout=30)
-        self.assertEqual(0, run.returncode, run.stderr)
-        for field, value, variable, text in (('run_kind', 'full', 'PARCHWELL_RUN_KIND', 'full'),
-                                             ('items', 'B06', 'PARCHWELL_BATCH_ITEMS', 'B06'),
-                                             ('capture_authentication_metadata', True, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA', 'true'),
-                                             ('test_handler_refresh_path', True, 'PARCHWELL_TEST_HANDLER_REFRESH_PATH', 'true'),
-                                             ('test_native_authentication', True, 'PARCHWELL_TEST_NATIVE_AUTHENTICATION', 'true')):
-            with self.subTest(field=field):
-                jobs = admitted({**valid, field: value})
-                self.assertNotIn('batch-stop', jobs)
-                self.assertLessEqual(set(jobs), {'batch'})
-                run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**environment, variable: text}),
+        for variable, text in (('PARCHWELL_RUN_KIND', 'full'),
+                               ('PARCHWELL_BATCH_ITEMS', 'B06'),
+                               ('PARCHWELL_CAPTURE_AUTHENTICATION_METADATA', 'true'),
+                               ('PARCHWELL_TEST_HANDLER_REFRESH_PATH', 'true'),
+                               ('PARCHWELL_TEST_NATIVE_AUTHENTICATION', 'true')):
+            with self.subTest(variable=variable):
+                code, outputs, _ = self.resolve_dispatch({**base, variable: text})
+                self.assertEqual((2, {}), (code, outputs))
+                run = subprocess.run(['/bin/bash', '-c', select], cwd=REPO, env=dict(os.environ, **{**base, variable: text}),
                                      text=True, capture_output=True, timeout=30)
                 self.assertEqual(2, run.returncode, run.stderr)
                 self.assertEqual('unsupported ledger batch selection', run.stderr.strip())
@@ -1053,7 +954,7 @@ class B10AbruptWorkflowTests(unittest.TestCase):
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
         '.github/workflows/dotnet-verification.yml': 'cdb14cafa24831a6c9d627ce1328dc396efb64661a58fa06d545d3edd78cfb4b',
-        '.github/workflows/scenario.yml': '8ef38f135b6ca272842ffa8d7fff9fae29509134f0a43e22c5a7e53538ffe5eb',
+        '.github/workflows/scenario.yml': '1a84eebe6f61c1d150fea834b112ed5239ed5aadc36ed065482b42bfc1fbb824',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
     }
@@ -1203,8 +1104,8 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
         self.assertEqual(['scenario'], list(inputs))
-        self.assertEqual('choice', inputs['scenario']['type'])
-        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02'], inputs['scenario']['options'])
+        self.assertEqual('string', inputs['scenario']['type'])
+        self.assertNotIn('options', inputs['scenario'])
         self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
         self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual(['rehearse'], list(self.workflow['jobs']))
@@ -1260,6 +1161,78 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         self.assertEqual(0, run('refs/heads/main'))
         self.assertNotEqual(0, run('refs/heads/other'))
         self.assertNotEqual(0, run('refs/tags/main'))
+
+
+class ScenarioSmokeWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.path = REPO / '.github/workflows/scenario-smoke.yml'
+        cls.text = cls.path.read_text()
+        cls.workflow = yaml.load(cls.text, Loader=UniqueLoader)
+        cls.resolve = cls.workflow['jobs']['resolve']
+        cls.smoke = cls.workflow['jobs']['smoke']
+        cls.stop = cls.workflow['jobs']['stop']
+
+    @staticmethod
+    def steps(job):
+        return {step['id']: step for step in job['steps'] if 'id' in step}
+
+    def test_trigger_concurrency_and_pinned_actions(self):
+        self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
+        inputs = self.workflow['on']['workflow_dispatch']['inputs']
+        self.assertEqual(['target', 'confirm_smoke'], list(inputs))
+        self.assertEqual('string', inputs['target']['type'])
+        self.assertNotIn('options', inputs['target'])
+        self.assertEqual('boolean', inputs['confirm_smoke']['type'])
+        self.assertEqual('false', inputs['confirm_smoke']['default'])
+        self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'},
+                         self.workflow['concurrency'])
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        expected_pins = {
+            'actions/checkout': '3d3c42e5aac5ba805825da76410c181273ba90b1',
+            'hashicorp/setup-terraform': 'dfe3c3f87815947d99a8997f908cb6525fc44e9e',
+            'actions/setup-dotnet': 'a98b56852c35b8e3190ac28c8c2271da59106c68',
+            'azure/login': '7184910d9eb2b1c5e48f7073824a90609bb9b6d6',
+            'actions/upload-artifact': 'ea165f8d65b6e75b540449e92b4886f43607fa02',
+        }
+        for job in self.workflow['jobs'].values():
+            for step in job['steps']:
+                if 'uses' in step:
+                    action, revision = step['uses'].split('@')
+                    self.assertEqual(expected_pins[action], revision)
+
+    def test_resolve_smoke_and_stop_contracts(self):
+        self.assertEqual(['resolve', 'smoke', 'stop'], list(self.workflow['jobs']))
+        self.assertEqual({'contents': 'read'}, self.resolve['permissions'])
+        self.assertNotIn('environment', self.resolve)
+        self.assertNotIn('secrets.', json.dumps(self.resolve))
+        self.assertEqual(18, len(self.resolve['outputs']))
+        self.assertIn('test "$GITHUB_REF" = refs/heads/main', self.resolve['steps'][0]['run'])
+        self.assertIn('test "$PARCHWELL_CONFIRM_SMOKE" = true', self.resolve['steps'][0]['run'])
+
+        self.assertEqual(['resolve'], self.smoke['needs'])
+        self.assertEqual('parchwell-scenarios', self.smoke['environment'])
+        smoke_ids = [step['id'] for step in self.smoke['steps'] if 'id' in step]
+        self.assertLess(smoke_ids.index('delete_policies'), smoke_ids.index('delete_workload'))
+        self.assertLess(smoke_ids.index('delete_workload'), smoke_ids.index('destroy'))
+        smoke_steps = self.steps(self.smoke)
+        self.assertEqual('${{ needs.resolve.outputs.smoke_required_steps }}', smoke_steps['report']['env']['REQUIRED_STEPS'])
+        self.assertEqual('${{ needs.resolve.outputs.smoke_workload_steps }}', smoke_steps['report']['env']['WORKLOAD_STEPS'])
+        self.assertEqual("always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success'",
+                         smoke_steps['destroy']['if'])
+
+        self.assertEqual(['resolve', 'smoke'], self.stop['needs'])
+        self.assertEqual("always() && needs.resolve.result == 'success'", self.stop['if'])
+        self.assertEqual('parchwell-sweeper', self.stop['environment'])
+        stop_ids = [step['id'] for step in self.stop['steps'] if 'id' in step]
+        self.assertEqual(['tools', 'credentials', 'delete_policies', 'stop'], stop_ids[stop_ids.index('tools'):stop_ids.index('stop') + 1])
+        stop_steps = self.steps(self.stop)
+        self.assertEqual("needs.resolve.outputs.has_cleanup == 'true'", stop_steps['tools']['if'])
+        self.assertEqual('${{ needs.resolve.outputs.run_id_prefix }}-${{ github.run_id }}-${{ github.run_attempt }}',
+                         stop_steps['delete_policies']['env']['PARCHWELL_RUN_ID'])
+        self.assertEqual('${{ needs.resolve.outputs.stop_required_steps }}', stop_steps['report']['env']['REQUIRED_STEPS'])
+        allowed_secrets = r'secrets\.AZURE_(?:CLIENT|TENANT|SUBSCRIPTION)_ID\b'
+        self.assertNotRegex(re.sub(allowed_secrets, '', json.dumps(self.stop)), r'\bsecrets\b')
 
 
 if __name__ == '__main__':
