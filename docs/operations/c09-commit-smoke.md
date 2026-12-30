@@ -62,7 +62,7 @@ With `debug` `feature`, librdkafka logs `ApiKey OffsetCommit (8) Versions <min>.
 
 `.github/workflows/c09-commit-smoke.yml` ran the smoke. It was the [K02 CPU smoke](k02-cpu-smoke.md) workflow with its own name, input, phase, commands and artifact, and with one more variable in job `smoke`. Its only trigger was `workflow_dispatch` on `main`, and it required a passing run titled `Rehearsal C09` of the same commit. The evidence was uploaded as the artifact `c09-commit-smoke-<run id>-<attempt>`.
 
-Job `smoke` set `TF_VAR_eventhubs_legacy_log_format_enabled` to `true`, so that run sent its Event Hubs logs in the older `AzureDiagnostics` format. The variable stays, with default `false`. `infra/scripts/tests/test_log_format_variable.py` checks that no workflow sets it.
+Job `smoke` set `TF_VAR_eventhubs_legacy_log_format_enabled` to `true`, so that run sent its Event Hubs logs in the older `AzureDiagnostics` format. The variable stays, with default `false`. `infra/scripts/tests/test_log_format_variable.py` checks that only `.github/workflows/scenario.yml` names it, once, in job `probe`, set to `true` for scenario `H02` and `false` otherwise.
 
 ## Log format query
 
