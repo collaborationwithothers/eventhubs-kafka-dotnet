@@ -31,7 +31,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | 011 | `b87091bdbbd72e3d33a07d83b8d47359d8b46dab` | | Every module is pinned to an exact version. |
 | 012 | `d1b15b1473c9ee7f18fbd8f543a1b195664da0dd` | | The handler only appends the row to an in-memory buffer |
 | 013 | `00167ea6a56b6a189614000bc358d83d4712e3bd` | | The verifier therefore sets `auto.offset.reset = error` |
-| 014 | `d7377e0610bd41edf7727a29a48a1faeea582644` | | expected.yaml is used only to assess results after the run and cannot affect deployment. |
+| 014 | `4200bfbffbb924a54936618017ef5fc545060b4b` | | expected.yaml is used only to assess results after the run and cannot affect deployment. |
 | 015 | `978fafe76fe632803bcfd36575d7a237ade84b5d` | | Preview features never enter the baseline. |
 | 016 | `c27eb089ce9fa1606688b475a37ad6d84914ab1b` | | nothing in `results/` cites it |
 | 017 | `990454f67817c3ed5b5d2a931d274cc3a314d338` | | Each Job sets `backoffLimit: 0` and `restartPolicy: Never`. |
