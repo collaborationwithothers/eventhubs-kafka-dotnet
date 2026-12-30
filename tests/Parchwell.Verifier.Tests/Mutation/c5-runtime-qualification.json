@@ -126,7 +126,7 @@
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
-    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298",
+    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "249174fa905302664a9bea3f189fa51c51f930797090e03b8567a6971b8d4581",
     "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "034c6f758cb46ac63d0179be13c8e486f7772626769f780d5bb910f5707a6080",
     "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b",
@@ -439,7 +439,7 @@
     "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
     "tests/Parchwell.Verifier.Tests/packages.lock.json": "988366813c6529a87f6552ec6b32a1b2894cbf9430038d8a6d46da11dfadd27c",
     "tests/Parchwell.Verifier.Tests/xunit.runner.json": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8",
-    "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
+    "tests/fixtures/ProbeV2MockCluster.cs": "5b464d3673423101840f291484730dfa2454f5f96c8a036854f418f343a56495",
     "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
     "tests/fixtures/verifier-v1/captured-run/capabilities.json": "38d8a1044a1d5e8042799e138d899f23bea011a8b9e1c37fea69364af1b3319a",
     "tests/fixtures/verifier-v1/captured-run/index.json": "7f01ddd43037fba50e3004eba401d75e62bd4b2a570c690a295204ed00e5e54f",
@@ -2936,9 +2936,10 @@
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed.",
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
             ],
-            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
+            "current_sha256": "249174fa905302664a9bea3f189fa51c51f930797090e03b8567a6971b8d4581"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
             "basis": [
@@ -3041,6 +3042,12 @@
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
             ],
             "current_sha256": "98e57e13c5b122adbe19d4a2d6983142da3bab3e69b6d0bbb8d32066ba495d1b"
+          },
+          "tests/fixtures/ProbeV2MockCluster.cs": {
+            "basis": [
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
+            ],
+            "current_sha256": "5b464d3673423101840f291484730dfa2454f5f96c8a036854f418f343a56495"
           }
         },
         "target_sources": {}
@@ -3707,9 +3714,10 @@
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed.",
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
             ],
-            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
+            "current_sha256": "249174fa905302664a9bea3f189fa51c51f930797090e03b8567a6971b8d4581"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -4136,6 +4144,12 @@
               "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
             ],
             "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
+          },
+          "tests/fixtures/ProbeV2MockCluster.cs": {
+            "basis": [
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
+            ],
+            "current_sha256": "5b464d3673423101840f291484730dfa2454f5f96c8a036854f418f343a56495"
           }
         },
         "target_sources": {
@@ -4832,9 +4846,10 @@
           "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
             "basis": [
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed."
+              "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed.",
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
             ],
-            "current_sha256": "06475eccaa9d8f80dac709638e0f815ed7e5b7f0c1455ad7f6d36cac5cad6298"
+            "current_sha256": "249174fa905302664a9bea3f189fa51c51f930797090e03b8567a6971b8d4581"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -5261,6 +5276,12 @@
               "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
             ],
             "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
+          },
+          "tests/fixtures/ProbeV2MockCluster.cs": {
+            "basis": [
+              "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed"
+            ],
+            "current_sha256": "5b464d3673423101840f291484730dfa2454f5f96c8a036854f418f343a56495"
           }
         },
         "target_sources": {
