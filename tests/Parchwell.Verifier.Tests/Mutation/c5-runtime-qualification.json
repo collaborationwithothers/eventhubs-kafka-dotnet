@@ -12,6 +12,8 @@
     "scenarios/A02/scenario.yaml": "739b96191574afff8edd89edbb9b09452185d636afa6add915888de8c3e70493",
     "scenarios/A03/scenario.yaml": "083e21240d442078d2c3383249a5539aa8fc309ee5697513656916005eddb7dc",
     "scenarios/A04/scenario.yaml": "ffc06a71e84d2af3f1b27242643cec5b1e9a953f2b17e54b826d79ca0bdc4abd",
+    "scenarios/A05/scenario.yaml": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0",
+    "scenarios/A06/scenario.yaml": "5082751cce512827da2884f35c0c226dec447ddbd3d7e885e7fe2b1a24ce6bfb",
     "scenarios/B01/scenario.yaml": "878bbbe969dbc9feedf54d4e935c1a5f994cdde28852ae628096a90654b60e64",
     "scenarios/B03/scenario.yaml": "ccca55e7e270e1b2504e54d0535db4061195da8d1c32e26cd116d634fbc50841",
     "scenarios/B04/scenario.yaml": "c894fde26a1e201940cdd67e6b299f13c8754a821bed3a1f14006aebbf93689c",
@@ -116,7 +118,7 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "55d2b590d8e4bd664061068cceffc89a0a2c61af67ca0e2d64476fb5aa701eda",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "00560e9bf5334eb46c0091243136c7ee17a66c9ebf7a7647c9070e9e8d07625e",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
@@ -124,7 +126,7 @@
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
-    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "1ca197c92283c960c0dc30084caec8cb96d33993468140315028f5ffa9ab2ed6",
+    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7",
     "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "034c6f758cb46ac63d0179be13c8e486f7772626769f780d5bb910f5707a6080",
     "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b",
@@ -173,7 +175,7 @@
     "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
     "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "b418e488ac4ca6ad902ccc17709413bfcb19476424d5292cfb178336af325d06",
     "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "d2ebc384a7a2566e987d020e91ea2339f0dbc80b8e36989dbb7d8224fa0e420b",
+    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "b50a3d3f9b72ac43280535f53c203df4515fe131eadd3a701b8b5e7483b49f97",
     "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
     "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
@@ -2894,6 +2896,18 @@
     "0834db05ee3655c2824d638ab397940b60015f30422d327aa084cfb99968d8aa": {
       "assessments": {
         "shared_inputs": {
+          "scenarios/A05/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+          },
+          "scenarios/A06/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "5082751cce512827da2884f35c0c226dec447ddbd3d7e885e7fe2b1a24ce6bfb"
+          },
           "scenarios/H02/scenario.yaml": {
             "basis": [
               "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
@@ -2908,15 +2922,22 @@
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "55d2b590d8e4bd664061068cceffc89a0a2c61af67ca0e2d64476fb5aa701eda"
+            "current_sha256": "00560e9bf5334eb46c0091243136c7ee17a66c9ebf7a7647c9070e9e8d07625e"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
             ],
             "current_sha256": "54c0ea4e02fe3d6c50cc847fd2aa3164bbc846094187a76fffa8dc2eab47eaac"
+          },
+          "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
             "basis": [
@@ -2938,9 +2959,10 @@
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "d2ebc384a7a2566e987d020e91ea2339f0dbc80b8e36989dbb7d8224fa0e420b"
+            "current_sha256": "b50a3d3f9b72ac43280535f53c203df4515fe131eadd3a701b8b5e7483b49f97"
           },
           "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": {
             "basis": [
@@ -3536,6 +3558,18 @@
             ],
             "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
           },
+          "scenarios/A05/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+          },
+          "scenarios/A06/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "5082751cce512827da2884f35c0c226dec447ddbd3d7e885e7fe2b1a24ce6bfb"
+          },
           "scenarios/C09/scenario.yaml": {
             "basis": [
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources."
@@ -3643,9 +3677,10 @@
               "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes.",
               "C09 member (issue 1066, items/1066/plan-c09-commit-smoke.md): shared inputs only; no consumer target changes.",
               "C09 run definition (issue 1066, items/1066/plan-c09-run.md): shared inputs only; no verifier target changes.",
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "55d2b590d8e4bd664061068cceffc89a0a2c61af67ca0e2d64476fb5aa701eda"
+            "current_sha256": "00560e9bf5334eb46c0091243136c7ee17a66c9ebf7a7647c9070e9e8d07625e"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -3667,6 +3702,12 @@
               "K03-producer scenario (issue 982): shared inputs only; no target changes."
             ],
             "current_sha256": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32"
+          },
+          "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -3775,9 +3816,10 @@
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
               "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S.",
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "d2ebc384a7a2566e987d020e91ea2339f0dbc80b8e36989dbb7d8224fa0e420b"
+            "current_sha256": "b50a3d3f9b72ac43280535f53c203df4515fe131eadd3a701b8b5e7483b49f97"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
@@ -4640,6 +4682,18 @@
             ],
             "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
           },
+          "scenarios/A05/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+          },
+          "scenarios/A06/scenario.yaml": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "5082751cce512827da2884f35c0c226dec447ddbd3d7e885e7fe2b1a24ce6bfb"
+          },
           "scenarios/C09/scenario.yaml": {
             "basis": [
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources."
@@ -4747,9 +4801,10 @@
               "K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes.",
               "C09 member (issue 1066, items/1066/plan-c09-commit-smoke.md): shared inputs only; no consumer target changes.",
               "C09 run definition (issue 1066, items/1066/plan-c09-run.md): shared inputs only; no verifier target changes.",
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "55d2b590d8e4bd664061068cceffc89a0a2c61af67ca0e2d64476fb5aa701eda"
+            "current_sha256": "00560e9bf5334eb46c0091243136c7ee17a66c9ebf7a7647c9070e9e8d07625e"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -4771,6 +4826,12 @@
               "K03-producer scenario (issue 982): shared inputs only; no target changes."
             ],
             "current_sha256": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32"
+          },
+          "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": {
+            "basis": [
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
+            ],
+            "current_sha256": "42f51cf8a95bc8383621188266530297c756bd55b6d1b1974bb2dbc2662098d7"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -4879,9 +4940,10 @@
               "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
               "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S.",
               "C09 verifier (issue 1066, items/1066/plan-c09-run.md 3C.6): the shards that keep their earlier records have unchanged target sources.",
-              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
+              "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
+              "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes."
             ],
-            "current_sha256": "d2ebc384a7a2566e987d020e91ea2339f0dbc80b8e36989dbb7d8224fa0e420b"
+            "current_sha256": "b50a3d3f9b72ac43280535f53c203df4515fe131eadd3a701b8b5e7483b49f97"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
