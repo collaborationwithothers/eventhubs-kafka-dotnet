@@ -229,10 +229,10 @@
     "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a",
     "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "aee2a473313198d9930a94cb23263558c79c6449d9aa15a293ebe6af08689a37",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "c6819a1f89bee02d9c4e39f9233857a156bac6fa5ec3b610377513041552d637",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Host.cs": "4f8034abe31f52c3e1c8a419e43f074867f54b21ac480b1c202f2ad14d8b743f",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": "9f56f28aa82981bbfbd1120c0ecd96ace3c8d3b31d6a4d3a6713b23b4cfaca2b",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "d6de5dcd71f09f4f29fcd36caf83f32c80e259d51e0b0433729e3489c2811d58",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "641817e4563801d95cc6f95ad3f167db27e0331fb7b4b7d3a417957c250f9597",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
@@ -398,12 +398,12 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "3c42ad118558cb6f73ac226b61425a0e914961f6e4af8c9686e1e96dab8afb03",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "f7c8350f55f7fd14d13c3d083ce8cd45bd4dff5572bb9cddd2bb3f93ac56d249",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "6072221d5271052efce991732cb9aa174a9f90ea563ae855f12851f757c04e16",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2MultipartInputTests.cs": "174aae24036d2aff453396fe74077b6515436f69028c47223282c74f44cef706",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": "a99fd638b5cf4e702f883d69ddc8f012f039627bb8ad93e6055148149d7ccce9",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": "98e57e13c5b122adbe19d4a2d6983142da3bab3e69b6d0bbb8d32066ba495d1b",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ScientificAssessmentTests.cs": "160312786e9d02dc94aef6a18f8a139e97610b33c5b2b9f800bf9e75e7a07441",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2SmokeControlTests.cs": "a1a996a613a89654f1a9cc06e0f428cf09477bfa5fb601f0951155a8fef6dd9c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2StatisticsBudgetTests.cs": "482c19c6964277855646a628d6af6971d0a34bc760309fb303ca61120ba03880",
@@ -2948,6 +2948,18 @@
             ],
             "current_sha256": "f08b8000bed423988f227184c1926566633ffa06e1cea4ee2d694d578d3fcdea"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "c6819a1f89bee02d9c4e39f9233857a156bac6fa5ec3b610377513041552d637"
+          },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/C09JudgementTests.cs": {
             "basis": [
               "C09 cold review round 2 (issue 1066): only C09 test cases were added; no target source changed.",
@@ -2994,6 +3006,18 @@
               "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes."
             ],
             "current_sha256": "90bff280f99561296299688f01f6acf75b1d236097b278c28d4b5fce4b58dab1"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "6072221d5271052efce991732cb9aa174a9f90ea563ae855f12851f757c04e16"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "98e57e13c5b122adbe19d4a2d6983142da3bab3e69b6d0bbb8d32066ba495d1b"
           }
         },
         "target_sources": {}
@@ -3807,6 +3831,18 @@
             ],
             "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "c6819a1f89bee02d9c4e39f9233857a156bac6fa5ec3b610377513041552d637"
+          },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39"
+          },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -4032,6 +4068,18 @@
               "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
             "current_sha256": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "6072221d5271052efce991732cb9aa174a9f90ea563ae855f12851f757c04e16"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "98e57e13c5b122adbe19d4a2d6983142da3bab3e69b6d0bbb8d32066ba495d1b"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [
@@ -4887,6 +4935,18 @@
             ],
             "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "c6819a1f89bee02d9c4e39f9233857a156bac6fa5ec3b610377513041552d637"
+          },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39"
+          },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -5112,6 +5172,18 @@
               "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
             "current_sha256": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "6072221d5271052efce991732cb9aa174a9f90ea563ae855f12851f757c04e16"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
+            "basis": [
+              "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes."
+            ],
+            "current_sha256": "98e57e13c5b122adbe19d4a2d6983142da3bab3e69b6d0bbb8d32066ba495d1b"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [

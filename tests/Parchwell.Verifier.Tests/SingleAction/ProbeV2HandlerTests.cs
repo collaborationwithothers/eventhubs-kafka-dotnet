@@ -260,6 +260,22 @@ public sealed class ProbeV2HandlerTests
         Assert.Empty(fixture.Store.Files); Assert.Equal(CancelledEvents,fixture.Events);
     }
 
+    [Theory]
+    [InlineData("capture_rejected:MaxClientErrors:observed=9:allowed=8",true)]
+    [InlineData("capture_rejected:MaxErrorBytes:observed=1025:allowed=1024",false)]
+    public async Task Given_ErrorLimitDiagnostic_When_JudgeRuns_Then_ReasonNamesTheLimit(string diagnostic,bool named)
+    {
+        var fixture = await Fixture.CreateAsync(item: "F06",actionDiagnostic: diagnostic);
+        Assert.Equal(0,await ProbeV2Host.RunAsync(() => fixture.Host));
+        var candidate = ProbeV2Wire.Read<ProbeV2Candidate>(fixture.Store.Files[fixture.Prefix + "candidate.json"],16777216);
+        foreach (var repeat in candidate.Repeats)
+        {
+            Assert.Equal(repeat.Repeat == 3,repeat.Reasons.Contains("v2_capture_limit",StringComparer.Ordinal));
+            Assert.Equal(repeat.Repeat == 3 && named,repeat.Reasons.Contains("v2_client_error_limit",StringComparer.Ordinal));
+        }
+        Assert.Equal("incomplete",candidate.Repeats[2].Status);
+    }
+
     private sealed class Lifetime : IHostApplicationLifetime,IDisposable
     {
         private readonly CancellationTokenSource stopping = new();
@@ -279,20 +295,21 @@ public sealed class ProbeV2HandlerTests
         internal Store Store { get; private set; } = null!;
         internal TestHost Host { get; private set; } = null!;
         internal string Prefix => ProbeV2Matrix.Prefix(Options.RunId,Options.ScenarioId,Options.ConfigurationId);
-        internal static async Task<Fixture> CreateAsync(string configuration = "C0",string runKind = "smoke")
+        internal static async Task<Fixture> CreateAsync(string configuration = "C0",string runKind = "smoke",string item = "B08",string? actionDiagnostic = null)
         {
-            var fixture = new Fixture { Options = ProbeV2Fixture.Options("B08",configuration) }; fixture.Store = new(fixture.Events); fixture.Options.RunKind = runKind;
+            var fixture = new Fixture { Options = ProbeV2Fixture.Options(item,configuration) }; fixture.Store = new(fixture.Events); fixture.Options.RunKind = runKind;
             var loader = new ScenarioLoader(new FileSystemScenarioSource(AppContext.BaseDirectory),Microsoft.Extensions.Options.Options.Create(fixture.Options.ScenarioLoadOptions));
-            var loaded = await loader.LoadAsync("B08",TestContext.Current.CancellationToken); var resolver = new ProbeV2Resolver(fixture.Options);
+            var loaded = await loader.LoadAsync(item,TestContext.Current.CancellationToken); var resolver = new ProbeV2Resolver(fixture.Options);
             foreach (var (_,evidence) in ProbeV2Fixture.Evidence(fixture.Options))
             {
-                var capture = evidence.Capture!; var matrix = ProbeV2Matrix.For("B08",evidence.Configuration,evidence.Stage);
+                var capture = evidence.Capture!; var matrix = ProbeV2Matrix.For(item,evidence.Configuration,evidence.Stage);
                 var rows = capture.Repeats.Select(row =>
                 {
                     var resolved = resolver.Resolve(loaded,row.ClientId!,evidence.Configuration,matrix.Role);
                     return row with { Settings = resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal),
                         OmittedKeys = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
                 }).ToArray();
+                if (actionDiagnostic is not null && evidence.Stage == "action") rows[2] = rows[2] with { Diagnostics = ["capture_limit",actionDiagnostic] };
                 string root = Path.Combine(fixture.Options.InputRoot,capture.JobName);
                 fixture.Inputs.Files.Add(Path.Combine(root,"registration.json"),ProbeV2Wire.Write(evidence.Registration!,65536));
                 fixture.Inputs.Files.Add(Path.Combine(root,"capture.json"),ProbeV2Wire.Write(capture with { Repeats = rows },fixture.Options.Limits.MaxCaptureBytes));

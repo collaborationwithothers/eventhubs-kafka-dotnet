@@ -11,6 +11,10 @@ V1 = (('B01','C0'),('B01','C1'),('B03','C1'),('B03','C2'),('B03','C3'),('B03','C
       ('B05','C1'),('C08','C0'),('C08','C1'),('C12','C1'),('C12','C2'),
       ('F04','C0'),('F04','C1'),('F04','C2'),('F04','C3'),('F04','C4'))
 V2 = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'), *(("F06", f"C{i}") for i in range(12)))
+# Batch 3 items: each configuration's stage names. Issues 1103 and 1104 add the configurations, here
+# and in archive.py, which checks the same phase independently.
+V3 = {'A05': {}, 'A06': {}, 'D01': {}, 'D03': {}}
+V3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
 IDLE = (('A02','C0'),('A02','C1'),('A03','C0'),('A03','C1'),('A03','C2'),('A04','C0'),('A04','C1'))
 SEGMENT = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
 HASH = re.compile(r'[0-9a-f]{64}\Z')
@@ -116,6 +120,7 @@ def collect(collector, phase, status, containers, artifacts):
             source(u, containers['verifier'], prefix + 'candidate.json', 'candidate')
     items = phase.get('items')
     allowed = {'probe-batch': tuple(dict.fromkeys(i for i, _ in V1)), 'probe-batch-2': ('B08','E01','F06'),
+               'probe-batch-3': tuple(V3),
                'idle-observation': ('A02','A03','A04'), 'ledger-batch': ('B06','B07')}
     if scenario not in allowed or not isinstance(items, list) or not items or items != [i for i in allowed[scenario] if i in items]:
         raise ValueError('invalid selected items')
@@ -176,6 +181,19 @@ def collect(collector, phase, status, containers, artifacts):
             source(ju, containers['verifier'], root + 'judge-completion.json', 'judge_completion', inspect_source=inspect)
             for item in items:
                 source(ju, containers['verifier'], root + item + '/judge/candidate.json', 'candidate', expected_sha256=refs.get(item))
+    elif scenario == 'probe-batch-3':
+        selector = phase.get('probe_v2_selection')
+        flags = ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication')
+        if (selector not in V3_SELECTIONS or items != selector.split(',')
+                or any(phase.get(flag, False) is not False for flag in flags)
+                or not all(V3[item] for item in items)):
+            raise ValueError('selection')
+        for item in items:
+            for config, stages in V3[item].items():
+                for stage in stages:
+                    mode = 'single-action-v2-judge' if stage == 'judge' else 'single-action-v2'
+                    u = unit(mode, item, config, None, f'{run}-{item.lower()}-{config.lower()}-{stage}', stage)
+                    if stage == 'judge': judge(u, f'{run}/single-action-v2/{item}/{config}/', True)
     elif scenario == 'probe-batch-2':
         matrix = V2
         selector = phase.get('probe_v2_selection', 'all')

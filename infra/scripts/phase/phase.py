@@ -3,6 +3,7 @@
 
 import ctypes
 from datetime import datetime, timezone
+import functools
 import math
 import json
 import os
@@ -69,6 +70,8 @@ IDLE_MODE = "idle-observation"
 IDLE_JUDGE_MODE = "idle-observation-judge"
 IDLE_ITEMS = ("A02", "A03", "A04")
 LEDGER_MODE = "ledger-batch"
+# The batches that run on the single-action V2 route; their items are in probe_v2.py.
+V2_BATCHES = ("probe-batch-2", "probe-batch-3")
 LEDGER_ITEMS = ("B06", "B07")
 SMOKE_MARKER = {"native_loaded": True, "scenario_files": 3, "uid_expected": 1654}
 SEED_SMOKE_MARKER = {"mode": "single-action-seed-smoke", "native_loaded": True, "uid_expected": 1654}
@@ -92,9 +95,19 @@ class Failure(Exception):
         self.code = code
 
 
+@functools.cache
+def probe_v2_module():
+    """Load probe_v2.py once, so that every caller reads the same batch table."""
+    source = Path(__file__).with_name("probe_v2.py")
+    spec = importlib.util.spec_from_file_location("parchwell_probe_v2", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def scenario():
     selected = os.environ.get("PARCHWELL_SCENARIO", "A01")
-    if selected not in (*SCENARIOS, "probe-batch", "probe-batch-2", IDLE_MODE, LEDGER_MODE):
+    if selected not in (*SCENARIOS, "probe-batch", *V2_BATCHES, IDLE_MODE, LEDGER_MODE):
         raise Failure("unsupported scenario")
     return selected
 
@@ -138,7 +151,7 @@ def batch_items():
             raise Failure('unsupported probe batch selection')
         if native_test and not (kind == 'smoke' and value == 'authentication-controls' and capture and not refresh_test):
             raise Failure('unsupported probe batch selection')
-        available = ['B08', 'E01', 'F06']
+        available = list(probe_v2_module().BATCHES['probe-batch-2'])
         if kind == 'smoke' and value == 'all' and not capture:
             return available
         if kind == 'smoke' and value == 'authentication-controls' and capture:
@@ -149,6 +162,13 @@ def batch_items():
                 return selected
         raise Failure('unsupported probe batch selection')
     if capture or refresh_test or native_test:
+        raise Failure('unsupported probe batch selection')
+    if selected_scenario == 'probe-batch-3':
+        probe = probe_v2_module()
+        if os.environ.get('PARCHWELL_RUN_KIND') in ('smoke', 'batch') and value in probe.BATCH_3_SELECTIONS:
+            selected = value.split(',')
+            if all(probe.BATCHES['probe-batch-3'][item] for item in selected):
+                return selected
         raise Failure('unsupported probe batch selection')
     if value == 'all':
         return list(SINGLE_ACTION_ITEMS)
@@ -358,11 +378,7 @@ class Phase:
             raise Failure("b10_abrupt_diagnostic_not_scientific", 1)
 
     def probe_v2(self):
-        source = Path(__file__).with_name("probe_v2.py")
-        spec = importlib.util.spec_from_file_location("parchwell_probe_v2", source)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module.ProbeV2(self)
+        return probe_v2_module().ProbeV2(self)
 
     def idle_observation(self):
         source = Path(__file__).with_name("idle_observation.py")
@@ -434,7 +450,7 @@ class Phase:
             return self.validate_ledger_batch()
         if scenario() == IDLE_MODE:
             return self.validate_idle_observation()
-        if scenario() == "probe-batch-2":
+        if scenario() in V2_BATCHES:
             batch_items()
             return 0
         if scenario() != "probe-batch" or os.environ.get("PARCHWELL_RUN_KIND") not in ("smoke", "batch"):
@@ -486,7 +502,7 @@ class Phase:
         refresh_test = test_handler_refresh_path() if selected == 'probe-batch-2' else False
         native_test = test_native_authentication() if selected == 'probe-batch-2' else False
         metadata = {'run_kind': os.environ['PARCHWELL_RUN_KIND'], 'items': batch_items()}
-        if selected == 'probe-batch-2':
+        if selected in V2_BATCHES:
             metadata.update(probe_v2_selection=os.environ.get('PARCHWELL_BATCH_ITEMS', 'all'),
                             capture_authentication_metadata=capture,
                             test_handler_refresh_path=refresh_test,
@@ -510,6 +526,13 @@ class Phase:
                     or metadata.get('test_handler_refresh_path', False) is not refresh_test
                     or metadata.get('test_native_authentication', False) is not native_test
                     or run_kind == 'batch' and capture):
+                raise Failure('unsupported probe batch selection')
+        elif selected == 'probe-batch-3':
+            if (capture or refresh_test or native_test or metadata.get('items') != batch_items()
+                    or metadata.get('probe_v2_selection') != os.environ.get('PARCHWELL_BATCH_ITEMS')
+                    or metadata.get('capture_authentication_metadata') is not False
+                    or metadata.get('test_handler_refresh_path') is not False
+                    or metadata.get('test_native_authentication') is not False):
                 raise Failure('unsupported probe batch selection')
         elif capture or refresh_test or native_test:
             raise Failure('unsupported probe batch selection')
@@ -563,7 +586,7 @@ class Phase:
         write_json(private / "phase.json", {"scenario": selected, "phase": phase, "configuration": configuration,
                                            "run_id": run, "source_commit": sha, "evidence_archive": archive_config, **metadata})
         status = {"phase": phase, "run_id": run, "modes": [], "candidate": None, "safety_stop": False}
-        if selected in ("probe-batch", "probe-batch-2"):
+        if selected in ("probe-batch", *V2_BATCHES):
             status["not_selected"] = []
         if selected == "probe-batch-2" and metadata.get("run_kind") == "smoke":
             scope_directory = private / "probe-v2"
@@ -588,7 +611,7 @@ class Phase:
     def prepare_stop(self):
         refresh_test = test_handler_refresh_path()
         native_test = test_native_authentication()
-        if scenario() in ("probe-batch-2", IDLE_MODE, LEDGER_MODE) or refresh_test or native_test:
+        if scenario() in (*V2_BATCHES, IDLE_MODE, LEDGER_MODE) or refresh_test or native_test:
             self.validate_batch()
         temporary, environment, output = require("RUNNER_TEMP"), require("GITHUB_ENV"), require("GITHUB_OUTPUT")
         self.validate_resource()
@@ -633,7 +656,7 @@ class Phase:
                     raise Failure("image publish failed: " + worker, 1)
             reference = ":" + phase["source_commit"] if digests is None else "@" + digests[index]
             path = self.private / f"{worker}-digest.txt"
-            attempt_limit = 2 if phase["scenario"] == "probe-batch-2" else 1
+            attempt_limit = 2 if phase["scenario"] in V2_BATCHES else 1
             for attempt in range(1, attempt_limit + 1):
                 status = self.run(self.image_command(worker, reference, acr), 60, output=path, maximum=4096)
                 detail = f"{worker} (attempt={attempt}/{attempt_limit}, exit={status})"
@@ -1552,7 +1575,7 @@ class Phase:
                 frozen = self.read('phase.json')
             except (OSError, Failure, ValueError, KeyError, TypeError, UnicodeError):
                 pass
-        if isinstance(frozen, dict) and frozen.get('scenario') == 'probe-batch-2':
+        if isinstance(frozen, dict) and frozen.get('scenario') in V2_BATCHES:
             self.probe_v2().selection(frozen)
             return 0
         if isinstance(frozen, dict) and frozen.get('scenario') == IDLE_MODE:
@@ -1561,7 +1584,7 @@ class Phase:
         if isinstance(frozen, dict) and frozen.get('scenario') == LEDGER_MODE:
             self.validate_ledger_batch()
             return 0
-        if scenario() == 'probe-batch-2':
+        if scenario() in V2_BATCHES:
             self.validate_batch()
             return 0
         if scenario() == IDLE_MODE:
@@ -1591,7 +1614,7 @@ class Phase:
             frozen = self.read('phase.json')
         except (OSError, Failure, ValueError, KeyError, TypeError, UnicodeError):
             pass
-        if isinstance(frozen, dict) and frozen.get('scenario') == 'probe-batch-2':
+        if isinstance(frozen, dict) and frozen.get('scenario') in V2_BATCHES:
             self.probe_v2().selection(frozen)
             return self.probe_v2().run_batch()
         if isinstance(frozen, dict) and frozen.get('scenario') == IDLE_MODE:
@@ -1600,7 +1623,7 @@ class Phase:
             self.validate_ledger_batch()
             return self.ledger_batch().run()
         self.validate_batch()
-        if scenario() == "probe-batch-2":
+        if scenario() in V2_BATCHES:
             return self.probe_v2().run_batch()
         if scenario() == IDLE_MODE:
             return self.idle_observation().run_batch()
@@ -1899,7 +1922,7 @@ class Phase:
         selector = f"app.kubernetes.io/instance={phase['run_id']}"
         if phase["scenario"] == LEDGER_MODE:
             selector = "app.kubernetes.io/instance in (" + ",".join(f"{phase['run_id']}-{item.lower()}" for item in LEDGER_ITEMS) + ")"
-        jobs = self.run(["kubectl", "delete", "jobs,configmaps" if phase["scenario"] in ("probe-batch", "probe-batch-2") or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
+        jobs = self.run(["kubectl", "delete", "jobs,configmaps" if phase["scenario"] in ("probe-batch", *V2_BATCHES) or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
                          selector, "--ignore-not-found", "--wait=false",
                          "--request-timeout=30s"], 60)
         return jobs or policies

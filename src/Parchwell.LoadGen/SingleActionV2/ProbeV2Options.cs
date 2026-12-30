@@ -31,18 +31,21 @@ internal sealed class ProbeV2Limits
     public int MaxValueBytes { get; set; }
     public int MaxClientLogBytes { get; set; }
 
-    internal static ProbeV2Limits Fixed() => new()
+    // The next batch's items drive clients that can report more errors than the others (issue 1102).
+    internal static int MaxClientErrorsFor(string scenarioId) => scenarioId is "A05" or "A06" or "D01" or "D03" ? 32 : 8;
+
+    internal static ProbeV2Limits Fixed(string scenarioId = "") => new()
     {
         PostTerminalStatisticsSeconds = 20, CleanupSeconds = 10, HostCleanupSeconds = 10, IoSeconds = 10,
         PollSliceMs = 100, MetadataTimeoutMs = 60000, MaxCaptureBytes = 2097152, MaxRegistrationBytes = 65536,
-        MaxPodBytes = 65536, MaxStatisticsReportBytes = 262144, MaxStatisticsReports = 1, MaxClientErrors = 8,
+        MaxPodBytes = 65536, MaxStatisticsReportBytes = 262144, MaxStatisticsReports = 1, MaxClientErrors = MaxClientErrorsFor(scenarioId),
         MaxErrorBytes = 1024, MaxDiagnostics = 100, MaxDiagnosticBytes = 2048, CallbackQueueCapacity = 128,
         MaxSettingsKeys = 128, MaxSettingsBytes = 16384, MaxNonmatchingRecords = 4096, MaxInputDepth = 32,
         MaxKeyBytes = 4096, MaxValueBytes = 4096, MaxClientLogBytes = 16384
     };
-    internal void Validate()
+    internal void Validate(string scenarioId)
     {
-        ProbeV2Limits expected = Fixed();
+        ProbeV2Limits expected = Fixed(scenarioId);
         if (GetType().GetProperties().Any(property => !Equals(property.GetValue(this), property.GetValue(expected))))
             throw new InvalidOperationException("v2_fixed_bounds");
     }
@@ -95,7 +98,7 @@ internal sealed partial class ProbeV2Options
             CaptureAuthenticationMetadata && !TestHandlerRefreshPath && NativePrincipalId.Length == 36 && Guid.TryParseExact(NativePrincipalId, "D", out _) &&
             (Stage, NativeAuthentication) is ("nativejwt", "jwt-bearer") or ("nativeimds", "azure-imds-workload") or ("nativeimdsnode", "azure-imds-default")))
             throw new InvalidOperationException("v2_native_authentication_selection");
-        Limits.Validate();
+        Limits.Validate(ScenarioId);
         if (ScenarioLoadOptions.MaxDocumentCharacters != 1048576 || ScenarioLoadOptions.MaxNestingDepth != 32 ||
             ScenarioLoadOptions.MaxScalarCharacters != 65536 || ScenarioLoadOptions.MaxParserEvents != 100000)
             throw new InvalidOperationException("v2_parsing_bounds");

@@ -46,7 +46,7 @@ internal sealed partial class ProbeV2Options
             uri.Query.Length != 0 || uri.Fragment.Length != 0 || !ImagePattern().IsMatch(LoadGenImage) || !ImagePattern().IsMatch(VerifierImage) ||
             GetType().GetProperties().Where(x => x.PropertyType == typeof(string)).Select(x => (string)x.GetValue(this)!).Any(x => x.Length == 0 || x.Contains('\r') || x.Contains('\n')))
             throw new InvalidOperationException("v2_identity");
-        Limits.Validate(); JudgeLimits.Validate();
+        Limits.Validate(ScenarioId); JudgeLimits.Validate();
         if (ScenarioLoadOptions.MaxDocumentCharacters != 1048576 || ScenarioLoadOptions.MaxNestingDepth != 32 ||
             ScenarioLoadOptions.MaxScalarCharacters != 65536 || ScenarioLoadOptions.MaxParserEvents != 100000)
             throw new InvalidOperationException("v2_parser_bounds");
@@ -131,8 +131,10 @@ internal sealed class ProbeV2CaptureLimits
     public int MaxKeyBytes { get; set; }
     public int MaxValueBytes { get; set; }
     public int MaxClientLogBytes { get; set; }
-    internal void Validate()
+    internal void Validate(string scenarioId)
     {
+        // The next batch's items allow more client errors than the others (issue 1102).
+        int maxClientErrors = scenarioId is "A05" or "A06" or "D01" or "D03" ? 32 : 8;
         if (PostTerminalStatisticsSeconds != 20 ||
             CleanupSeconds != 10 ||
             HostCleanupSeconds != 10 ||
@@ -144,7 +146,7 @@ internal sealed class ProbeV2CaptureLimits
             MaxPodBytes != 65536 ||
             MaxStatisticsReportBytes != 262144 ||
             MaxStatisticsReports != 1 ||
-            MaxClientErrors != 8 ||
+            MaxClientErrors != maxClientErrors ||
             MaxErrorBytes != 1024 ||
             MaxDiagnostics != 100 ||
             MaxDiagnosticBytes != 2048 ||

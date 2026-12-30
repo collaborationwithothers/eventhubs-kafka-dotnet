@@ -9,10 +9,21 @@ from pathlib import Path
 import re
 import time
 
-ITEMS = ("B08", "E01", "F06")
+# Each V2 batch's items, and each item's configurations in run order. A batch 2 configuration's stages
+# follow from its item and number (see stages). A batch 3 configuration carries its own
+# (stage, account, seconds) rows. Issues 1103 and 1104 add them; until then batch 3 is refused.
+# Rows are not enough for run_kind batch: each item also needs assessment labels (assessment_shape),
+# because the final configuration counts as evidence only with a verdict.
+BATCHES = {
+    "probe-batch-2": {"B08": dict.fromkeys(("C0", "C1")), "E01": dict.fromkeys(("C0", "C1")),
+                      "F06": dict.fromkeys(f"C{number}" for number in range(12))},
+    "probe-batch-3": {"A05": {}, "A06": {}, "D01": {}, "D03": {}},
+}
+BATCH_3_SELECTIONS = ("A05", "A06", "A05,A06", "D01", "D03", "D01,D03")
+ITEMS = tuple(BATCHES["probe-batch-2"])
 AUTHENTICATION_CONTROLS = (("F06", "C6"), ("F06", "C9"))
 NATIVE_STAGES = (("nativejwt", "jwt-bearer"), ("nativeimds", "azure-imds-workload"), ("nativeimdsnode", "azure-imds-default"))
-CONFIGURATIONS = tuple((item, f"C{number}") for item, count in (("B08", 2), ("E01", 2), ("F06", 12)) for number in range(count))
+CONFIGURATIONS = tuple((item, configuration) for item, rows in BATCHES["probe-batch-2"].items() for configuration in rows)
 ACCOUNTS = ("loadgen", "probe", "enrichment-consumer", "verifier")
 TOPICS = ("document-events", "document-state", "document-events-dlq")
 DIGEST = r"sha256:[0-9a-f]{64}"
@@ -100,7 +111,20 @@ def private_json(path, value):
     return encoded
 
 
+def final_configuration(item):
+    """The configuration whose candidate carries the item's assessment."""
+    for items in BATCHES.values():
+        if items.get(item):
+            return list(items[item])[-1]
+    return None
+
+
 def stages(item, configuration, native=False):
+    rows = BATCHES["probe-batch-3"].get(item)
+    if rows is not None:
+        if configuration not in rows:
+            raise ValueError("v2_configuration")
+        return rows[configuration]
     number = int(configuration[1:])
     if (item, configuration) not in CONFIGURATIONS:
         raise ValueError("v2_configuration")
@@ -147,13 +171,33 @@ class ProbeV2:
     def __init__(self, phase):
         self.p = phase
         self.limits = decode((phase.repo / "docs/operations/probe-v2-runtime-limits.json").read_bytes(), 65536)
+        self.batch_3_limits = decode((phase.repo / "docs/operations/probe-v2-batch-3-limits.json").read_bytes(), 65536)
+
+    def limits_for(self, item):
+        """The runtime limits of one item. The caller takes the item from its own record, never from a capture."""
+        if item not in BATCHES["probe-batch-3"]:
+            return self.limits
+        return {**self.limits, "capture": {**self.limits["capture"], **self.batch_3_limits["capture"]}}
 
     @staticmethod
     def native(phase):
         return phase.get("test_native_authentication", False) is True
 
+    @staticmethod
+    def batch_3_selection(phase):
+        items, kind = phase.get("items"), phase.get("run_kind")
+        flags = ("capture_authentication_metadata", "test_handler_refresh_path", "test_native_authentication")
+        if (kind not in ("smoke", "batch") or any(phase.get(flag, False) is not False for flag in flags)
+                or phase.get("probe_v2_selection") not in BATCH_3_SELECTIONS
+                or not isinstance(items, list) or items != phase["probe_v2_selection"].split(",")
+                or not all(BATCHES["probe-batch-3"][item] for item in items)):
+            raise ValueError("v2_smoke_selection")
+        return kind, tuple((item, configuration) for item in items for configuration in BATCHES["probe-batch-3"][item])
+
     def selection(self, phase=None):
         phase = phase or self.p.read("phase.json")
+        if phase.get("scenario") == "probe-batch-3":
+            return self.batch_3_selection(phase)
         selected = phase.get("probe_v2_selection", "all")
         capture = phase.get("capture_authentication_metadata", False)
         refresh_test = phase.get("test_handler_refresh_path", False)
@@ -196,7 +240,7 @@ class ProbeV2:
             "eventhubs": unwrap(ephemeral["eventhubs"]), "blob": unwrap(ephemeral["blob"]),
             "eventhubs_ip": unwrap(ephemeral["private_endpoint_ips"])["eventhubs"], "blob_ip": unwrap(ephemeral["private_endpoint_ips"])["blob"],
             "application_insights_connection_string": unwrap(persistent["application_insights_connection_string"]),
-            "bounds": {"probe_v2": self.limits}}
+            "bounds": {"probe_v2": self.limits_for(item)}}
         if selection == "authentication-controls" and (item, configuration) in configurations and stage != "judge":
             runtime["capture_authentication_metadata"] = True
             if phase.get("test_handler_refresh_path", False) and (
@@ -291,7 +335,8 @@ class ProbeV2:
         decode(json.dumps(envelope).encode(), 65536)
         return envelope
 
-    def capture_shape(self, document):
+    def capture_shape(self, document, item):
+        errors = self.limits_for(item)["capture"]["MaxClientErrors"]
         def strings(value):
             return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
@@ -330,7 +375,7 @@ class ProbeV2:
                     or not strings(slot["omitted_keys"]) or not strings(slot["diagnostics"]) or len(slot["diagnostics"]) > 100
                     or slot["metadata_partitions"] is not None and (not isinstance(slot["metadata_partitions"], list) or any(not integer(v) for v in slot["metadata_partitions"]))
                     or slot["result"] is not None and not text(slot["result"]) or not error(slot["error"])
-                    or not isinstance(slot["client_errors"], list) or len(slot["client_errors"]) > 8 or any(v is None or not error(v) for v in slot["client_errors"])
+                    or not isinstance(slot["client_errors"], list) or len(slot["client_errors"]) > errors or any(v is None or not error(v) for v in slot["client_errors"])
                     or not isinstance(slot["statistics"], list) or len(slot["statistics"]) > 1):
                 return False
             for report in slot["statistics"]:
@@ -389,7 +434,7 @@ class ProbeV2:
                 if any(document[k] != v for k, v in expected.items()):
                     raise ValueError("v2_receipt_identity")
                 if key == "capture.json":
-                    if not self.capture_shape(document):
+                    if not self.capture_shape(document, record["item"]):
                         raise ValueError("v2_capture_shape")
                     capture_document = document
                 found[key] = raw
@@ -714,7 +759,7 @@ class ProbeV2:
             accepted = True
             evidence = (candidate["status"] == "complete_valid" and candidate["deterministic"] is True
                         and candidate["security_finding"] is False and audit_valid
-                        and (candidate["configuration_id"] != ("C11" if item == "F06" else "C1")
+                        and (candidate["configuration_id"] != final_configuration(item)
                              or candidate["item_assessment"] is not None and candidate["item_assessment"]["verdict"] is not None))
             smoke = (candidate["status"] == "complete_valid" and candidate["deterministic"] is True
                      and candidate["security_finding"] is False and "smoke_only" in candidate["diagnostics"]
@@ -747,7 +792,7 @@ class ProbeV2:
         if run_kind == "smoke":
             return assessment is None
         item = candidate["scenario_id"]
-        if item not in ITEMS or candidate["configuration_id"] != ("C11" if item == "F06" else "C1"):
+        if item not in ITEMS or candidate["configuration_id"] != final_configuration(item):
             return assessment is None
         if assessment is None:
             return True
@@ -827,7 +872,9 @@ class ProbeV2:
         items = phase.get("items")
         expected_jobs = sum(len(stages(i, c, self.native(phase))) for i, c in configurations)
         state = self.p.state()
-        if phase["run_kind"] == "batch":
+        if phase["scenario"] == "probe-batch-3":
+            state["not_selected"] = [item for item in BATCHES["probe-batch-3"] if item not in items]
+        elif phase["run_kind"] == "batch":
             state["not_selected"] = [item for item in ITEMS if item not in items]
         elif selection == "authentication-controls":
             state["not_selected"] = [{"item": item, "configuration": configuration}

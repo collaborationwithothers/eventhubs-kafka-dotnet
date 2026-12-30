@@ -3,6 +3,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
 FILE = pathlib.Path(__file__).resolve().parents[1] / 'archive_nonledger.py'
 spec = importlib.util.spec_from_file_location('archive_nonledger', FILE)
@@ -92,6 +93,28 @@ class InventoryTests(unittest.TestCase):
                     'repeat':None,'job':job,'apply':0}])
         self.assertTrue(any(g[1]=='judge receipt contract' for g in self.f.gaps))
         self.assertTrue(any(x[0]=='source' and x[2]==prefix+'candidate.json' for x in self.f.calls))
+    def test_probe_batch_3_archive_identity_and_refusal(self):
+        self.phase.update(scenario='probe-batch-3', items=['A05'], probe_v2_selection='A05')
+        with self.assertRaisesRegex(ValueError, 'selection'):
+            self.call([])
+        rows = {'C0': ('action', 'read', 'judge'), 'C1': ('action', 'read', 'judge')}
+        with patch.dict(m.V3, {'A05': rows, 'D01': rows}):
+            units = self.call([])
+            self.assertEqual([f'probe-1-1-a05-{c}-{s}' for c in ('c0', 'c1') for s in ('action', 'read', 'judge')],
+                             [u['job_name'] for u in units])
+            self.phase.update(items=['A05', 'D01'], probe_v2_selection='A05,D01')
+            with self.assertRaisesRegex(ValueError, 'selection'):
+                self.call([])
+            # Items that disagree with a valid selector are refused even when both have configurations.
+            self.phase.update(items=['D01'], probe_v2_selection='A05')
+            with self.assertRaisesRegex(ValueError, 'selection'):
+                self.call([])
+            for flag in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
+                self.phase.update(items=['A05'], probe_v2_selection='A05', **{flag: True})
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'selection'):
+                    self.call([])
+                del self.phase[flag]
+
     def test_ledger_batch_producer_and_verify_capture(self):
         self.phase.update(run_id='ledger-1-1',scenario='ledger-batch',items=['B06','B07'])
         jobs=['ledger-1-1-b06-c0-r1-loadgen','ledger-1-1-b06-c0-r1-verify']

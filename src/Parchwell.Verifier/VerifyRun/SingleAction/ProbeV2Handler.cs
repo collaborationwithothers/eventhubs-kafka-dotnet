@@ -136,7 +136,11 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
                 }
                 var projection = SingleActionRepeatJudgement.JudgeV2Slot(options,value,repeat,settings,omissions);
                 string[] reasons = projection.Reasons.Concat(global).Distinct(StringComparer.Ordinal).ToArray();
-                projections.Add(projection with { Reasons = reasons,Status = projection.Status == "invalid" || global.Any(x => x is "v2_identity" or "v2_wire") ? "invalid" : reasons.Length == 0 ? "complete_valid" : "incomplete" });
+                string status = projection.Status == "invalid" || global.Any(x => x is "v2_identity" or "v2_wire") ? "invalid" : reasons.Length == 0 ? "complete_valid" : "incomplete";
+                // Names the one capture limit that means client errors were dropped. The status is already set.
+                if (repeat.Diagnostics.Any(x => x.StartsWith("capture_rejected:MaxClientErrors:",StringComparison.Ordinal)))
+                    reasons = [..reasons,"v2_client_error_limit"];
+                projections.Add(projection with { Reasons = reasons,Status = status });
             }
             slots.Add(key,projections.ToArray());
         }

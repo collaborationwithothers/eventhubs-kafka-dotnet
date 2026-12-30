@@ -224,6 +224,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/operations/idle-observation-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/idle-observation-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/ledger-batch-smoke.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/probe-v2-batch-3-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/probe-v2-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/probe-v2-smoke-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/single-action-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |

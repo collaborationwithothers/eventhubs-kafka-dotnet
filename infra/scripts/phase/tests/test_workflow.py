@@ -119,10 +119,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse((REPO / '.github/workflows/b04-scenario.yml').exists())
         self.assertEqual({'workflow_dispatch': {'inputs': {'scenario': {
             'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true',
-            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
+            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch']},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true',
                          'default': 'smoke', 'options': ['smoke', 'batch']},
-            'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; idle-observation: all or ordered A02,A03,A04)',
+            'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; idle-observation: all or ordered A02,A03,A04)',
                       'type': 'string', 'required': 'false', 'default': 'all'},
             'capture_authentication_metadata': {'description': 'Collect bounded authentication metadata (selected authentication controls only)',
                       'type': 'boolean', 'required': 'false', 'default': 'false'},
@@ -136,7 +136,7 @@ class WorkflowTests(unittest.TestCase):
         phase = importlib.util.module_from_spec(phase_spec)
         phase_spec.loader.exec_module(phase)
         self.assertEqual(
-            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C09', 'C10', 'C14', 'C18', 'H02', 'K02', 'K03', 'K03-heap-limit', 'K03-producer', 'K04'], sorted(phase.SCENARIOS))
 
@@ -162,10 +162,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('needs', self.jobs['probe'])
         self.assertEqual(['probe'], self.jobs['full-C0']['needs'])
         factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
+        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && inputs.scenario != 'C07' && inputs.scenario != 'C14' && inputs.scenario != 'K02' && inputs.scenario != 'K03' && inputs.scenario != 'K03-producer' && inputs.scenario != 'K04' && inputs.scenario != 'K03-heap-limit' && inputs.scenario != 'C09' && inputs.scenario != 'H02' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
         self.assertEqual(['probe', 'full-C0'], self.jobs['full-C3']['needs'])
-        self.assertEqual(f"(always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C3']['if'])
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['probe']['if'])
+        self.assertEqual(f"(always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C3']['if'])
+        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'probe-batch-3' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['probe']['if'])
         expected_phases = {
             'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02' || inputs.scenario == 'C07' || inputs.scenario == 'C14' || inputs.scenario == 'K02' || inputs.scenario == 'K03' || inputs.scenario == 'K03-producer' || inputs.scenario == 'K04' || inputs.scenario == 'K03-heap-limit' || inputs.scenario == 'C09' || inputs.scenario == 'H02') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
             'full-C0': ('C0', "${{ inputs.scenario || 'A01' }}"),
@@ -232,9 +232,9 @@ class WorkflowTests(unittest.TestCase):
     def test_refresh_path_admission_factors_preserve_batch_parentheses_and_cleanup(self):
         factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
         batch = self.all_jobs['batch']
-        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
+        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
         stop = self.all_jobs['batch-stop']
-        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
+        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
         self.assertEqual(f"({expected_stop}) && {factor} && " + NATIVE_FACTOR, stop['if'])
         self.assertIn('PARCHWELL_TEST_HANDLER_REFRESH_PATH', batch['env'])
         self.assertIn('PARCHWELL_TEST_NATIVE_AUTHENTICATION', batch['env'])
@@ -358,7 +358,7 @@ class WorkflowTests(unittest.TestCase):
     # Plan consumer-jobs T1
     def test_consumer_options_and_triggers(self):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch'],
                          self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual('A01', self.workflow['on']['workflow_dispatch']['inputs']['scenario']['default'])
 
@@ -372,9 +372,20 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(full_c3, self.evaluate(self.jobs['full-C3']['env']['PARCHWELL_PHASE'], scenario))
                 self.assertEqual(scenario == 'A01', bool(self.evaluate(self.jobs['full-C0']['if'], scenario)))
 
+    # Issue 1102: the workflow without the probe-batch-3 admissions is the version that the tests below pin.
+    def without_probe_batch_3(self):
+        text = self.text
+        stop = (" || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && "
+                "contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata)")
+        for added, count in (('          - probe-batch-3\n', 1), ('probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; ', 1),
+                             (" && inputs.scenario != 'probe-batch-3'", 3), (" || inputs.scenario == 'probe-batch-3'", 4), (stop, 1)):
+            self.assertEqual(count, text.count(added), added)
+            text = text.replace(added, '')
+        return text
+
     # Plan h02-run Z1 (3C.1): the workflow differs from its base version only by the H02 admissions below.
     def without_h02(self):
-        text = self.text
+        text = self.without_probe_batch_3()
         for added, replacement, count in (
                 ("          - H02\n", '', 1), (" || inputs.scenario == 'H02') && 'C0'", ") && 'C0'", 1),
                 (" || inputs.scenario == 'H02' && 'h02-C0'", '', 3), (" && inputs.scenario != 'H02'", '', 1),
@@ -645,10 +656,10 @@ esac
         batch = self.all_jobs['batch']
         stop = self.all_jobs['batch-stop']
         factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
+        self.assertEqual(f"(inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3' || inputs.scenario == 'idle-observation' || inputs.scenario == 'ledger-batch') && {factor} && " + NATIVE_FACTOR, batch['if'])
         self.assertNotIn('needs', batch)
         self.assertEqual(['batch'], stop['needs'])
-        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
+        expected_stop = "always() && ((inputs.scenario == 'probe-batch' && !inputs.capture_authentication_metadata) || (inputs.scenario == 'probe-batch-2' && ((inputs.run_kind == 'smoke' && ((inputs.items == 'all' && !inputs.capture_authentication_metadata) || (inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))) || (inputs.run_kind == 'batch' && !inputs.capture_authentication_metadata && contains(fromJSON('[\"all\",\"B08\",\"E01\",\"F06\",\"B08,E01\",\"B08,F06\",\"E01,F06\",\"B08,E01,F06\"]'), inputs.items)))) || (inputs.scenario == 'probe-batch-3' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"A05\",\"A06\",\"A05,A06\",\"D01\",\"D03\",\"D01,D03\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'idle-observation' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && contains(fromJSON('[\"all\",\"A02\",\"A03\",\"A04\",\"A02,A03\",\"A02,A04\",\"A03,A04\",\"A02,A03,A04\"]'), inputs.items) && !inputs.capture_authentication_metadata) || (inputs.scenario == 'ledger-batch' && (inputs.run_kind == 'smoke' || inputs.run_kind == 'batch') && inputs.items == 'all' && !inputs.capture_authentication_metadata))"
         self.assertEqual(f"({expected_stop}) && {factor} && " + NATIVE_FACTOR, stop['if'])
         expected_ids = {
             'batch': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace seed batch upload_candidates upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
@@ -713,13 +724,13 @@ esac
         candidates = uploads[0]
         self.assertEqual('upload_candidates', candidates['id'])
         self.assertEqual("always() && steps.prepare.outcome == 'success'", candidates['if'])
-        self.assertEqual({'name': "${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2') && 'probe-batch' || inputs.scenario }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}",
+        self.assertEqual({'name': "${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-candidates-${{ github.run_id }}-${{ github.run_attempt }}",
                           'path': '${{ env.PARCHWELL_CANDIDATE_DIRECTORY }}', 'retention-days': '90',
                           'if-no-files-found': 'error'}, candidates['with'])
         upload = uploads[1]
         self.assertEqual('upload_pods', upload['id'])
         self.assertEqual("always() && steps.prepare.outcome == 'success'", upload['if'])
-        self.assertEqual("${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2') && 'probe-batch' || inputs.scenario }}-pods-${{ github.run_id }}-${{ github.run_attempt }}", upload['with']['name'])
+        self.assertEqual("${{ (inputs.scenario == 'probe-batch' || inputs.scenario == 'probe-batch-2' || inputs.scenario == 'probe-batch-3') && 'probe-batch' || inputs.scenario }}-pods-${{ github.run_id }}-${{ github.run_attempt }}", upload['with']['name'])
         self.assertEqual('${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}', upload['with']['path'])
         self.assertEqual('90', upload['with']['retention-days'])
         self.assertEqual('5', upload['timeout-minutes'])
@@ -863,6 +874,25 @@ esac
                 self.assertEqual(['stop_prepare', 'login', 'azure_session', 'stop'] if job_gate else [],
                                  [name for name, _, _ in invocations])
 
+        # Issue 1102: no probe-batch-3 item has a configuration yet. The stop job starts, and its first step refuses
+        # the selection before any Azure login. Issues 1103 and 1104 move their selections to the admitted list.
+        for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
+            for kind in ('smoke', 'batch'):
+                with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
+                    output, environment = Path(temporary) / 'output', Path(temporary) / 'environment'
+                    inputs = {'scenario': 'probe-batch-3', 'run_kind': kind, 'items': items, 'capture_authentication_metadata': False,
+                              'test_handler_refresh_path': False, 'test_native_authentication': False}
+                    env = dict(os.environ, PARCHWELL_SCENARIO='probe-batch-3', PARCHWELL_RUN_KIND=kind, PARCHWELL_BATCH_ITEMS=items,
+                               PARCHWELL_CAPTURE_AUTHENTICATION_METADATA='false', RUNNER_TEMP=temporary,
+                               GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
+                               PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
+                    self.assertTrue(expression(self.all_jobs['batch-stop']['if'], inputs, {}))
+                    for command in ('validate-batch', 'prepare-stop'):
+                        run = subprocess.run(['python3', 'infra/scripts/phase/phase.py', command], cwd=REPO, env=env,
+                                             text=True, capture_output=True)
+                        self.assertEqual((2, 'unsupported probe batch selection'), (run.returncode, run.stderr.strip()))
+                    self.assertFalse(output.exists() or environment.exists())
+
         full_c3 = self.jobs['full-C3']
         for scenario in ('A01', 'B04', 'B10'):
             for capture, expected_select, expected_cleanup in (('true', 2, []), ('false', 0, ['stop_prepare', 'login', 'azure_session', 'stop'])):
@@ -883,6 +913,31 @@ esac
                 else:
                     self.assertEqual('skipped', outcomes['stop_prepare'])
                     self.assertEqual('skipped', outcomes['azure_session'])
+
+    def test_probe_batch_3_routes_to_batch_and_stops_only_the_six_selections(self):
+        def admitted(values):
+            names = []
+            context = {'contains': lambda candidates, value: any(str(candidate).casefold() == str(value).casefold() for candidate in candidates),
+                       'fromJSON': json.loads}
+            for name, job in self.all_jobs.items():
+                evaluated = job['if'].replace('always()', 'True').replace('needs.probe.outputs.full_allowed', "'true'")
+                for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
+                    evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
+                evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
+                for field, value in values.items():
+                    evaluated = evaluated.replace('inputs.' + field, repr(value))
+                if eval(evaluated, {'__builtins__': {}}, context):
+                    names.append(name)
+            return names
+
+        valid = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': 'A05', 'capture_authentication_metadata': False,
+                 'test_handler_refresh_path': False, 'test_native_authentication': False}
+        for kind in ('smoke', 'batch'):
+            for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
+                self.assertEqual(['batch', 'batch-stop'], admitted({**valid, 'run_kind': kind, 'items': items}), (kind, items))
+            for items in ('all', 'A05,D01'):
+                self.assertEqual(['batch'], admitted({**valid, 'run_kind': kind, 'items': items}), (kind, items))
+        self.assertEqual(['batch'], admitted({**valid, 'capture_authentication_metadata': True}))
 
     def test_idle_observation_routes_only_to_batch_and_batch_stop(self):
         def admitted(values):
@@ -992,13 +1047,13 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078, and the probe-batch-3 admission of issue #1102.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
         '.github/workflows/dotnet-verification.yml': 'cdb14cafa24831a6c9d627ce1328dc396efb64661a58fa06d545d3edd78cfb4b',
-        '.github/workflows/scenario.yml': 'dcf4a017815e4818b65797f59e10b0ed9afd74a5efc12b872944f0be242115bb',
+        '.github/workflows/scenario.yml': '8ef38f135b6ca272842ffa8d7fff9fae29509134f0a43e22c5a7e53538ffe5eb',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
     }
