@@ -585,6 +585,53 @@ public sealed class ProbeV2LifecycleTests
         });
     }
 
+    // Only A05 C2's measured action uses port 9092. A read-back or another configuration on it would measure the wrong thing.
+    [Theory]
+    [InlineData("A05", "C0", "action", 9093)]
+    [InlineData("A05", "C1", "action", 9093)]
+    [InlineData("A05", "C2", "action", 9092)]
+    [InlineData("A05", "C2", "read", 9093)]
+    [InlineData("A06", "C1", "action", 9093)]
+    [InlineData("B08", "C0", "action", 9093)]
+    public async Task Given_NetworkItem_When_ClientIsBuilt_Then_PortFollowsTheMatrix(string item, string configuration, string stage, int port)
+    {
+        using var inputs = new TemporaryInputDirectory();
+        if (stage == "read")
+        {
+            using var source = new Fixture(item: item, configuration: configuration, inputRoot: inputs.Path);
+            Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => source.Host, output: source.Output, logs: source.Logs));
+            WriteDependencyFiles(source, inputs.Path);
+        }
+        using var fixture = new Fixture(item: item, configuration: configuration, stage: stage, inputRoot: inputs.Path);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        string expected = $"synthetic-namespace.servicebus.windows.net:{port}";
+        Assert.Equal(5, fixture.BuiltSettings.Count);
+        Assert.All(fixture.BuiltSettings, settings => Assert.Equal(expected, settings["bootstrap.servers"]));
+        Assert.All(Capture(fixture).Repeats, repeat => Assert.Equal(expected, repeat.Settings["bootstrap.servers"]));
+    }
+
+    // A05 C2 is compared with its control C0, so nothing but the port may differ. client.id names the pod.
+    [Fact]
+    public async Task Given_AnotherPort_When_ClientIsBuilt_Then_NoOtherSettingChanges()
+    {
+        async Task<SortedDictionary<string, string>> OtherSettingsAsync(string configuration)
+        {
+            using var fixture = new Fixture(item: "A05", configuration: configuration);
+            Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+            return new(fixture.BuiltSettings[0].Where(pair => pair.Key is not ("bootstrap.servers" or "client.id"))
+                .ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
+        }
+        Assert.Equal(await OtherSettingsAsync("C0"), await OtherSettingsAsync("C2"));
+    }
+
+    // Lets the connection check tests run the whole worker over this class's fake sessions.
+    internal static async Task<string> RunForOutputAsync(string item, string configuration, ProbeV2ConnectionCheck check)
+    {
+        using var fixture = new Fixture(item: item, configuration: configuration, connectionCheck: check);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        return fixture.Output.ToString();
+    }
+
     private static ProbeV2CaptureFile Capture(Fixture fixture)
     {
         string line = fixture.Output.ToString().Split('\n').Single(value => value.StartsWith("PARCHWELL_PROBE_V2_CAPTURE ", StringComparison.Ordinal));
@@ -661,6 +708,7 @@ public sealed class ProbeV2LifecycleTests
         internal List<string> Events { get; } = [];
         internal List<NativeProducer> Clients { get; } = [];
         internal List<NativeConsumer> ConsumerClients { get; } = [];
+        internal List<IReadOnlyDictionary<string, string>> BuiltSettings { get; } = [];
         internal List<KafkaAuthenticationMetrics> Metrics { get; } = [];
         internal ProbeV2Options Options { get; }
         internal TestClock Clock { get; } = new();
@@ -673,7 +721,7 @@ public sealed class ProbeV2LifecycleTests
             bool captureAuthenticationMetadata = false, TextWriter? logWriter = null, string stage = "action",
             bool testHandlerRefreshPath = false, int advanceClockOnSeekMilliseconds = 0,
             bool nonmatchingDiagnosticRead = false, bool nonmatchingAfterFirstPostSeek = false, string? inputRoot = null,
-            int diagnosticConsumeErrors = 0, int advanceClockOnSecondConsumeMilliseconds = 0, string nativeAuthentication = "")
+            int diagnosticConsumeErrors = 0, int advanceClockOnSecondConsumeMilliseconds = 0, string nativeAuthentication = "", ProbeV2ConnectionCheck? connectionCheck = null)
         {
             Options = ProbeV2OptionsTests.Options(item, configuration, stage);
             Options.CaptureAuthenticationMetadata = captureAuthenticationMetadata || testHandlerRefreshPath;
@@ -708,8 +756,9 @@ public sealed class ProbeV2LifecycleTests
             services.AddSingleton<IScenarioSource>(new ProbeV2ScenarioSource(root));
             foreach (KafkaClientRole role in Enum.GetValues<KafkaClientRole>()) services.AddParchwellKafka(role, value =>
             { value.NamespaceName = Options.NamespaceName; value.ClientId = Options.PodName; value.EnrichmentGroupId = "probe-v2-group"; });
-            services.AddSingleton(new ProbeV2SessionFactory((_, capture, cancellation) =>
+            services.AddSingleton(new ProbeV2SessionFactory((settings, capture, cancellation) =>
             {
+                BuiltSettings.Add(settings);
                 IProducer<byte[], byte[]> producer = DispatchProxy.Create<IProducer<byte[], byte[]>, NativeProducer>();
                 var proxy = (NativeProducer)(object)producer;
                 proxy.Capture = capture;
@@ -733,8 +782,9 @@ public sealed class ProbeV2LifecycleTests
                 Clients.Add(proxy);
                 Events.Add("client-" + Clients.Count);
                 return producer;
-            }, (_, capture, cancellation) =>
+            }, (settings, capture, cancellation) =>
             {
+                BuiltSettings.Add(settings);
                 var session = new KafkaOAuthBearerSession(new(Options.ScenarioId, Options.RunId, KafkaClientRole.VerifierConsumer,
                     Options.PodName + "-r" + (ConsumerClients.Count + 1)), "https://synthetic/.default", "synthetic-principal",
                     TestTokenProvider(testHandlerRefreshPath), clock, AddMetrics(), cancellation,
@@ -759,6 +809,9 @@ public sealed class ProbeV2LifecycleTests
             () => () => { SamplerCalls++; return new(SamplerCalls, MetadataE0.AddMinutes(SamplerCalls), SamplerCalls, 1000, 1, "observed"); },
             testHandlerRefreshPath));
             services.AddSingleton(new ProbeV2Inputs(Options, clock));
+            // Without a registered check the worker would resolve and connect for real on an A05 or A06 action.
+            services.AddSingleton(connectionCheck ?? new ProbeV2ConnectionCheck((_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("10.0.0.4") }),
+                (_, _) => Task.CompletedTask, clock));
             services.AddSingleton<ProbeV2Worker>();
             Host = new(services.BuildServiceProvider(), Events, failure);
         }
