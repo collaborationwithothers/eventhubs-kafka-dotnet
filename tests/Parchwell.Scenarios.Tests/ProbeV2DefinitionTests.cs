@@ -154,14 +154,26 @@ public sealed class ProbeV2DefinitionTests
     [InlineData("window_ms: 120000", "window_ms: 330000", "probe_v2_literal")]
     [InlineData("topic: d01-create", "topic: document-state", "probe_v2_literal")]
     [InlineData("- LoadGenProducer\n", "- LoadGenProducer\n- VerifierConsumer\n", "probe_v2_literal")]
-    [InlineData("probe_v2:", "- id: single_action.outcome\n  role: VerifierConsumer\nprobe_v2:", null)]
+    [InlineData("probe_v2:", "- id: stats.broker.disconnects\n  role: LoadGenProducer\nprobe_v2:", "probe_v2_literal")]
+    [InlineData("id: single_action.client_errors", "id: stats.broker.disconnects", "probe_v2_literal")]
     [InlineData("  C2: {}\n", "", "probe_v2_configurations")]
-    public async Task Given_ChangedD01_When_Loading_Then_Rejects(string before, string after, string? code)
+    public async Task Given_ChangedD01_When_Loading_Then_Rejects(string before, string after, string code)
     {
         var yaml = Text("D01").Replace(before, after, StringComparison.Ordinal);
         Assert.NotEqual(Text("D01"), yaml);
         var error = await Assert.ThrowsAsync<ScenarioValidationException>(async () => await Load("D01", yaml));
-        if (code is not null) Assert.Contains(error.Diagnostics, diagnostic => diagnostic.Code == code);
+        Assert.Contains(error.Diagnostics, diagnostic => diagnostic.Code == code);
+    }
+
+    [Fact]
+    public async Task Given_F06WithoutItsConsumer_When_Loading_Then_RejectsLiteral()
+    {
+        var yaml = Text("F06")
+            .Replace("- VerifierConsumer\n", "", StringComparison.Ordinal)
+            .Replace("- id: single_action.outcome\n  role: VerifierConsumer\n", "", StringComparison.Ordinal)
+            .Replace("- id: single_action.client_errors\n  role: VerifierConsumer\n", "", StringComparison.Ordinal);
+        Assert.DoesNotContain("\n  role: VerifierConsumer\n", yaml, StringComparison.Ordinal);
+        await Reject("F06", yaml, "probe_v2_literal");
     }
 
     private static ProbeV2Configuration Expected(string item, int index)

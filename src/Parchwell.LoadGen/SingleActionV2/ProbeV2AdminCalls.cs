@@ -39,28 +39,33 @@ internal static partial class ProbeV2AdminCalls
         stage.Action == Actions[0] ? 1 : stage.Action == Actions[1] ? 1 + repeat : null,
         stage.Action == Actions[0] ? 1 : null, RequestTimeoutMs, attempted, null, false);
 
-    // Makes the one call. It returns the DescribeConfigs results, or null for the two calls that return none.
-    // The broker's error for the topic or resource is thrown as the library's admin exception.
-    internal static async Task<IReadOnlyList<DescribeConfigsResult>?> CallAsync(IAdminClient admin, ProbeV2AdminRepeat call)
+    // Makes the one call. It returns the number of results in the reply, and the DescribeConfigs result when
+    // there is exactly one. The broker's error for the topic or resource is thrown as the library's admin exception.
+    internal static async Task<(int Results, DescribeConfigsResult? Config)> CallAsync(IAdminClient admin, ProbeV2AdminRepeat call)
     {
         TimeSpan timeout = TimeSpan.FromMilliseconds(call.RequestTimeoutMs);
         if (call.Call == Actions[0])
         {
             // The replication factor is set: with the default of -1 the client itself answers
             // "unsupported feature" below CreateTopics version 4, which would look like a missing call.
-            await admin.CreateTopicsAsync(
+            Task creation = admin.CreateTopicsAsync(
                 [new TopicSpecification { Name = call.Target, NumPartitions = call.RequestedPartitions!.Value, ReplicationFactor = (short)call.ReplicationFactor!.Value }],
-                new CreateTopicsOptions { RequestTimeout = timeout, ValidateOnly = false }).ConfigureAwait(false);
-            return null;
+                new CreateTopicsOptions { RequestTimeout = timeout, ValidateOnly = false });
+            await creation.ConfigureAwait(false);
+            // The interface hides the reply, but the pinned library's task holds it, and an empty reply
+            // without an error completes the task: AdminClient.cs#L1457-L1468 at v2.16.0.
+            return (creation is Task<List<CreateTopicReport>> topics ? (await topics.ConfigureAwait(false)).Count : 0, null);
         }
         if (call.Call == Actions[1])
         {
-            await admin.CreatePartitionsAsync([new PartitionsSpecification { Topic = call.Target, IncreaseTo = call.RequestedPartitions!.Value }],
-                new CreatePartitionsOptions { RequestTimeout = timeout, ValidateOnly = false }).ConfigureAwait(false);
-            return null;
+            Task increase = admin.CreatePartitionsAsync([new PartitionsSpecification { Topic = call.Target, IncreaseTo = call.RequestedPartitions!.Value }],
+                new CreatePartitionsOptions { RequestTimeout = timeout, ValidateOnly = false });
+            await increase.ConfigureAwait(false);
+            return (increase is Task<List<CreatePartitionsReport>> partitions ? (await partitions.ConfigureAwait(false)).Count : 0, null);
         }
-        return await admin.DescribeConfigsAsync([new ConfigResource { Type = ResourceType.Topic, Name = call.Target }],
+        List<DescribeConfigsResult> configs = await admin.DescribeConfigsAsync([new ConfigResource { Type = ResourceType.Topic, Name = call.Target }],
             new DescribeConfigsOptions { RequestTimeout = timeout }).ConfigureAwait(false);
+        return (configs.Count, configs is [var single] ? single : null);
     }
 
     // The library throws one exception for the call and puts the broker's error on each result.
@@ -104,6 +109,7 @@ internal static partial class ProbeV2AdminCalls
         var gate = new object();
         var versions = new Dictionary<int, ProbeV2ApiVersions>();
         long lastLine = 0;
+        bool closed = false;
         var offerSettings = new Dictionary<string, string>(settings, StringComparer.Ordinal) { ["debug"] = "feature" };
         IDisposable? client = null;
         try
@@ -114,6 +120,7 @@ internal static partial class ProbeV2AdminCalls
                 if (!TryParseVersions(message.Message, out int key, out ProbeV2ApiVersions? value)) return;
                 lock (gate)
                 {
+                    if (closed) return;
                     versions.TryAdd(key, value);
                     lastLine = clock.GetTimestamp();
                 }
@@ -124,8 +131,11 @@ internal static partial class ProbeV2AdminCalls
                 {
                     if (versions.ContainsKey(3) && clock.GetElapsedTime(lastLine) >= OfferQuiet) break;
                 }
-                await Task.Delay(poll, clock, token).ConfigureAwait(false);
+                TimeSpan left = OfferWindow - clock.GetElapsedTime(started);
+                if (left > TimeSpan.Zero) await Task.Delay(left < poll ? left : poll, clock, token).ConfigureAwait(false);
             }
+            // A line that arrives from now on, such as during disposal, is too late.
+            lock (gate) closed = true;
         }
         catch (Exception) when (!token.IsCancellationRequested) { return NotObserved; }
         finally

@@ -1,8 +1,10 @@
 using System.Reflection;
 using System.Text.Json;
+using Azure.Core;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Microsoft.Extensions.DependencyInjection;
+using Parchwell.Kafka.Authentication;
 using Parchwell.Kafka.Configuration;
 using Parchwell.LoadGen.SingleActionV2;
 using Parchwell.Scenarios;
@@ -49,7 +51,7 @@ public sealed class ProbeV2AdminCallsTests
             default:
                 Assert.Equal("DescribeConfigsAsync", method);
                 ConfigResource resource = Assert.Single((IEnumerable<ConfigResource>)arguments[0]!);
-                Assert.Equal((ResourceType.Topic, target), (resource.Type, resource.Name));
+                Assert.Equal((Confluent.Kafka.Admin.ResourceType.Topic, target), (resource.Type, resource.Name));
                 Assert.Equal(TimeSpan.FromSeconds(60), ((DescribeConfigsOptions)arguments[1]!).RequestTimeout);
                 break;
         }
@@ -81,14 +83,16 @@ public sealed class ProbeV2AdminCallsTests
     [InlineData("C2", 1)]
     [InlineData("C0", 0)]
     [InlineData("C0", 2)]
+    [InlineData("C1", 0)]
+    [InlineData("C2", 2)]
     public async Task Given_TopicError_When_Captured_Then_InnerErrorIsKept(string configuration, int results)
     {
         var error = new Error(ErrorCode.TopicAuthorizationFailed, "synthetic");
         var run = await RunAsync(configuration, (method, _) => throw (method switch
         {
             "CreateTopicsAsync" => new CreateTopicsException([.. Enumerable.Range(0, results).Select(_ => new CreateTopicReport { Topic = "t", Error = error })]),
-            "CreatePartitionsAsync" => new CreatePartitionsException([new CreatePartitionsReport { Topic = "t", Error = error }]),
-            _ => (KafkaException)new DescribeConfigsException([new DescribeConfigsReport { ConfigResource = new(), Error = error }])
+            "CreatePartitionsAsync" => new CreatePartitionsException([.. Enumerable.Range(0, results).Select(_ => new CreatePartitionsReport { Topic = "t", Error = error })]),
+            _ => (KafkaException)new DescribeConfigsException([.. Enumerable.Range(0, results).Select(_ => new DescribeConfigsReport { ConfigResource = new(), Error = error })])
         }));
         Assert.All(run.Worker.Repeats, repeat =>
         {
@@ -104,6 +108,242 @@ public sealed class ProbeV2AdminCallsTests
                 Assert.Equal(["admin_result_count"], repeat.Diagnostics);
             }
         });
+    }
+
+    // Every reply size from none to four, for each call, with no error: only one result is an answer.
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    [InlineData("C2")]
+    public async Task Given_ReplyWithoutError_When_Captured_Then_OnlyOneResultIsSuccess(string configuration)
+    {
+        foreach (int count in Enumerable.Range(0, 5))
+        {
+            var run = await RunAsync(configuration, (method, _) => Reply(method, count));
+            Assert.All(run.Worker.Repeats, repeat =>
+            {
+                Assert.Equal(count == 1 ? "success" : null, repeat.Result);
+                Assert.Equal(count == 1 ? [] : ["admin_result_count"], repeat.Diagnostics);
+            });
+        }
+    }
+
+    // The second row is a timer that fires 1 ms before the clock reads the whole window.
+    [Theory]
+    [InlineData(120000, 0)]
+    [InlineData(119999, 1)]
+    public async Task Given_CallThatDoesNotReturn_When_WindowEnds_Then_RepeatSaysSo(int elapsed, int early)
+    {
+        var clock = new AutoClock();
+        var run = await RunAsync("C0", (_, _) => { clock.Elapse(elapsed, early); return new TaskCompletionSource<List<CreateTopicReport>>().Task; }, clock: clock)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.All(run.Worker.Repeats, repeat =>
+        {
+            Assert.False(repeat.Terminal);
+            Assert.Equal(["action_window_elapsed"], repeat.Diagnostics);
+        });
+        Assert.All(Read(run.Output).Repeats, repeat => Assert.True(repeat.Attempted));
+    }
+
+    [Fact]
+    public async Task Given_StopWhileTheCallIsPending_When_Captured_Then_RepeatSaysCancelled()
+    {
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = await RunAsync("C0", (_, _) => { stopping.Cancel(); return new TaskCompletionSource<List<CreateTopicReport>>().Task; }, stopping: stopping)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(["action_cancelled"], run.Worker.Repeats[0].Diagnostics);
+    }
+
+    [Fact]
+    public async Task Given_CallThatCancelsItself_When_WindowIsOpen_Then_RepeatDoesNotSayElapsed()
+    {
+        var run = await RunAsync("C0", (_, _) => throw new OperationCanceledException("synthetic"));
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal(["action:OperationCanceledException"], repeat.Diagnostics));
+    }
+
+    [Fact]
+    public async Task Given_WindowUsedBeforeCall_When_Captured_Then_NoCallIsMade()
+    {
+        var clock = new AutoClock();
+        var calls = 0;
+        var run = await RunAsync("C0", (method, _) => { calls++; return Reply(method, 1); }, clock: clock,
+            construct: () => clock.Elapse(120000));
+        Assert.Equal(0, calls);
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal(["action_window_elapsed"], repeat.Diagnostics));
+        Assert.All(Read(run.Output).Repeats, repeat => Assert.False(repeat.Attempted));
+    }
+
+    [Fact]
+    public async Task Given_CleanupFailure_When_WorkerRuns_Then_LaterRepeatsAreNotAttemptedAndOfferRunsOnceAfterThem()
+    {
+        var events = new List<string>();
+        var run = await RunAsync("C0", (method, _) => { events.Add("call"); return Reply(method, 1); },
+            offer: log => { events.Add("offer"); return Admin().Client; }, disposeFailure: true);
+        Assert.Equal(["call", "offer"], events);
+        Assert.Equal([true, false, false, false, false], Read(run.Output).Repeats.Select(repeat => repeat.Attempted));
+        events.Clear();
+        await RunAsync("C0", (method, _) => { events.Add("call"); return Reply(method, 1); },
+            offer: log => { events.Add("offer"); return Admin().Client; });
+        Assert.Equal(["call", "call", "call", "call", "call", "offer"], events);
+    }
+
+    // The fifth call, the offer client's start and its disposal are the last three places a stop can arrive.
+    [Theory]
+    [InlineData("fifth call", 0)]
+    [InlineData("offer start", 1)]
+    [InlineData("offer disposal", 1)]
+    public async Task Given_StopLateInTheStage_When_WorkerRuns_Then_ThereIsNoAdminLine(string at, int offers)
+    {
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int calls = 0, started = 0;
+        var run = await RunAsync("C0", (method, _) =>
+        {
+            if (++calls == 5 && at == "fifth call") stopping.Cancel();
+            return Reply(method, 1);
+        }, stopping: stopping, offer: log =>
+        {
+            started++;
+            log(Line("ApiKey Metadata (3) Versions 0..9"));
+            if (at == "offer start") stopping.Cancel();
+            IAdminClient client = Admin().Client;
+            if (at == "offer disposal") ((Recorder)(object)client).Disposing = stopping.Cancel;
+            return client;
+        });
+        Assert.Equal((5, offers), (calls, started));
+        Assert.DoesNotContain(ProbeV2AdminCalls.Marker, run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Given_RecordOverTheLimit_When_WorkerRuns_Then_ThereIsNoAdminLineAndRepeatsStand()
+    {
+        // A non-ASCII character takes six bytes when escaped, so 64 full entries pass the 262144 bytes.
+        List<ConfigEntryResult> entries = [.. Enumerable.Range(0, 64).Select(index => new ConfigEntryResult
+        { Name = index.ToString(System.Globalization.CultureInfo.InvariantCulture) + new string('\u00e9', 120), Value = new string('\u00e9', 256) })];
+        var run = await RunAsync("C2", (_, _) => Task.FromResult(new List<DescribeConfigsResult>
+        { new() { ConfigResource = new(), Entries = entries.ToDictionary(entry => entry.Name) } }));
+        Assert.DoesNotContain(ProbeV2AdminCalls.Marker, run.Output, StringComparison.Ordinal);
+        Assert.Contains("probe_v2_admin_record_failed", run.Logs, StringComparison.Ordinal);
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal("success", repeat.Result));
+        Assert.True(run.Worker.CleanupSucceeded);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("disposal")]
+    public async Task Given_FailingOfferClient_When_WorkerRuns_Then_TheLineStillFormsAndRepeatsStand(string at)
+    {
+        var run = await RunAsync("C0", (method, _) => Reply(method, 1), offer: log =>
+        {
+            if (at == "start") throw new InvalidOperationException("synthetic");
+            log(Line("ApiKey Metadata (3) Versions 0..9"));
+            IAdminClient client = Admin().Client;
+            ((Recorder)(object)client).Disposing = () => throw new InvalidOperationException("synthetic");
+            return client;
+        });
+        Assert.Equal(at == "start" ? "not_observed" : "observed", Read(run.Output).Offer.Status);
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal("success", repeat.Result));
+        Assert.True(run.Worker.CleanupSucceeded);
+    }
+
+    [Fact]
+    public async Task Given_OfferClientThatHangsOnDisposal_When_Read_Then_TheReadStillEnds()
+    {
+        using var release = new ManualResetEventSlim();
+        ProbeV2Offer offer = await ProbeV2AdminCalls.ReadOfferAsync((_, log) =>
+        {
+            log(Line("ApiKey Metadata (3) Versions 0..9"));
+            IAdminClient client = Admin().Client;
+            ((Recorder)(object)client).Disposing = () => release.Wait(TimeSpan.FromSeconds(30));
+            return client;
+        }, new Dictionary<string, string>(), TimeProvider.System, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100),
+            TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        release.Set();
+        Assert.Equal("observed", offer.Status);
+    }
+
+    // The reply's lines come one after another. Stopping at Metadata would report the later calls as not offered.
+    [Fact]
+    public async Task Given_LaterLineWithinTheQuietPeriod_When_Read_Then_ItIsKeptAndALineAtDisposalIsNot()
+    {
+        using var clock = new ManualClock();
+        Action<LogMessage>? log = null;
+        Task<ProbeV2Offer> read = ProbeV2AdminCalls.ReadOfferAsync((_, handler) =>
+        {
+            log = handler;
+            handler(Line("ApiKey Metadata (3) Versions 0..9"));
+            IAdminClient client = Admin().Client;
+            ((Recorder)(object)client).Disposing = () => handler(Line("ApiKey DescribeConfigs (32) Versions 0..1"));
+            return client;
+        }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        for (int step = 0; step < 9; step++) await clock.StepAsync(100);
+        log!(Line("ApiKey CreateTopics (19) Versions 0..4"));
+        while (!read.IsCompleted && clock.Now < 5000) await clock.StepAsync(100);
+        ProbeV2Offer offer = await read;
+        Assert.Equal((new ProbeV2ApiVersions(0, 4), null), (offer.CreateTopics, offer.DescribeConfigs));
+        Assert.Equal(1900, clock.Now);
+    }
+
+    // The production offer client with the validated producer settings. The mock speaks no TLS, so no version
+    // reply arrives here. The test shows that the client's log reaches the reader and not librdkafka's own logger.
+    [Fact]
+    public async Task Given_ProductionSessionFactory_When_OfferClientStarts_Then_ItsLogGoesToTheReader()
+    {
+        using var cluster = new ProbeV2MockCluster(1);
+        ProbeV2Options options = ProbeV2OptionsTests.Options("D01", "C0", "action");
+        var services = new ServiceCollection();
+        services.AddSingleton<IKafkaTokenProvider, SyntheticTokens>();
+        services.AddParchwellKafka(KafkaClientRole.LoadGenProducer, value =>
+        { value.NamespaceName = options.NamespaceName; value.ClientId = options.PodName; });
+        services.AddParchwellKafkaAuthentication(value =>
+        {
+            value.ClientId = options.WorkloadIdentityClientId;
+            value.TenantId = "00000000-0000-0000-0000-000000000004";
+            value.TokenFilePath = "/unopened/synthetic-token";
+        });
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var factory = new ProbeV2SessionFactory(provider.GetRequiredService<KafkaAuthenticationFactory>(), options);
+        var settings = provider.GetRequiredService<KafkaConfigurationFactory>().CreateLoadGenProducer().Configuration
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        settings["bootstrap.servers"] = cluster.BootstrapServers;
+        settings["client.id"] = "synthetic-offer";
+        settings["debug"] = "feature";
+        var logged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using IDisposable client = factory.OfferClient(settings, _ => logged.TrySetResult(), TestContext.Current.CancellationToken);
+        await logged.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(64, 128, 256, false, false)]
+    [InlineData(65, 128, 256, false, true)]
+    [InlineData(1, 129, 1, false, true)]
+    [InlineData(1, 1, 257, false, true)]
+    [InlineData(1, 1, 257, true, false)]
+    [InlineData(0, 1, 1, false, false)]
+    public void Given_ConfigEntries_When_Recorded_Then_LimitsAndFlagsApply(int count, int name, int value, bool sensitive, bool truncated)
+    {
+        var entries = Enumerable.Range(0, count).Select(index => new ConfigEntryResult
+        {
+            Name = index.ToString("D" + name.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture),
+            Value = new string('v', value), IsSensitive = sensitive, IsDefault = true, IsReadOnly = false
+        });
+        (IReadOnlyList<ProbeV2ConfigEntry> recorded, bool cut) = ProbeV2AdminCalls.ConfigEntries(
+            new() { ConfigResource = new(), Entries = entries.ToDictionary(entry => entry.Name) });
+        Assert.Equal((Math.Min(count, 64), truncated), (recorded.Count, cut));
+        Assert.All(recorded, entry =>
+        {
+            Assert.InRange(entry.Name.Length, 1, 128);
+            Assert.Equal(sensitive ? null : Math.Min(value, 256), entry.Value?.Length);
+            Assert.Equal((true, false, sensitive), (entry.IsDefault, entry.IsReadOnly, entry.IsSensitive));
+        });
+    }
+
+    [Fact]
+    public void Given_SurrogatePairAtTheCut_When_Recorded_Then_ItIsNotSplit()
+    {
+        var entry = new ConfigEntryResult { Name = "n", Value = new string('v', 255) + "\U0001F600" };
+        (IReadOnlyList<ProbeV2ConfigEntry> recorded, _) = ProbeV2AdminCalls.ConfigEntries(
+            new() { ConfigResource = new(), Entries = new() { [entry.Name] = entry } });
+        Assert.Equal(new string('v', 255), recorded[0].Value);
     }
 
     [Fact]
@@ -178,7 +418,7 @@ public sealed class ProbeV2AdminCallsTests
         {
             log(Line("ApiKey CreateTopics (19) Versions 0..4"));
             return Admin().Client;
-        }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         while (clock.Now < milliseconds && !read.IsCompleted) await clock.StepAsync(Math.Min(100, milliseconds - (int)clock.Now));
         if (ended) Assert.Equal(ProbeV2AdminCalls.NotObserved, await read);
         else
@@ -200,10 +440,18 @@ public sealed class ProbeV2AdminCallsTests
         if (parsed) Assert.Equal((key, min, max), (actual, versions!.MinVersion, versions.MaxVersion));
     }
 
+    private static object Reply(string method, int count) => method switch
+    {
+        "CreateTopicsAsync" => Task.FromResult(Enumerable.Range(0, count).Select(_ => new CreateTopicReport()).ToList()),
+        "CreatePartitionsAsync" => Task.FromResult(Enumerable.Range(0, count).Select(_ => new CreatePartitionsReport()).ToList()),
+        _ => Task.FromResult(Enumerable.Range(0, count).Select(_ => new DescribeConfigsResult { ConfigResource = new(), Entries = [] }).ToList())
+    };
+
     private static LogMessage Line(string text) => new("client", SyslogLevel.Debug, "APIVERSION", text);
 
-    private static ProbeV2AdminRecord Read(string line) => ProbeV2Wire.Read<ProbeV2AdminRecord>(
-        System.Text.Encoding.UTF8.GetBytes(line[ProbeV2AdminCalls.Marker.Length..]), ProbeV2AdminCalls.MaxRecordBytes);
+    private static ProbeV2AdminRecord Read(string output) => ProbeV2Wire.Read<ProbeV2AdminRecord>(
+        System.Text.Encoding.UTF8.GetBytes(output.Split('\n').Single(line => line.StartsWith(ProbeV2AdminCalls.Marker, StringComparison.Ordinal))
+            [ProbeV2AdminCalls.Marker.Length..].TrimEnd('\r')), ProbeV2AdminCalls.MaxRecordBytes);
 
     private static (IAdminClient Client, Recorder Recorder) Admin(Func<string, object?[], object?>? answer = null)
     {
@@ -214,7 +462,8 @@ public sealed class ProbeV2AdminCallsTests
     }
 
     private static async Task<(ProbeV2Worker Worker, string Output, string Logs, IReadOnlyDictionary<string, string>? OfferSettings)> RunAsync(
-        string configuration, Func<string, object?[], object?> answer, string item = "D01", CancellationTokenSource? stopping = null)
+        string configuration, Func<string, object?[], object?> answer, string item = "D01", CancellationTokenSource? stopping = null,
+        AutoClock? clock = null, Action? construct = null, Func<Action<LogMessage>, IDisposable>? offer = null, bool disposeFailure = false)
     {
         string root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Parchwell.slnx"))) root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException("repository_root");
@@ -232,15 +481,22 @@ public sealed class ProbeV2AdminCallsTests
         ResolvedScenario resolved = provider.GetRequiredService<ScenarioResolver>().Resolve(
             await provider.GetRequiredService<ScenarioLoader>().LoadAsync(item, TestContext.Current.CancellationToken));
         IReadOnlyDictionary<string, string>? offerSettings = null;
-        var clock = new AutoClock();
+        clock ??= new AutoClock();
         var sessions = new ProbeV2SessionFactory(
-            (_, _, _) => DispatchProxy.Create<IProducer<byte[], byte[]>, Silent>(),
+            (_, _, _) =>
+            {
+                construct?.Invoke();
+                IProducer<byte[], byte[]> producer = DispatchProxy.Create<IProducer<byte[], byte[]>, Silent>();
+                if (disposeFailure) ((Silent)(object)producer).Disposing = () => throw new InvalidOperationException("synthetic");
+                return producer;
+            },
             (_, _, _) => throw new InvalidOperationException("synthetic"),
             (_, _, _) => [.. Enumerable.Range(0, 32)],
             admin: _ => Admin(answer).Client,
             offerClient: (settings, log, _) =>
             {
                 offerSettings = settings;
+                if (offer is not null) return offer(log);
                 log(Line($"{Host}:9093 ApiKey Metadata (3) Versions 0..9"));
                 log(Line("ApiKey CreateTopics (19) Versions 0..4"));
                 return Admin().Client;
@@ -254,13 +510,19 @@ public sealed class ProbeV2AdminCallsTests
         return (worker, output.ToString(), logs.ToString(), offerSettings);
     }
 
+    private sealed class SyntheticTokens : IKafkaTokenProvider
+    {
+        public AccessToken GetToken(string scope, CancellationToken cancellationToken) => new("synthetic-token", DateTimeOffset.UtcNow.AddHours(1));
+    }
+
     public class Recorder : DispatchProxy
     {
         internal List<(string Method, object?[] Arguments)> Calls { get; } = [];
         internal Func<string, object?[], object?> Answer { get; set; } = (_, _) => null;
+        internal Action? Disposing { get; set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod!.Name == "Dispose") return null;
+            if (targetMethod!.Name == "Dispose") { Disposing?.Invoke(); return null; }
             Calls.Add((targetMethod.Name, args!));
             return Answer(targetMethod.Name, args!);
         }
@@ -268,29 +530,52 @@ public sealed class ProbeV2AdminCallsTests
 
     public class Silent : DispatchProxy
     {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => null;
+        internal Action? Disposing { get; set; }
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == "Dispose") Disposing?.Invoke();
+            return null;
+        }
     }
 
-    // Every wait of one second or less passes at once. Longer limits never fire.
+    // Every wait of one second or less passes at once. A longer limit fires only when the test elapses it.
     private sealed class AutoClock : TimeProvider
     {
         private long timestamp;
         public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => Interlocked.Read(ref timestamp);
+        private readonly List<Timer> limits = [];
+        internal void Elapse(long milliseconds, long early = 0)
+        {
+            long now = Interlocked.Add(ref timestamp, milliseconds);
+            now += early;
+            Timer[] due;
+            lock (limits)
+            {
+                due = [.. limits.Where(timer => timer.Due <= now)];
+                limits.RemoveAll(timer => timer.Due <= now);
+            }
+            foreach (Timer timer in due) timer.Fire();
+        }
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             if (dueTime >= TimeSpan.Zero && dueTime <= TimeSpan.FromSeconds(1))
             {
                 Interlocked.Add(ref timestamp, (long)dueTime.TotalMilliseconds);
                 ThreadPool.QueueUserWorkItem(_ => callback(state));
+                return new Timer(callback, state, long.MaxValue);
             }
-            return new Timer();
+            var limit = new Timer(callback, state, dueTime < TimeSpan.Zero ? long.MaxValue : GetTimestamp() + (long)dueTime.TotalMilliseconds);
+            lock (limits) limits.Add(limit);
+            return limit;
         }
-        private sealed class Timer : ITimer
+        private sealed class Timer(TimerCallback callback, object? state, long due) : ITimer
         {
+            internal long Due { get; private set; } = due;
+            internal void Fire() => callback(state);
             public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-            public void Dispose() { }
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            public void Dispose() => Due = long.MaxValue;
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
         }
     }
 

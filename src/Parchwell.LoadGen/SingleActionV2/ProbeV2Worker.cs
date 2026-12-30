@@ -69,7 +69,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                 (settings, log) => sessions.OfferClient(settings, log, token),
                 new Dictionary<string, string>(adminSettings, StringComparer.Ordinal) { ["client.id"] = options.PodName + "-offer" },
                 clock, TimeSpan.FromMilliseconds(options.Limits.PollSliceMs), TimeSpan.FromSeconds(options.Limits.CleanupSeconds), token).ConfigureAwait(false);
-            if (token.IsCancellationRequested) return;
+            // A stop from here on is caught by the write below, which takes the same token.
             ProbeV2AdminRepeat[] repeats = [.. Enumerable.Range(1, 5).Select(repeat =>
                 adminRepeats.TryGetValue(repeat, out ProbeV2AdminRepeat? value) ? value : ProbeV2AdminCalls.Describe(stage, repeat, attempted: false))];
             await WriteAsync(output, ProbeV2AdminCalls.Marker, new ProbeV2AdminRecord(1, "probe_v2_admin", true, options.RunId,
@@ -98,13 +98,12 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         IAdminClient admin = sessions.Admin(producer);
         try
         {
-            window.ThrowIfCancellationRequested();
             adminRepeats[repeat] = call = call with { Attempted = true };
-            IReadOnlyList<DescribeConfigsResult>? results = await ProbeV2AdminCalls.CallAsync(admin, call).WaitAsync(window).ConfigureAwait(false);
-            if (results is not null)
+            (int results, DescribeConfigsResult? config) = await ProbeV2AdminCalls.CallAsync(admin, call).WaitAsync(window).ConfigureAwait(false);
+            if (results != 1) { capture.Diagnostic("admin_result_count"); return; }
+            if (config is not null)
             {
-                if (results.Count != 1) { capture.Diagnostic("admin_result_count"); return; }
-                (IReadOnlyList<ProbeV2ConfigEntry> entries, bool truncated) = ProbeV2AdminCalls.ConfigEntries(results[0]);
+                (IReadOnlyList<ProbeV2ConfigEntry> entries, bool truncated) = ProbeV2AdminCalls.ConfigEntries(config);
                 adminRepeats[repeat] = call with { ConfigEntries = entries, ConfigEntriesTruncated = truncated };
             }
             capture.Answer(null);
@@ -114,9 +113,9 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             if (ProbeV2AdminCalls.TryGetError(exception, out Error error)) capture.Answer(error);
             else capture.Diagnostic("admin_result_count");
         }
-        catch (OperationCanceledException) when (window.IsCancellationRequested && !token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (window.IsCancellationRequested && !token.IsCancellationRequested)
+        { capture.Diagnostic("action_window_elapsed"); }
         finally { admin.Dispose(); }
-        if (!capture.Terminal && !capture.Limit && capture.ElapsedMs >= stage.WindowMs) capture.Diagnostic("action_window_elapsed");
     }
     internal async Task<ProbeV2Repeat> CaptureAsync(ProbeV2Stage stage, ResolvedRoleConfiguration resolved, int repeat,
         ProbeV2Requested? requested, TextWriter logs, CancellationToken token)
@@ -233,7 +232,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                         if (options.ScenarioId == "F06" && options.ConfigurationId is "C10" or "C11") capture.NoOutcome();
                     }
                 }
-                if (!stage.IsAdminCall && !capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
+                // An admin reply that is not usable has its own diagnostic, so only a used-up window adds this one.
+                if ((!stage.IsAdminCall || Remaining() == 0) && !capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
             }
         }
         catch (KafkaException exception) { capture.Exception(exception.Error, constructing); }

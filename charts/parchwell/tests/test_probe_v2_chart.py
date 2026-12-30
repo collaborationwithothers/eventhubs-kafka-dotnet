@@ -251,8 +251,8 @@ def test_d01_action_renders_with_reader_limits(directory):
         assert checked.returncode == 0, checked.stdout + checked.stderr
     wrong_limit = d01_case(); wrong_limit['runtime']['bounds']['probe_v2'] = deepcopy(LIMITS)
     namespace_roles = d01_case(); namespace_roles['runtime']['probe_namespace_data_roles'] = True
-    for bad, expected in ((d01_case('C3'), 'configuration mismatch'), (d01_case(stage='read'), 'mismatch'),
-                          (d01_case(stage='judge'), 'mismatch'), (d01_case(role='probe'), 'mismatch'),
+    for bad, expected in ((d01_case('C3'), 'configuration mismatch'), (d01_case(stage='read', role='probe'), 'mismatch'),
+                          (d01_case(stage='judge', role='verifier'), 'mismatch'), (d01_case(role='probe'), 'mismatch'),
                           (wrong_limit, "values don't meet the specifications"),
                           (namespace_roles, "values don't meet the specifications")):
         with_case(bad, fixture)
