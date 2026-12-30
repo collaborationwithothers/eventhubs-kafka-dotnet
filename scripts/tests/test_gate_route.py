@@ -43,7 +43,7 @@ FIXES = {
     "binding-parents": OPS_FIX,
     "binding-pull-request": OPS_FIX,
     "api-error": OPS_FIX,
-    "usage": "run as gate-route.py --gate <G2, G3, G4 or G5> -- <gate command> on a merge_group, pull_request, "
+    "usage": "run as gate-route.py --gate <G2, G3, G4, G5 or G6> -- <gate command> on a merge_group, pull_request, "
              "push or workflow_dispatch event",
 }
 
@@ -234,7 +234,7 @@ class UsageTests(GateRouteTest):
             bad_event_file = self.event_file({"issue": {}})
             cases = {
                 "unsupported event": dict(event="issue_comment", argv=good),
-                "unknown gate": dict(event="push", argv=["--gate", "G6", "--"] + command),
+                "unknown gate": dict(event="push", argv=["--gate", "G9", "--"] + command),
                 "no command after --": dict(event="push", argv=["--gate", "G3", "--"]),
                 "no --": dict(event="push", argv=["--gate", "G3"] + command),
                 "no GH_TOKEN": dict(event="merge_group", argv=good, extra_env={"GH_TOKEN": None}),
@@ -317,6 +317,30 @@ class FifthGateTests(GateRouteTest):
                 self.assertRoute(result, 1, f"{gate} FAIL pr=7 head={H} reason=not-approved")
 
 
+class SixthGateTests(GateRouteTest):
+    """G6 routes like the others, and one approval of the head commit clears a failing G6 (issue 1133)."""
+
+    def test_failing_g6_needs_approval_of_the_head_commit(self):
+        result = self.route("merge_group", 1, FakeGitHub(reviews=[]), gate="G6")
+        self.assertRoute(result, 1, f"G6 FAIL pr=7 head={H} reason=not-approved")
+        fake = FakeGitHub(reviews=[review(HARI, "APPROVED")])
+        self.assertRoute(self.route("merge_group", 1, fake, gate="G6"), 0, f"G6 APPROVED pr=7 head={H} review=11")
+
+    def test_g6_pass_and_report_pass_read_nothing(self):
+        result = self.route("merge_group", 0, gate="G6")
+        self.assertRoute(result, 0, "G6 PASS")
+        self.assertEqual(result[2].requests, [])
+        result = self.route("pull_request", 0, gate="G6")
+        self.assertRoute(result, 0, "G6 REPORT PASS")
+        self.assertEqual(result[2].requests, [])
+
+    def test_g6_error_status_routes_to_hari(self):
+        result = self.route("merge_group", 2, FakeGitHub(reviews=[]), gate="G6")
+        self.assertRoute(result, 1, f"G6 FAIL pr=7 head={H} reason=not-approved")
+        result = self.route("pull_request", 2, FakeGitHub(reviews=[]), gate="G6")
+        self.assertRoute(result, 0, f"G6 REPORT ROUTED-TO-HARI pr=7 head={H} reason=not-approved")
+
+
 def load_script(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), REPO_ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -337,7 +361,7 @@ class RulePointerTests(unittest.TestCase):
     """Every rule pointer of the gate scripts names a file and a section heading that exist."""
 
     SCRIPTS = ("check-verifier-tests", "build-file-gate", "mutation-gate-inputs", "codex-review-gate",
-               "gate-route", "azure-trigger-gate", "check-tests")
+               "gate-route", "azure-trigger-gate", "check-tests", "plan-scope-gate")
     # The docs checker's one target pair, held here as a literal (scripts/docs-rules.mjs rulePointers).
     DOCS_CHECKER = ("docs/engineering/documentation-checks.md", "Contract")
     # Literal copies of the code lists of plan section 3.3 for the scripts that define no code list.
@@ -380,6 +404,7 @@ class RulePointerTests(unittest.TestCase):
         expected = dict(self.CODES)
         expected["codex-review-gate"] = set(self.modules["codex-review-gate"].FAILURE_ORDER) | {"usage"}
         expected["build-file-gate"] = set(self.modules["build-file-gate"].FINDING_NAMES) | {"error"}
+        expected["plan-scope-gate"] = set(self.modules["plan-scope-gate"].FAILURE_NAMES) | {"usage", "error"}
         for name, module in self.modules.items():
             with self.subTest(script=name):
                 self.assertEqual(expected[name], set(module.RULE_POINTERS))
@@ -451,6 +476,7 @@ class WorkflowContractTests(unittest.TestCase):
         "test_gate_route.py",
         "test_check_verifier_tests.py",
         "test_check_tests.py",
+        "test_plan_scope_gate.py",
     )
     REQUIRED_GATES = (
         ("dotnet-verification", "--gate G3 "),
@@ -458,6 +484,7 @@ class WorkflowContractTests(unittest.TestCase):
         ("dotnet-verification", "--gate G2 "),
         ("build-file-gate", "--gate G4 "),
         ("dotnet-verification", "--gate G5 "),
+        ("dotnet-verification", "--gate G6 "),
     )
     AGGREGATE_STEPS = ("Download verification reports", "Check every test project passed")
     AGGREGATE_RUN = (
@@ -547,6 +574,12 @@ class WorkflowContractTests(unittest.TestCase):
             "          GH_TOKEN: ${{ github.token }}\n"
             "        run: python3 -I scripts/gate-route.py --gate G5 -- python3 -I scripts/check-tests.py\n"
         )
+        sixth_gate = (
+            "      - name: Check admitted-path plan scope and provenance\n"
+            "        env:\n"
+            "          GH_TOKEN: ${{ github.token }}\n"
+            "        run: python3 -I scripts/gate-route.py --gate G6 -- python3 -I scripts/plan-scope-gate.py check\n"
+        )
         first_aggregate = "      - name: Download verification reports\n"
         after_aggregate = "      - name: Test the verifier test gate\n"
         job_end = "  lifecycle-verification:\n"
@@ -574,11 +607,12 @@ class WorkflowContractTests(unittest.TestCase):
             "M10": [(verifier_gate, "")],
             "M11": [(mutation_job, mutation_job.replace(isolated_gate, unisolated_gate))],
             "M12": [(fifth_gate, "")],
+            "M13": [(sixth_gate, "")],
         }, text
 
     def test_gate_rules_reject_mutants(self):
         mutants, text = self.mutants()
-        self.assertEqual(len(mutants), 12)
+        self.assertEqual(len(mutants), 13)
         for name, edits in mutants.items():
             with self.subTest(mutant=name):
                 mutated = text
