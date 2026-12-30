@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
 using Parchwell.Kafka.Configuration;
 using Xunit;
@@ -14,6 +15,8 @@ public sealed class ProbeV2DefinitionTests
     [InlineData("B08", 2)]
     [InlineData("E01", 2)]
     [InlineData("F06", 12)]
+    [InlineData("A05", 3)]
+    [InlineData("A06", 2)]
     public async Task Given_ProbeFile_When_LoadingAndResolving_Then_PreservesExactRowsAndBaselineDeltas(string item, int count)
     {
         var loaded = await Load(item);
@@ -73,6 +76,45 @@ public sealed class ProbeV2DefinitionTests
         var mutated = yaml[..position] + yaml[position..].Replace(before, after, StringComparison.Ordinal);
         Assert.NotEqual(yaml, mutated);
         await Reject("B08", mutated, "probe_v2_literal");
+    }
+
+    [Theory]
+    [InlineData("A05", "C0", "bootstrap_port: 9093", "bootstrap_port: 9092")]
+    [InlineData("A05", "C2", "bootstrap_port: 9092", "bootstrap_port: 9093")]
+    [InlineData("A05", "C2", "bootstrap_port: 9092", "bootstrap_port: '9092'")]
+    [InlineData("A05", "C2", "network_path: private", "network_path: blocked")]
+    [InlineData("A05", "C1", "network_path: blocked", "network_path: private")]
+    [InlineData("A05", "C1", "      bootstrap_port: 9093\n", "")]
+    [InlineData("A05", "C1", "      network_path: blocked\n", "")]
+    [InlineData("B08", "C0", "      read_rule: delivery_location\n", "      read_rule: delivery_location\n      bootstrap_port: 9093\n")]
+    [InlineData("B08", "C0", "      read_rule: delivery_location\n", "      read_rule: delivery_location\n      network_path: private\n")]
+    public async Task Given_ChangedNetworkField_When_Loading_Then_RejectsLiteral(string item, string configuration, string before, string after)
+    {
+        // Change only the named row, so that the same text in another row cannot cause the rejection.
+        var yaml = Text(item);
+        var row = yaml.IndexOf("    " + configuration + ":\n      action:", StringComparison.Ordinal);
+        var position = yaml.IndexOf(before, row, StringComparison.Ordinal);
+        var next = yaml.IndexOf("\n    C", row + 1, StringComparison.Ordinal);
+        Assert.True(row >= 0 && position >= 0 && (next < 0 || position < next));
+        await Reject(item, yaml[..position] + after + yaml[(position + before.Length)..], "probe_v2_literal");
+    }
+
+    // The hashes are of the expected outcomes that Hari approved on issue 1103: plan sections 3.2 and 3.3, with the
+    // untestable, no_verdict_when and precedence texts of plan check comment 8233425388.
+    [Theory]
+    [InlineData("A05", "783c10027ccb01e36f039f91fe06946d075262079a7ce2661f06d778ab9f8a40")]
+    [InlineData("A06", "4540c2520af0e07e17ca6cdc08d67984bc2eee65c737a5fa273476085e79b749")]
+    public void Given_NetworkItem_When_ExpectedFileIsRead_Then_BytesMatchTheApprovedText(string item, string sha256) =>
+        Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(RepositoryPath("scenarios", item, "expected.yaml")))));
+
+    [Theory]
+    [InlineData("Parchwell.LoadGen")]
+    [InlineData("Parchwell.Verifier")]
+    public void Given_WorkerProjects_When_Packaging_Then_NetworkItemsAreIncluded(string project)
+    {
+        var text = File.ReadAllText(RepositoryPath("src", project, project + ".csproj"));
+        foreach (var item in new[] { "A05", "A06" })
+            Assert.Equal(2, text.Split($"<Content Include=\"../../scenarios/{item}/scenario.yaml\"", StringSplitOptions.None).Length);
     }
 
     [Theory]
@@ -146,7 +188,7 @@ public sealed class ProbeV2DefinitionTests
         (string Action, string Topic)[] rows = [("create_topics", "d01-create"), ("create_partitions", "d01-partitions"), ("describe_configs", "document-events")];
         Assert.Equal(3, probe.Configurations.Count);
         for (int index = 0; index < rows.Length; index++)
-            Assert.Equal(new(rows[index].Action, KafkaClientRole.LoadGenProducer, "loadgen", rows[index].Topic, "none", null, "none", 120000, "none", "azure_listing"),
+            Assert.Equal(new(rows[index].Action, KafkaClientRole.LoadGenProducer, "loadgen", rows[index].Topic, "none", null, "none", 120000, "none", "azure_listing", 9093, "private"),
                 probe.Configurations["C" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
     }
 
@@ -178,8 +220,19 @@ public sealed class ProbeV2DefinitionTests
 
     private static ProbeV2Configuration Expected(string item, int index)
     {
-        if (item == "B08") return new("produce_one", KafkaClientRole.LoadGenProducer, "loadgen", "document-events", "automatic", null, "marker", 330000, "b08_fixed", "delivery_location");
-        if (item == "E01") return new("produce_one", KafkaClientRole.LoadGenProducer, "probe", "document-state", "explicit", 0, index == 0 ? "empty" : "null", 330000, "e01_unique", "delivery_location");
+        if (item == "B08") return new("produce_one", KafkaClientRole.LoadGenProducer, "loadgen", "document-events", "automatic", null, "marker", 330000, "b08_fixed", "delivery_location", 9093, "private");
+        if (item == "E01") return new("produce_one", KafkaClientRole.LoadGenProducer, "probe", "document-state", "explicit", 0, index == 0 ? "empty" : "null", 330000, "e01_unique", "delivery_location", 9093, "private");
+        if (item is "A05" or "A06")
+        {
+            (int Port, string Path) network = (item, index) switch
+            {
+                ("A05", 1) => (9093, "blocked"),
+                ("A05", 2) => (9092, "private"),
+                ("A06", 1) => (9093, "public_address"),
+                _ => (9093, "private"),
+            };
+            return new("produce_one", KafkaClientRole.LoadGenProducer, "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location", network.Port, network.Path);
+        }
         (string Account, string Topic, bool Produce)[] matrix =
         [
             ("loadgen", "document-events", true), ("probe", "document-events", true),
@@ -191,10 +244,20 @@ public sealed class ProbeV2DefinitionTests
         var row = matrix[index];
         return new(row.Produce ? "produce_one" : "assign_consume", row.Produce ? KafkaClientRole.LoadGenProducer : KafkaClientRole.VerifierConsumer,
             row.Account, row.Topic, "explicit", 0, "marker", row.Produce ? 330000 : 120000,
-            row.Produce ? "f06_unique" : "f06_seed", row.Produce ? "delivery_location" : "seeded_location");
+            row.Produce ? "f06_unique" : "f06_seed", row.Produce ? "delivery_location" : "seeded_location", 9093, "private");
     }
 
-    internal static string Text(string item) => Resource("Parchwell.Scenarios.Tests.ProbeV2." + item + ".scenario.yaml");
+    // A05 and A06 are read from the repository; the older files are embedded in the test assembly.
+    internal static string Text(string item) => item is "A05" or "A06"
+        ? File.ReadAllText(RepositoryPath("scenarios", item, "scenario.yaml"))
+        : Resource("Parchwell.Scenarios.Tests.ProbeV2." + item + ".scenario.yaml");
+
+    private static string RepositoryPath(params string[] parts)
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Parchwell.slnx"))) root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException("repository_root");
+        return Path.Combine([root, .. parts]);
+    }
 
     private static string Resource(string name)
     {

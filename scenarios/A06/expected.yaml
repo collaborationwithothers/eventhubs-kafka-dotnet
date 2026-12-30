@@ -1,0 +1,86 @@
+schema_version: 1
+id: A06
+assessment_rules:
+  observation_unit: fresh_client_single_action
+  repeats_per_configuration: 5
+  replacement_repeats: 0
+  outcome_class:
+  - result
+  - error_code
+  - is_fatal
+  - origin
+  require_one_class_in_all_five: true
+  unequal_classes: separate_full_plan_no_verdict
+  incomplete_configuration: no_verdict
+  construction_origin: untestable
+  failed_control: untestable
+  adr012_counts: not_applicable
+  error_text_compared: false
+  changed_expectations_require_human_approval: true
+hypotheses:
+  H_tcp_open:
+    question: >-
+      With public access disabled, does a TCP connection to the namespace's
+      public address on port 9093 still succeed, as Microsoft states?
+    configurations:
+    - C0
+    - C1
+    holds_when: At least one attempt of the C1 connection record is connected.
+    contradicted_when: >-
+      No attempt of the C1 connection record is connected and at least one is
+      refused.
+    undecided_when: >-
+      No attempt is connected or refused. Our own network could cause that.
+  H_kafka_refused:
+    question: >-
+      Does every send through the public address fail while public access is
+      disabled?
+    configurations:
+    - C0
+    - C1
+    holds_when: All five C1 sends end in an error.
+    contradicted_when: >-
+      Not decided by the judge. A C1 send that succeeds is a security finding,
+      unless the C1 connection record shows only private addresses.
+recorded_only:
+- the error codes, texts and times of the client errors and the delivery error
+- the client's log lines, which carry no time
+- how the reported symptom compares with FM-07 in docs/blueprint.md, which expects connection failures at bootstrap
+verdict:
+  confirmed: H_tcp_open and H_kafka_refused both hold.
+  contradicted: H_tcp_open is contradicted and H_kafka_refused holds.
+  untestable: >-
+    Reason failed_control when every configuration is complete and a C0 send
+    ends in an error, or the value read back is not the value sent. Reason
+    public_path_not_reached when H_tcp_open is undecided. Reason
+    construction_origin when a client cannot be built.
+  no_verdict_when: >-
+    A C1 send succeeds, which is a security finding for Hari unless the C1
+    connection record shows only private addresses. Or a configuration is
+    missing, invalid or incomplete, or its repeats have unequal classes. A
+    configuration is incomplete when a send succeeded and no value was read back
+    for it. It is also incomplete when its connection record is missing or
+    malformed, belongs to another pod, names another port, did not resolve the
+    name, has an attempt that failed for an unclassified reason, or shows an
+    address of the wrong kind: C0 must resolve to private addresses only and
+    connect, and C1 to public addresses only.
+  precedence: >-
+    Security finding, then missing configuration, then invalid or incomplete
+    configuration, then unequal classes, each without a verdict. Then
+    construction_origin, then failed_control, then confirmed, contradicted or
+    public_path_not_reached.
+limits:
+- The result tests the effect of a wrong DNS answer, not its cause. A host alias in one pod gave the public address. No DNS record, zone or link was changed.
+- The connection record shows one resolution and one TCP attempt for each address, after the five repeats, from the same process as the Kafka clients.
+- The result covers one namespace, one region and one client library.
+- A difference from docs/blueprint.md is reported in the result.
+sources:
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/event-hubs/private-link-service.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-30'
+- url: https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns
+  version: current
+  read_date: '2026-12-30'
+- url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c
+  version: v2.16.0
+  read_date: '2026-12-30'
