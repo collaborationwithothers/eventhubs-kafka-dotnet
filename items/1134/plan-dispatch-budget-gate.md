@@ -4,7 +4,7 @@ This plan delivers issue #1134 across four ordered pull requests under the set n
 
 - **Issue:** #1134
 - **Plan set short name:** `dispatch-budget-gate`
-- **Revision:** R1
+- **Revision:** R2 (addresses all four blocking findings from [Plan check R1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1134#issuecomment-8235577583))
 - **Base commit (`main`):** `902fa3eb5e2eb94b18f55feeb0bb46db940c1989`
 - **Ordered pull requests (Split by scope):**
   1. `dispatch-budget-gate-script` -- Pre-environment gate script `scripts/dispatch-budget-gate.py`, unit tests, CI test step, and operational contract doc.
@@ -59,7 +59,7 @@ Every pull request touches Hari-only protected paths (`H2` under `docs/agents/fa
   - `scripts/tests/test_dispatch_budget_gate.py` (new)
   - `docs/operations/dispatch-budget-gate.md` (new)
   - `docs/adr/review-map.md` (add rows mapping `scripts/dispatch-budget-gate.py`, `scripts/tests/test_dispatch_budget_gate.py`, and `docs/operations/dispatch-budget-gate.md` to ADR `023`)
-  - `.github/workflows/dotnet-verification.yml` (add one unit-test step in the `.NET verification` aggregate job running `python3 -I -m unittest discover -s scripts/tests -p test_dispatch_budget_gate.py -v`)
+  - `.github/workflows/dotnet-verification.yml` (add one unconditional step named `Test the dispatch budget gate` in job `dotnet-verification` immediately after `Test the agent model guard` at line 341 and before `Install pinned offline tools` at line 342, running `python3 -I -m unittest discover -s scripts/tests -p test_dispatch_budget_gate.py -v`)
   - `infra/scripts/phase/tests/test_workflow.py` (update the `BASE_WORKFLOWS` SHA-256 entry for `.github/workflows/dotnet-verification.yml` and its header comment under the standing fixture rule)
 - **Size estimate (estimate, basis: comparable Python gate scripts `scripts/codex-review-gate.py` and `scripts/decision-log.py`, 2026-12-30):** 6 files, roughly 900 to 1,260 lines added/changed.
 
@@ -87,8 +87,11 @@ Every pull request touches Hari-only protected paths (`H2` under `docs/agents/fa
   - `infra/scripts/tests/test_k03_heap_cluster_trial_workflow.py`
   - `infra/scripts/tests/test_k03_memory_smoke_workflow.py`
   - `infra/scripts/tests/test_k03_producer_smoke_workflow.py`
+  - `infra/scripts/tests/test_c18_attribution_extract.py` (update `test_guard_and_session_steps_match_scenario_workflow` under the standing fixture rule to select job `probe` explicitly on `scenario.yml` instead of `next(iter(document['jobs'].values()))`)
+  - `infra/scripts/tests/test_judge_recount.py` (update `test_guard_and_session_steps_match_scenario_workflow` under the standing fixture rule to select job `probe` explicitly on `scenario.yml` instead of `next(iter(document['jobs'].values()))`)
+  - `infra/scripts/tests/test_tools_offline.py` (add `test_scenario_missing_concurrency_fails_check_queue` covering `scenario.yml` required concurrency in `check_queue`)
   - `tests/Parchwell.ArchitectureTests/DeploymentContracts/WorkflowAuthenticationContractTests.cs` (update the two `scenario.yml` job `if:` assertions on lines 87 to 88 to include the `authorize` guard prefix)
-- **Size estimate (estimate, basis: 11 workflow files adding ~38 lines each plus 11 existing test/checker files, 2026-12-30):** 22 files, roughly 650 to 900 lines changed.
+- **Size estimate (estimate, basis: 11 workflow files adding ~38 lines each plus 14 existing test/checker files, 2026-12-30):** 25 files, roughly 680 to 940 lines changed.
 
 ### PR 3: `extract-workflows-and-guard`
 
@@ -106,7 +109,7 @@ Every pull request touches Hari-only protected paths (`H2` under `docs/agents/fa
   - `infra/scripts/tests/test_h02_lag_log.py`
   - `infra/scripts/tests/test_judge_recount.py`
   - `infra/scripts/tests/test_published_inputs_smoke.py`
-  - `infra/scripts/tests/test_tools_offline.py` (add unit tests for `check_scenario_dispatch_gate` and `scenario.yml` required concurrency)
+  - `infra/scripts/tests/test_tools_offline.py` (add unit tests for `check_scenario_dispatch_gate` and update the two minimal synthetic `parchwell-scenarios` fixtures on lines 138 to 143 under the standing fixture rule)
 - **Size estimate (estimate, basis: 6 extract workflows adding ~35 lines each plus `check-offline.sh` guard and 7 test files, 2026-12-30):** 14 files, roughly 450 to 650 lines changed.
 
 ### PR 4: `governance-and-adr-023`
@@ -139,6 +142,8 @@ Every pull request touches Hari-only protected paths (`H2` under `docs/agents/fa
 Budget lines are parsed only outside Markdown fenced code blocks (lines whose stripped text begins with three or more backticks ```` ``` ```` or three or more tildes `~~~` toggle fence state when matching the opening fence character and length). Each budget line stands on its own line (leading/trailing horizontal whitespace stripped):
 
 1. **Standard budget line (in a pre-approval item plan comment):**
+   - No Azure workflow dispatches in the item plan:
+     `Dispatch budget: none` (contributes `0` standard runs; disallowed alongside any other `Dispatch budget:` line in the same comment)
    - Non-`scenario.yml` workflow:
      `Dispatch budget: workflow=<workflow> runs=<N>`
    - `scenario.yml`, non-batch scenario:
@@ -146,14 +151,14 @@ Budget lines are parsed only outside Markdown fenced code blocks (lines whose st
    - `scenario.yml`, batch scenario (`probe-batch`, `probe-batch-2`, `probe-batch-3`, `idle-observation`, `ledger-batch`):
      `Dispatch budget: workflow=scenario.yml scenario=<scenario> run_kind=<smoke|batch> runs=<N>`
 2. **Extra-run budget line (in a `## Decision` or `## Approval` comment with Hari's valid post-edit thumbs-up):**
-   - Same exact key-value tokens as above, with prefix `Dispatch extra budget:` instead of `Dispatch budget:`.
+   - Same exact `workflow=...` key-value forms as above, with prefix `Dispatch extra budget:` instead of `Dispatch budget:` (`Dispatch extra budget: none` is not valid and fails closed as `malformed_budget_line`).
 
 Field constraints:
 - `<workflow>` matches `^[a-z0-9][a-z0-9._-]*\.yml$`.
 - `<scenario>` matches `^[A-Za-z0-9][A-Za-z0-9-]*$`.
 - `<run_kind>` is `smoke` or `batch`; required iff `<workflow> == "scenario.yml"` and `<scenario> in BATCH_SCENARIOS`, forbidden otherwise.
 - `<N>` matches `^[1-9][0-9]*$` (strictly positive integer; zero, negative, leading zeros, or non-numeric values are rejected).
-- Tokens are separated by single ASCII spaces in exact order (`workflow=...`, optional `scenario=...`, optional `run_kind=...`, `runs=...`); extra or unknown tokens on a `Dispatch budget:` or `Dispatch extra budget:` line cause that line to be rejected as `malformed_budget_line` (fail closed, never silently ignored).
+- Tokens are separated by single ASCII spaces in exact order (`workflow=...`, optional `scenario=...`, optional `run_kind=...`, `runs=...`), or the exact literal `none` for `Dispatch budget:` only. Any other syntax on a `Dispatch budget:` line inside an inspected item-plan comment, or on a `Dispatch extra budget:` line inside an inspected `## Decision` / `## Approval` comment, fails closed as `malformed_budget_line`.
 
 ### 3.2 `scripts/dispatch-budget-gate.py` CLI, environment, API, and outputs
 
@@ -215,11 +220,11 @@ Field constraints:
 5. **Active `ready-for-agent` approval check:** For an issue `#I`, walk all `labeled`/`unlabeled` events in chronological order (`(created_at, id)`): a `labeled` event for `ready-for-agent` with `actor.login.lower() == owner_login` sets `approved_at = created_at`; an `unlabeled` event for `ready-for-agent` by any actor clears `approved_at = None`; a `labeled` event by any other actor is ignored. Active approval holds iff `approved_at is not None` and `"ready-for-agent"` is present in `#I`'s current `labels`.
 6. **Standard budget extraction and tamper check:**
    - Only comments with `author_association in TRUSTED_ASSOCIATIONS` and `user.login.lower() in (owner_login, agent_login)` are inspected.
-   - Ignore `## Decision`, `## Approval`, `## Plan check`, and `## Control action` comments for `Dispatch budget:` extraction (and ignore `Dispatch extra budget:` lines outside `## Decision` / `## Approval` comments; fail closed with `malformed_budget_line` if any trusted comment carries a syntactically invalid `Dispatch budget:` or `Dispatch extra budget:` line).
-   - For a standalone issue (no `Parent items:`): if active `ready-for-agent` holds at `T_approved`, find all trusted non-decision/non-approval/non-check/non-control comments carrying at least one `Dispatch budget:` line, ordered by `(created_at, id)`. If the newest such comment has `updated_at > T_approved`, fail (`item_plan_edited_after_approval`). Otherwise take that newest comment (with `updated_at <= T_approved`). If it lists the same target twice, fail (`duplicate_budget_entry`). Extract `standard_budget` for this target (0 if this target is not listed) and set `standard_window = T_approved` when `standard_budget > 0`.
+   - `Dispatch budget:` lines are parsed and syntax-checked ONLY in trusted comments whose first non-empty line does NOT start with `## Decision`, `## Approval`, `## Plan check`, or `## Control action`; `Dispatch budget:` lines in those four comment classes are ignored (neither granting standard budget nor raising `malformed_budget_line`). Conversely, `Dispatch extra budget:` lines outside `## Decision` / `## Approval` comments are ignored.
+   - For a standalone issue (no `Parent items:`): if active `ready-for-agent` holds at `T_approved`, find all inspected item-plan comments carrying at least one `Dispatch budget:` line, ordered by `(created_at, id)`. If any inspected item-plan comment carries a syntactically invalid `Dispatch budget:` line, or mixes `Dispatch budget: none` with another `Dispatch budget:` line in the same comment, fail (`malformed_budget_line`). If the newest such comment has `updated_at > T_approved`, fail (`item_plan_edited_after_approval`). Otherwise take that newest comment (with `updated_at <= T_approved`). If it lists the same target twice, fail (`duplicate_budget_entry`). If it declares `Dispatch budget: none`, `standard_budget = 0` and `standard_window = None` (allowing later confirmed `Dispatch extra budget:` decisions to authorize runs). Otherwise extract `standard_budget` for this target (0 if this target is not listed) and set `standard_window = T_approved` when `standard_budget > 0`.
    - For a child issue (with `Parent items:`): apply the same extraction to each listed parent using that parent's `T_approved`. If more than one parent declares a `Dispatch budget:` for this target, fail (`ambiguous_parent_budget`). Otherwise take the single matching parent's `standard_budget` and `standard_window = parent_T_approved` (or 0 if none lists this target).
 7. **Extra-run budget extraction and thumbs-up confirmation check:**
-   - Scan all trusted comments on issue `#N` (never on parent issues) whose first non-empty line starts with `## Decision` or `## Approval` and that contain at least one `Dispatch extra budget:` line.
+   - Scan all trusted comments on issue `#N` (never on parent issues) whose first non-empty line starts with `## Decision` or `## Approval` and that contain at least one `Dispatch extra budget:` line. If any such comment carries a syntactically invalid `Dispatch extra budget:` line (including `Dispatch extra budget: none`), fail (`malformed_budget_line`).
    - Reject duplicate entries for the same target within one comment (`duplicate_budget_entry`).
    - A comment's `Dispatch extra budget:` entries count toward `extra_budget` iff BOTH hold:
      (a) the comment contains `Confirmation: thumbs-up required` on its own stripped line, AND
@@ -284,13 +289,13 @@ Every workflow in `.github/workflows/*.yml` that contains any job with `environm
 - **R1.2:** WHEN `GITHUB_REF != "refs/heads/main"`, `GITHUB_EVENT_NAME != "workflow_dispatch"`, `GITHUB_REPOSITORY` mismatches `scripts/repository.json`, or `GITHUB_WORKFLOW_REF` mismatches `--workflow`, THEN it exits `1` with the matching failure code (`non_main_ref`, `invalid_event`, `invalid_environment`, or `workflow_ref_mismatch`) and writes nothing to `--github-output`.
 - **R1.3:** WHEN the issue (or any listed parent) is closed, is a pull request, lacks active `ready-for-agent` applied by `owner_login` without a later `unlabeled` event, or has no matching `Dispatch budget:` or confirmed `Dispatch extra budget:`, THEN it exits `1` (`issue_not_open`, `parent_not_open`, `parent_not_authorized`, or `no_approved_budget`) and writes nothing to `--github-output`.
 - **R1.4:** WHEN the newest trusted `Dispatch budget:` item-plan comment was edited or posted after `T_approved`, THEN it exits `1` (`item_plan_edited_after_approval`), never falling back to an earlier draft comment.
-- **R1.5:** WHEN a `Dispatch budget:` or `Dispatch extra budget:` line is malformed or duplicates a target in one comment, OR two parent issues declare a budget for the same target, THEN it exits `1` (`malformed_budget_line`, `duplicate_budget_entry`, or `ambiguous_parent_budget`).
+- **R1.5:** WHEN an inspected item-plan comment carries a malformed `Dispatch budget:` line or mixes `Dispatch budget: none` with another `Dispatch budget:` entry, OR an inspected `## Decision`/`## Approval` comment carries a malformed `Dispatch extra budget:` line (including `Dispatch extra budget: none`), OR one comment duplicates a target, OR two parent issues declare a budget for the same target, THEN it exits `1` (`malformed_budget_line`, `duplicate_budget_entry`, or `ambiguous_parent_budget`). WHEN an inspected item-plan comment declares `Dispatch budget: none` alone, THEN it contributes `0` standard runs without failing `malformed_budget_line` (allowing a later confirmed `Dispatch extra budget:` decision to authorize runs); WHEN a `## Plan check`, `## Control action`, `## Decision`, or `## Approval` comment contains `Dispatch budget:` prose, THEN it is ignored for standard budget extraction.
 - **R1.6:** WHEN prior non-gate-rejected runs/attempts of the target on `main` at/after `T_window` already equal or exceed `standard_budget + extra_budget` (including a retry after a failed run or a re-run attempt), THEN it exits `1` (`budget_exhausted`).
 - **R1.7:** WHEN a prior attempt was gate-rejected (`Authorize dispatch` concluded `failure` or `cancelled` and every other job concluded `skipped`), THEN that attempt contributes `0` to `used`.
 - **R1.8:** WHEN a trusted `## Decision` or `## Approval` comment on issue `#N` carries `Dispatch extra budget:` for the target, `Confirmation: thumbs-up required`, and a `+1` reaction by `owner_login` with `reaction.created_at >= comment.updated_at`, THEN its `runs` count is added to `extra_budget`; IF the marker is absent, the reactor is not `owner_login` (e.g. `agent_login`), the comment author is untrusted, or `reaction.created_at < comment.updated_at`, THEN it contributes `0`.
 - **R1.9:** WHEN the workflow/scenario is rehearsal-gated (`scenario in REHEARSAL_GATED` for `scenario.yml`, or `workflow in REHEARSAL_WORKFLOW_SCENARIOS`), THEN it queries `scenario-rehearsal.yml` runs for `GITHUB_SHA` and exits `1` (`rehearsal_missing`) unless a `main`-branch `success` run with `display_title == "Rehearsal <target>"` exists; `REHEARSAL_GATED` matches `infra/scripts/phase/phase.py`.
 - **R1.10:** WHEN any GitHub REST call returns HTTP != 200, redirects, times out, exceeds 4 MiB, returns malformed JSON/types, or breaches `MAX_ISSUE_PAGES` / `MAX_RUN_PAGES` / `MAX_REHEARSAL_PAGES` / `MAX_JOB_CHECKS`, THEN it exits `1` with the fail-closed code (`api_unavailable`, `invalid_api_response`, `pagination_limit_exceeded`, or `run_inspection_cap_exceeded`) and never prints `GITHUB_TOKEN`.
-- **R1.11:** WHEN `.NET verification` runs on `.github/workflows/dotnet-verification.yml`, THEN it runs `python3 -I -m unittest discover -s scripts/tests -p test_dispatch_budget_gate.py -v`, and `docs/operations/dispatch-budget-gate.md` documents the gate contract and transition rule for pre-existing issues without `Dispatch budget:`.
+- **R1.11:** WHEN `.NET verification` runs on `.github/workflows/dotnet-verification.yml`, THEN job `dotnet-verification` executes an unconditional step named `Test the dispatch budget gate` placed immediately after `Test the agent model guard` (line 341) and before `Install pinned offline tools` (line 342) running `python3 -I -m unittest discover -s scripts/tests -p test_dispatch_budget_gate.py -v`, and `docs/operations/dispatch-budget-gate.md` documents the gate contract and transition rule for pre-existing issues without `Dispatch budget:`.
 
 ### PR 2 (`scenario-and-ephemeral-workflows`)
 
@@ -340,7 +345,7 @@ Each test below includes exact inputs, literal expected values/boundaries, and o
 | R1.2 | `test_rejects_non_main_wrong_event_wrong_repo_and_workflow_ref_mismatch` | Four cases: `GITHUB_REF=refs/heads/feature`, `GITHUB_EVENT_NAME=pull_request`, `GITHUB_REPOSITORY=other/repo`, `GITHUB_WORKFLOW_REF=.../other.yml@refs/heads/main` with `--workflow scenario.yml`. | Exit `1` with `reason=non_main_ref`, `invalid_event`, `invalid_environment`, `workflow_ref_mismatch`; `--github-output` empty. | Rejects a gate that trusts `--workflow` without cross-checking `GITHUB_WORKFLOW_REF`. |
 | R1.3 | `test_rejects_closed_issue_pr_unlabeled_and_bot_labeled` | Cases: `state=closed`; issue containing `pull_request` key; `ready-for-agent` labeled by `haripraghash` then unlabeled by `haripraghash-bot`; `ready-for-agent` labeled only by `haripraghash-bot`; issue missing `ready-for-agent` and no confirmed extra decision. | Exit `1` with `issue_not_open`, `issue_not_open`, `no_approved_budget`, `no_approved_budget`, `no_approved_budget`. | Rejects a gate that checks only current `labels` without verifying `actor.login == owner_login` or `state == open`. |
 | R1.4 | `test_rejects_item_plan_edited_after_approval_without_fallback` | Older pre-approval comment (`09:00:00Z`, `runs=1`) plus newer comment (`09:30:00Z`) edited at `10:00:01Z` (`> T_approved=10:00:00Z`, `runs=5`). | Exit `1` with `reason=item_plan_edited_after_approval`. | Rejects a gate that silently filters out post-approval comments and falls back to an older draft. |
-| R1.5 | `test_rejects_malformed_duplicate_and_ambiguous_parent_budgets` | Cases: `runs=0`, `runs=abc`, extra token `foo=bar`, missing `run_kind` on `probe-batch-3`, `run_kind` on `H02`, duplicate target in one comment, two parents both declaring `H02`, fenced-code-block example line ignored while real line parsed. | Exit `1` with `malformed_budget_line`, `duplicate_budget_entry`, `ambiguous_parent_budget`; fenced example does not fail or grant budget. | Rejects a gate that silently ignores malformed lines or sums duplicate/multi-parent lines. |
+| R1.5 | `test_rejects_malformed_duplicate_and_ambiguous_parent_budgets` | Cases: `runs=0`, `runs=abc`, extra token `foo=bar`, missing `run_kind` on `probe-batch-3`, `run_kind` on `H02`, `Dispatch budget: none` mixed with another `Dispatch budget:` line, `Dispatch extra budget: none`, duplicate target in one comment, two parents both declaring `H02`; positive/ignored cases: `Dispatch budget: none` alone -> `no_approved_budget` (0 standard runs, NOT `malformed_budget_line`), `Dispatch budget: none` plus confirmed `Dispatch extra budget:` -> PASS, fenced-code-block example line ignored, un-fenced `Dispatch budget: bad` inside a `## Plan check` or `## Control action` comment ignored. | Exit `1` with `malformed_budget_line`, `duplicate_budget_entry`, `ambiguous_parent_budget`, or `no_approved_budget` per case; exit `0` for `Dispatch budget: none` + confirmed extra decision and for ignored non-item-plan / fenced examples. | Rejects a gate that fails `Dispatch budget: none` as malformed, scans `## Plan check` comments for `Dispatch budget:`, silently ignores malformed lines, or sums duplicate/multi-parent lines. |
 | R1.6, R1.7 | `test_budget_counting_retries_reruns_concurrent_and_gate_rejected_exclusion` | Budget `runs=1`: (a) 1 completed prior run -> `budget_exhausted`; (b) `run_attempt=2` with non-rejected attempt 1 -> `budget_exhausted`; (c) concurrent earlier `id < current_run_id` in `queued` state -> `budget_exhausted`; (d) prior run with `Authorize dispatch` `failure` and `probe` `skipped` -> excluded (`used=0`, PASS); (e) prior run with `Authorize dispatch` `failure` but `stop` `success` -> counted (`budget_exhausted`); (f) legacy unparseable `display_title="Scenario"` at `created_at >= T_window` -> counted (`budget_exhausted`); (g) prior run at `created_at < T_window` -> ignored (PASS); (h) prior `scenario.yml` run for different scenario `C09` -> ignored (PASS); (i) `probe-batch-3` `smoke` vs `batch` isolated. | Exact exit codes (`0` or `1`) and `used`/`allowed` counts per subcase. | Rejects a gate that excludes runs with `stop` executed, ignores `run_attempt > 1`, or ignores unparseable legacy titles after `T_window`. |
 | R1.3, R1.6 | `test_child_issue_cannot_double_spend_or_spoof_parent_budget` | Parent `#1061` authorized for `H02 runs=1`; child `#1078` (`Parent items: #1061`) runs once -> PASS; second child `#9999` (`Parent items: #1061`) attempts `H02` -> sees `#1078`'s run after `#1061`'s `T_approved` -> `budget_exhausted`; child `#1078` attempts unbudgeted `K04` -> `no_approved_budget`; nested grandparent -> `nested_parent_not_supported`. | Exact `0` then `1` (`budget_exhausted`, `no_approved_budget`, `nested_parent_not_supported`). | Rejects a gate that scopes run counting to `issue_number` instead of `(workflow, target)` since `T_window`. |
 | R1.8 | `test_extra_budget_requires_marker_owner_and_post_edit_thumbs_up` | `standard=1`, `used=1` (or `standard=0`, `used=0` diagnostic): (a) `## Decision` with `Dispatch extra budget: ... runs=1`, `Confirmation: thumbs-up required`, `haripraghash` `+1` at `created_at == updated_at` -> PASS (`extra=1`); (b) `+1` 1 second before `updated_at` -> FAIL; (c) `+1` by `haripraghash-bot` -> FAIL; (d) missing `Confirmation: thumbs-up required` -> FAIL; (e) untrusted author `NONE` -> FAIL; (f) `## Control action` heading -> ignored (FAIL). | Exact exit `0` only on (a), exit `1` on (b)-(f). | Rejects a gate that accepts stale thumbs-up, bot thumbs-up, or missing confirmation marker. |
@@ -352,7 +357,7 @@ Each test below includes exact inputs, literal expected values/boundaries, and o
 | Req | Test name | Inputs and boundaries | Literal expected outcome | Wrong implementation rejected |
 |---|---|---|---|---|
 | R2.1, R2.2 | Updated workflow tests across all 11 workflows + `test_authorize_gates_every_azure_and_stop_job` | Parsed YAML of `scenario.yml` and 10 ephemeral smoke/trial workflows; evaluate `if:` expressions for `(authorize=failure, workload=skipped)` and `(authorize=success, workload=failure)` and `(authorized_attempt='1', run_attempt='2')`. | `authorize` fails -> all Azure/sweeper jobs evaluate `False`; `authorize` passes & workload fails -> `stop`/`batch-stop`/`full-C3` evaluate `True`; rerun-failed-jobs (`'1' != '2'`) -> Azure jobs evaluate `False`; top-level `permissions == {'contents': 'read'}`. | Rejects a workflow where `stop` runs on bare `always()` after `authorize` failure or lacks the `authorized_attempt` check. |
-| R2.3 | `test_scenario_missing_concurrency_fails_check_queue` (in `test_tools_offline.py` or `test_workflow.py`) | Copy of `scenario.yml` with `concurrency` deleted. | `check_queue` raises `ValueError('scenario.yml: concurrency must be exactly ...')`. | Rejects `check_queue` still treating `scenario.yml` concurrency as optional. |
+| R2.3 | `test_scenario_missing_concurrency_fails_check_queue` (in `infra/scripts/tests/test_tools_offline.py`) | Copy of `scenario.yml` with `concurrency` deleted. | `check_queue` raises `ValueError('scenario.yml: concurrency must be exactly ...')`. | Rejects `check_queue` still treating `scenario.yml` concurrency as optional. |
 
 ### PR 3 (`infra/scripts/tests/test_tools_offline.py` and 6 extract workflow tests)
 
@@ -393,15 +398,17 @@ No unverified deployment assumption waits for Hari:
 
 - **PR 1:**
   - `python3 -I -m unittest discover -s scripts/tests -p test_dispatch_budget_gate.py -v` -> exits `0`, every test in Section 6 PR 1 passes.
+  - `python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v && python3 -I -m unittest discover -s scripts/tests -p test_merge_group_reuse.py -v && python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v` -> exits `0` (verifies `dotnet-verification.yml` step adjacency and `docs/adr/review-map.md`).
   - `./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_workflow.py` (on macOS, partial run) or `python3 -m unittest discover -s infra/scripts/phase/tests -p test_workflow.py -v` (on Linux) -> exits `0` (`B10AbruptWorkflowTests` passes with updated `dotnet-verification.yml` hash).
   - `npm ci --ignore-scripts && npm run check:docs` -> exits `0`, zero warnings on `docs/operations/dispatch-budget-gate.md`.
   - Required hosted gates on PR 1 head: `.NET verification`, `Lifecycle verification`, `Codex review gate` all green.
 - **PR 2:**
-  - `./scripts/mac-checks.sh --project Parchwell.ArchitectureTests --python infra/scripts/phase/tests/test_workflow.py --python infra/scripts/tests/test_tools_offline.py --python infra/scripts/tests/test_archive_smoke_workflow.py --python infra/scripts/tests/test_c06_static_smoke_workflow.py --python infra/scripts/tests/test_c14_fencing_smoke_workflow.py --python infra/scripts/tests/test_c18_stop_smoke_workflow.py --python infra/scripts/tests/test_k02_cpu_smoke_workflow.py --python infra/scripts/tests/test_k03_heap_cluster_trial_workflow.py --python infra/scripts/tests/test_k03_memory_smoke_workflow.py --python infra/scripts/tests/test_k03_producer_smoke_workflow.py` (Mac partial run; on Linux run `check-offline.sh`, `verify-dotnet.sh --project Parchwell.ArchitectureTests`, and the listed unittest modules directly) -> exits `0`.
+  - `./scripts/mac-checks.sh --project Parchwell.ArchitectureTests --python infra/scripts/phase/tests/test_workflow.py --python infra/scripts/tests/test_tools_offline.py --python infra/scripts/tests/test_archive_smoke_workflow.py --python infra/scripts/tests/test_c06_static_smoke_workflow.py --python infra/scripts/tests/test_c14_fencing_smoke_workflow.py --python infra/scripts/tests/test_c18_stop_smoke_workflow.py --python infra/scripts/tests/test_k02_cpu_smoke_workflow.py --python infra/scripts/tests/test_k03_heap_cluster_trial_workflow.py --python infra/scripts/tests/test_k03_memory_smoke_workflow.py --python infra/scripts/tests/test_k03_producer_smoke_workflow.py --python infra/scripts/tests/test_c18_attribution_extract.py --python infra/scripts/tests/test_judge_recount.py` (Mac partial run; on Linux run `check-offline.sh`, `verify-dotnet.sh --project Parchwell.ArchitectureTests`, and the listed unittest modules directly) -> exits `0`.
   - `./scripts/mac-checks.sh --python scripts/tests/test_azure_trigger_gate.py` (Mac partial run; on Linux run `python3 -I scripts/azure-trigger-gate.py --root .` with the pinned PyYAML venv) -> exits `0`.
   - Required hosted gates on PR 2 head: `.NET verification`, `Lifecycle verification` (including `actionlint` and `check-offline.sh`), `Codex review gate` all green.
 - **PR 3:**
-  - `./scripts/mac-checks.sh --group chart --python infra/scripts/tests/test_tools_offline.py --python infra/scripts/tests/test_c05_throttle_extract.py --python infra/scripts/tests/test_c18_attribution_extract.py --python infra/scripts/tests/test_h02_client_lag.py --python infra/scripts/tests/test_h02_lag_log.py --python infra/scripts/tests/test_judge_recount.py --python infra/scripts/tests/test_published_inputs_smoke.py --python scripts/tests/test_azure_trigger_gate.py` (Mac partial run; Linux runs `check-offline.sh`, `azure-trigger-gate.py --root .` with pinned PyYAML, and unittest modules directly) -> exits `0`.
+  - `./scripts/mac-checks.sh --group chart` (Mac partial run for `check-offline.sh`, `actionlint`, and chart checks; on Linux run `bash infra/scripts/lifecycle/check-offline.sh` directly) -> exits `0`.
+  - `./scripts/mac-checks.sh --python infra/scripts/tests/test_tools_offline.py --python infra/scripts/tests/test_c05_throttle_extract.py --python infra/scripts/tests/test_c18_attribution_extract.py --python infra/scripts/tests/test_h02_client_lag.py --python infra/scripts/tests/test_h02_lag_log.py --python infra/scripts/tests/test_judge_recount.py --python infra/scripts/tests/test_published_inputs_smoke.py --python scripts/tests/test_azure_trigger_gate.py` (Mac partial run; on Linux run `azure-trigger-gate.py --root .` with pinned PyYAML and the listed unittest modules directly) -> exits `0`.
   - Required hosted gates on PR 3 head: `.NET verification`, `Lifecycle verification`, `Codex review gate` all green.
 - **PR 4:**
   - `python3 -I scripts/startup-bytes.py check --rev HEAD` -> prints `startup-bytes: PASS 15 cells`, exits `0`.
@@ -423,7 +430,7 @@ No unverified deployment assumption waits for Hari:
   - Rehearsal runs lookup: `MAX_REHEARSAL_PAGES = 5` pages of `100` (exhaustion action: exit `1` with `rehearsal_lookup` / `pagination_limit_exceeded`).
   - Parent items: `MAX_PARENTS = 20` (exhaustion action: exit `1` with `invalid_parent_items`).
   - Response size and wall time: `MAX_RESPONSE_BYTES = 4 MiB`, `REQUEST_TIMEOUT_SECONDS = 30`, `TOTAL_DEADLINE_SECONDS = 120` (exhaustion action: exit `1` with `api_unavailable`).
-- Planning and implementation edit fixed finite file sets (6, 22, 14, and 8 files).
+- Planning and implementation edit fixed finite file sets (6, 25, 14, and 8 files).
 
 ### (b) Stricter or broader than authority?
 
@@ -445,12 +452,14 @@ No unverified deployment assumption waits for Hari:
    - `azure-trigger-gate` (`scripts/azure-trigger-gate.py` lines 199 to 260, run in `.NET verification`): checks `pull_request`, `pull_request_target`, `merge_group` triggers on Azure-reaching workflows; all 17 modified workflows remain `workflow_dispatch`-only, so `azure-trigger-gate.py` accepts them.
    - `startup-bytes` (`scripts/startup-bytes.py` lines 290 to 365, run in `.github/workflows/dotnet-verification.yml` line 357): PRs 1 to 3 touch no startup-counted file; PR 4 updates `docs/engineering/startup-budgets.md` to exact measured values (R4.4).
    - `review-reading` (`scripts/tests/test_review_reading.py` lines 1321 to 1378, run in `.github/workflows/dotnet-verification.yml` line 339): validates `docs/adr/review-map.md` blob hashes and quoted sentences; PR 1 maps the three new files to ADR `023` and PR 4 updates row `023`'s blob hash while keeping `the environment admits only \`main\`` in `docs/adr/ADR-023.md`.
+   - `dotnet-verification.yml` step-adjacency tests (`scripts/tests/test_docs_skip_gate.py` lines 285 to 297 and `scripts/tests/test_merge_group_reuse.py` lines 644 to 648): enforce contiguous step ordering before line 331 and from line 348 onward; PR 1 pins `Test the dispatch budget gate` immediately after `Test the agent model guard` (line 341) and before `Install pinned offline tools` (line 342), outside both pinned chains.
    - `G5` (`scripts/check-tests.py`, run via `scripts/gate-route.py --gate G5`): PR 2 updates `tests/Parchwell.ArchitectureTests/DeploymentContracts/WorkflowAuthenticationContractTests.cs` lines 87 to 88; because PR 2 also touches Hari-only `/.*/` paths, Hari's approval of the PR head satisfies both `main-protection` required reviewers and `gate-route.py` (`docs/agents/factory-merge-autonomy.md` "Gate routing").
    - `Parchwell.ArchitectureTests` (`WorkflowBudgetContractTests.cs` lines 25 to 41): counts `timeout-minutes: 360` (5) and `destroy-ephemeral` (4) in `scenario.yml`; `authorize` uses `timeout-minutes: 5` and no `destroy-ephemeral`, so this route passes unchanged.
    - `Parchwell.ArchitectureTests` (`WorkflowAuthenticationContractTests.cs` lines 79 to 103): updated in PR 2 (R2.3) so its exact `if:` line checks match the `authorize`-guarded expressions while keeping `conditions.Length == 5` and `EndsWith(" && " + NativeFactor)`.
 2. **`Lifecycle verification` required check (`.github/workflows/dotnet-verification.yml` lines 381 to 467):**
    - `infra/scripts/lifecycle/check-offline.sh` lines 56 to 126 and 166 to 176 (`check_queue`, `expected_triggers`, `actionlint`): updated in PR 2 (`expected_triggers` and `required` concurrency list) and PR 3 (`check_scenario_dispatch_gate`); `run-name:` and `needs.authorize.outputs.authorized_attempt == github.run_attempt` are valid GitHub Actions syntax accepted by `actionlint` (existing `scenario-rehearsal.yml` line 2 uses `run-name:`).
-   - `infra/scripts/tests/test_*.py` (line 443 of `dotnet-verification.yml`): updated in PR 2 and PR 3 under the standing fixture rule.
+   - `infra/scripts/tests/test_*.py` (line 443 of `dotnet-verification.yml`): updated in PR 2 and PR 3 under the standing fixture rule. Specifically, `infra/scripts/tests/test_c18_attribution_extract.py` (lines 126 to 133) and `infra/scripts/tests/test_judge_recount.py` (lines 544 to 551) read `next(iter(document['jobs'].values()))` on `scenario.yml`, so PR 2 updates both files to select job `probe` explicitly on `scenario.yml`; `infra/scripts/tests/test_tools_offline.py` (lines 138 to 143) has two minimal synthetic `parchwell-scenarios` fixtures that PR 3 updates under the standing fixture rule when `check_scenario_dispatch_gate` lands.
+   - `infra/scripts/lifecycle/dispatch-state.py` (lines 137 to 205): reads Actions runs and job completion times for the 11 ephemeral workflows; adding job `authorize` is accepted without code changes (a gate-rejected run's `Authorize dispatch` completion time conservatively resets the 60-minute AKS idle timer without breaking `destroy-ephemeral` or hard safety rule 6).
    - `scripts/tests/test_azure_cli_session.py` (line 447 of `dotnet-verification.yml`, lines 1135 to 1144): checks the literal `Enable renewable serialized Azure CLI session` step in `scenario.yml`, which PR 2 does not alter.
    - `infra/scripts/phase/tests/test_workflow.py` (`B10AbruptWorkflowTests.BASE_WORKFLOWS` lines 1052 to 1059 and `without_h02` lines 387 to 399): updated in PR 1 (`dotnet-verification.yml` hash) and PR 2 (`cluster-smoke.yml`, `scenario.yml` hashes and `without_dispatch_budget_gate`).
    - `infra/scripts/phase/tests/test_storage_readiness_workflow.py` (lines 11 to 50): checks `apply-ephemeral` immediately followed by `check-dns` in each job; unchanged by adding the `authorize` job.
@@ -552,7 +561,13 @@ section docs/adr/ADR-023.md lines 1-16
 section docs/adr/review-map.md lines 20-48
 section docs/adr/review-map.md lines 150-165
 section scripts/tests/test_review_reading.py lines 1321-1378
+section scripts/tests/test_docs_skip_gate.py lines 285-297
+section scripts/tests/test_merge_group_reuse.py lines 644-648
 section scripts/tests/test_azure_trigger_gate.py lines 1-20
+section infra/scripts/tests/test_c18_attribution_extract.py lines 126-134
+section infra/scripts/tests/test_judge_recount.py lines 544-552
+section infra/scripts/tests/test_tools_offline.py lines 135-145
+section infra/scripts/lifecycle/dispatch-state.py lines 137-205
 section docs/operations/wait-timer-test.md lines 1-39
 section docs/engineering/startup-budgets.md lines 1-20
 section scripts/decision-log.py lines 15-30
@@ -586,6 +601,7 @@ section .github/workflows/b10-offline-image.yml lines 1-20
 section .github/workflows/cleanup-wip-branches.yml lines 1-20
 section .github/workflows/k03-heap-trial.yml lines 1-20
 section scripts/mac-checks.sh lines 1-35
+section scripts/mac-checks.sh lines 85-100
 ```
 
 ---
