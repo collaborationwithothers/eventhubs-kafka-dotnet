@@ -106,9 +106,25 @@ ADR-013 remains binding: timeout/retry ambiguity or incomplete guard evidence pr
 
 ## Live probe batch 2 definitions
 
+This section also covers A05 and A06, which belong to probe batch 3 and share the declaration.
+
 B08, E01 and F06 use the closed `probe_v2.configurations` declaration, mutually exclusive with `single_action`. Its rows contain exactly action, role, service_account, topic, partition_mode, partition, value_kind, window_ms, key_rule and read_rule. The fixed [V2 matrix and evidence rules](single-action-contract.md#schema-two-live-probes) own their allowed combinations; arbitrary accounts, topics, keys, modes or terminal rules are rejected.
 
 All use five repeats, no replacement, no fault/gate, and one single_action.outcome/client_errors measure for each declared role. B08 C0 has no delta; C1 changes only partitioner from consistent_random to murmur2_random. E01/F06 have no Kafka deltas. Both worker images package these definitions and their existing workload profile. [Smoke-only admission](probe-v2-smoke-contract.md) does not add expected-outcome files or scientific verdicts.
+
+A05 (a blocked path to port 9093, and port 9092) and A06 (the namespace name resolving to its public address) use the same declaration. Their rows contain the ten fields above and then `bootstrap_port` and `network_path`. A row of B08, E01 or F06 that has either new field is rejected. The loader reads B08, E01 and F06 as port 9093 on the `private` path.
+
+| Item | Configuration | `bootstrap_port` | `network_path` | Role in the item |
+|---|---|---|---|---|
+| A05 | C0 | 9093 | `private` | control |
+| A05 | C1 | 9093 | `blocked` | fault |
+| A05 | C2 | 9092 | `private` | question on port 9092 |
+| A06 | C0 | 9093 | `private` | control |
+| A06 | C1 | 9093 | `public_address` | fault |
+
+Every other field is the same in all five rows: `produce_one`, `LoadGenProducer`, `loadgen`, `document-events`, partition mode `explicit`, partition 0, value kind `marker`, window 330000 ms, key rule `item_unique` and read rule `delivery_location`. The rest of each file follows F06.
+
+A05 and A06 declare their fault in `network_path`, because `fault.live` knows only `none` and `throttling`. Both worker images package their definitions. Their expected outcomes are in `scenarios/A05/expected.yaml` and `scenarios/A06/expected.yaml`. The declaration alone admits no run.
 
 ## Idle observation declarations
 
