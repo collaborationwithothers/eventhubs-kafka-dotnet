@@ -676,11 +676,6 @@
         "completed_at": "2026-12-29T23:32:23Z"
       }
     ],
-    "rehearsal": {
-      "run_id": 52582678933,
-      "commit": "93b8c55b5cd6c112825aefeb7e91d738193b9215",
-      "ended_at": "2026-12-29T18:27:28Z"
-    },
     "mutation_acceptance": {
       "run_verifier": {
         "run_id": "52617743327",

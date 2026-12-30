@@ -123,7 +123,6 @@ C09_APPROVAL_URL = f"{REPO}/issues/1066#issuecomment-8200464767"
 COMMITS_DECISION_URL = ISSUE + "8212520470"
 ADR019_URL = ISSUE + "8192011994"
 DECISIONS = [ISSUE + "8211890293", ISSUE + "8211916479", ISSUE + "8212520470"]
-REHEARSAL = {"run_id": 52582678933, "commit": HEAD, "ended_at": "2026-12-29T18:27:28Z"}
 NODE_SIZE = "Standard_D4ds_v5"
 ENVIRONMENT = {"namespace_sku": "Premium", "processing_units": 1, "region": "uksouth", "node_size": NODE_SIZE,
                "node_size_source": "inferred from infra/cluster/aks.tf at the run head; not captured by the run"}
@@ -829,7 +828,6 @@ def publication(b, facts, out):
         "versions": c["versions"],
         "timings": c["timings"],
         "jobs": JOBS,
-        "rehearsal": REHEARSAL,
         "mutation_acceptance": {
             **{name: {**{key: b["mutation"][name][key] for key in (
                 "run_id", "commit", "suite", "measurement_complete", "break_passed", "incomplete_reasons",
@@ -1068,7 +1066,6 @@ The artifacts:
 {artifacts}
 
 - The evidence archive is complete, with no gaps and {b['archive']['objects']} objects.
-- Rehearsal [{REHEARSAL['run_id']}]({REPO}/actions/runs/{REHEARSAL['run_id']}) passed on the run's commit before the run was created. A rehearsal result is not evidence for the verdict.
 - The environment was destroyed (40 resources) and the cluster stopped.
 - A script checks the client statistics, and the verifier does not. This is a deviation from [ADR-019](../../docs/adr/ADR-019.md) that Hari accepted for H02 only ([decision 8192011994]({ADR019_URL})).""")
 

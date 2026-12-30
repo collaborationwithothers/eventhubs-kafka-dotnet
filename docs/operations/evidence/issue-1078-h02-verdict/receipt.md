@@ -33,6 +33,12 @@ b2c47ac4da8c89ab7825e7f8f5aa83ea0584f983b7f4771bf7e748e4fa66893b  c5-summary-525
 
 `--check` reads the starting README row and the old `expected.yaml` from the plan's base commit, so it still works after the merge.
 
+## Rehearsal, held here only
+
+The run followed a passing local rehearsal of its commit: [run 52582678933](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52582678933), `Rehearsal H02`, at `93b8c55b5cd6c112825aefeb7e91d738193b9215`, `success`, ended 2026-12-29T18:27:28Z, before the run was created. A rehearsal result is not evidence for the verdict. These values were read from GitHub and `--check` does not guard them.
+
+The approved plan put this record in both results files. ADR-016 says nothing in `results/` cites a rehearsal, so [decision 8220287004](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8220287004) amends the plan: the JSON `rehearsal` key and the report line are removed.
+
 ## Mutation evidence
 
 - Run 52617743327 (`fast`, `9e5385d5`) and run 52569151756 (`full`, `6d79aa6a`): both 13972 of 17471, with equal status counts. `input_maps` of `c5_runtime.py` is equal at both commits, at the run head and at the base commit; the generator checks this.
@@ -59,10 +65,10 @@ The four sources of the plan's section 9 were read with `curl`. The SHA-256 valu
 
 ## Typed values that `--check` does not guard
 
-The run's creation time, event, ref, attempt and conclusion; the job names, IDs and windows; the time the environment step ended; the artifact expiry dates; the rehearsal run, commit and end time; the `prove` result and its URL; the environment's node size; the decision URLs and the date of the rule change; the policy values and the 15 s and one-row-a-minute intervals in the report; the statement that the environment was destroyed and the cluster stopped beyond the two log lines; and the quoted source sentences and their line numbers.
+The run's creation time, event, ref, attempt and conclusion; the job names, IDs and windows; the time the environment step ended; the artifact expiry dates; the `prove` result and its URL; the environment's node size; the decision URLs and the date of the rule change; the policy values and the 15 s and one-row-a-minute intervals in the report; the statement that the environment was destroyed and the cluster stopped beyond the two log lines; and the quoted source sentences and their line numbers.
 
 ## Unreachable cases
 
 - The generator cannot detect a candidate, client file or log file changed after the run that still hashes to its pin.
-- The job windows, artifact expiry, rehearsal record and cited source lines are recorded from reads.
+- The job windows, artifact expiry and cited source lines are recorded from reads.
 - The members' own rows are held only in the private archive.
