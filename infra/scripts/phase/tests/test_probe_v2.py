@@ -1335,7 +1335,10 @@ class ProbeV2Tests(unittest.TestCase):
                                  json.loads((directory / 'connection.json').read_text()))
             for name, lines_for in (
                     ('failed resolution', changed(resolution='failed', address_count=0, attempts=[])),
-                    ('five addresses, four attempts', changed(address_count=5, attempts=five[:4]))):
+                    ('five addresses, four attempts', changed(address_count=5, attempts=five[:4])),
+                    *((f'{key} {value}', changed(attempts=[attempt(**{key: value})])) for key, values in (
+                        ('address_family', ('ipv4', 'ipv6')), ('address_class', ('private', 'public', 'other')),
+                        ('outcome', ('connected', 'refused', 'timed_out', 'unreachable', 'failed'))) for value in values)):
                 with self.subTest(accepted=name):
                     self.assertTrue(transfer('A05', lines_for)[0])
             for name, lines_for in (
@@ -1348,6 +1351,9 @@ class ProbeV2Tests(unittest.TestCase):
                     ('five attempts', changed(address_count=5, attempts=five)),
                     ('missing attempt', changed(address_count=2)),
                     ('failed with addresses', changed(resolution='failed')),
+                    ('failed with a count only', changed(resolution='failed', attempts=[])),
+                    ('failed with an attempt only', changed(resolution='failed', address_count=0)),
+                    ('boolean address count', changed(address_count=True)),
                     ('boolean port', changed(port=True)),
                     ('port above the range', changed(port=65536)),
                     ('unknown outcome', changed(attempts=[attempt(outcome='reset')])),
