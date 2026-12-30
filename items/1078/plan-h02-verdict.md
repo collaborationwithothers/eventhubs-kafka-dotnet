@@ -2,12 +2,12 @@
 
 This plan publishes the finished H02 run as `confirmed`, under an H1 rule that Hari changed after the run. Two pull requests do it: the first adds the one exception that lets the rule change, the second changes the rule and publishes the result. Nothing runs on Azure, and Hari merges both.
 
-Revision: 1. Base commit: `main` at `19b886cdf2e0139c4c0b4cd25f94374d7cd7bbce`. Every repository citation is read there unless another commit is named. Plan branch `claude/1078-plan`. "Run plan" means `items/1078/plan-h02-run.md` at `aebce808389a73a52a3f8f33cf8351ed16b94a43`. "C09 plan" means `items/1066/plan-c09-verdict.md` at `c92824714bf0b29584a3d99d349eace82e3a051e`. "Run head" means `93b8c55b5cd6c112825aefeb7e91d738193b9215`.
+Revision: 2. Base commit: `main` at `19b886cdf2e0139c4c0b4cd25f94374d7cd7bbce`. Every repository citation is read there unless another commit is named. Plan branch `claude/1078-plan`. "Run plan" means `items/1078/plan-h02-run.md` at `aebce808389a73a52a3f8f33cf8351ed16b94a43`. "C09 plan" means `items/1066/plan-c09-verdict.md` at `c92824714bf0b29584a3d99d349eace82e3a051e`. "Run head" means `93b8c55b5cd6c112825aefeb7e91d738193b9215`.
 
 **Read this first.**
-- **What the data support.** No compared row disagrees, and all 168 judged rows of the stopped groups show exactly one less than the client's definition. But 79 of the 88 compared rows agree only with the range that starts a minute before the row's event time. That range is 14 to 62 messages wide, against a highest client lag of 80 to 95. The report says so in its title.
+- **What the data support.** No compared row disagrees, and all 168 judged rows of the stopped groups (repeats 1 to 4) show exactly one less than the client's definition. But 79 of the 88 compared rows agree only with the range that starts a minute before the row's event time. That range is 14 to 62 messages wide, against a highest client lag of 80 to 95. The report says so in its title.
 - **What the rule change does.** Under the rule approved before the run, H1 is inconclusive and there is no verdict. Under the changed rule it holds. The published text gives both outcomes (Q2).
-- **AGENTS.md has 53 free bytes** below the 14085-byte limit of `scripts/docs-rules.mjs` line 7. So AGENTS.md gets a 51-byte pointer, and the exception stands in docs/agents/factory-scenarios.md.
+- **AGENTS.md has 53 free bytes** below the 14085-byte limit of `scripts/docs-rules.mjs` line 7. So AGENTS.md gets two short pointers, 51 bytes together, and the exception stands in docs/agents/factory-scenarios.md.
 
 ## 1. Goal and authority
 
@@ -159,15 +159,23 @@ Everything else. In particular `scenarios/H02/scenario.yaml`, every other `expec
 In `AGENTS.md` "Verdict integrity", the first bullet becomes exactly:
 
 ```
-- Never edit an expected outcome, verdict, or `results/` file to make a run pass. Exception: docs/agents/factory-scenarios.md "H02".
+- Never edit an expected outcome, verdict, or `results/` file to make a run pass. Exception: factory-scenarios.md "H02".
 ```
+
+In `AGENTS.md` "Code Review Rules", the last sentence of the first P0, ``Any edit to an existing `expected.yaml` stays P0.``, becomes exactly:
+
+```
+Any edit to an existing `expected.yaml` stays P0 (see "H02").
+```
+
+The documentation map of AGENTS.md links factory-scenarios.md. The file is then 14083 bytes.
 
 In `docs/agents/factory-scenarios.md`, directly before `### Cohort source pins`, this text is added with one empty line after it:
 
 ```
 ### H02
 
-This is the one exception to AGENTS.md GOVERNANCE "Verdict integrity". It covers H02's run [52611712237](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52611712237) only. Hari changed the H1 rule of `scenarios/H02/expected.yaml` after that run, so that the run meets it ([decision 8211890293](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8211890293), [decision 8211916479](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8211916479)).
+This is the one exception to AGENTS.md GOVERNANCE "Verdict integrity". It covers H02's run [52611712237](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52611712237) only. After that run, Hari decided to change the H1 rule of `scenarios/H02/expected.yaml`, so that the run meets it ([decision 8211890293](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8211890293), [decision 8211916479](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8211916479)).
 
 The `verdict` pull request that publishes the run makes that edit, exactly as its approved plan gives it. The published text says that the rule changed after the data were seen. Under AGENTS.md "Code Review Rules" the edit is not a finding, and a difference between it and the approved plan is a P0. Every other edit of an expected outcome, for H02 or another item, stays under "Verdict integrity". The exception is no precedent.
 ```
@@ -176,13 +184,13 @@ In `docs/adr/ADR-014.md` line 22, `(AGENTS.md, "Verdict integrity").` becomes `(
 
 ### 3.2 `scenarios/H02/expected.yaml` (pull request 2; Q1, Q2)
 
-Exactly this change. The file's SHA-256 is `cc7bd591a1cfdf3e1af37d82a1458cb189bfe346109d87edf9c5324ba7c1b32a` before and `3eb301cf50350953f8e9f8c7566c583f26a59e72d18603e701951c8c37f5655a` after.
+Exactly this change. The file's SHA-256 is `cc7bd591a1cfdf3e1af37d82a1458cb189bfe346109d87edf9c5324ba7c1b32a` before and `37ac5944148f4d0c609ab83639846b9baa50cd6813ed8e92fc0d6fde7f6b5b1a` after.
 
 ```diff
 diff --git a/scenarios/H02/expected.yaml b/scenarios/H02/expected.yaml
 --- a/scenarios/H02/expected.yaml
 +++ b/scenarios/H02/expected.yaml
-@@ -48,11 +48,23 @@ configurations:
+@@ -48,11 +48,24 @@ configurations:
          with the client's consumer_lag, less the 1 that the definitions
          explain?
        holds_when: >-
@@ -203,12 +211,13 @@ diff --git a/scenarios/H02/expected.yaml b/scenarios/H02/expected.yaml
 +        Hari changed holds_when on 2026-12-30, after the comparison of run
 +        52611712237 had been read (issue 1078, decisions 8211890293 and
 +        8211916479). Before, the three minimums applied to all 5 repeats. Under
-+        that rule H1 was inconclusive and the run had no verdict, because
-+        repeat 1 began before the first log row.
++        that rule H1 was inconclusive and the run had no verdict: the log had
++        no rows for the first 8 min 35 s of repeat 1, which had 7 compared rows
++        of the 10 needed and none of the 2 needed with a growing lag.
      H2_log_follows_a_stopped_group:
        question: >-
          After a group has stopped and new messages arrive, does the log report
-@@ -103,6 +115,9 @@ verdict:
+@@ -103,6 +116,9 @@ verdict:
      verdict.
    text_must_state:
      - Each side's definition of lag, and that the expected difference of 1 follows from them.
@@ -266,13 +275,13 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Th
 The first line is exactly:
 
 ```
-# H02: no logged lag value contradicted the client's `consumer_lag`, but 79 of 88 compared rows fit only a range that starts a minute earlier; for a stopped group the client reported nothing, and the log showed exactly one less than the client's definition gives
+# H02: no logged lag value contradicted the client's `consumer_lag`, but 79 of 88 compared rows fit only a range that starts a minute earlier; for a stopped group the client reported nothing, and once new messages had arrived the log showed exactly one less than the client's definition gives in every row that could be judged
 ```
 
 Then an empty line and exactly this paragraph:
 
 ```
-In run 52611712237 on Event Hubs Premium, none of 88 compared rows of Azure's consumer lag log contradicted the client's `consumer_lag` while the consumers fell behind and caught up, and after each group stopped the log kept reporting it at exactly one less than the client's definition gives, which is what Microsoft's definition implies, so the proposed verdict is `confirmed`. The first part is weaker than the second: 79 of the 88 rows fit only a range that starts a minute before the row's event time, and such a range is 14 to 62 messages wide. The rule for the first part was changed after the data were seen, because the log had no rows for the first 8 min 35 s of repeat 1; under the rule approved before the run there was no verdict.
+In run 52611712237 on Event Hubs Premium, none of 88 compared rows of Azure's consumer lag log contradicted the client's `consumer_lag` while the consumers fell behind and caught up, and after the groups of repeats 1 to 4 had stopped and new messages had arrived, the log showed exactly one less than the client's definition gives in all 168 rows that could be judged, which is what Microsoft's definition implies, so the proposed verdict is `confirmed`. The first part is weaker than the second: 79 of the 88 rows fit only a range that starts a minute before the row's event time, and such a range is 14 to 62 messages wide. The rule for the first part was changed after the data were seen, because the log had no rows for the first 8 min 35 s of repeat 1; under the rule approved before the run there was no verdict.
 ```
 
 Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line. Then these sections, in this order. Each says at least what is listed.
@@ -282,7 +291,7 @@ Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line. Then 
 3. `## What each side means by lag`. The client: end offset less committed offset, with `ls_offset` as the end (S2, S3). Azure: the quoted definition (S1). That the last sequence number is one less than the end offset, so the log is expected to show one less, and 0 when caught up. That the log shows 0 and not -1 comes from the C09 smoke, not from the documentation.
 4. `## How the two were compared`. The join by consumer group and partition, and that a log row names no client, so `client.id` (K-51) is not used. The table `AzureDiagnostics`, and that `AZMSApplicationMetricLogs`, which the project normally uses, names neither partition nor group. The bracket of two reports, the 15 s between reports, the row a minute, the 1 s guard and the second range that starts 60 s earlier, as policy values. That a range cannot show a difference smaller than its own width.
 5. `## While the group ran`. T1 and the range widths, the 54 rows above and 25 below the range at the event time, and that every one fits the range that starts a minute earlier. That the ranges cannot tell "equal" from "one less"; the stopped groups do. The caught-up values above 0, and that each fits the earlier range. T3's first five columns, and that the cause of the late first row is not known, with S4 as a labelled inference.
-6. `## After the group stopped`. T2. The client: its last report, and none after it, because a closed client sends none. The log: rows until 23:10:32, the difference of exactly 1 in all 168 steady rows, and that the definitions explain it, so no unexplained difference was found. That each group stopped after it had caught up, and its lag grew from the next repeat's load. That Microsoft documents the rows as depending on another group that committed on the partition within the last hour (S1). That repeat 5 has no later repeat and is not judged.
+6. `## After the group stopped`. T2. The client: its last report, and none after it, because a closed client sends none. The log: rows until 23:10:32, the difference of exactly 1 in all 168 steady rows, and that the definitions explain it, so no unexplained difference was found. That each group stopped after it had caught up, and its lag grew from the next repeat's load. That Microsoft documents the rows as depending on another group that committed on the partition within the last hour (S1). That the group of repeat 5 got no new messages, so it is not judged, and that all 38 of its rows after the stop show 0.
 7. `## Hypotheses`. H1 and H2, each with its question and its rule quoted from `expected.yaml`, the values it reads and its outcome.
 8. `## Recorded only and findings`. Processed again: 0. `committed_never_processed`: none. The highest client lag per repeat and partition.
 9. `## Producer side, validity and evidence`. The six counts and broker counts per repeat, with their definition from docs/operations/verifier-contract.md "Statistics and configuration". Per-repeat validity, pod paths, artifact links and expiry, the archive state, the rehearsal and the cleanup of 1.2. That the client statistics are checked by a script and not by the verifier, a deviation from ADR-019 that Hari accepted for H02 only.
@@ -354,6 +363,7 @@ A median is printed with one decimal when it is not whole. A time is `YYYY-MM-DD
 | R6 | this run; repeat 1 with `compared` 10, `narrow` 7 and `while_growing` 2 | accepted; fails |
 | R7 | T1 repeat 3 `within_minute` 16, 17, 18 | fails, accepted, fails |
 | R7 | minute-earlier width maximum 61, 62, 63 | fails, accepted, fails |
+| R7 | repeats that begin after the first log row: 2 to 5; 3 to 5; 1 to 5 | accepted; fails; fails |
 | R8 | a README with no H02 row; with two; with one byte of the base row changed | fails, each |
 | R8 | a working row equal to the base row; the new row; another text | accepted; accepted; fails |
 | 3.6 | gap from 21:34:57 to 21:43:32.010 | 515 s, `8 min 35 s` |
@@ -395,9 +405,9 @@ Read on 2026-12-30 with `curl`; no other documentation tool was used.
 
 The texts above carry each recommended answer. Another answer needs a new revision.
 
-1. **Q1, the words of the new H1 rule** (3.2). A repeat "begins" at its first client report, and "the first log row" is the earliest row of the whole run. Recommended: yes, with the one added condition that at least one repeat begins after it. Any other reading of "begins", such as the pod start or the load start, gives the same result here.
+1. **Q1, the words of the new H1 rule** (3.2). A repeat "begins" at its first client report, and "the first log row" is the earliest row of the whole run. Recommended: yes, with the one added condition that at least one repeat begins after it. Any other reading of "begins", such as the pod start or the load start, gives the same result here. One such repeat is enough: a run whose log starts during repeat 4 would hold on repeat 5 alone. Here repeats 2 to 5 all meet the minimums.
 2. **Q2, does the published text say that the rule changed after the data were seen?** Recommended: yes, in the README row, the report and `expected.yaml`. The README's other verdicts stand beside this one, and a reader will assume that its rule was also fixed before the run. The git history shows the change anyway. The strongest argument against: it makes `confirmed` look weaker. It is weaker, for the first part.
-3. **Q3, how far the exception reaches** (3.1). Recommended: H02's run only, as the control session reads your decision, and one clause in ADR-014, whose sentence "a run cannot be made to pass by editing what was expected" would otherwise be untrue. The alternative, a general rule, would let any later result be judged after the fact.
+3. **Q3, how far the exception reaches** (3.1). Recommended: H02's run only, as the control session reads your decision, and one clause in ADR-014, whose sentence "a run cannot be made to pass by editing what was expected" would otherwise be untrue. The overview picture docs/operations/factory-overview/03-guardrails.svg (lines 41 and 42) states the same rule in short form, and this plan leaves it. The alternative, a general rule, would let any later result be judged after the fact.
 4. **Q4, the two mutation runs are on different commits** (1.4). Recommended: accept them for this publication only, as you did for C09. The verifier's inputs are identical at both commits. The alternative is one more run, which would test the same code.
 
 ## 11. Deferred work
@@ -415,7 +425,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 (a) None. Five repeats, nine pinned inputs and fixed self-test cases. No run is dispatched. docs/agents/pull-requests.md rule 8 caps the cold review.
 
-(b) Beyond decision 8211890293: the exception text stands in docs/agents/factory-scenarios.md, with only a pointer in AGENTS.md, because of the byte limit; ADR-014 and its map row change (Q3). Beyond decision 8211916479: the condition that at least one repeat begins after the first log row, and the definitions of the two terms, which it left to this plan (Q1). Departure from the issue: criterion 8, for the changed rule, by those decisions. Added to the published values: the range widths, which `text_must_state` asks for, and the outcome under the old rule. Approval 8174774309 point 5 leaves docs/blueprint.md to the verdict pull request; this plan changes nothing there, because the inventory is frozen and the published text names the table that was used.
+(b) Beyond decision 8211890293: the exception text stands in docs/agents/factory-scenarios.md, with only two pointers in AGENTS.md, because of the byte limit; ADR-014 and its map row change (Q3). Beyond decision 8211916479: the condition that at least one repeat begins after the first log row, and the definitions of the two terms, which it left to this plan (Q1). Departure from the issue: criterion 8, for the changed rule, by those decisions. Added to the published values: the range widths, which `text_must_state` asks for, and the outcome under the old rule. Approval 8174774309 point 5 leaves docs/blueprint.md to the verdict pull request; this plan changes nothing there, because the inventory is frozen and the published text names the table that was used.
 
 (c) The run's artifacts and logs, read and hashed in 1.2, and the comparison, run again in 1.3. `verify_archive` depends on `archive.py` and `archive_pack.py` at the run head; this session ran it on this archive. Nothing is pending.
 
@@ -423,16 +433,18 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 - `.NET verification` for pull request 1: `scripts/docs-skip-gate.py` lines 136 to 138 admit only root docs and `docs/**.md`, which covers its five files. The startup budget check (`.github/workflows/dotnet-verification.yml` line 357) fails until 2.1 item 4; A1 shows it then passes.
 - `scripts/docs-rules.mjs` line 7: 14083 bytes are within 14085.
 - `.NET verification` for pull request 2: a `.yaml`, `.json` or `.py` file makes every test run. No test reads `scenarios/H02/expected.yaml` (search of `tests`, `scripts`, `src`, `infra`, `charts` and `.github` for the path), and the workers do not either (ADR-014). The gates G2 to G5 judge tests, mutation inputs and build files, and none changes. Pull request #1124 had the same classes apart from the `expected.yaml` edit, and merged.
+- `Lifecycle verification` (`.github/workflows/dotnet-verification.yml` lines 381 to 467): skipped for pull request 1; for pull request 2 it runs infrastructure tests whose inputs do not change.
+- `Codex review gate` (`scripts/codex-review-gate.py`): fails while a P0 stands that Codex does not withdraw. See the last route.
 - Mutation acceptance (docs/agents/factory-scenarios.md "Evidence pack"): no mutation input changes. docs/operations/verifier-mutation.md "Full-suite check before publication" does not accept two commits, so the route is open until Q4 is answered.
-- The rule "Verdict integrity" and the P0 on an `expected.yaml` edit: 3.1 changes them, before pull request 2 starts (R1). Codex may still raise a P0 on the edit, because AGENTS.md holds only the pointer. That is a judgement, not a route. The answer is `Not valid:` with the link to "H02"; if Codex repeats it, docs/agents/pull-requests.md rule 10 sends the pull request to Hari.
+- The rule "Verdict integrity" and the P0 on an `expected.yaml` edit: 3.1 changes them, before pull request 2 starts (R1). Codex may still raise a P0 on the edit, because AGENTS.md holds only two pointers. That is a judgement, not a route. The answer is `Not valid:` with the link to "H02"; if Codex repeats it, docs/agents/pull-requests.md rule 10 sends the pull request to Hari.
 
 (e) R2, R3, R7 and R8: downloaded bytes and values against constants of this plan. R4 to R6: the comparison's counts against rules fixed in `expected.yaml`, whose hash R2 checks. Whether a repeat faces the minimums comes from the log and client files themselves, by decision 8211916479. A log that starts late could so excuse repeats. The condition that one repeat must begin after the first row stops the empty case, R7 fixes the set to repeats 2 to 5, and the test map covers both. R9: git objects at a commit this plan names and at `main`.
 
-(f) No rule text leaves a file that docs/engineering/startup-budgets.md lists under `reads`. AGENTS.md only gains a sentence. `none`.
+(f) No rule text leaves a file that docs/engineering/startup-budgets.md lists under `reads`. AGENTS.md only gains text. `none`.
 
 ## 14. Size estimate
 
-Estimates, 2026-12-30. Pull request 1: 5 files, about 24 added and 18 removed lines, from the scratch trial. Pull request 2, by comparison with #1124 (1265 generator lines, 5281 JSON lines, 275 report lines, 69 receipt lines): 6 files, about 1000 generator lines, 9000 JSON lines, 230 report lines, 65 receipt lines and 18 lines of `expected.yaml`. The JSON is longer because it holds the comparison's rows.
+Estimates, 2026-12-30. Pull request 1: 5 files, about 25 added and 19 removed lines, from the scratch trial. Pull request 2, by comparison with #1124 (1265 generator lines, 5281 JSON lines, 275 report lines, 69 receipt lines): 6 files, about 1000 generator lines, 9000 JSON lines, 230 report lines, 65 receipt lines and 18 lines of `expected.yaml`. The JSON is longer because it holds the comparison's rows.
 
 ## Reading list
 
@@ -461,6 +473,11 @@ section docs/engineering/startup-budgets.md lines 1-7
 section docs/engineering/documentation-checks.md heading Startup read budgets
 section scripts/docs-rules.mjs lines 1-15
 section scripts/docs-rules.mjs lines 80-90
+section scripts/decision-log.py lines 1-12
+section scripts/startup-bytes.py lines 1-12
+section scripts/codex-review-gate.py lines 1-20
+section infra/scripts/phase/archive.py lines 1-20
+section infra/scripts/phase/archive_pack.py symbol verify_pack
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
 section scenarios/H02/expected.yaml lines 1-137
 section scenarios/H02/scenario.yaml lines 1-35
@@ -482,7 +499,7 @@ section docs/operations/evidence/issue-1066-c09-verdict/receipt.md lines 1-69
 section results/C09/2026-12-29.md lines 1-60
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
 section infra/cluster/aks.tf lines 40-51
-section .github/workflows/dotnet-verification.yml lines 350-360
+section .github/workflows/dotnet-verification.yml lines 350-467
 ```
 
 Read outside the block, because they are not on `main`: the run plan and the C09 plan.
