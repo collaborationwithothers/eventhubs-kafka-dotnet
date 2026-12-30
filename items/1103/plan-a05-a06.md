@@ -797,5 +797,7 @@ section docs/agents/factory-control.md heading Scenario workflow dispatch
 section docs/agents/factory-scenarios.md heading Evidence pack
 section docs/agents/factory-scenarios.md heading Cohort source pins
 section scripts/decision-log.py lines 1-20
+section scripts/gate-route.py lines 1-30
+section results/F02/2026-11-01.md lines 60-72
 section scripts/verify-dotnet.sh lines 1-60
 ```
