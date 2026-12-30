@@ -5,8 +5,11 @@ using Parchwell.Scenarios;
 
 namespace Parchwell.LoadGen.SingleActionV2;
 
-internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactory sessions, ProbeV2Inputs inputs, TimeProvider clock)
+internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactory sessions, ProbeV2Inputs inputs, TimeProvider clock,
+    ProbeV2ConnectionCheck? connectionCheck = null)
 {
+    // A test registers its own check, so that it does no real name resolution or connect.
+    private readonly ProbeV2ConnectionCheck connection = connectionCheck ?? ProbeV2ConnectionCheck.Default(clock);
     private readonly ProbeV2DiagnosticBudget diagnosticBudget = new(options.Limits.MaxDiagnostics);
     internal bool CleanupSucceeded { get; private set; } = true;
     internal List<ProbeV2Repeat> Repeats { get; } = [];
@@ -27,23 +30,29 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             Repeats.Add(await CaptureAsync(stage, resolved, repeat, requested!, logs, token).ConfigureAwait(false));
         }
         // After the last repeat, so that the check cannot act on a measured first connection.
-        await ObserveConnectionAsync(ProbeV2ConnectionCheck.Default(clock), resolved, output, logs, token).ConfigureAwait(false);
+        await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
     }
     // The line is an extra observation. Nothing that happens here may change the repeats, the capture or the exit code.
-    internal async Task ObserveConnectionAsync(ProbeV2ConnectionCheck check, ResolvedRoleConfiguration resolved,
-        TextWriter output, TextWriter logs, CancellationToken token)
+    internal async Task ObserveConnectionAsync(ResolvedRoleConfiguration resolved, TextWriter output, TextWriter logs, CancellationToken token)
     {
         if (!ProbeV2ConnectionCheck.AppliesTo(options.ScenarioId, options.Stage)) return;
         try
         {
-            ProbeV2Connection? record = await check.CheckAsync(options, resolved.Settings["bootstrap.servers"].Value, token).ConfigureAwait(false);
+            ProbeV2Connection? record = await connection.CheckAsync(options, resolved.Settings["bootstrap.servers"].Value, token).ConfigureAwait(false);
             if (record is not null)
                 await WriteAsync(output, ProbeV2ConnectionCheck.Marker, record, ProbeV2ConnectionCheck.MaxRecordBytes, token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            await logs.WriteLineAsync($"probe_v2_connection_check_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
-                CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await logs.WriteLineAsync($"probe_v2_connection_check_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A log that cannot be written must not change the exit code either.
+            }
         }
     }
     internal async Task<ProbeV2Repeat> CaptureAsync(ProbeV2Stage stage, ResolvedRoleConfiguration resolved, int repeat,

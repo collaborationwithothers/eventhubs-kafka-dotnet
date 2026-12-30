@@ -94,10 +94,11 @@ internal sealed class ProbeV2ConnectionCheck(Func<string, CancellationToken, Tas
         return isPrivate ? "private" : "public";
     }
 
-    // The wait ends at the limit even when the operation ignores its cancellation token.
+    // The wait ends at the limit, or when the process stops, even when the operation ignores its cancellation
+    // token. Every way out then cancels the operation.
     private async Task<T> WithinLimitAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken token)
     {
-        using var abandon = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var abandon = new CancellationTokenSource();
         try { return await operation(abandon.Token).WaitAsync(OperationLimit, clock, token).ConfigureAwait(false); }
         finally { await abandon.CancelAsync().ConfigureAwait(false); }
     }

@@ -97,7 +97,13 @@ public sealed class ProbeV2ConnectionCheckTests
     {
         string[] addresses = [.. Enumerable.Range(1, count).Select(n => $"10.0.0.{n}")];
         var tried = new List<IPEndPoint>();
-        var check = new ProbeV2ConnectionCheck(Resolves([.. addresses, .. addresses.Take(1)]), (endpoint, _) =>
+        var asked = new List<string>();
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve = Resolves([.. addresses, .. addresses.Take(1)]);
+        var check = new ProbeV2ConnectionCheck((host, token) =>
+        {
+            asked.Add(host);
+            return resolve(host, token);
+        }, (endpoint, _) =>
         {
             tried.Add(endpoint);
             return Task.CompletedTask;
@@ -106,6 +112,7 @@ public sealed class ProbeV2ConnectionCheckTests
         Assert.Equal(("resolved", count, 9092), (record.Resolution, record.AddressCount, record.Port));
         Assert.Equal(addresses.Take(attempts), tried.Select(value => value.Address.ToString()));
         Assert.All(tried, value => Assert.Equal(9092, value.Port));
+        Assert.Equal(["synthetic-namespace.servicebus.windows.net"], asked);
         Assert.Equal(attempts, record.Attempts.Count);
     }
 
@@ -150,6 +157,50 @@ public sealed class ProbeV2ConnectionCheckTests
         }
     }
 
+    [Fact]
+    public async Task Given_PendingResolver_When_ProcessStops_Then_CheckEndsAtOnceWithoutARecord()
+    {
+        using var stopping = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<IPAddress[]>();
+        CancellationToken seen = default;
+        Task<ProbeV2Connection?> check = new ProbeV2ConnectionCheck((_, token) => { seen = token; return pending.Task; },
+            (_, _) => Task.CompletedTask, new StepClock()).CheckAsync(Options(), Bootstrap, stopping.Token);
+        await stopping.CancelAsync();
+        Assert.True(seen.IsCancellationRequested);
+        Assert.Null(await check.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Given_PendingConnector_When_ProcessStops_Then_NoFurtherAddressIsTried()
+    {
+        using var stopping = new CancellationTokenSource();
+        var pending = new TaskCompletionSource();
+        var tried = new List<CancellationToken>();
+        Task<ProbeV2Connection?> check = new ProbeV2ConnectionCheck(Resolves("10.0.0.4", "10.0.0.5"),
+            (_, token) => { tried.Add(token); return pending.Task; }, new StepClock()).CheckAsync(Options(), Bootstrap, stopping.Token);
+        await stopping.CancelAsync();
+        Assert.True(Assert.Single(tried).IsCancellationRequested);
+        Assert.Null(await check.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.Single(tried);
+    }
+
+    [Fact]
+    public async Task Given_ProcessAlreadyStopping_When_Checked_Then_NothingIsResolved()
+    {
+        var check = new ProbeV2ConnectionCheck((_, _) => throw new InvalidOperationException("synthetic_resolver_called"),
+            (_, _) => Task.CompletedTask, new StepClock());
+        Assert.Null(await check.CheckAsync(Options(), "no-port", new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public async Task Given_ResolverThatStopsAndReturnsNothing_When_Checked_Then_ThereIsNoRecord()
+    {
+        using var stopping = new CancellationTokenSource();
+        var check = new ProbeV2ConnectionCheck((_, _) => { stopping.Cancel(); return Task.FromResult(Array.Empty<IPAddress>()); },
+            (_, _) => Task.CompletedTask, new StepClock());
+        Assert.Null(await check.CheckAsync(Options(), Bootstrap, stopping.Token));
+    }
+
     [Theory]
     [InlineData("A05", "action", true)]
     [InlineData("A06", "action", true)]
@@ -172,11 +223,10 @@ public sealed class ProbeV2ConnectionCheckTests
     {
         ProbeV2Options options = Options();
         options.ScenarioId = item;
-        var worker = new ProbeV2Worker(options, null!, null!, new StepClock());
+        ProbeV2Worker worker = Worker(options);
         var output = new StringWriter();
         var logs = new StringWriter();
-        await worker.ObserveConnectionAsync(new(Resolves("10.0.0.4"), (_, _) => Task.CompletedTask, new StepClock()),
-            Configuration(), output, logs, TestContext.Current.CancellationToken);
+        await worker.ObserveConnectionAsync(Configuration(), output, logs, TestContext.Current.CancellationToken);
         string[] written = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(lines, written.Length);
         Assert.Empty(logs.ToString());
@@ -197,14 +247,19 @@ public sealed class ProbeV2ConnectionCheckTests
     {
         ProbeV2Options options = Options();
         options.ScenarioId = "A05";
-        var worker = new ProbeV2Worker(options, null!, null!, new StepClock());
+        ProbeV2Worker worker = Worker(options);
         var output = new StringWriter();
         output.Dispose();
         var logs = new StringWriter();
-        await worker.ObserveConnectionAsync(new(Resolves("10.0.0.4"), (_, _) => Task.CompletedTask, new StepClock()),
-            Configuration(), output, logs, TestContext.Current.CancellationToken);
+        await worker.ObserveConnectionAsync(Configuration(), output, logs, TestContext.Current.CancellationToken);
         Assert.StartsWith("probe_v2_connection_check_failed:ObjectDisposedException ", logs.ToString(), StringComparison.Ordinal);
+        var closed = new StringWriter();
+        closed.Dispose();
+        await worker.ObserveConnectionAsync(Configuration(), output, closed, TestContext.Current.CancellationToken);
     }
+
+    private static ProbeV2Worker Worker(ProbeV2Options options) => new(options, null!, null!, new StepClock(),
+        new(Resolves("10.0.0.4"), (_, _) => Task.CompletedTask, new StepClock()));
 
     private static ProbeV2Options Options() => ProbeV2OptionsTests.Options();
 

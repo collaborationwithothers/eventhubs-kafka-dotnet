@@ -1352,7 +1352,22 @@ class ProbeV2Tests(unittest.TestCase):
                     ('port above the range', changed(port=65536)),
                     ('unknown outcome', changed(attempts=[attempt(outcome='reset')])),
                     ('address in an attempt', changed(attempts=[attempt(address='10.0.0.4')])),
-                    ('not JSON', lambda r, c, i: (r, v2.CONNECTION_MARKER + b'{\n', c))):
+                    ('not JSON', lambda r, c, i: (r, v2.CONNECTION_MARKER + b'{\n', c)),
+                    ('over the byte limit', lambda r, c, i: (r, line(connection(i))[:-1] + b' ' * 65536 + b'\n', c)),
+                    ('wrong schema version', changed(schema_version=2)),
+                    ('boolean schema version', changed(schema_version=True)),
+                    ('wrong mode', changed(mode='single-action-v2')),
+                    ('not synthetic', changed(synthetic=False)),
+                    ('port zero', changed(port=0)),
+                    ('text address count', changed(address_count='1')),
+                    ('negative address count', changed(resolution='failed', address_count=-1, attempts=[])),
+                    ('unknown resolution', changed(resolution='cached')),
+                    ('wrong ordinal', changed(attempts=[attempt(ordinal=2)])),
+                    ('boolean ordinal', changed(attempts=[attempt(ordinal=True)])),
+                    ('unknown family', changed(attempts=[attempt(address_family='unix')])),
+                    ('unknown class', changed(attempts=[attempt(address_class='10.0.0.4')])),
+                    ('negative time', changed(attempts=[attempt(elapsed_ms=-1)])),
+                    ('boolean time', changed(attempts=[attempt(elapsed_ms=True)]))):
                 with self.subTest(rejected=name):
                     ok, directory = transfer('A05', lines_for)
                     self.assertFalse(ok)
@@ -1363,6 +1378,15 @@ class ProbeV2Tests(unittest.TestCase):
         ok, directory = transfer('B08', lambda r, c, i: (r, c))
         self.assertTrue(ok)
         self.assertFalse((directory / 'connection.json').exists())
+        # Only the action stage of A05 and A06 needs the line.
+        with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'D01')):
+            for item, stage, role in (('A05', 'read', 'probe'), ('D01', 'action', 'loadgen')):
+                with self.subTest(without_line=(item, stage)):
+                    record = self.record(stage=stage, item=item, role=role)
+                    self.evidence(record)
+                    with patch.object(self.p, 'run', return_value=0):
+                        self.assertTrue(self.subject.transfer(record))
+                    self.assertFalse((self.artifacts / record['job'] / 'connection.json').exists())
 
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
