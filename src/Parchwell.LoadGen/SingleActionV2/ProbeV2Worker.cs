@@ -21,6 +21,9 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
     {
         ProbeV2Stage stage = ProbeV2Stage.For(options.ScenarioId, options.ConfigurationId, options.Stage);
         ResolvedRoleConfiguration resolved = scenario.Configurations[options.ConfigurationId].Roles[stage.Role];
+        // The declared port applies to the measured action only, so that a read-back stays on the normal port.
+        if (options.Stage == "action")
+            resolved = WithBootstrapPort(resolved, scenario.Definition.ProbeV2!.Configurations[options.ConfigurationId].BootstrapPort);
         await WriteAsync(output, "PARCHWELL_PROBE_V2_REGISTRATION ", ProbeV2Wire.Registration(options), options.Limits.MaxRegistrationBytes, token).ConfigureAwait(false);
         for (int repeat = 1; repeat <= 5; repeat++)
         {
@@ -35,6 +38,13 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         if (stage.IsAdminCall) await WriteAdminRecordAsync(stage, output, logs, token).ConfigureAwait(false);
         // After the last repeat, so that the check cannot act on a measured first connection.
         await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
+    }
+    // Changes the port alone, so that the client's recorded settings and the connection check show the same one.
+    private static ResolvedRoleConfiguration WithBootstrapPort(ResolvedRoleConfiguration resolved, int port)
+    {
+        ResolvedSetting bootstrap = resolved.Settings["bootstrap.servers"];
+        string host = bootstrap.Value[..bootstrap.Value.LastIndexOf(':')];
+        return resolved with { Settings = resolved.Settings.SetItem("bootstrap.servers", bootstrap with { Value = FormattableString.Invariant($"{host}:{port}") }) };
     }
     // The line is an extra observation. Nothing that happens here may change the repeats, the capture or the exit code.
     internal async Task ObserveConnectionAsync(ResolvedRoleConfiguration resolved, TextWriter output, TextWriter logs, CancellationToken token)

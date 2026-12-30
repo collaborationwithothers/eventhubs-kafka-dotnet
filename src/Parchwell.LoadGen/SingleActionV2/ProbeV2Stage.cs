@@ -22,6 +22,9 @@ internal sealed record ProbeV2Stage(string Action, string Account, string Topic,
             "F06" when number is >= 0 and <= 5 => new("produce_one", number % 2 == 0 ? "loadgen" : "probe", TopicFor(number / 2), "explicit", 0, "marker", "f06_unique", 330000, null, null),
             "F06" when number is >= 6 and <= 11 => new("assign_consume", number <= 8 ? "probe" : "enrichment-consumer", TopicFor((number - 6) % 3), "explicit", 0, "marker", "f06_seed", 120000, "C" + (6 + (number - 6) % 3).ToString(CultureInfo.InvariantCulture), "seed"),
             "D01" when number is >= 0 and <= 2 => new(ProbeV2AdminCalls.Actions[number], "loadgen", ProbeV2AdminCalls.Topics[number], "none", null, "none", "none", 120000, null, null),
+            // A05 has C0 to C2 and A06 has C0 and C1. They all make the same kind of send: an item's configurations
+            // differ only in the port or the network path, which scenario.yaml declares.
+            "A05" or "A06" when number <= (item == "A05" ? 2 : 1) => new("produce_one", "loadgen", "document-events", "explicit", 0, "marker", "item_unique", 330000, null, null),
             _ => throw new InvalidOperationException("v2_configuration")
         };
         return stage switch
