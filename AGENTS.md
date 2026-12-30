@@ -55,7 +55,7 @@ Public portfolio repo testing Microsoft's Kafka guidance on Azure Event Hubs (Co
 
 ### Verdict integrity
 
-- Never edit an expected outcome, verdict, or `results/` file to make a run pass.
+- Never edit an expected outcome, verdict, or `results/` file to make a run pass. Exception: factory-scenarios.md "H02".
 - A result differing from expected is a finding to report in the evidence pack, not a failure to fix.
 - Verdict PRs always go to Hari.
 - Investigate inconclusive reruns. Hari may approve scenario changes for a clear answer; published results show the final run only. This does not permit changing expectations to pass.
@@ -118,7 +118,7 @@ All roles read [session-rules.md](docs/agents/session-rules.md). PR work and col
 
 Apply in Codex PR reviews and cold review ("Before opening a pull request", rule 8):
 
-- **P0:** Editing an expected outcome, verdict, or `results/` file outside a `verdict`-labelled PR. Exception: adding a scenario's first `scenarios/<ID>/expected.yaml` with no earlier version on `main`, under a current approved plan (linked in the PR or supplied in cold review, plus recognized later decisions under docs/agents/factory.md "Item lifecycle" step 3) that names the file and gives its content, or the hypotheses and decision rules it encodes; do not flag that addition, but flag any mismatch as P0. Any edit to an existing `expected.yaml` stays P0.
+- **P0:** Editing an expected outcome, verdict, or `results/` file outside a `verdict`-labelled PR. Exception: adding a scenario's first `scenarios/<ID>/expected.yaml` with no earlier version on `main`, under a current approved plan (linked in the PR or supplied in cold review, plus recognized later decisions under docs/agents/factory.md "Item lifecycle" step 3) that names the file and gives its content, or the hypotheses and decision rules it encodes; do not flag that addition, but flag any mismatch as P0. Any edit to an existing `expected.yaml` stays P0 (see "H02").
 - **P0:** Weakening identity scope, network exposure, or private endpoint config.
 - **P0:** Adding `pull_request`, `pull_request_target`, or `merge_group` to a workflow job using Azure credentials.
 - **P1:** Loosening, deleting, or skipping a test assertion in the same PR as the code it tests.
