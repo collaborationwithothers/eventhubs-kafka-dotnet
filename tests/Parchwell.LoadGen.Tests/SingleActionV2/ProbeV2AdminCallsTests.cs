@@ -392,6 +392,8 @@ public sealed class ProbeV2AdminCallsTests
         Assert.DoesNotContain(ProbeV2AdminCalls.Marker, stopped.Output, StringComparison.Ordinal);
         var other = await RunAsync("C0", (_, _) => throw new InvalidOperationException("synthetic"), item: "B08");
         Assert.DoesNotContain(ProbeV2AdminCalls.Marker, other.Output, StringComparison.Ordinal);
+        // A send that gets no delivery still says that its window passed.
+        Assert.All(other.Worker.Repeats, repeat => Assert.Equal(["action_window_elapsed"], repeat.Diagnostics));
     }
 
     [Fact]
@@ -420,12 +422,12 @@ public sealed class ProbeV2AdminCallsTests
             return Admin().Client;
         }, new Dictionary<string, string>(), clock, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         while (clock.Now < milliseconds && !read.IsCompleted) await clock.StepAsync(Math.Min(100, milliseconds - (int)clock.Now));
-        if (ended) Assert.Equal(ProbeV2AdminCalls.NotObserved, await read);
+        if (ended) Assert.Equal(ProbeV2AdminCalls.NotObserved, await read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         else
         {
             Assert.False(read.IsCompleted);
             await clock.StepAsync(1);
-            Assert.Equal(ProbeV2AdminCalls.NotObserved, await read);
+            Assert.Equal(ProbeV2AdminCalls.NotObserved, await read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         }
     }
 
