@@ -1,0 +1,899 @@
+#!/usr/bin/env python3
+"""Verify authorization, rehearsal, and remaining run budget before Azure access.
+
+A pre-environment `authorize` job in each `parchwell-scenarios` workflow runs
+this script before any job acquires Azure OIDC credentials or environment
+secrets. Every unreadable, missing, malformed, ambiguous, or out-of-budget
+input fails closed with exit 1 and writes nothing to `--github-output`.
+
+This script writes nothing to GitHub and uses only the Python standard library,
+loading repository identity and account settings from `scripts/repository.json`
+through `scripts/repository-settings.py`.
+"""
+
+import argparse
+from dataclasses import dataclass
+import http.client
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
+REPOSITORY = SETTINGS["repository"]
+OWNER_LOGIN = SETTINGS["owner_login"]
+AGENT_LOGIN = SETTINGS["agent_login"]
+ALLOWED_AUTHORS = frozenset((OWNER_LOGIN, AGENT_LOGIN))
+
+BATCH_SCENARIOS = frozenset((
+    "probe-batch",
+    "probe-batch-2",
+    "probe-batch-3",
+    "idle-observation",
+    "ledger-batch",
+))
+REHEARSAL_GATED = (
+    "C01",
+    "C03",
+    "C10",
+    "C04",
+    "C02",
+    "C07",
+    "C14",
+    "K02",
+    "K03",
+    "K03-producer",
+    "K04",
+    "K03-heap-limit",
+    "C09",
+    "H02",
+)
+REHEARSAL_WORKFLOW_SCENARIOS = {
+    "c14-fencing-smoke.yml": "C14",
+    "k02-cpu-smoke.yml": "K02",
+    "k03-memory-smoke.yml": "K03",
+    "k03-producer-smoke.yml": "K03-producer",
+    "k03-heap-cluster-trial.yml": "K03-heap-limit",
+}
+REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
+AUTHORIZE_JOB_NAME = "Authorize dispatch"
+CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
+TRUSTED_ASSOCIATIONS = frozenset(("OWNER", "MEMBER", "COLLABORATOR"))
+
+EXCLUDED_PLAN_HEADINGS = (
+    "## Decision",
+    "## Approval",
+    "## Plan check",
+    "## Control action",
+)
+EXTRA_HEADINGS = ("## Decision", "## Approval")
+STANDARD_PREFIX = "Dispatch budget:"
+EXTRA_PREFIX = "Dispatch extra budget:"
+READY_LABEL = "ready-for-agent"
+
+PAGE_SIZE = 100
+MAX_ISSUE_PAGES = 20
+MAX_RUN_PAGES = 10
+MAX_JOB_CHECKS = 50
+MAX_REHEARSAL_PAGES = 5
+MAX_PARENTS = 20
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+REQUEST_TIMEOUT_SECONDS = 30
+TOTAL_DEADLINE_SECONDS = 120
+API_BASE = f"https://api.github.com/repos/{REPOSITORY}"
+
+WORKFLOW_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*\.yml$", re.ASCII)
+SCENARIO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$", re.ASCII)
+POSITIVE_INT_RE = re.compile(r"^[1-9][0-9]*$", re.ASCII)
+SHA_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
+TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", re.ASCII)
+FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+PARENT_LINE_RE = re.compile(r"^Parent items:\s*(.+)$")
+PARENT_ID_RE = re.compile(r"^#([1-9][0-9]*)$", re.ASCII)
+SCENARIO_TITLE_RE = re.compile(r"^Scenario ([A-Za-z0-9-]+) \((smoke|batch)\) issue #([1-9][0-9]*)$", re.ASCII)
+SAFE_LABEL_RE = re.compile(r"[^A-Za-z0-9._-]")
+VALID_RUN_KINDS = frozenset(("smoke", "batch"))
+
+
+class GateError(Exception):
+    """Fail-closed gate error carrying a fixed failure code and safe numeric extras."""
+
+    def __init__(self, code, *, allowed=None, used=None):
+        super().__init__(code)
+        self.code = code
+        self.allowed = allowed
+        self.used = used
+
+
+@dataclass(frozen=True)
+class Target:
+    workflow: str
+    scenario: str | None = None
+    run_kind: str | None = None
+
+    def key_text(self):
+        parts = [self.workflow]
+        if self.scenario is not None:
+            parts.append(self.scenario)
+        if self.run_kind is not None:
+            parts.append(self.run_kind)
+        return ":".join(parts)
+
+
+@dataclass(frozen=True)
+class RuntimeEnv:
+    repository: str
+    ref: str
+    event_name: str
+    sha: str
+    run_id: int
+    run_attempt: int
+    workflow_ref: str
+    token: str
+
+
+def is_exact_int(value):
+    return type(value) is int
+
+
+def is_utc_timestamp(value):
+    return isinstance(value, str) and TIME_RE.fullmatch(value) is not None
+
+
+def sanitize_label(value):
+    if not isinstance(value, str) or not value:
+        return "invalid"
+    cleaned = SAFE_LABEL_RE.sub("?", value)
+    return cleaned[:128]
+
+
+def is_allowed_login(value):
+    return isinstance(value, str) and value.isascii() and value.lower() in ALLOWED_AUTHORS
+
+
+def is_owner_login(value):
+    return isinstance(value, str) and value.isascii() and value.lower() == OWNER_LOGIN
+
+
+def is_trusted_comment(comment):
+    if not isinstance(comment, dict):
+        raise GateError("invalid_api_response")
+    if comment.get("author_association") not in TRUSTED_ASSOCIATIONS:
+        return False
+    user = comment.get("user")
+    login = user.get("login") if isinstance(user, dict) else None
+    return is_allowed_login(login)
+
+
+def first_heading(body):
+    return next((line.lstrip(" ") for line in body.splitlines() if line.strip()), "")
+
+
+def non_fenced_lines(text):
+    """Yield lines outside Markdown backtick or tilde fenced code blocks."""
+    fence_char = None
+    fence_len = 0
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip(" \t\r")
+        if fence_char is not None:
+            if stripped.startswith(fence_char * fence_len) and stripped.strip(fence_char) == "":
+                fence_char = None
+                fence_len = 0
+            continue
+        match = FENCE_OPEN_RE.match(stripped)
+        if match:
+            marker, rest = match.group(1), match.group(2)
+            # In CommonMark, backtick fence info strings cannot contain backticks.
+            if marker[0] == "~" or "`" not in rest:
+                fence_char = marker[0]
+                fence_len = len(marker)
+                continue
+        yield stripped
+
+
+def validate_cli(workflow, issue_number_str, scenario, run_kind):
+    if not WORKFLOW_RE.fullmatch(workflow):
+        raise GateError("invalid_target")
+    if not POSITIVE_INT_RE.fullmatch(issue_number_str):
+        raise GateError("invalid_issue_number")
+    issue_number = int(issue_number_str)
+    if workflow == "scenario.yml":
+        if scenario is None or not SCENARIO_RE.fullmatch(scenario):
+            raise GateError("invalid_target")
+        if scenario in BATCH_SCENARIOS:
+            if run_kind not in VALID_RUN_KINDS:
+                raise GateError("invalid_target")
+            target = Target(workflow=workflow, scenario=scenario, run_kind=run_kind)
+        else:
+            if run_kind is not None and run_kind not in VALID_RUN_KINDS:
+                raise GateError("invalid_target")
+            target = Target(workflow=workflow, scenario=scenario, run_kind=None)
+    else:
+        if scenario is not None or run_kind is not None:
+            raise GateError("invalid_target")
+        target = Target(workflow=workflow)
+    return target, issue_number
+
+
+def validate_runtime_env(env, workflow, offline):
+    repository = env.get("GITHUB_REPOSITORY", "")
+    if repository != REPOSITORY:
+        raise GateError("invalid_environment")
+    ref = env.get("GITHUB_REF", "")
+    if ref != "refs/heads/main":
+        raise GateError("non_main_ref")
+    event_name = env.get("GITHUB_EVENT_NAME", "")
+    if event_name != "workflow_dispatch":
+        raise GateError("invalid_event")
+    sha = env.get("GITHUB_SHA", "")
+    if not SHA_RE.fullmatch(sha):
+        raise GateError("invalid_environment")
+    run_id_str = env.get("GITHUB_RUN_ID", "")
+    if not POSITIVE_INT_RE.fullmatch(run_id_str):
+        raise GateError("invalid_environment")
+    run_attempt_str = env.get("GITHUB_RUN_ATTEMPT", "")
+    if not POSITIVE_INT_RE.fullmatch(run_attempt_str):
+        raise GateError("invalid_environment")
+    expected_workflow_ref = f"{REPOSITORY}/.github/workflows/{workflow}@refs/heads/main"
+    workflow_ref = env.get("GITHUB_WORKFLOW_REF", "")
+    if workflow_ref != expected_workflow_ref:
+        raise GateError("workflow_ref_mismatch")
+    token = env.get("GITHUB_TOKEN", "")
+    if offline is None and not token:
+        raise GateError("invalid_environment")
+    return RuntimeEnv(
+        repository=repository,
+        ref=ref,
+        event_name=event_name,
+        sha=sha,
+        run_id=int(run_id_str),
+        run_attempt=int(run_attempt_str),
+        workflow_ref=workflow_ref,
+        token=token,
+    )
+
+
+def parse_budget_value(raw_value, *, allow_none):
+    """Parse the value after `Dispatch budget:` or `Dispatch extra budget:`."""
+    if not raw_value.startswith(" "):
+        raise GateError("malformed_budget_line")
+    payload = raw_value[1:]
+    if payload == "none":
+        if allow_none:
+            return "none", None
+        raise GateError("malformed_budget_line")
+    tokens = payload.split(" ")
+    if any(not token for token in tokens):
+        raise GateError("malformed_budget_line")
+    if len(tokens) < 2 or not tokens[0].startswith("workflow="):
+        raise GateError("malformed_budget_line")
+    workflow = tokens[0][len("workflow="):]
+    if not WORKFLOW_RE.fullmatch(workflow):
+        raise GateError("malformed_budget_line")
+    idx = 1
+    scenario = None
+    run_kind = None
+    if workflow == "scenario.yml":
+        if idx >= len(tokens) or not tokens[idx].startswith("scenario="):
+            raise GateError("malformed_budget_line")
+        scenario = tokens[idx][len("scenario="):]
+        if not SCENARIO_RE.fullmatch(scenario):
+            raise GateError("malformed_budget_line")
+        idx += 1
+        if scenario in BATCH_SCENARIOS:
+            if idx >= len(tokens) or not tokens[idx].startswith("run_kind="):
+                raise GateError("malformed_budget_line")
+            run_kind = tokens[idx][len("run_kind="):]
+            if run_kind not in VALID_RUN_KINDS:
+                raise GateError("malformed_budget_line")
+            idx += 1
+    if idx != len(tokens) - 1 or not tokens[idx].startswith("runs="):
+        raise GateError("malformed_budget_line")
+    runs_str = tokens[idx][len("runs="):]
+    if not POSITIVE_INT_RE.fullmatch(runs_str):
+        raise GateError("malformed_budget_line")
+    return Target(workflow=workflow, scenario=scenario, run_kind=run_kind), int(runs_str)
+
+
+def parse_budget_lines(body, prefix, *, allow_none):
+    """Return `(saw_any, has_none, entries)` for a comment body."""
+    line_count = 0
+    has_none = False
+    entries = []
+    for line in non_fenced_lines(body):
+        if not line.startswith(prefix):
+            continue
+        line_count += 1
+        parsed_target, runs = parse_budget_value(line[len(prefix):], allow_none=allow_none)
+        if parsed_target == "none":
+            has_none = True
+        else:
+            entries.append((parsed_target, runs))
+    if has_none and line_count > 1:
+        raise GateError("malformed_budget_line")
+    return line_count > 0, has_none, entries
+
+
+def collapse_entries(entries):
+    """Convert `(Target, runs)` pairs into a dict, failing on duplicate targets."""
+    result = {}
+    for target, runs in entries:
+        if target in result:
+            raise GateError("duplicate_budget_entry")
+        result[target] = runs
+    return result
+
+
+def has_parent_items_line(body):
+    """True when body carries any non-fenced `Parent items:` line."""
+    if not isinstance(body, str):
+        return False
+    return any(PARENT_LINE_RE.match(line) for line in non_fenced_lines(body))
+
+
+def parse_parent_items(body, issue_number):
+    """Return parent issue numbers declared in non-fenced `Parent items:` lines."""
+    if not isinstance(body, str):
+        body = ""
+    matches = []
+    for line in non_fenced_lines(body):
+        match = PARENT_LINE_RE.match(line)
+        if match:
+            matches.append(match.group(1))
+    if not matches:
+        return []
+    if len(matches) > 1:
+        raise GateError("invalid_parent_items")
+    tokens = [tok for tok in re.split(r"[,\s]+", matches[0].strip()) if tok]
+    if not tokens or len(tokens) > MAX_PARENTS:
+        raise GateError("invalid_parent_items")
+    parents = []
+    seen = set()
+    for token in tokens:
+        match = PARENT_ID_RE.fullmatch(token)
+        if not match:
+            raise GateError("invalid_parent_items")
+        parent_id = int(match.group(1))
+        if parent_id == issue_number or parent_id in seen:
+            raise GateError("invalid_parent_items")
+        seen.add(parent_id)
+        parents.append(parent_id)
+    return parents
+
+
+def parse_issue_object(data, expected_number, *, is_parent=False):
+    if not isinstance(data, dict):
+        raise GateError("invalid_api_response")
+    if data.get("number") is not None and data.get("number") != expected_number:
+        raise GateError("invalid_api_response")
+    if "pull_request" in data:
+        raise GateError("parent_not_open" if is_parent else "issue_not_open")
+    state = data.get("state")
+    if not isinstance(state, str):
+        raise GateError("invalid_api_response")
+    if state != "open":
+        raise GateError("parent_not_open" if is_parent else "issue_not_open")
+    labels = data.get("labels")
+    if not isinstance(labels, list):
+        raise GateError("invalid_api_response")
+    body = data.get("body")
+    if body is not None and not isinstance(body, str):
+        raise GateError("invalid_api_response")
+    return data
+
+
+def validate_comment_metadata(comment):
+    if not isinstance(comment, dict):
+        raise GateError("invalid_api_response")
+    comment_id = comment.get("id")
+    created_at = comment.get("created_at")
+    updated_at = comment.get("updated_at")
+    body = comment.get("body")
+    if not is_exact_int(comment_id) or comment_id <= 0:
+        raise GateError("invalid_api_response")
+    if not is_utc_timestamp(created_at) or not is_utc_timestamp(updated_at):
+        raise GateError("invalid_api_response")
+    if body is not None and not isinstance(body, str):
+        raise GateError("invalid_api_response")
+    return comment_id, created_at, updated_at, body or ""
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Fail closed on HTTP redirects so Authorization tokens never follow redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise GateError("api_unavailable")
+
+
+class GitHubClient:
+    """Bounded read-only GitHub REST client with optional `--offline` directory backing."""
+
+    def __init__(self, token, offline_dir=None):
+        self.token = token
+        self.offline_dir = offline_dir
+        self.started_at = time.monotonic()
+        self.job_checks = 0
+        self.opener = urllib.request.build_opener(NoRedirectHandler())
+
+    def _check_deadline(self):
+        remaining = TOTAL_DEADLINE_SECONDS - (time.monotonic() - self.started_at)
+        if remaining <= 0:
+            raise GateError("api_unavailable")
+        return min(REQUEST_TIMEOUT_SECONDS, remaining)
+
+    def _decode_json_bytes(self, raw):
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise GateError("api_unavailable")
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise GateError("invalid_api_response") from None
+
+    def _offline_path(self, route_path, page=None):
+        base = self.offline_dir / route_path
+        if page is None:
+            return base.with_suffix(".json")
+        paged = base / f"page-{page}.json"
+        if paged.is_file():
+            return paged
+        if page == 1:
+            return base.with_suffix(".json")
+        raise GateError("api_unavailable")
+
+    def get_json(self, route_path, *, query=None, page=None):
+        if self.offline_dir is not None:
+            path = self._offline_path(route_path, page=page)
+            try:
+                with path.open("rb") as stream:
+                    raw = stream.read(MAX_RESPONSE_BYTES + 1)
+            except OSError:
+                raise GateError("api_unavailable") from None
+            return self._decode_json_bytes(raw)
+
+        timeout = self._check_deadline()
+        url = f"{API_BASE}/{route_path}"
+        if query:
+            url = f"{url}?{urllib.parse.urlencode(query)}"
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "parchwell-dispatch-budget-gate",
+            },
+        )
+        try:
+            with self.opener.open(request, timeout=timeout) as response:
+                if getattr(response, "status", 200) != 200:
+                    raise GateError("api_unavailable")
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+        except GateError:
+            raise
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise GateError("api_unavailable") from None
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
+            raise GateError("api_unavailable") from None
+        return self._decode_json_bytes(raw)
+
+    def get_paginated(self, route_path, *, max_pages, items_key=None, extra_query=None):
+        items = []
+        for page in range(1, max_pages + 1):
+            query = dict(extra_query or {})
+            query["per_page"] = PAGE_SIZE
+            query["page"] = page
+            data = self.get_json(route_path, query=query, page=page)
+            if items_key is None:
+                if not isinstance(data, list):
+                    raise GateError("invalid_api_response")
+                page_items = data
+            else:
+                if not isinstance(data, dict):
+                    raise GateError("invalid_api_response")
+                page_items = data.get(items_key)
+                if not isinstance(page_items, list):
+                    raise GateError("invalid_api_response")
+                total_count = data.get("total_count")
+                if total_count is not None and (not is_exact_int(total_count) or total_count < 0):
+                    raise GateError("invalid_api_response")
+            items.extend(page_items)
+            if len(page_items) < PAGE_SIZE:
+                return items
+            if page == max_pages:
+                raise GateError("pagination_limit_exceeded")
+        raise GateError("pagination_limit_exceeded")
+
+    def get_issue(self, issue_number, *, is_parent=False):
+        data = self.get_json(f"issues/{issue_number}")
+        return parse_issue_object(data, issue_number, is_parent=is_parent)
+
+    def get_issue_events(self, issue_number):
+        return self.get_paginated(f"issues/{issue_number}/events", max_pages=MAX_ISSUE_PAGES)
+
+    def get_issue_comments(self, issue_number):
+        return self.get_paginated(f"issues/{issue_number}/comments", max_pages=MAX_ISSUE_PAGES)
+
+    def get_comment_reactions(self, comment_id):
+        return self.get_paginated(f"issues/comments/{comment_id}/reactions", max_pages=MAX_ISSUE_PAGES)
+
+    def get_workflow_runs(self, workflow, *, max_pages, extra_query=None):
+        query = dict(extra_query or {})
+        return self.get_paginated(
+            f"actions/workflows/{workflow}/runs",
+            max_pages=max_pages,
+            items_key="workflow_runs",
+            extra_query=query,
+        )
+
+    def get_attempt_jobs(self, run_id, attempt):
+        self.job_checks += 1
+        if self.job_checks > MAX_JOB_CHECKS:
+            raise GateError("run_inspection_cap_exceeded")
+        return self.get_paginated(
+            f"actions/runs/{run_id}/attempts/{attempt}/jobs",
+            max_pages=MAX_RUN_PAGES,
+            items_key="jobs",
+        )
+
+
+def active_approval_time(issue_data, events):
+    """Return `T_approved` for active owner `ready-for-agent` approval, or None."""
+    current_labels = set()
+    for label in issue_data["labels"]:
+        if not isinstance(label, dict) or not isinstance(label.get("name"), str):
+            raise GateError("invalid_api_response")
+        current_labels.add(label["name"])
+
+    sortable = []
+    for event in events:
+        if not isinstance(event, dict):
+            raise GateError("invalid_api_response")
+        kind = event.get("event")
+        if kind not in ("labeled", "unlabeled"):
+            continue
+        label = event.get("label")
+        if not isinstance(label, dict) or not isinstance(label.get("name"), str):
+            raise GateError("invalid_api_response")
+        if label["name"] != READY_LABEL:
+            continue
+        created_at = event.get("created_at")
+        event_id = event.get("id")
+        if not is_utc_timestamp(created_at) or not is_exact_int(event_id):
+            raise GateError("invalid_api_response")
+        actor = event.get("actor")
+        login = actor.get("login") if isinstance(actor, dict) else None
+        sortable.append((created_at, event_id, kind, login))
+
+    sortable.sort(key=lambda item: (item[0], item[1]))
+    approved_at = None
+    for created_at, _event_id, kind, login in sortable:
+        if kind == "labeled":
+            if is_owner_login(login):
+                approved_at = created_at
+        else:
+            approved_at = None
+
+    if approved_at is None or READY_LABEL not in current_labels:
+        return None
+    return approved_at
+
+
+def extract_standard_budget(comments, approved_at, target):
+    """Return `(declared_for_target, runs, window)` from pre-approval item-plan comments."""
+    if approved_at is None:
+        return False, 0, None
+
+    candidates = []
+    for comment in comments:
+        if not is_trusted_comment(comment):
+            continue
+        comment_id, created_at, updated_at, body = validate_comment_metadata(comment)
+        heading = first_heading(body)
+        if heading.startswith(EXCLUDED_PLAN_HEADINGS):
+            continue
+        saw_any, has_none, entries = parse_budget_lines(body, STANDARD_PREFIX, allow_none=True)
+        if saw_any:
+            candidates.append((created_at, comment_id, updated_at, has_none, entries))
+
+    if not candidates:
+        return False, 0, None
+
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    _created_at, _comment_id, updated_at, has_none, entries = candidates[-1]
+    if updated_at > approved_at:
+        raise GateError("item_plan_edited_after_approval")
+    if has_none:
+        return False, 0, None
+    mapping = collapse_entries(entries)
+    if target not in mapping:
+        return False, 0, None
+    return True, mapping[target], approved_at
+
+
+def has_valid_confirmation(client, comment_id, updated_at, body):
+    if not any(line.strip(" \t\r") == CONFIRMATION_MARKER for line in body.splitlines()):
+        return False
+    reactions = client.get_comment_reactions(comment_id)
+    for reaction in reactions:
+        if not isinstance(reaction, dict):
+            raise GateError("invalid_api_response")
+        if reaction.get("content") != "+1":
+            continue
+        user = reaction.get("user")
+        login = user.get("login") if isinstance(user, dict) else None
+        if not is_owner_login(login):
+            continue
+        created_at = reaction.get("created_at")
+        if not is_utc_timestamp(created_at):
+            raise GateError("invalid_api_response")
+        if created_at >= updated_at:
+            return True
+    return False
+
+
+def extract_extra_budget(client, comments, target):
+    """Return `(extra_runs, extra_window)` from confirmed decision/approval comments."""
+    extra_runs = 0
+    extra_window = None
+    for comment in comments:
+        if not is_trusted_comment(comment):
+            continue
+        comment_id, created_at, updated_at, body = validate_comment_metadata(comment)
+        if not first_heading(body).startswith(EXTRA_HEADINGS):
+            continue
+        saw_any, _has_none, entries = parse_budget_lines(body, EXTRA_PREFIX, allow_none=False)
+        if not saw_any:
+            continue
+        mapping = collapse_entries(entries)
+        if target not in mapping:
+            continue
+        if not has_valid_confirmation(client, comment_id, updated_at, body):
+            continue
+        extra_runs += mapping[target]
+        if extra_window is None or created_at < extra_window:
+            extra_window = created_at
+    return extra_runs, extra_window
+
+
+def resolve_rehearsal(client, target, sha):
+    """Verify passing `scenario-rehearsal.yml` run when the target is rehearsal-gated."""
+    if target.workflow == "scenario.yml" and target.scenario in REHEARSAL_GATED:
+        rehearsal_target = target.scenario
+    elif target.workflow in REHEARSAL_WORKFLOW_SCENARIOS:
+        rehearsal_target = REHEARSAL_WORKFLOW_SCENARIOS[target.workflow]
+    else:
+        return "not_applicable"
+
+    runs = client.get_workflow_runs(
+        "scenario-rehearsal.yml",
+        max_pages=MAX_REHEARSAL_PAGES,
+        extra_query={"head_sha": sha},
+    )
+    expected_title = f"Rehearsal {rehearsal_target}"
+    for run in runs:
+        if not isinstance(run, dict):
+            raise GateError("invalid_api_response")
+        run_id = run.get("id")
+        if not is_exact_int(run_id) or run_id <= 0:
+            raise GateError("invalid_api_response")
+        if (
+            run.get("head_sha") == sha
+            and run.get("head_branch") == "main"
+            and run.get("path") == REHEARSAL_WORKFLOW_PATH
+            and run.get("conclusion") == "success"
+            and run.get("display_title") == expected_title
+        ):
+            return f"pass:{run_id}"
+    raise GateError("rehearsal_missing")
+
+
+def is_gate_rejected_attempt(jobs):
+    """True only when `Authorize dispatch` failed/cancelled and every other job skipped."""
+    if not jobs:
+        return False
+    authorize_count = 0
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise GateError("invalid_api_response")
+        name = job.get("name")
+        status = job.get("status")
+        conclusion = job.get("conclusion")
+        if not isinstance(name, str) or not isinstance(status, str):
+            raise GateError("invalid_api_response")
+        if name == AUTHORIZE_JOB_NAME:
+            authorize_count += 1
+            if status != "completed" or conclusion not in ("failure", "cancelled"):
+                return False
+        else:
+            if status != "completed" or conclusion != "skipped":
+                return False
+    return authorize_count == 1
+
+
+def should_count_scenario_run(display_title, target):
+    """Skip a `scenario.yml` run only when its title provably targets a different key."""
+    if not isinstance(display_title, str):
+        return True
+    match = SCENARIO_TITLE_RE.fullmatch(display_title)
+    if not match:
+        return True
+    title_scenario, title_run_kind, _issue = match.groups()
+    if title_scenario != target.scenario:
+        return False
+    if target.scenario in BATCH_SCENARIOS and title_run_kind != target.run_kind:
+        return False
+    return True
+
+
+def count_consumed_runs(client, target, env, t_window):
+    """Count non-gate-rejected `main` attempts at or after `t_window` before this attempt."""
+    runs = client.get_workflow_runs(
+        target.workflow,
+        max_pages=MAX_RUN_PAGES,
+        extra_query={"branch": "main"},
+    )
+    expected_path = f".github/workflows/{target.workflow}"
+    used = 0
+    for run in runs:
+        if not isinstance(run, dict):
+            raise GateError("invalid_api_response")
+        run_id = run.get("id")
+        head_branch = run.get("head_branch")
+        path = run.get("path")
+        created_at = run.get("created_at")
+        run_attempt = run.get("run_attempt")
+        if not is_exact_int(run_id) or run_id <= 0:
+            raise GateError("invalid_api_response")
+        if not isinstance(head_branch, str) or not isinstance(path, str):
+            raise GateError("invalid_api_response")
+        if not is_utc_timestamp(created_at) or not is_exact_int(run_attempt) or run_attempt < 1:
+            raise GateError("invalid_api_response")
+        if head_branch != "main" or path != expected_path:
+            continue
+        if created_at < t_window or run_id >= env.run_id:
+            continue
+        if target.workflow == "scenario.yml" and not should_count_scenario_run(run.get("display_title"), target):
+            continue
+        for attempt in range(1, run_attempt + 1):
+            jobs = client.get_attempt_jobs(run_id, attempt)
+            if not is_gate_rejected_attempt(jobs):
+                used += 1
+
+    for attempt in range(1, env.run_attempt):
+        jobs = client.get_attempt_jobs(env.run_id, attempt)
+        if not is_gate_rejected_attempt(jobs):
+            used += 1
+    return used
+
+
+def evaluate_gate(client, target, issue_number, env):
+    issue_data = client.get_issue(issue_number, is_parent=False)
+    parent_ids = parse_parent_items(issue_data.get("body"), issue_number)
+    issue_comments = client.get_issue_comments(issue_number)
+
+    if parent_ids:
+        matched_parents = []
+        for parent_id in parent_ids:
+            parent_data = client.get_issue(parent_id, is_parent=True)
+            if has_parent_items_line(parent_data.get("body")):
+                raise GateError("nested_parent_not_supported")
+            parent_events = client.get_issue_events(parent_id)
+            parent_approved_at = active_approval_time(parent_data, parent_events)
+            if parent_approved_at is None:
+                raise GateError("parent_not_authorized")
+            parent_comments = client.get_issue_comments(parent_id)
+            declared, runs, window = extract_standard_budget(parent_comments, parent_approved_at, target)
+            if declared:
+                matched_parents.append((runs, window))
+        if len(matched_parents) > 1:
+            raise GateError("ambiguous_parent_budget")
+        if len(matched_parents) == 1:
+            standard_budget, standard_window = matched_parents[0]
+        else:
+            standard_budget, standard_window = 0, None
+    else:
+        events = client.get_issue_events(issue_number)
+        approved_at = active_approval_time(issue_data, events)
+        _declared, standard_budget, standard_window = extract_standard_budget(issue_comments, approved_at, target)
+
+    extra_budget, extra_window = extract_extra_budget(client, issue_comments, target)
+    total_budget = standard_budget + extra_budget
+    if total_budget == 0:
+        raise GateError("no_approved_budget")
+
+    windows = [w for w in (standard_window, extra_window) if w is not None]
+    t_window = min(windows)
+
+    rehearsal = resolve_rehearsal(client, target, env.sha)
+    used = count_consumed_runs(client, target, env, t_window)
+    if used + 1 > total_budget:
+        raise GateError("budget_exhausted", allowed=total_budget, used=used)
+
+    return {
+        "standard": standard_budget,
+        "extra": extra_budget,
+        "total": total_budget,
+        "used": used,
+        "rehearsal": rehearsal,
+    }
+
+
+def append_line(path, text):
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(text)
+
+
+def write_pass_outputs(line, target, issue_number, env, result, github_output, step_summary):
+    if github_output is not None:
+        output_text = (
+            "authorized=true\n"
+            f"authorized_attempt={env.run_attempt}\n"
+            f"budget_allowed={result['total']}\n"
+            f"budget_used={result['used'] + 1}\n"
+            f"issue_number={issue_number}\n"
+        )
+        append_line(github_output, output_text)
+    if step_summary is not None:
+        append_line(step_summary, line + "\n")
+
+
+def write_fail_outputs(line, step_summary):
+    if step_summary is not None:
+        append_line(step_summary, line + "\n")
+
+
+def run_cli(argv=None, environ=None):
+    import os
+
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--workflow", required=True, metavar="FILE")
+    parser.add_argument("--issue-number", required=True, metavar="N")
+    parser.add_argument("--scenario", metavar="S")
+    parser.add_argument("--run-kind", metavar="KIND")
+    parser.add_argument("--github-output", type=Path, metavar="PATH")
+    parser.add_argument("--step-summary", type=Path, metavar="PATH")
+    parser.add_argument("--offline", type=Path, metavar="DIR")
+    args = parser.parse_args(argv)
+    env_map = os.environ if environ is None else environ
+
+    safe_workflow = sanitize_label(args.workflow)
+    safe_issue = sanitize_label(args.issue_number)
+    try:
+        target, issue_number = validate_cli(args.workflow, args.issue_number, args.scenario, args.run_kind)
+        env = validate_runtime_env(env_map, target.workflow, args.offline)
+        client = GitHubClient(env.token, offline_dir=args.offline)
+        result = evaluate_gate(client, target, issue_number, env)
+    except GateError as error:
+        parts = [
+            f"dispatch_budget_gate=fail reason={error.code}",
+            f"workflow={safe_workflow}",
+            f"issue={safe_issue}",
+        ]
+        if error.allowed is not None:
+            parts.append(f"allowed={error.allowed}")
+        if error.used is not None:
+            parts.append(f"used={error.used}")
+        line = " ".join(parts)
+        print(line)
+        write_fail_outputs(line, args.step_summary)
+        return 1
+
+    line = (
+        f"dispatch_budget_gate=pass workflow={target.workflow} issue={issue_number} "
+        f"target={target.key_text()} standard={result['standard']} extra={result['extra']} "
+        f"used={result['used']} attempt={env.run_attempt} rehearsal={result['rehearsal']}"
+    )
+    print(line)
+    write_pass_outputs(line, target, issue_number, env, result, args.github_output, args.step_summary)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli())
