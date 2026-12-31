@@ -73,8 +73,85 @@ def check_queue(document, filename):
     return allowed
 
 
+PINNED_CHECKOUT = {
+    'id': 'checkout',
+    'uses': 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+    'with': {'ref': '${{ github.sha }}', 'persist-credentials': 'false'},
+}
+
+
+def check_smoke_binding(document, filename, expected_run):
+    jobs = document['jobs']
+    if set(document) != {'name', 'run-name', 'on', 'permissions', 'concurrency', 'jobs'}:
+        raise ValueError(f'{filename}: unexpected workflow keys')
+    if document['run-name'] != 'Scenario smoke (${{ inputs.target }}) issue #${{ inputs.issue_number }}':
+        raise ValueError(f'{filename}: unexpected smoke run-name')
+    if set(jobs) != {'authorize', 'resolve', 'smoke', 'stop'} or not all(isinstance(job, dict) for job in jobs.values()):
+        raise ValueError(f'{filename}: unexpected smoke jobs')
+
+    # The shared gate checks the values. Close the remaining keys here so neither
+    # a conditional step nor a job-level override can change the binding.
+    authorize = jobs['authorize']
+    checkout, budget = authorize['steps']
+    if (set(authorize) != {'name', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'}
+            or set(checkout) != {'name', 'id', 'uses', 'with'}
+            or checkout['name'] != 'Check out the main head this run started from'
+            or set(budget) != {'name', 'id', 'shell', 'env', 'run'}
+            or budget['name'] != 'Check dispatch authorization, rehearsal, and run budget'
+            or budget['run'] != expected_run):
+        raise ValueError(f'{filename}: unexpected smoke authorization override')
+
+    attempt = 'needs.authorize.outputs.authorized_attempt == github.run_attempt'
+    outputs = (
+        'target scenario rehearsal_scenario phase configuration purpose prepare_cmd run_cmd collect_cmd '
+        'cleanup_cmd has_cleanup run_id_prefix artifact_subpath artifact_prefix tf_var_k03_producer_topic_enabled '
+        'smoke_required_steps smoke_workload_steps stop_required_steps'
+    ).split()
+    confirm = "${{ inputs.confirm_smoke && 'true' || 'false' }}"
+    if jobs['resolve'] != {
+        'needs': ['authorize'], 'if': attempt, 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '5',
+        'permissions': {'contents': 'read'},
+        'outputs': {key: '${{ steps.dispatch.outputs.' + key + ' }}' for key in outputs},
+        'env': {'PARCHWELL_SMOKE_TARGET': '${{ needs.authorize.outputs.authorized_target }}',
+                'REQUESTED_TARGET': '${{ inputs.target }}', 'PARCHWELL_CONFIRM_SMOKE': confirm},
+        'steps': [
+            {'name': 'Require the main branch', 'id': 'guard', 'shell': 'bash',
+             'run': ('set -euo pipefail\n'
+                     'test "$GITHUB_REF" = refs/heads/main\n'
+                     'test "$PARCHWELL_CONFIRM_SMOKE" = true\n'
+                     'test -n "$PARCHWELL_SMOKE_TARGET"\n'
+                     'test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"\n')},
+            {**PINNED_CHECKOUT, 'name': 'Check out the main head this run started from'},
+            {'name': 'Resolve smoke target from registry', 'id': 'dispatch', 'shell': 'bash',
+             'run': 'python3 -I infra/scripts/phase/phase.py resolve-smoke --github-output "$GITHUB_OUTPUT"'},
+        ],
+    }:
+        raise ValueError(f'{filename}: resolve must compare and resolve the authorized target')
+    stop_if = f"always() && needs.authorize.result == 'success' && {attempt} && needs.resolve.result == 'success'"
+
+    def reads_input(value, implicit=False):
+        if isinstance(value, dict):
+            return any(reads_input(key) or reads_input(child, key == 'if') for key, child in value.items())
+        if isinstance(value, list):
+            return any(reads_input(child) for child in value)
+        return isinstance(value, str) and (implicit or '${{' in value) and 'inputs' in value.replace(confirm, '').lower()
+
+    for name, needs, condition, environment in (
+        ('smoke', ['authorize', 'resolve'], attempt, 'parchwell-scenarios'),
+        ('stop', ['authorize', 'resolve', 'smoke'], stop_if, 'parchwell-sweeper'),
+    ):
+        job = jobs[name]
+        if job.get('needs') != needs or job.get('if') != condition or job.get('environment') != environment:
+            raise ValueError(f'{filename}: {name} requires successful authorization and resolution')
+        if reads_input(job):
+            raise ValueError(f'{filename}: {name} must use resolved outputs for the target')
+
+
 def check_scenario_dispatch_gate(document, filename):
     jobs = document.get('jobs', {})
+    smoke = filename == 'scenario-smoke.yml'
+    if smoke and not isinstance(jobs, dict):
+        raise ValueError(f'{filename}: missing smoke jobs')
     if not isinstance(jobs, dict):
         return
 
@@ -82,7 +159,7 @@ def check_scenario_dispatch_gate(document, filename):
         environment = job.get('environment')
         return environment.get('name') if isinstance(environment, dict) else environment
 
-    if not any(isinstance(job, dict) and env_name_of(job) == 'parchwell-scenarios' for job in jobs.values()):
+    if not smoke and not any(isinstance(job, dict) and env_name_of(job) == 'parchwell-scenarios' for job in jobs.values()):
         return
 
     on = document.get('on')
@@ -96,6 +173,11 @@ def check_scenario_dispatch_gate(document, filename):
             or not isinstance(issue_input.get('description'), str)
             or 'issue' not in issue_input['description'].lower()):
         raise ValueError(f'{filename}: workflow_dispatch input issue_number must be a required string describing the authorizing issue')
+
+    if smoke:
+        target = inputs.get('target')
+        if not isinstance(target, dict) or target.get('type') != 'string' or target.get('required') != 'true':
+            raise ValueError(f'{filename}: target must be a required string')
 
     run_name = document.get('run-name')
     if filename == 'scenario.yml':
@@ -120,8 +202,11 @@ def check_scenario_dispatch_gate(document, filename):
         raise ValueError(f'{filename}: authorize job must not declare an environment')
     if authorize.get('permissions') != {'contents': 'read', 'actions': 'read', 'issues': 'read'}:
         raise ValueError(f'{filename}: authorize job permissions must be exactly contents/actions/issues read')
-    if authorize.get('outputs') != {'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}:
-        raise ValueError(f'{filename}: authorize job must export authorized_attempt from steps.budget')
+    outputs = {'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}
+    if smoke:
+        outputs['authorized_target'] = '${{ steps.budget.outputs.authorized_target }}'
+    if authorize.get('outputs') != outputs:
+        raise ValueError(f"{filename}: authorize job must export {', '.join(outputs)} from steps.budget")
 
     def contains_secret(value):
         if isinstance(value, str):
@@ -140,9 +225,7 @@ def check_scenario_dispatch_gate(document, filename):
         raise ValueError(f'{filename}: authorize job must have exactly checkout and budget steps')
     checkout, budget = steps
     if (not isinstance(checkout, dict)
-            or checkout.get('id') != 'checkout'
-            or checkout.get('uses') != 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-            or checkout.get('with') != {'ref': '${{ github.sha }}', 'persist-credentials': 'false'}):
+            or any(checkout.get(key) != value for key, value in PINNED_CHECKOUT.items())):
         raise ValueError(f'{filename}: authorize checkout step must use pinned actions/checkout with github.sha and persist-credentials false')
 
     expected_env = {
@@ -161,12 +244,22 @@ def check_scenario_dispatch_gate(document, filename):
             '--issue-number "$ISSUE_NUMBER" --scenario "$SCENARIO" --run-kind "$RUN_KIND" '
             '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
         )
+    elif smoke:
+        expected_env['SMOKE_TARGET'] = '${{ inputs.target }}'
+        expected_run = (
+            'python3 -I scripts/dispatch-budget-gate.py --workflow scenario-smoke.yml '
+            '--issue-number "$ISSUE_NUMBER" --target "$SMOKE_TARGET" '
+            '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
+        )
     if (not isinstance(budget, dict)
             or budget.get('id') != 'budget'
             or budget.get('shell') != 'bash'
             or budget.get('env') != expected_env
             or str(budget.get('run', '')).strip() != expected_run):
         raise ValueError(f'{filename}: authorize budget step must invoke dispatch-budget-gate.py for {filename} with env inputs')
+
+    if smoke:
+        check_smoke_binding(document, filename, expected_run)
 
     for job_id, job in jobs.items():
         if job_id == 'authorize' or not isinstance(job, dict):
@@ -232,6 +325,8 @@ def check_workflows(repository):
         check_queue(document, path.name)
         if path.name in expected_triggers and document.get('on') != expected_triggers[path.name]:
             raise ValueError(f'{path.name}: unexpected workflow triggers')
+        if path.name == 'scenario-smoke.yml':
+            check_scenario_dispatch_gate(document, path.name)
         on = document.get('on', {})
         event_names = [on] if isinstance(on, str) else list(on)
         for job in document.get('jobs', {}).values():
@@ -239,7 +334,8 @@ def check_workflows(repository):
             environment_name = environment.get('name') if isinstance(environment, dict) else environment
             if environment_name == 'parchwell-scenarios' and any(event != 'workflow_dispatch' for event in event_names):
                 raise ValueError(f'{path.name}: scenario environment job on a trigger other than workflow_dispatch')
-        check_scenario_dispatch_gate(document, path.name)
+        if path.name != 'scenario-smoke.yml':
+            check_scenario_dispatch_gate(document, path.name)
         if path.name == 'cluster-smoke.yml':
             uploads = [step for job in document['jobs'].values() for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
             if len(uploads) != 1 or uploads[0].get('with', {}).get('path') != '${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}':

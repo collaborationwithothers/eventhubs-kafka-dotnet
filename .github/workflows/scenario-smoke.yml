@@ -33,6 +33,7 @@ jobs:
       issues: read
     outputs:
       authorized_attempt: ${{ steps.budget.outputs.authorized_attempt }}
+      authorized_target: ${{ steps.budget.outputs.authorized_target }}
     steps:
       - name: Check out the main head this run started from
         id: checkout
@@ -46,7 +47,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
-        run: python3 -I scripts/dispatch-budget-gate.py --workflow scenario-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
+          SMOKE_TARGET: ${{ inputs.target }}
+        run: python3 -I scripts/dispatch-budget-gate.py --workflow scenario-smoke.yml --issue-number "$ISSUE_NUMBER" --target "$SMOKE_TARGET" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
   resolve:
     needs: [authorize]
     if: needs.authorize.outputs.authorized_attempt == github.run_attempt
@@ -74,7 +76,8 @@ jobs:
       smoke_workload_steps: ${{ steps.dispatch.outputs.smoke_workload_steps }}
       stop_required_steps: ${{ steps.dispatch.outputs.stop_required_steps }}
     env:
-      PARCHWELL_SMOKE_TARGET: ${{ inputs.target }}
+      PARCHWELL_SMOKE_TARGET: ${{ needs.authorize.outputs.authorized_target }}
+      REQUESTED_TARGET: ${{ inputs.target }}
       PARCHWELL_CONFIRM_SMOKE: ${{ inputs.confirm_smoke && 'true' || 'false' }}
     steps:
       - name: Require the main branch
@@ -84,6 +87,8 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$PARCHWELL_CONFIRM_SMOKE" = true
+          test -n "$PARCHWELL_SMOKE_TARGET"
+          test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"
       - name: Check out the main head this run started from
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

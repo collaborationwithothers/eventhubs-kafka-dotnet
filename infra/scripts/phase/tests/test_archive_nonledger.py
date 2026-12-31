@@ -31,6 +31,7 @@ class Fake:
     def producer(self,*args): self.calls.append(('producer',*args))
     def capture_name(self,run,phase,mode,job,uid,index,repeat): return ('capture-id',f'{run}/{phase}/r{repeat}/capture-id/')
     def capture(self,*args): self.calls.append(('capture',*args))
+    def runner(self, name, source_path, kind): self.calls.append(('runner', name, kind))
 
 class InventoryTests(unittest.TestCase):
     def setUp(self):
@@ -99,9 +100,13 @@ class InventoryTests(unittest.TestCase):
                 self.phase.update(scenario='probe-batch-3', items=selection.split(','), probe_v2_selection=selection)
                 self.assertEqual(count, len(self.call([])))
         self.phase.update(items=['D01'], probe_v2_selection='D01')
-        with self.assertRaisesRegex(ValueError, 'selection'):
-            self.call([])
+        self.assertEqual([f'probe-1-1-d01-c{n}-action' for n in range(3)], [u['job_name'] for u in self.call([])])
+        self.f.gaps.clear(); self.phase.update(items=['D03'], probe_v2_selection='D03')
+        self.assertEqual([], self.call([]))
+        self.assertEqual(5, len(self.f.gaps))
         self.phase.update(items=['A05'], probe_v2_selection='A05')
+        with patch.dict(m.V3, {'A05': {}}), self.assertRaisesRegex(ValueError, 'selection'):
+            self.call([])
         rows = {'C0': ('action', 'read', 'judge'), 'C1': ('action', 'read', 'judge')}
         with patch.dict(m.V3, {'A05': rows, 'D01': rows}):
             units = self.call([])

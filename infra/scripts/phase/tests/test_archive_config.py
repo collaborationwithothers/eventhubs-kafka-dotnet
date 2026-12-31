@@ -351,8 +351,13 @@ class Batch3InventoryTests(unittest.TestCase):
                 objects, _ = archive.fixed_nonledger_objects(
                     {**base, 'items': selection.split(','), 'probe_v2_selection': selection}, [])
                 self.assertEqual(2 * configurations, len(objects))
-        with self.assertRaises(archive.InvalidArchiveConfig):
-            archive.fixed_nonledger_objects({**base, 'items': ['D01'], 'probe_v2_selection': 'D01'}, [])
+        # D01 and D03 have no verifier Job, so they add no judge object.
+        for selection in ('D01', 'D03', 'D01,D03'):
+            with self.subTest(selection=selection):
+                self.assertEqual(([], []), archive.fixed_nonledger_objects(
+                    {**base, 'items': selection.split(','), 'probe_v2_selection': selection}, []))
+        with patch.dict(archive.BATCH_3, {'A05': ()}), self.assertRaises(archive.InvalidArchiveConfig):
+            archive.fixed_nonledger_objects(one, [])
         with patch.dict(archive.BATCH_3, {'A05': ('C0', 'C1'), 'A06': ('C0',), 'D01': ('C0',)}):
             objects, _ = archive.fixed_nonledger_objects(one, [])
             self.assertEqual([f'probe-42-1/single-action-v2/A05/{c}/{leaf}' for c in ('C0', 'C1')

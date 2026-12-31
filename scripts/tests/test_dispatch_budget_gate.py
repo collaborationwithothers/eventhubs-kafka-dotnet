@@ -158,6 +158,163 @@ class DispatchBudgetGateTests(unittest.TestCase):
                 code = GATE.run_cli(argv, environ=env)
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def check_smoke(self, plan, target="c18-stop-smoke", *, workflow="scenario-smoke.yml",
+                    flags=(), reason=None, usage=False, parents=(), extra=None, confirmed=True,
+                    prior=None, rejected=False, attempt=1, standard=1, bonus=0, used=0):
+        """Run the real CLI against synthetic issue, approval and workflow history."""
+        approved = "2026-12-30T10:05:00Z"
+        planned = "2026-12-30T10:00:00Z"
+        runs = [prior] if prior is not None else []
+        routes = {f"actions/workflows/{workflow}/runs": {"total_count": len(runs), "workflow_runs": runs}}
+        for number, body in enumerate((plan, *parents), 100):
+            routes[f"issues/{number}"] = make_issue(number)
+            routes[f"issues/{number}/events"] = [make_event(number, "labeled", approved)]
+            routes[f"issues/{number}/comments"] = [
+                make_comment(number, body, created_at=planned, updated_at=planned)
+            ]
+        if parents:
+            routes["issues/100"]["body"] = "Parent items: #101, #102\n"
+        if extra is not None:
+            decision = f"## Decision\nDispatch extra budget: {extra}\nConfirmation: thumbs-up required"
+            routes["issues/100/comments"].append(
+                make_comment(14, decision, created_at=approved, updated_at=approved)
+            )
+            routes["issues/comments/14/reactions"] = [make_reaction()] if confirmed else []
+        if prior is not None or attempt == 2:
+            jobs = [make_job("Authorize dispatch")]
+            if rejected:
+                jobs = [make_job("Authorize dispatch", conclusion="failure"), make_job("smoke", conclusion="skipped")]
+            run_id = prior["id"] if prior is not None else 200
+            routes[f"actions/runs/{run_id}/attempts/1/jobs"] = {"total_count": len(jobs), "jobs": jobs}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            argv = ["--workflow", workflow, "--issue-number", "100", "--github-output", str(output)]
+            if target is not None:
+                argv.extend(["--target", target])
+            argv.extend(flags)
+            env = make_env(workflow, GITHUB_RUN_ATTEMPT=str(attempt))
+            client = FakeGitHubClient(routes)
+            if usage:
+                with self.assertRaises(SystemExit) as error:
+                    self.invoke_with_client(argv, env, client)
+                self.assertEqual(error.exception.code, 2)
+                self.assertFalse(output.exists())
+                return
+            code, out, err = self.invoke_with_client(argv, env, client)
+            if reason:
+                self.assertEqual(code, 1, out + err)
+                counts = " allowed=1 used=1" if reason == "budget_exhausted" else ""
+                self.assertEqual(out, f"dispatch_budget_gate=fail reason={reason} workflow={workflow} issue=100{counts}\n")
+                self.assertFalse(output.exists())
+                return
+            self.assertEqual(code, 0, out + err)
+            key = workflow if target is None else f"{workflow}:{target}"
+            self.assertEqual(
+                out,
+                f"dispatch_budget_gate=pass workflow={workflow} issue=100 target={key} "
+                f"standard={standard} extra={bonus} used={used} attempt={attempt} rehearsal=not_applicable\n",
+            )
+            expected = (
+                f"authorized=true\nauthorized_attempt={attempt}\nbudget_allowed={standard + bonus}\n"
+                f"budget_used={used + 1}\nissue_number=100\n"
+            )
+            if target is not None:
+                expected += f"authorized_target={target}\n"
+            self.assertEqual(output.read_bytes(), expected.encode())
+
+    def test_smoke_cli(self):
+        plan = "Dispatch budget: workflow=scenario-smoke.yml target=c18-stop-smoke runs=1"
+        self.check_smoke(plan)
+        for target in (None, "", "C18-stop-smoke", "c18-stop-smoke ", "unknown-smoke"):
+            with self.subTest(target=target):
+                grant = plan.replace("c18-stop-smoke", target) if target == "unknown-smoke" else plan
+                self.check_smoke(grant, target, reason="invalid_target")
+        with mock.patch.object(GATE, "SMOKE_TARGETS", {"C18-stop-smoke"}):
+            self.check_smoke(plan, "C18-stop-smoke", reason="invalid_target")
+        for workflow, flags in (
+            ("scenario-smoke.yml", ("--scenario", "C03")),
+            ("scenario-smoke.yml", ("--run-kind", "smoke")),
+            ("scenario.yml", ("--scenario", "H02")),
+            ("cluster-smoke.yml", ()),
+        ):
+            with self.subTest(workflow=workflow, flags=flags):
+                self.check_smoke(plan, workflow=workflow, flags=flags, reason="invalid_target")
+        self.check_smoke(plan, flags=("--target", "c06-static-smoke"), usage=True)
+        self.check_smoke(plan, target=None, flags=("--target",), usage=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "registry.json"
+            registry = json.loads(GATE.REGISTRY_FILE.read_bytes())
+            del registry["smokes"]
+            for copy in (registry, dict(registry, smokes=[])):
+                write_json(path, copy)
+                with mock.patch.object(GATE, "SMOKE_TARGETS", GATE.load_registry(path)[1]):
+                    self.check_smoke(plan, reason="invalid_target")
+
+    def test_smoke_lines(self):
+        plan = "Dispatch budget: workflow=scenario-smoke.yml target=c18-stop-smoke runs=1"
+        legacy = "Dispatch budget: workflow=scenario-smoke.yml runs=1"
+        self.check_smoke(plan, "c06-static-smoke", reason="no_approved_budget")
+        self.check_smoke(legacy, reason="no_approved_budget")
+        self.check_smoke(f"{legacy}\n{plan}")
+        self.check_smoke(plan + "\n" + plan.replace("c18-stop-smoke", "retired-smoke"))
+        self.check_smoke(f"{legacy}\nDispatch budget: workflow=cluster-smoke.yml runs=1",
+                         target=None, workflow="cluster-smoke.yml")
+        self.check_smoke(f"{plan}\n{plan}", reason="duplicate_budget_entry")
+        for line in (
+            "workflow=scenario-smoke.yml target= runs=1",
+            "workflow=scenario-smoke.yml target=C18-stop-smoke runs=1",
+            "workflow=scenario-smoke.yml target=c18-stop-smoke scenario=C03 runs=1",
+            "workflow=scenario-smoke.yml target=c18-stop-smoke runs=0",
+            "workflow=scenario-smoke.yml runs=1 target=c18-stop-smoke",
+            "workflow=cluster-smoke.yml target=c18-stop-smoke runs=1",
+        ):
+            with self.subTest(line=line):
+                self.check_smoke(f"Dispatch budget: {line}", reason="malformed_budget_line")
+                self.check_smoke(plan, extra=line, reason="malformed_budget_line")
+
+    def test_smoke_sources(self):
+        a = "Dispatch budget: workflow=scenario-smoke.yml target=c18-stop-smoke runs=1"
+        b = "Dispatch budget: workflow=scenario-smoke.yml target=c06-static-smoke runs=1"
+        none = "Dispatch budget: none"
+        self.check_smoke(none, parents=(a, b))
+        self.check_smoke(none, "c06-static-smoke", parents=(a, b))
+        self.check_smoke(none, parents=(a, a), reason="ambiguous_parent_budget")
+        extra = "workflow=scenario-smoke.yml target=c18-stop-smoke runs=1"
+        self.check_smoke(none, extra=extra, standard=0, bonus=1)
+        self.check_smoke(a, extra=extra, bonus=1)
+        self.check_smoke(b, "c06-static-smoke", extra=extra)
+        self.check_smoke(none, "c06-static-smoke", extra=extra, reason="no_approved_budget")
+        self.check_smoke(none, extra=extra, confirmed=False, reason="no_approved_budget")
+
+    def test_smoke_history(self):
+        a, b = "c18-stop-smoke", "c06-static-smoke"
+        plan = (f"Dispatch budget: workflow=scenario-smoke.yml target={a} runs=1\n"
+                f"Dispatch budget: workflow=scenario-smoke.yml target={b} runs=1")
+
+        def prior(title, **kwargs):
+            return make_run(199, "scenario-smoke.yml", display_title=title, **kwargs)
+
+        for spent, available in ((a, b), (b, a)):
+            run = prior(f"Scenario smoke ({spent}) issue #100")
+            self.check_smoke(plan, spent, prior=run, reason="budget_exhausted")
+            self.check_smoke(plan, available, prior=run)
+
+        title = f"Scenario smoke ({a}) issue #100"
+        missing = prior(title)
+        del missing["display_title"]
+        self.check_smoke(plan, prior=missing, reason="budget_exhausted")
+        for value in (f"Scenario smoke ({a}) issue #101", None, 7, "",
+                      f"Scenario smoke ({b}) issue #100 text", f"Scenario smoke ({b}) issue #0"):
+            with self.subTest(title=value):
+                self.check_smoke(plan, prior=prior(value), reason="budget_exhausted")
+        self.check_smoke(plan, prior=prior(title, created_at="2026-12-30T10:05:00Z"), reason="budget_exhausted")
+        self.check_smoke(plan, prior=prior(title, created_at="2026-12-30T10:04:59Z"))
+        self.check_smoke(plan, prior=prior(title, conclusion="failure"), rejected=True)
+        self.check_smoke(plan, attempt=2, reason="budget_exhausted")
+        self.check_smoke(plan.replace("runs=1", "runs=2", 1), prior=prior(title), standard=2, used=1)
+
     def test_pass_standard_budget_standalone_and_batch(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -1377,6 +1534,9 @@ class StagedDispatchTests(unittest.TestCase):
             self.check("no_approved_budget")
         self.comments[0]["body"] = unscoped + "\n" + scoped
         self.check()
+        retired = scoped.replace(key, "retired-smoke")
+        self.comments[0]["body"] = scoped + "\n" + retired
+        self.check("malformed_budget_line")
         self.comments[0]["body"] = scoped + "\n" + scoped
         self.check("duplicate_budget_entry")
         self.comments[0]["body"] = scoped
@@ -1904,6 +2064,10 @@ class StagedDispatchTests(unittest.TestCase):
         self.routes["issues/20/comments"] = [make_comment(22, self.comments.pop()["body"])]
         self.grants = [[20, 22, BEFORE, 1, AFTER, AFTER]]
         self.both()
+        parent = self.routes["issues/20/comments"][0]
+        retired = parent["body"].replace("c18-stop-smoke", "retired-smoke")
+        with mock.patch.dict(parent, body=parent["body"] + "\n" + retired):
+            self.both("malformed_budget_line")
         self.extra()
         self.comments.append(dict(self.comments[-1], id=9))
         self.routes["issues/comments/9/reactions"] = [make_reaction(created_at=WINDOW)]

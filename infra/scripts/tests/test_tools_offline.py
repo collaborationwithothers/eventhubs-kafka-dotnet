@@ -67,6 +67,67 @@ class ToolsOfflineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: concurrency must be exactly'):
                 CHECKER['check_workflows'](root)
 
+    def test_scenario_smoke_binding(self):
+        original = (ROOT / '.github/workflows/scenario-smoke.yml').read_text()
+        raw = '${{ inputs.target }}'
+        other = 'c06-static-smoke'
+        flag = ' --target "$SMOKE_TARGET"'
+        compare = 'test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"'
+        mutations = (
+            ('constant title', 'Scenario smoke (' + raw + ')', f'Scenario smoke ({other})'),
+            ('missing input', '      target:\n', '      other:\n'),
+            ('absent target', flag, ''),
+            ('literal target', flag, ' --target ' + other),
+            ('extra flag', flag, flag + ' --scenario C03'),
+            ('constant env', 'SMOKE_TARGET: ' + raw, 'SMOKE_TARGET: ' + other),
+            ('missing output', '      authorized_target: ${{ steps.budget.outputs.authorized_target }}\n', ''),
+            ('raw output', '${{ steps.budget.outputs.authorized_target }}', raw),
+            ('raw resolve', '${{ needs.authorize.outputs.authorized_target }}', raw),
+            ('constant resolve', '${{ needs.authorize.outputs.authorized_target }}', other),
+            ('missing comparison', compare, ''),
+            ('case insensitive', compare, 'test "${PARCHWELL_SMOKE_TARGET,,}" = "${REQUESTED_TARGET,,}"'),
+            ('step override', 'id: dispatch', 'id: dispatch\n        env:\n          PARCHWELL_SMOKE_TARGET: ' + other),
+            ('extra step', '      - name: Resolve smoke', '      - run: true\n      - name: Resolve smoke'),
+            ('ignore guard', 'id: guard', 'id: guard\n        continue-on-error: true'),
+            ('skip budget', 'id: budget', 'id: budget\n        if: false'),
+            ('missing authorize', 'needs: [authorize]', 'needs: []'),
+            ('missing resolve', 'needs: [authorize, resolve]', 'needs: [authorize]'),
+            ('stop without success', " && needs.resolve.result == 'success'", ''),
+            ('missing environment', '    environment: parchwell-scenarios\n', ''),
+            ('job override', '  authorize:\n', '  authorize:\n    continue-on-error: true\n'),
+            ('checkout skip', 'id: checkout', 'id: checkout\n        if: false'),
+            ('resolve output', '${{ steps.dispatch.outputs.target }}', raw),
+            ('stop dependency', 'needs: [authorize, resolve, smoke]', 'needs: [authorize, smoke]'),
+            ('raw smoke input', '${{ needs.resolve.outputs.scenario }}', raw),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / '.github/workflows/scenario-smoke.yml'
+            path.parent.mkdir(parents=True)
+            path.write_text(original)
+            CHECKER['check_workflows'](root)
+            for name, before, after in mutations:
+                with self.subTest(case=name):
+                    self.assertIn(before, original)
+                    path.write_text(original.replace(before, after, 1))
+                    with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml:'):
+                        CHECKER['check_workflows'](root)
+
+    def test_scenario_smoke_binding_guard(self):
+        document = CHECKER['load_yaml']((ROOT / '.github/workflows/scenario-smoke.yml').read_text())
+        guard = document['jobs']['resolve']['steps'][0]['run']
+        target = 'c18-stop-smoke'
+        for bound, requested, status in (
+            (target, target, 0), (target, 'c06-static-smoke', 1), (target, target.upper(), 1),
+            ('', '', 1), (None, target, 1),
+        ):
+            with self.subTest(bound=bound, requested=requested):
+                env = dict(GITHUB_REF='refs/heads/main', PARCHWELL_CONFIRM_SMOKE='true', REQUESTED_TARGET=requested)
+                if bound is not None:
+                    env['PARCHWELL_SMOKE_TARGET'] = bound
+                result = subprocess.run(['bash', '-c', guard], env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, status, result.stderr)
+
     def scenario_workflow_fixture(self, mutation):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -8,7 +8,7 @@ input fails closed with exit 1 and writes nothing to `--github-output`.
 
 This script writes nothing to GitHub and uses only the Python standard library,
 loading repository identity and account settings from `scripts/repository.json`
-through `scripts/repository-settings.py` and rehearsal-gated scenario names from
+through `scripts/repository-settings.py` and rehearsal-gated scenarios and smoke keys from
 `charts/parchwell/scenario-registry.json`.
 """
 
@@ -47,8 +47,8 @@ REGISTRY_RELATIVE_PATH = "charts/parchwell/scenario-registry.json"
 REGISTRY_FILE = Path(__file__).resolve().parents[1] / REGISTRY_RELATIVE_PATH
 
 
-def read_rehearsal_gated(registry_path=REGISTRY_FILE):
-    """Return rehearsal-gated scenario names from the registry, or raise ValueError."""
+def read_registry(registry_path=REGISTRY_FILE):
+    """Return rehearsal-gated scenarios and registered smoke keys, or raise ValueError."""
     try:
         text = Path(registry_path).read_bytes().decode("utf-8")
     except FileNotFoundError:
@@ -77,20 +77,28 @@ def read_rehearsal_gated(registry_path=REGISTRY_FILE):
             raise ValueError(f"scenario {name} must define boolean rehearsal")
         if entry["rehearsal"]:
             gated.append(name)
-    return tuple(gated)
+    smokes = data.get("smokes")
+    return tuple(gated), frozenset(smokes) if isinstance(smokes, dict) else frozenset()
 
 
-def load_rehearsal_gated(registry_path=REGISTRY_FILE):
-    """Return checked rehearsal-gated scenario names, or print one error line and exit 2."""
+def load_registry(registry_path=REGISTRY_FILE):
+    """Return registry keys, or print one error line and exit 2."""
     try:
-        return read_rehearsal_gated(registry_path)
+        return read_registry(registry_path)
     except ValueError as reason:
         label = REGISTRY_RELATIVE_PATH if Path(registry_path) == REGISTRY_FILE else str(registry_path)
         print(f"dispatch-budget-gate: error: {label}: {reason}", file=sys.stderr)
         sys.exit(2)
 
 
-REHEARSAL_GATED = load_rehearsal_gated()
+def load_rehearsal_gated(registry_path=REGISTRY_FILE):
+    return load_registry(registry_path)[0]
+
+
+REHEARSAL_GATED, SMOKE_TARGETS = load_registry()
+SMOKE_WORKFLOW = "scenario-smoke.yml"
+SMOKE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+SMOKE_TITLE_RE = re.compile(rf"Scenario smoke \(({SMOKE_KEY_RE.pattern})\) issue #[1-9][0-9]*")
 REHEARSAL_WORKFLOW_SCENARIOS = {
     "c14-fencing-smoke.yml": "C14",
     "k02-cpu-smoke.yml": "K02",
@@ -153,7 +161,7 @@ class Target:
     workflow: str
     scenario: str | None = None
     run_kind: str | None = None
-    target: str | None = None
+    smoke: str | None = None
 
     def key_text(self):
         parts = [self.workflow]
@@ -161,8 +169,8 @@ class Target:
             parts.append(self.scenario)
         if self.run_kind is not None:
             parts.append(self.run_kind)
-        if self.target is not None:
-            parts.append(self.target)
+        if self.smoke is not None:
+            parts.append(self.smoke)
         return ":".join(parts)
 
 
@@ -194,10 +202,6 @@ def pinned_registry():
         return combined().registry()
     except ValueError:
         raise GateError("invalid_registry") from None
-
-
-def smoke_keys():
-    return pinned_registry()["smokes"].keys()
 
 
 def is_exact_int(value):
@@ -268,12 +272,19 @@ def non_fenced_lines(text):
         yield stripped
 
 
-def validate_cli(workflow, issue_number_str, scenario, run_kind):
+def validate_cli(workflow, issue_number_str, scenario, run_kind, smoke=None):
     if not WORKFLOW_RE.fullmatch(workflow):
         raise GateError("invalid_target")
     if not POSITIVE_INT_RE.fullmatch(issue_number_str):
         raise GateError("invalid_issue_number")
     issue_number = int(issue_number_str)
+    if workflow == SMOKE_WORKFLOW:
+        if (scenario is not None or run_kind is not None or smoke is None
+                or not SMOKE_KEY_RE.fullmatch(smoke) or smoke not in SMOKE_TARGETS):
+            raise GateError("invalid_target")
+        return Target(workflow=workflow, smoke=smoke), issue_number
+    if smoke is not None:
+        raise GateError("invalid_target")
     if workflow == "scenario.yml":
         if scenario is None or not SCENARIO_RE.fullmatch(scenario):
             raise GateError("invalid_target")
@@ -352,15 +363,16 @@ def parse_budget_value(raw_value, *, allow_none):
     if not WORKFLOW_RE.fullmatch(workflow):
         raise GateError("malformed_budget_line")
     idx = 1
-    smoke = None
-    if workflow == "scenario-smoke.yml" and tokens[idx].startswith("target="):
-        smoke = tokens[idx][len("target="):]
-        if smoke not in smoke_keys():
-            raise GateError("malformed_budget_line")
-        idx += 1
     scenario = None
     run_kind = None
-    if workflow == "scenario.yml":
+    smoke = None
+    # Legacy workflow-only entries remain distinct from every dispatchable key.
+    if workflow == SMOKE_WORKFLOW and tokens[idx].startswith("target="):
+        smoke = tokens[idx][len("target="):]
+        if not SMOKE_KEY_RE.fullmatch(smoke):
+            raise GateError("malformed_budget_line")
+        idx += 1
+    elif workflow == "scenario.yml":
         if idx >= len(tokens) or not tokens[idx].startswith("scenario="):
             raise GateError("malformed_budget_line")
         scenario = tokens[idx][len("scenario="):]
@@ -379,10 +391,10 @@ def parse_budget_value(raw_value, *, allow_none):
     runs_str = tokens[idx][len("runs="):]
     if not POSITIVE_INT_RE.fullmatch(runs_str):
         raise GateError("malformed_budget_line")
-    return Target(workflow=workflow, scenario=scenario, run_kind=run_kind, target=smoke), int(runs_str)
+    return Target(workflow=workflow, scenario=scenario, run_kind=run_kind, smoke=smoke), int(runs_str)
 
 
-def parse_budget_lines(body, prefix, *, allow_none):
+def parse_budget_lines(body, prefix, *, allow_none, smoke_keys=None):
     """Return `(saw_any, has_none, entries)` for a comment body."""
     line_count = 0
     has_none = False
@@ -395,6 +407,10 @@ def parse_budget_lines(body, prefix, *, allow_none):
         if parsed_target == "none":
             has_none = True
         else:
+            # Staged grants must refer to the pinned registry. The live parser
+            # still accepts retired keys alongside unrelated active budgets.
+            if smoke_keys is not None and parsed_target.smoke is not None and parsed_target.smoke not in smoke_keys:
+                raise GateError("malformed_budget_line")
             entries.append((parsed_target, runs))
     if has_none and line_count > 1:
         raise GateError("malformed_budget_line")
@@ -687,7 +703,7 @@ class Grant(NamedTuple):
     effective_at: str
 
 
-def extract_standard_budget(issue, comments, approved_at, target):
+def extract_standard_budget(issue, comments, approved_at, target, smoke_keys):
     if approved_at is None:
         return None
 
@@ -699,7 +715,7 @@ def extract_standard_budget(issue, comments, approved_at, target):
         heading = first_heading(body)
         if heading.startswith(EXCLUDED_PLAN_HEADINGS):
             continue
-        saw_any, has_none, entries = parse_budget_lines(body, STANDARD_PREFIX, allow_none=True)
+        saw_any, has_none, entries = parse_budget_lines(body, STANDARD_PREFIX, allow_none=True, smoke_keys=smoke_keys)
         if saw_any:
             candidates.append((created_at, comment_id, updated_at, has_none, entries))
 
@@ -740,14 +756,14 @@ def first_confirmation(client, comment_id, updated_at, body):
     return earliest
 
 
-def extract_extra_budget(client, issue, comments, target):
+def extract_extra_budget(client, issue, comments, target, smoke_keys):
     for comment in comments:
         if not is_trusted_comment(comment):
             continue
         comment_id, created_at, updated_at, body = validate_comment_metadata(comment)
         if not first_heading(body).startswith(EXTRA_HEADINGS):
             continue
-        saw_any, _has_none, entries = parse_budget_lines(body, EXTRA_PREFIX, allow_none=False)
+        saw_any, _has_none, entries = parse_budget_lines(body, EXTRA_PREFIX, allow_none=False, smoke_keys=smoke_keys)
         if not saw_any:
             continue
         mapping = collapse_entries(entries)
@@ -857,6 +873,11 @@ def count_consumed_runs(client, target, env, t_window):
             continue
         if target.workflow == "scenario.yml" and not should_count_scenario_run(run.get("display_title"), target):
             continue
+        if target.workflow == SMOKE_WORKFLOW:
+            title = run.get("display_title")
+            match = SMOKE_TITLE_RE.fullmatch(title) if isinstance(title, str) else None
+            if match and match.group(1) != target.smoke:
+                continue
         for attempt in range(1, run_attempt + 1):
             jobs = client.get_attempt_jobs(run_id, attempt)
             if not is_gate_rejected_attempt(jobs):
@@ -869,7 +890,7 @@ def count_consumed_runs(client, target, env, t_window):
     return used
 
 
-def read_grants(client, target, issue_number):
+def read_grants(client, target, issue_number, *, smoke_keys=None):
     issue_data = client.get_issue(issue_number, is_parent=False)
     parent_ids = parse_parent_items(issue_data.get("body"), issue_number)
     issue_comments = client.get_issue_comments(issue_number)
@@ -885,7 +906,7 @@ def read_grants(client, target, issue_number):
             if parent_approved_at is None:
                 raise GateError("parent_not_authorized")
             parent_comments = client.get_issue_comments(parent_id)
-            grant = extract_standard_budget(parent_id, parent_comments, parent_approved_at, target)
+            grant = extract_standard_budget(parent_id, parent_comments, parent_approved_at, target, smoke_keys)
             if grant:
                 matched_parents.append(grant)
         if len(matched_parents) > 1:
@@ -894,9 +915,9 @@ def read_grants(client, target, issue_number):
     else:
         events = client.get_issue_events(issue_number)
         approved_at = active_approval_time(issue_data, events)
-        standard = extract_standard_budget(issue_number, issue_comments, approved_at, target)
+        standard = extract_standard_budget(issue_number, issue_comments, approved_at, target, smoke_keys)
 
-    extras = list(extract_extra_budget(client, issue_number, issue_comments, target))
+    extras = list(extract_extra_budget(client, issue_number, issue_comments, target, smoke_keys))
     grants = ([standard] if standard else []) + extras
     if not grants:
         raise GateError("no_approved_budget")
@@ -956,7 +977,7 @@ def current_run(client, target, env, route):
     inputs = route["inputs"]
     if target.workflow == "scenario.yml":
         title = f"Scenario {inputs['scenario']} ({inputs['run_kind']})"
-    elif target.workflow == "scenario-smoke.yml":
+    elif target.workflow == SMOKE_WORKFLOW:
         title = f"Scenario smoke ({inputs['target']})"
     else:
         title = DEDICATED_TITLES[target.workflow]
@@ -989,9 +1010,9 @@ def relevant_title(title, target, registry):
             elif registry["scenarios"].get(key, {}).get("dispatch_mode") != "standard":
                 return True
         return should_count_scenario_run(text, target)
-    if target.workflow == "scenario-smoke.yml":
-        match = re.fullmatch(r"Scenario smoke \(([a-z0-9-]+)\) issue #[1-9][0-9]*", text)
-        return not match or match[1] not in registry["smokes"] or match[1] == target.target
+    if target.workflow == SMOKE_WORKFLOW:
+        match = SMOKE_TITLE_RE.fullmatch(text)
+        return not match or match[1] not in registry["smokes"] or match[1] == target.smoke
     return True
 
 
@@ -1102,7 +1123,7 @@ def staged_consumption(client, target, env, current, t_window):
 def staged_gate(args, target, issue, env, env_map, audit):
     verifier = combined()
     try:
-        route = verifier.route(env_map, target.workflow, issue, args.scenario, args.run_kind, args.target)
+        route = verifier.route(env_map, target.workflow, issue, args.scenario, args.run_kind, target.smoke)
     except ValueError as error:
         raise GateError("invalid_registry" if str(error) == "invalid_registry" else "invalid_target") from None
 
@@ -1121,7 +1142,7 @@ def staged_gate(args, target, issue, env, env_map, audit):
             raise GateError(code) from None
 
     client = GitHubClient(env.token, offline_dir=args.offline)
-    grants, result = read_grants(client, target, issue)
+    grants, result = read_grants(client, target, issue, smoke_keys=SMOKE_TARGETS)
     grant_hash = verifier.digest(grants)
     audit.update(result, grant_sha256=grant_hash, comments=[g.comment for g in grants])
     current = current_run(client, target, env, route)
@@ -1157,7 +1178,7 @@ def append_line(path, text):
         stream.write(text)
 
 
-def write_pass_outputs(line, issue_number, env, result, github_output, step_summary):
+def write_pass_outputs(line, target, issue_number, env, result, github_output, step_summary):
     if github_output is not None:
         if "preflight" in result:
             outputs = result["preflight"]
@@ -1169,6 +1190,8 @@ def write_pass_outputs(line, issue_number, env, result, github_output, step_summ
             }
             if "proof" in result:
                 outputs.update(proof=result["proof"], route_sha256=result["route_sha256"])
+            elif target.smoke is not None:
+                outputs["authorized_target"] = target.smoke
         append_line(github_output, "".join(f"{key}={value}\n" for key, value in outputs.items()))
     if step_summary is not None:
         append_line(step_summary, line + "\n")
@@ -1186,29 +1209,30 @@ def run_cli(argv=None, environ=None):
     parser.add_argument("--workflow", required=True, metavar="FILE")
     parser.add_argument("--issue-number", required=True, metavar="N")
     parser.add_argument("--stage", choices=("preflight", "authorize"))
-    parser.add_argument("--target")
+    parser.add_argument("--target", action="append", metavar="T")
     parser.add_argument("--scenario", metavar="S")
     parser.add_argument("--run-kind", metavar="KIND")
     parser.add_argument("--github-output", type=Path, metavar="PATH")
     parser.add_argument("--step-summary", type=Path, metavar="PATH")
     parser.add_argument("--offline", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
+    if args.target and len(args.target) > 1:
+        parser.error("--target may be supplied only once")
     env_map = os.environ if environ is None else environ
 
     safe_workflow = sanitize_label(args.workflow)
     safe_issue = sanitize_label(args.issue_number)
     audit = {"stage": args.stage, "workflow": safe_workflow, "issue": safe_issue}
     try:
-        target, issue_number = validate_cli(args.workflow, args.issue_number, args.scenario, args.run_kind)
+        target, issue_number = validate_cli(
+            args.workflow, args.issue_number, args.scenario, args.run_kind,
+            args.target[0] if args.target else None,
+        )
         env = validate_runtime_env(env_map, target.workflow, args.offline, args.stage)
         if args.stage:
             audit.update(run=env.run_id, attempt=env.run_attempt, commit=env.sha)
-            if args.target is not None:
-                target = Target(target.workflow, target.scenario, target.run_kind, args.target)
             result = staged_gate(args, target, issue_number, env, env_map, audit)
         else:
-            if args.target is not None:
-                raise GateError("invalid_target")
             client = GitHubClient(env.token, offline_dir=args.offline)
             result = evaluate_gate(client, target, issue_number, env)
     except GateError as error:
@@ -1236,7 +1260,7 @@ def run_cli(argv=None, environ=None):
         f"used={result['used']} attempt={env.run_attempt} rehearsal={result['rehearsal']}"
     )
     print(line)
-    write_pass_outputs(line, issue_number, env, result, args.github_output, args.step_summary)
+    write_pass_outputs(line, target, issue_number, env, result, args.github_output, args.step_summary)
     return 0
 
 

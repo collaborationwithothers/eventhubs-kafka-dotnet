@@ -1168,9 +1168,9 @@ class PhaseTests(unittest.TestCase):
         rejected = [('probe-batch-2', 'batch', 'b08'), ('probe-batch-2', 'batch', 'B08,e01'),
                     ('probe-batch-2', 'batch', 'F06,B08'), ('probe-batch-2', 'Batch', 'B08'),
                     ('probe-batch-2', 'smoke', 'ALL'), ('PROBE-BATCH-2', 'batch', 'B08')]
-        # D01 and D03 have no configurations yet, so their selections are refused beside the malformed ones.
-        rejected += [('probe-batch-3', kind, items) for kind in ('smoke', 'batch')
-                     for items in ('D01', 'D03', 'D01,D03', 'all', 'A05,D01')]
+        # D01 and D03 have no expected outcome yet, so a scientific run of them is refused beside the malformed ones.
+        rejected += [('probe-batch-3', 'batch', items) for items in ('D01', 'D03', 'D01,D03')]
+        rejected += [('probe-batch-3', kind, items) for kind in ('smoke', 'batch') for items in ('all', 'A05,D01')]
         for selected, kind, items in rejected:
             with self.subTest(selected=selected, kind=kind, items=items), patch.dict(os.environ,
                     PARCHWELL_SCENARIO=selected, PARCHWELL_RUN_KIND=kind, PARCHWELL_BATCH_ITEMS=items):
@@ -2341,7 +2341,8 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     def test_probe_batch_3_admits_network_items(self):
         for kind in ('smoke', 'batch'):
-            for items, admitted in (('A05', True), ('A06', True), ('A05,A06', True), ('D01', False), ('D03', False), ('D01,D03', False)):
+            namespace = kind == 'smoke'
+            for items, admitted in (('A05', True), ('A06', True), ('A05,A06', True), ('D01', namespace), ('D03', namespace), ('D01,D03', namespace)):
                 for command in ('validate-batch', 'prepare-stop'):
                     with self.subTest(kind=kind, items=items, command=command), patch.dict(os.environ, {
                             'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind, 'PARCHWELL_BATCH_ITEMS': items}):
@@ -2352,8 +2353,34 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                             run.assert_not_called()
                         self.assertEqual('' if admitted else 'unsupported probe batch selection', error.getvalue().strip())
 
+    def test_probe_batch_3_refuses_a_judged_item_without_configurations(self):
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], {'A05': {}}), patch.dict(os.environ, {
+                'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'A05'}):
+            with self.assertRaisesRegex(phase.Failure, 'unsupported probe batch selection'):
+                phase.batch_items()
+
+    def test_d01_d03_smoke_is_admitted_and_batch_refused(self):
+        temporary = self.root / 'd01-d03'
+        temporary.mkdir()
+        for kind, items in [(kind, items) for kind in ('smoke', 'batch') for items in ('D01', 'D03', 'D01,D03', 'A05')]:
+            admitted = kind == 'smoke' or items == 'A05'
+            for command in ('validate-batch', 'prepare-stop'):
+                with self.subTest(kind=kind, items=items, command=command), patch.dict(os.environ, {
+                        'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind, 'PARCHWELL_BATCH_ITEMS': items,
+                        'RUNNER_TEMP': str(temporary)}):
+                    before = sorted(temporary.iterdir())
+                    error = io.StringIO()
+                    with contextlib.redirect_stderr(error), contextlib.redirect_stdout(io.StringIO()), \
+                         patch.object(phase.Phase, 'run') as run:
+                        self.assertEqual(0 if admitted else 2, phase.main([command]))
+                        run.assert_not_called()
+                    self.assertEqual('' if admitted else 'unsupported probe batch selection', error.getvalue().strip())
+                    if not admitted:
+                        self.assertEqual(before, sorted(temporary.iterdir()))
+
     def test_probe_batch_3_refuses_every_selection_without_configurations(self):
-        for kind in ('smoke', 'batch'):
+        # The smoke of D01 and D03 moved to test_probe_batch_3_admits_network_items.
+        for kind in ('batch',):
             for items in ('D01', 'D03', 'D01,D03'):
                 with self.subTest(kind=kind, items=items), patch.dict(os.environ, {
                         'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind, 'PARCHWELL_BATCH_ITEMS': items}):
