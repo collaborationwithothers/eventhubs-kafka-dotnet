@@ -1019,13 +1019,15 @@ class PhaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(phase.Failure, 'producer_subject_unsupported'):
                     instance(scenario).render(mode, 1, producer_subject=given)
         self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03-heap-limit'])
+        smoke_commands = phase._REGISTRY.smoke_commands()
         for command in ('prepare', 'run', 'collect', 'cleanup'):
-            self.assertIn(f'{command}-k03-heap-cluster-trial', Path(phase.__file__).read_text())
+            self.assertIn(f'{command}-k03-heap-cluster-trial', smoke_commands)
 
     def test_producer_smoke_has_its_scenario_and_four_commands(self):
         self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03-producer'])
+        smoke_commands = phase._REGISTRY.smoke_commands()
         for command in ('prepare', 'run', 'collect', 'cleanup'):
-            self.assertIn(f'{command}-k03-producer-smoke', Path(phase.__file__).read_text())
+            self.assertIn(f'{command}-k03-producer-smoke', smoke_commands)
 
     def test_names(self):
         self.assertEqual('a01-1-1-c0-r1-loadgen', phase.job_name('a01-1-1', 'C0', 'loadgen', 1))

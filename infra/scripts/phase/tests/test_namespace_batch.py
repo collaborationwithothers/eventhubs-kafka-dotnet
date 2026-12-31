@@ -665,8 +665,11 @@ class NamespaceBatchTests(unittest.TestCase):
     def test_the_azure_command_is_exact(self):
         commands = []
 
+        limits = []
+
         class Process:
             def wait(self, timeout=None):
+                limits.append(timeout)
                 return 0
 
         def start(command, stdout, **kwargs):
@@ -680,6 +683,7 @@ class NamespaceBatchTests(unittest.TestCase):
         with patch.object(batch.subprocess, 'Popen', side_effect=start):
             self.assertTrue(self.subject.create(batch.attempt('d03-r1-a', 100)))
             self.subject.delete('d03-r1-a', [])
+        self.assertEqual([60, 60], limits)
         self.assertEqual([['az', 'rest', '--method', 'put', '--url', url, '--body',
                            '{"properties":{"partitionCount":100,"messageRetentionInDays":1}}', '--output', 'json', '--only-show-errors'],
                           ['az', 'rest', '--method', 'delete', '--url', url, '--output', 'json', '--only-show-errors']], commands)

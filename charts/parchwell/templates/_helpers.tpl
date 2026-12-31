@@ -52,3 +52,45 @@ app.kubernetes.io/instance: {{ .Values.runtime.run_id | quote }}
 {{- if ne ($r.seed_receipt_configmap | default "") (printf "%s-f04-seed-receipt" $r.run_id) -}}{{ fail "live F04 judge requires exact seed_receipt_configmap" }}{{- end -}}
 {{- else if $r.seed_receipt_configmap -}}{{ fail "seed_receipt_configmap only permitted for live F04 judge" }}{{- end -}}
 {{- end -}}
+
+{{- define "parchwell.registry" -}}
+{{- .Files.Get "scenario-registry.json" -}}
+{{- end -}}
+
+{{- define "parchwell.validateScenarioRegistry" -}}
+{{- $registry := include "parchwell.registry" . | mustFromJson -}}
+{{- $scenarios := $registry.scenarios -}}
+{{- $id := .Values.scenario_id -}}
+{{- if not (hasKey $scenarios $id) -}}
+{{- fail (printf "unknown scenario_id in scenario-registry.json: %s" $id) -}}
+{{- end -}}
+{{- $entry := index $scenarios $id -}}
+{{- $kind := $entry.chart_kind -}}
+{{- $r := .Values.runtime -}}
+{{- $mode := $r.mode -}}
+{{- $accounts := $r.service_accounts | default dict -}}
+{{- $consumerModes := list "consumer-subject" "consumer-witness" "consumer-zombie" "consumer-overlap" "consumer-storage-check" -}}
+{{- $allowedConsumerModes := list "start-line" "loadgen" "verify" "judge" "consumer-subject" "consumer-witness" "consumer-zombie" "consumer-overlap" "consumer-storage-check" -}}
+{{- $singleActionModes := list "single-action" "single-action-judge" "single-action-seed" -}}
+{{- $idleModes := list "idle-observation" "idle-observation-judge" -}}
+{{- $probeV2Modes := list "single-action-v2" "single-action-v2-judge" -}}
+{{- $anySingleActionModes := list "single-action" "single-action-judge" "single-action-seed" "single-action-v2" "single-action-v2-judge" -}}
+{{- if eq $kind "consumer" -}}
+{{- if not $r.enrichment_image }}{{ fail "consumer scenario requires runtime.enrichment_image" }}{{ end -}}
+{{- if not (and (hasKey $accounts "loadgen") (hasKey $accounts "verifier") (hasKey $accounts "enrichment-consumer") (not (hasKey $accounts "probe"))) }}{{ fail "consumer scenario requires loadgen, verifier, and enrichment-consumer service accounts without probe" }}{{ end -}}
+{{- if not (has $mode $allowedConsumerModes) }}{{ fail (printf "consumer scenario %s rejects mode %s" $id $mode) }}{{ end -}}
+{{- if not (or (and (eq .Values.configuration_id "C0") (eq $r.phase "C0")) (and (eq .Values.configuration_id "C1") (eq $r.phase "C1"))) }}{{ fail (printf "consumer scenario %s requires (C0,C0) or (C1,C1)" $id) }}{{ end -}}
+{{- else -}}
+{{- if has $mode $consumerModes }}{{ fail (printf "non-consumer scenario %s rejects mode %s" $id $mode) }}{{ end -}}
+{{- if and (not (has $mode $anySingleActionModes)) (hasKey $accounts "enrichment-consumer") }}{{ fail (printf "non-consumer scenario %s rejects enrichment-consumer service account in mode %s" $id $mode) }}{{ end -}}
+{{- if eq $kind "single-action" -}}
+{{- if not (has $mode $singleActionModes) }}{{ fail (printf "single-action scenario %s rejects mode %s" $id $mode) }}{{ end -}}
+{{- else if eq $kind "idle-observation" -}}
+{{- if not (has $mode $idleModes) }}{{ fail (printf "idle-observation scenario %s rejects mode %s" $id $mode) }}{{ end -}}
+{{- else if eq $kind "probe-v2" -}}
+{{- if not (has $mode $probeV2Modes) }}{{ fail (printf "probe-v2 scenario %s rejects mode %s" $id $mode) }}{{ end -}}
+{{- else -}}
+{{- if or (has $mode $anySingleActionModes) (has $mode $idleModes) (has $mode $consumerModes) }}{{ fail (printf "%s scenario %s rejects mode %s" $kind $id $mode) }}{{ end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

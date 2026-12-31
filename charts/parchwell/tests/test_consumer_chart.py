@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 import json
 import re
+import shutil
 import tempfile
 
 import yaml
@@ -529,7 +530,8 @@ def k02_case(mode, limit=None, scenario='K02'):
 def k02_checks(directory):
     """k02-cpu-smoke R1-11, R1-12 and R1-15: K02 renders in every mode the smoke uses, and the subject CPU limit shapes only the subject's resources."""
     schema = json.loads((CHART / 'values.schema.json').read_text())
-    assert 'K02' in schema['properties']['scenario_id']['enum']
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
+    assert 'K02' in registry['scenarios']
     runtime_schema = schema['properties']['runtime']['properties']['consumer_cpu_limit_millicores']
     assert runtime_schema == {'type': 'integer', 'minimum': 100, 'maximum': 1500}
     for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
@@ -579,7 +581,8 @@ def k03_case(mode, limit=None, scenario='K03'):
 def k03_checks(directory):
     """k03-memory-smoke M8: K03 renders in every mode the smoke uses, and the subject memory limit shapes only the subject's memory resources."""
     schema = json.loads((CHART / 'values.schema.json').read_text())
-    assert 'K03' in schema['properties']['scenario_id']['enum']
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
+    assert 'K03' in registry['scenarios']
     runtime_schema = schema['properties']['runtime']['properties']['consumer_memory_limit_mib']
     assert runtime_schema == {'type': 'integer', 'minimum': 128, 'maximum': 4096}
     for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
@@ -760,9 +763,10 @@ def h02_checks(directory):
 
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
+    registry = json.loads((CHART / 'scenario-registry.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03'} <= set(registry['scenarios'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
@@ -815,6 +819,34 @@ def main():
             assert checked.returncode == 0, checked.stdout + checked.stderr
         baseline = render(directory, 'a01-verify-baseline', other_scenario_verify())
         assert baseline.returncode == 0, baseline.stderr  # the A01 rejection below is the two values, nothing else
+        unregistered = other_scenario_verify()
+        unregistered['scenario_id'] = 'Z99'
+        unknown = render(directory, 'z99-verify-unregistered', unregistered)
+        assert unknown.returncode != 0, unknown.stdout + unknown.stderr
+        assert not jobs_of(unknown.stdout), unknown.stdout
+        assert 'unknown scenario_id in scenario-registry.json: Z99' in unknown.stderr, unknown.stderr
+        for bad_id, expected_error in (('B01', 'single-action scenario B01 rejects mode verify'),
+                                       ('B08', 'probe-v2 scenario B08 rejects mode verify')):
+            wrong_mode = other_scenario_verify()
+            wrong_mode['scenario_id'] = bad_id
+            bad_render = render(directory, f'{bad_id.lower()}-verify-rejected', wrong_mode)
+            assert bad_render.returncode != 0, bad_render.stdout + bad_render.stderr
+            assert not jobs_of(bad_render.stdout), bad_render.stdout
+            assert expected_error in bad_render.stderr, bad_render.stderr
+        scratch_chart = directory / 'scratch-chart'
+        shutil.copytree(CHART, scratch_chart)
+        scratch_registry = json.loads((scratch_chart / 'scenario-registry.json').read_text())
+        scratch_registry['scenarios']['C99'] = json.loads(json.dumps(scratch_registry['scenarios']['C09']))
+        (scratch_chart / 'scenario-registry.json').write_text(json.dumps(scratch_registry, indent=2) + '\n')
+        c99_values = case('C99', 'C0', 'consumer-subject')
+        c99_file = directory / 'c99.yaml'
+        with_case(c99_values, c99_file)
+        c99_render = run(['helm', 'template', 'synthetic', str(scratch_chart), '--namespace', 'parchwell', '-f', str(c99_file)])
+        assert c99_render.returncode == 0, c99_render.stdout + c99_render.stderr
+        c99_jobs = jobs_of(c99_render.stdout)
+        assert len(c99_jobs) == 1
+        c99_env = {e['name']: e.get('value') for e in c99_jobs[0]['spec']['template']['spec']['containers'][0]['env']}
+        assert c99_env['ConsumerProcessing__ScenarioId'] == 'C99'
         bad_cases = negatives() + storage_check_negatives()
         for index, values in enumerate(bad_cases):
             rendered = render(directory, f'negative-{index}', values)

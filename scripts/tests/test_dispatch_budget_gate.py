@@ -1011,6 +1011,92 @@ class DispatchBudgetGateTests(unittest.TestCase):
                 }
             assert_cap_case(job_cap_routes, "run_inspection_cap_exceeded")
 
+    def test_load_rehearsal_gated_from_registry_and_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry_path = Path(tmp) / "scenario-registry.json"
+
+            # Missing temp file fails closed with exit 2 and prints the temp path label.
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                with self.assertRaises(SystemExit) as exit_info:
+                    GATE.load_rehearsal_gated(registry_path)
+            self.assertEqual(exit_info.exception.code, 2)
+            self.assertIn(f"dispatch-budget-gate: error: {registry_path}: file is missing", err_buf.getvalue())
+
+            # Default REGISTRY_FILE path failure prints the relative registry label.
+            err_buf = io.StringIO()
+            with mock.patch.object(Path, "read_bytes", side_effect=FileNotFoundError):
+                with contextlib.redirect_stderr(err_buf):
+                    with self.assertRaises(SystemExit) as exit_info:
+                        GATE.load_rehearsal_gated()
+            self.assertEqual(exit_info.exception.code, 2)
+            self.assertIn(
+                f"dispatch-budget-gate: error: {GATE.REGISTRY_RELATIVE_PATH}: file is missing",
+                err_buf.getvalue(),
+            )
+            self.assertNotIn(str(GATE.REGISTRY_FILE), err_buf.getvalue())
+
+            # Directory path exercises non-FileNotFoundError OSError handling.
+            dir_path = Path(tmp)
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                with self.assertRaises(SystemExit) as exit_info:
+                    GATE.load_rehearsal_gated(dir_path)
+            self.assertEqual(exit_info.exception.code, 2)
+            self.assertIn(f"dispatch-budget-gate: error: {dir_path}: file cannot be read", err_buf.getvalue())
+
+            # Valid registry returns only entries with boolean rehearsal == true, in file order.
+            valid = {
+                "schema_version": 1,
+                "scenarios": {
+                    "A01": {"rehearsal": False},
+                    "C01": {"rehearsal": True},
+                    "C02": {"rehearsal": True},
+                    "C06": {"rehearsal": False},
+                },
+            }
+            registry_path.write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(GATE.load_rehearsal_gated(registry_path), ("C01", "C02"))
+
+            # Malformed payloads fail closed with exact error reasons and temp path label.
+            bad_payloads = [
+                ("invalid_utf8", b"\xff\xfe", "file cannot be read"),
+                ("invalid_json", b"{not json", "file is not valid JSON"),
+                ("deeply_nested_json", b"[" * 100_000, "file is not valid JSON"),
+                ("root_list", b"[]", "expected a JSON object"),
+                (
+                    "wrong_schema_version",
+                    json.dumps({"schema_version": 2, "scenarios": {"A01": {"rehearsal": False}}}).encode(),
+                    "expected schema_version 1",
+                ),
+                (
+                    "bool_schema_version",
+                    json.dumps({"schema_version": True, "scenarios": {"A01": {"rehearsal": False}}}).encode(),
+                    "expected schema_version 1",
+                ),
+                ("missing_scenarios", json.dumps({"schema_version": 1}).encode(), "expected a non-empty scenarios object"),
+                ("empty_scenarios", json.dumps({"schema_version": 1, "scenarios": {}}).encode(), "expected a non-empty scenarios object"),
+                ("non_dict_scenarios", json.dumps({"schema_version": 1, "scenarios": ["A01"]}).encode(), "expected a non-empty scenarios object"),
+                ("empty_name", json.dumps({"schema_version": 1, "scenarios": {"": {"rehearsal": True}}}).encode(), "scenario name must be a non-empty string"),
+                ("non_dict_entry", json.dumps({"schema_version": 1, "scenarios": {"A01": 1}}).encode(), "scenario A01 must be an object"),
+                ("missing_rehearsal", json.dumps({"schema_version": 1, "scenarios": {"A01": {}}}).encode(), "scenario A01 must define boolean rehearsal"),
+                ("int_rehearsal", json.dumps({"schema_version": 1, "scenarios": {"A01": {"rehearsal": 1}}}).encode(), "scenario A01 must define boolean rehearsal"),
+                ("str_rehearsal", json.dumps({"schema_version": 1, "scenarios": {"A01": {"rehearsal": "true"}}}).encode(), "scenario A01 must define boolean rehearsal"),
+                ("none_rehearsal", json.dumps({"schema_version": 1, "scenarios": {"A01": {"rehearsal": None}}}).encode(), "scenario A01 must define boolean rehearsal"),
+            ]
+            for label, payload, expected_reason in bad_payloads:
+                with self.subTest(case=label):
+                    registry_path.write_bytes(payload)
+                    err_buf = io.StringIO()
+                    with contextlib.redirect_stderr(err_buf):
+                        with self.assertRaises(SystemExit) as exit_info:
+                            GATE.load_rehearsal_gated(registry_path)
+                    self.assertEqual(exit_info.exception.code, 2)
+                    self.assertIn(
+                        f"dispatch-budget-gate: error: {registry_path}: {expected_reason}",
+                        err_buf.getvalue(),
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

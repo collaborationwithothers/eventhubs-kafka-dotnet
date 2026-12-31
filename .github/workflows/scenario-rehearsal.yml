@@ -4,25 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: Consumer scenario to rehearse locally against a Kafka broker in Docker (no Azure resource is used)
-        type: choice
+        description: Rehearsal-supported scenario from charts/parchwell/scenario-registry.json (no Azure resource is used)
+        type: string
         required: true
         default: C01
-        options:
-          - C01
-          - C03
-          - C10
-          - C04
-          - C02
-          - C07
-          - C14
-          - K02
-          - K03
-          - K03-producer
-          - K04
-          - K03-heap-limit
-          - C09
-          - H02
 permissions:
   contents: read
 jobs:

@@ -1783,6 +1783,9 @@ class ProbeV2Tests(unittest.TestCase):
         versions = {'min_version': 0, 'max_version': 4}
         offer = {'status': 'observed', 'metadata': versions, 'create_topics': None, 'create_partitions': None,
                  'describe_configs': None}
+        with self.subTest('an offer that was not observed'):
+            unobserved = dict(offer, status='not_observed', metadata=None)
+            self.assertTrue(transfer('D01', changed(offer=unobserved))[0])
         with self.subTest('entries at the limits'):
             largest = [dict(entry, name='n' * 128, value='v' * 256)] * 64
             self.assertTrue(transfer('D01', repeats(lambda value: value[0].update(config_entries=largest)))[0])

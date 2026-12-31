@@ -84,7 +84,7 @@ Exit codes:
 
 ## Rehearsal and counting rules
 
-The `REHEARSAL_GATED` tuple in `scripts/dispatch-budget-gate.py` must match `REHEARSAL_GATED` in `infra/scripts/phase/phase.py`. A unit test in `scripts/tests/test_dispatch_budget_gate.py` enforces this parity. Five smoke/trial workflows also map directly to rehearsal targets (`c14-fencing-smoke.yml`, `k02-cpu-smoke.yml`, `k03-memory-smoke.yml`, `k03-producer-smoke.yml`, and `k03-heap-cluster-trial.yml`).
+`scripts/dispatch-budget-gate.py` loads `REHEARSAL_GATED` directly from `charts/parchwell/scenario-registry.json` (entries with `"rehearsal": true`) using standard-library JSON parsing and fails closed (exit 2) if the registry is missing or malformed. A unit test in `scripts/tests/test_dispatch_budget_gate.py` enforces exact parity with `REHEARSAL_GATED` in `infra/scripts/phase/phase.py`. Five smoke/trial workflows also map directly to rehearsal targets (`c14-fencing-smoke.yml`, `k02-cpu-smoke.yml`, `k03-memory-smoke.yml`, `k03-producer-smoke.yml`, and `k03-heap-cluster-trial.yml`).
 
 Run counting covers all `main` workflow runs at or after `T_window` (the earliest of `T_approved` when `standard > 0` and confirmed extra comment creation times) with `id < current_run_id`, plus prior attempts of `current_run_id`. A `scenario.yml` run is skipped only when its `display_title` matches `^Scenario ([A-Za-z0-9-]+) \((smoke|batch)\) issue #([1-9][0-9]*)$` and provably targets a different scenario (or a different `run_kind` for batch scenarios). Any unparseable title at or after `T_window` counts.
 
