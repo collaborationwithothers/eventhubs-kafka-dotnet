@@ -1,4 +1,14 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`4aaf86accfb4da6e0c5695fff32a6365309c6743`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8264323997):
+- Finding 1: `test_probe_selections.py` joins pull request 2, with its new values.
+- Finding 2: the D01 client reports replace the namespace name. A05 and A06 reports do not change.
+- Finding 3: no capture limit ends the limit check, and section 7.1 traces the error text and the admin record.
+- Finding 4: `limit_check.status` has an order, and the archive gap of a check that does not apply is expected.
+- Finding 5: the D01 expected outcome names the scope of each role. Its SHA-256 changed.
+- Finding 6: one description in `infra/ephemeral/variables.tf` joins pull request 2.
+- P2-1 and the two non-blocking findings are applied. Findings 7 and 8 are Q1 to Q5.
+- Findings 1 to 6 change the scope, a contract or a scientific text, so this revision gets a new check.
 
 # Plan: run and judge the D01 and D03 batch (d01-d03-batch)
 
@@ -61,7 +71,7 @@ Read on 2026-12-31 from the artifacts, each ZIP equal to the SHA-256 that GitHub
 | [53019399220](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/53019399220), D01 | 18354219173, 18353824848, 18355816311 | `complete`, `security_finding` false. `permissions`: `decides`, `decides`, `not_needed`. C0: code -195, local, "Broker transport failure". C1: code -1, broker, "Unknown broker error". C2 to C5 `succeeded`, all five repeats each |
 | [52975924166](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52975924166), D01 and D03 | 18337635187, 18337166285 | One D03 cycle `complete`. The attempt at 200 was refused: `Conflict`, `MessagingGatewayForbidden`, "Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200." C0 to C2 answered as above |
 
-Measured times: the D01 part of run 53019399220 took 18.9 minutes (first listing 19:20:36, last 19:39:28 UTC) of a 39.2 minute job. The D03 cycle took 88 s.
+Measured times: the D01 part of run 53019399220 took 18.8 minutes (first listing 19:20:36, last 19:39:28 UTC) of a 39.2 minute job. The D03 cycle took 88 s.
 
 ### 1.2 The archive flag
 
@@ -96,15 +106,15 @@ Two pull requests, in this order. Each merges green on its own. After the first,
 
 - Expected outcomes: the new files `scenarios/D01/expected.yaml` and `scenarios/D03/expected.yaml`.
 - Runner, under `infra/scripts/phase/`: `phase.py`, `probe_v2.py`, `namespace_batch.py`, `archive_nonledger.py`, `registry.py`.
-- Tests, under `infra/scripts/phase/tests/`: `test_phase.py`, `test_probe_v2.py`, `test_namespace_batch.py`, `test_archive_nonledger.py`, `test_archive_inventory_integration.py`, `test_registry.py`, `test_workflow.py`; and `tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs`.
-- Records: `docs/adr/ADR-003.md`, `docs/adr/ADR-019.md`.
+- Tests, under `infra/scripts/phase/tests/`: `test_phase.py`, `test_probe_v2.py`, `test_namespace_batch.py`, `test_archive_nonledger.py`, `test_archive_inventory_integration.py`, `test_registry.py`, `test_workflow.py`, `test_probe_selections.py`; and `tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs`.
+- Records: `docs/adr/ADR-003.md`, `docs/adr/ADR-019.md`, and one description in `infra/ephemeral/variables.tf` (3.7).
 - Contracts, under `docs/operations/`: `single-action-contract.md`, `probe-v2-smoke-contract.md`, `archive-smoke.md`, `scenario-contract.md`.
 
 A test or script that only pins a list this plan extends may also change, by adding the new entry and nothing else. The implementation notes name each such file.
 
 ### 2.3 Paths that must not change
 
-`.github/`, `infra/persistent/`, `infra/cluster/`, `infra/ephemeral/`, `results/`, `README.md`, `src/Parchwell.Verifier/`, `src/Parchwell.Kafka/`, `src/Parchwell.Scenarios/`, `tests/fixtures/`, `scenarios/D01/scenario.yaml`, every other file under `scenarios/`, every other ADR, `docs/blueprint.md`, `charts/parchwell/scenario-registry.json` and both `probe-v2-*-limits.json` files.
+`.github/`, `infra/persistent/`, `infra/cluster/`, every other line and file under `infra/ephemeral/`, `results/`, `README.md`, `src/Parchwell.Verifier/`, `src/Parchwell.Kafka/`, `src/Parchwell.Scenarios/`, `tests/fixtures/`, `scenarios/D01/scenario.yaml`, every other file under `scenarios/`, every other ADR, `docs/blueprint.md`, `charts/parchwell/scenario-registry.json` and both `probe-v2-*-limits.json` files.
 
 ### 2.4 No mutation input
 
@@ -115,7 +125,7 @@ A test or script that only pins a list this plan extends may also change, by add
 | Pull request | Files | Changed lines |
 |---|---|---|
 | 1 | 13 to 15 | 450 to 700 |
-| 2 | 20 to 23 | 600 to 950 |
+| 2 | 22 to 25 | 600 to 950 |
 
 ## 3. External contracts
 
@@ -138,10 +148,10 @@ The creates run one after another. The check ends at the first of:
 
 | `ended_by` | Rule | Capture of repeat 1 |
 |---|---|---|
-| `error` | a create returns an error of any kind, a local one included | that error |
+| `error` | a create returns an error of any kind, a local one included | that error, or no terminal result when a capture limit was reached (3.2) |
 | `maximum` | create 133 succeeded | `success` |
 | `time` | more than 1740000 ms of the window are used before the next create | `success` |
-| `incomplete` | a reply without exactly one result, a call that outlives the window, a stopping process, or a client that cannot be built | no terminal result and a diagnostic, as a D01 action has today |
+| `incomplete` | a reply without exactly one result, a call that outlives the window, or a client that cannot be built | no terminal result and a diagnostic, as a D01 action has today |
 
 A create starts only with its full 60 s left, so the whole check stays inside the 30 minutes that Hari set.
 
@@ -160,17 +170,17 @@ After the loop and before the capture line, the stage writes one stdout line wit
 | `creates` | one entry for each create that started, in order: `number`, `started_ms`, `ended_ms`, `result` (`created`, `error` or `incomplete`) |
 | `error` | null, or for `ended_by` `error` exactly `code`, `origin` (`local` or `broker`) and `reason` (cut at 1024 bytes) |
 
-Only the last entry may have a result other than `created`, and it agrees with `ended_by`: `error` for `error`, `created` for `maximum`, `created` for `time`, `created` or `incomplete` for `incomplete`. `creates` is empty only for `incomplete`, when no client could be built or the process stopped first.
+Only the last entry may have a result other than `created`, and it agrees with `ended_by`: `error` for `error`, `created` for `maximum`, `created` for `time`, `created` or `incomplete` for `incomplete`. `creates` is empty only for `incomplete`, when no client could be built. A stopping process writes no line.
 
-The line does not depend on the capture's limit of 32 client errors. When that limit is reached, the loop goes on, and the capture carries `capture_limit` as it does today.
+The line does not depend on any limit of the capture. When one is reached, such as the 33rd client error or an error text over 1024 bytes, the loop goes on, and the capture carries `capture_limit` as it does today. `limit_check` is judged from the line, so the capture's exit code does not matter for it.
 
 `probe_v2.py` accepts the stage only with exactly one valid limit line between the registration and capture lines. Otherwise it writes the gap `v2_limit_record` and the transfer fails. It keeps the record in memory for the runner and writes no file of it, because `reason` can hold a private name.
 
-`client-report.json`, today written for the `action` stages of A05 and A06, is also written for the D01 stages `action` and `limit`, with the same schema and the same address masking. It gives the published result the time of each answer, the client's log lines and the broker connections.
+`client-report.json`, today written for the `action` stages of A05 and A06, is also written for the D01 stages `action` and `limit`, with the same schema and the same address masking. In a D01 report, the Event Hubs namespace name in `reason` and `log_lines` is also replaced by `<namespace>`, with case ignored. A05 and A06 reports stay as they are. It gives the published result the time of each answer, the client's log lines and the broker connections.
 
 ### 3.3 `scenarios/D01/expected.yaml`
 
-Exactly this text, with a final newline. SHA-256 `b972fe09c6f6d4e06d1845064462f0dfe69e7d3792e9a9fbb88c1879e8e4d207`.
+Exactly this text, with a final newline. SHA-256 `3406da73070c3c826a0320d69da22a0056a921f6a7056e79edd4217aeb9a1797`.
 
 ```yaml
 schema_version: 1
@@ -213,8 +223,9 @@ hypotheses:
       listing did not change.
   H_permission:
     question: >-
-      Do both calls fail for an identity with Azure Event Hubs Data Sender and
-      succeed for one with Azure Event Hubs Data Owner?
+      Do both calls fail for an identity with Azure Event Hubs Data Sender on
+      one event hub and succeed for one with Azure Event Hubs Data Owner on the
+      namespace?
     configurations:
     - C0
     - C1
@@ -245,7 +256,7 @@ verdict:
 limits:
 - These rules were written after two smokes with the same calls. The smokes are not published as results.
 - The result says what the calls do. It does not say that Microsoft supports them.
-- The result compares Data Sender with Data Owner plus Data Receiver. It does not show the minimum permission.
+- The result compares Data Sender on one event hub with Data Owner on the namespace plus Data Receiver on one event hub. It does not separate the role from its scope, and it does not show the minimum permission.
 - An error that names neither a missing permission nor a missing feature is reported as such.
 - The limit check stops at the first error, at 133 topics or after 30 minutes. An error there is not proof of a documented limit unless its text names one.
 - Terraform remains the way this project creates topics, whatever the verdict is.
@@ -325,8 +336,8 @@ sources:
 
 | Key of `limit_check` | Value |
 |---|---|
-| `status` | `not_applicable` when C3 is not `succeeded`; `not_attempted` when the Job did not start; `complete` when the record was accepted, `ended_by` is `error`, `maximum` or `time`, `after` has a listing and no listing held an unknown hub; otherwise `incomplete` |
-| `reason` | null, or why it did not start: `create_topics_not_working`, `start_cap`, `starting_state`, or the reason that stopped an earlier part |
+| `status` | First match wins: `not_applicable` when C3 has an answer other than `succeeded`, `not_attempted` and `incomplete`; `not_attempted` when the check's Job did not start; `complete` when the record was accepted, `ended_by` is `error`, `maximum` or `time`, `after` has a listing and no listing held an unknown hub; otherwise `incomplete` |
+| `reason` | null when the Job started. Otherwise, first match wins: `create_topics_not_working` for `not_applicable`; the reason that stopped an earlier part; `create_topics_unknown` when C3 is `not_attempted` or `incomplete`; `start_cap`; `starting_state` |
 | `ended_by`, `creates`, `error` | from the limit line, with the names in `error.reason` replaced as in every other reason; null, `[]` and null without an accepted record |
 | `created` | the number of `creates` with result `created`; null without an accepted record |
 | `before`, `after` | the state records `d01-limit-before` and `d01-limit-after`, each as `label` and `status` |
@@ -339,9 +350,11 @@ sources:
 
 The version stays 1. A smoke has one cycle, a batch five. Cycle `n` uses the hubs `d03-r<n>-a`, `-b` and `-c` and the labels `d03-r<n>-start`, `-full`, `-after` and `-clean`. The new reason `previous_cycle` marks a cycle that did not run because an earlier one was not `complete`.
 
-### 3.7 ADR-003
+### 3.7 ADR-003 and the Terraform description
 
 In the paragraph "Test-only exception for D01", replace "The phase script sets it for a D01 smoke only." with "The phase script sets it for a `probe-batch-3` smoke or batch with D01 only." Nothing else in that file changes.
+
+In the description of `probe_namespace_owner_enabled` in `infra/ephemeral/variables.tf`, replace "Only the phase script sets it, for a D01 smoke." with "Only the phase script sets it, for a probe-batch-3 smoke or batch with D01." No resource, default or type changes.
 
 ### 3.8 ADR-019
 
@@ -362,9 +375,9 @@ The implementer fills in the approval link. Nothing else in that file changes.
 - **L1. Stage.** WHEN the stage is `limit` for D01 C3 under `probe` THEN the client, its options check, the chart and the schema accept it with the values of 3.1. WHEN `limit` is asked for any other item, configuration or account THEN each of them refuses it as it refuses an unknown stage today.
 - **L2. Loop.** WHEN the stage runs THEN it makes the creates of 3.1 in order, never two at once, never repeats one, and ends by the first rule of 3.1 that applies.
 - **L3. Line.** WHEN the loop ends in any of the four ways and the process is not stopping THEN the stage writes the line of 3.2. A failure to write it changes neither the capture nor the exit code, as for the admin line.
-- **L4. Limits do not end the check.** WHEN the client reports a 33rd error callback THEN the loop goes on, and the line has the true `ended_by`.
+- **L4. Limits do not end the check.** WHEN the capture reaches any of its limits THEN the loop goes on, and the line has the true `ended_by`. WHEN the text of the error that ends the check is over 1024 bytes THEN the line holds it cut at 1024 bytes, without a broken character.
 - **L5. Transfer.** WHEN a `limit` Job is transferred THEN exactly one valid line is required, checked against the frozen job record and the pod. Any other case gives `v2_limit_record`.
-- **L6. Privacy.** The line's text is never printed by the runner. The client writes no other line with the error text than it does today.
+- **L6. Privacy.** The runner never prints the line's text and writes no file of it. The namespace name stands in no D01 `client-report.json` and in no text of `d01-outcome.json`.
 - **L7. Client report.** WHEN a D01 `action` or `limit` Job is transferred THEN `client-report.json` is written. WHEN it cannot be written THEN the transfer fails, as for A05 today.
 
 ### Pull request 2
@@ -373,9 +386,9 @@ The implementer fills in the approval link. Nothing else in that file changes.
 - **B2. Grant.** WHEN `scenario` is `probe-batch-3` and `items` holds `D01` THEN `phase.py` sets `probe_namespace_owner_enabled` true, for both run kinds. For every other selection it writes nothing, and a supplied value other than false still fails before any Azure login.
 - **B3. Order.** The D01 part runs C2, C5, C3, C4, C0, C1, in a smoke and in a batch. C3 does not start before 600 s have passed since the D01 part began: the runner sleeps for the rest. The labels, totals and rules of each configuration do not change.
 - **B4. Cycles.** WHEN the run kind is `batch` THEN D03 runs five cycles, each with today's steps. Before cycles 2 to 5 the runner waits 60 s. WHEN a cycle is not `complete` THEN the later cycles do not run and get `previous_cycle`, or the reason that stopped the whole batch.
-- **B5. Limit check.** WHEN the run kind is `batch` and `items` holds `D01` THEN the check runs after the D01 calls and after D03, when D03 is selected. It needs C3 `succeeded`, no stop reason, 2400 s of batch time, and `d01-limit-before` `matched` at 3 and 68. 60 s after the Job ended the runner takes `d01-limit-after` once, with the expected totals 3 and 68, each plus `created` (plus 0 when that is not known).
+- **B5. Limit check.** WHEN the run kind is `batch` and `items` holds `D01` THEN the check runs after the D01 calls and after D03, when D03 is selected. It needs C3 `succeeded`, no stop reason, 2400 s of batch time, and `d01-limit-before` `matched` at 3 and 68. Otherwise 3.5 gives the status and the reason. 60 s after the Job ended the runner takes `d01-limit-after` once, with the expected totals 3 and 68, each plus `created` (plus 0 when that is not known).
 - **B6. No cleanup of the check's topics.** The runner does not delete `d01-limit-` hubs. Nothing runs after the check, and the destroy step deletes the namespace. The hub names `d01-limit-001` to `-133` and `d03-r<1-5>-<a|b|c>` count as known. Every other unknown hub still stops all later creates and deletes.
-- **B7. A check that does not start still has a job record.** WHEN the check does not start in a batch THEN `phase-status.json` has its Job as `not_attempted` with the reason, and the archive shows the gap "required job not started".
+- **B7. A check that does not start still has a job record.** WHEN the check does not start in a batch THEN `phase-status.json` has its Job as `not_attempted` with the reason, and the archive shows the gap "required job not started". WHEN the status is `not_applicable` THEN that gap is expected and does not hold back the result (section 7).
 - **B8. Archive.** WHEN D01 is selected in a batch THEN the archive expects 7 units and 22 runner files: today's 20 and the two `d01-limit-` records. WHEN D03 is selected in a batch THEN it expects 21 files. A smoke keeps 6 units, 20 files and 5 files.
 - **B9. Registry.** WHEN `scenarios/D03/` holds `expected.yaml` and no `scenario.yaml` THEN the registry is valid. For every other scenario a directory without `scenario.yaml` stays an error.
 - **B10. Expected outcomes.** The two files equal 3.3 and 3.4 byte for byte.
@@ -387,6 +400,7 @@ The implementer fills in the approval link. Nothing else in that file changes.
 These tests pin the state before this plan. Their values move to the values above, and no case is removed:
 - `test_namespace_batch.py`: the Job order, the labels in time order, `schema_version` 3 and the two new keys, and in the cases that stop early which configurations did not run. The time boundaries 8939, 8940, 1139 and 1140 stay.
 - `test_phase.py` (`test_owner_grant_is_set_for_a_d01_smoke_only`, `test_probe_batch_3_admits_network_items`, `test_d01_d03_smoke_is_admitted_and_batch_refused`, `test_probe_batch_3_refuses_every_selection_without_configurations`, and the rejected list of the selection test), `test_workflow.py` (two tests) and `test_registry.py` (the refused D01 batch): the three batch selections move to the admitted cases. The refused list of `test_registry.py` keeps a `probe-batch-3` batch case with `A05,D01`.
+- `test_probe_selections.py`: the three batch selections of D01 and D03 move to the complete cases, so `probe-batch-3` has `(6, 6)` selections and the total is 152. The refused case `D01,D03` for a batch becomes `A05,D01` for a batch. The D01 Jobs come in the order of B3. In a batch, D03 has five cycles and their commands. Its synthetic D01 calls all answer -165, so in a batch C3 is `not_supported`, `limit_check` is `not_applicable`, and the one record that is not `complete` is the `limit` Job as `not_attempted`. The outcomes stay `complete` with empty `reasons`.
 - `test_probe_v2.py`: the case that D01 and D03 batch selections are refused, and the job order of `test_d01_and_d03_complete_on_a_run_that_made_no_folder_before`.
 - `test_probe_v2_chart.py`: the helper that says which stages get the producer limits.
 
@@ -418,17 +432,19 @@ This never permits removing a case, loosening an assertion or changing a check. 
 | L2 | `Given_SlowCreate_When_NextIsDue_Then_CallsDoNotOverlap` (same file) | create 1 pending | create 2 not called until create 1 ends | parallel creates, which would blur the count |
 | L3 | `Given_LimitStage_When_WorkerRuns_Then_OneLineFollowsRegistration` (same file) | a full worker run that ends by error 98 | the closed line of 3.2 between registration and capture; slots 2 to 5 `not_applicable_limit`; no control and no offer client; exit code 0 | a line with an extra key; a control send |
 | L3 | same test | a client that cannot be built; a stopping process; a writer that fails | `incomplete` with `creates` `[]`; no line; capture and exit code as without the failure | a missing line that looks like success |
-| L4 | `Given_ManyClientErrors_When_LoopRuns_Then_TheLineIsComplete` (same file) | 32 and 33 error callbacks before create 5, then an error at create 6 | `error` with 6 entries both times; `capture_limit` only for 33 | a loop that stops at the capture's limit |
+| L4 | `Given_CaptureLimit_When_LoopRuns_Then_TheLineIsComplete` (same file) | 32 and 33 error callbacks before create 5, or one callback with a text of 1024 and of 1025 bytes; then an error at create 6 | `error` with 6 entries in all four; `capture_limit` for 33 and for 1025 only | a loop that stops at a capture limit |
+| L4 | same test | an error that ends the check, with a text of 1024 and of 1025 bytes, the last with a two-byte character across the cut | the whole text and a terminal error in the capture; the text cut to at most 1024 bytes of valid UTF-8, `capture_limit` and no terminal result | a line that is lost with the capture's result |
 | L5 | `test_limit_record_is_required_ordered_and_closed` (`test_probe_v2.py`) | each `ended_by` in its valid form; no line; two lines; the line after the capture; another pod; an extra key; `ended_by` `maximum` with 132 entries; `error` null for `error`; a gap in `number`; a `created` entry after an `error` entry; 65536 and 65537 bytes | accepted four times; `v2_limit_record` for every other case except 65536 bytes, which is accepted | a check that reads the count but not the order |
-| L6 | same test | a reason with the namespace name | the name in no printed text and no file of the artifact directory | a `limit.json` in the artifacts |
+| L6 | `test_d01_reports_hide_the_namespace` (`test_probe_v2.py`) | the namespace name, in lower and mixed case, in the limit line's reason, in the terminal error, in a client error and in a log line; the same for A05 | the name in no printed text, no `limit.json`, and `<namespace>` in the D01 report; the A05 report as today | masking of the terminal error alone |
 | L7 | `test_d01_has_a_client_report` (`test_probe_v2.py`) | D01 `action` and `limit`; F06 `action`; an unwritable report | a closed report for both; none; transfer false | a report for A05 and A06 only |
+| B1, B3, B4 | the changed cases of `test_probe_selections.py` | every selection through the real phase files | the values under "Expected values that change" | a batch that is admitted but not run |
 | B1 | the changed tests of `test_phase.py`, `test_workflow.py` and `test_registry.py` | the three selections for both kinds; `all`; `A05,D01`; `D03,D01` | admitted six times; refused | an admission by item without the order |
 | B2 | `test_owner_grant_is_set_for_a_d01_smoke_only`, renamed `test_owner_grant_is_set_for_d01_only` | today's cases; batch of `D01`, `D01,D03` and `D03` | today's values; true, true, absent | a grant for D03 alone |
 | B3 | `test_d01_runs_in_order_and_records_state` (`test_namespace_batch.py`) | an unchanged namespace; Jobs that take 0 s and 400 s each | Jobs C2, C5, C3, C4, C0, C1 with their accounts; C3 starts at 600 s or later in the first case and without a sleep in the second | the old order; a fixed sleep of 600 s |
 | B3 | `test_late_loadgen_change_is_a_finding` (same file) | C3 creates its hubs and they are deleted; then C0 creates one | `security_finding` true | a finding rule that reads the run position instead of the identity |
 | B4 | `test_d03_batch_runs_five_cycles` (same file) | a batch; a refused fill in cycle 3; an accepted attempt in every cycle; a smoke | 5 `complete` cycles, 20 labels, 4 waits of 60 s; cycles 4 and 5 `previous_cycle` and no command for them; attempts `accepted` and `after` at 6 and 201; one cycle | a run that repeats a failed cycle |
-| B5 | `test_limit_check_runs_last` (same file) | `D01,D03` and `D01` batches with C3 `succeeded`; a smoke; C3 `other_error`; C3 `mixed`; D03 not clean; 2399 and 2400 s left | the `limit` Job is the last command; null; `not_applicable` twice; `not_attempted` with `starting_state`; `not_attempted` with `start_cap`, then started | a check before D03, which would fill the namespace |
-| B5 | `test_limit_check_outcomes` (same file) | ended by `error` with 97 created and 97 listed; 97 created and 98 listed; `maximum`; `time`; an `incomplete` line; a failed transfer; no `after` listing; an unknown hub in `after` | `complete`, false; `complete`, true; `complete` twice; `incomplete` four times, and D01 `complete` false | a check that counts as done without Azure's listing |
+| B5 | `test_limit_check_runs_last` (same file) | `D01,D03` and `D01` batches with C3 `succeeded`; a smoke; C3 `other_error`; C3 `mixed`; C3 `incomplete`; a safety stop in C2; D03 not clean; 2399 and 2400 s left | the `limit` Job is the last command; null; `not_applicable` with `create_topics_not_working` twice; `not_attempted` with `create_topics_unknown`; `not_attempted` with `safety_stop`; `not_attempted` with `starting_state`; `not_attempted` with `start_cap`, then started | a check before D03, which would fill the namespace |
+| B5 | `test_limit_check_outcomes` (same file) | ended by `error` with 97 created and 97 listed, once with a capture whose exit code is 1; 97 created and 98 listed; `maximum`; `time`; an `incomplete` line; a failed transfer; no `after` listing; an unknown hub in `after` | `complete`, false, both times; `complete`, true; `complete` twice; `incomplete` four times, and D01 `complete` false | a check that counts as done without Azure's listing |
 | B6 | `test_only_test_hubs_are_deleted` (same file), new cases | `d01-limit-001`, `d01-limit-133`, `d01-limit-134`, `d01-limit-1`, `d03-r5-c`, `d03-r6-a` | known, known, unknown, unknown, known, unknown; no delete of a `d01-limit-` hub | a pattern `d01-limit-.*` |
 | B7, B8 | `test_batch_3_namespace_records_are_archived`, `test_probe_batch_3_archive_identity_and_refusal` | today's cases; a batch with all files; a batch without `d01-limit-after`; a batch whose `limit` Job did not start | today's values; 7 units, 22 and 21 files; one gap; the gap "required job not started" | an archive that expects the check in a smoke |
 | B9 | `test_only_d03_may_have_no_definition` (`test_registry.py`) | `scenarios/D03/` with `expected.yaml` alone; `scenarios/D01/` and `scenarios/A05/` the same way; no `D03` directory | valid; refused twice; valid | a rule that exempts the whole batch |
@@ -444,7 +460,8 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
 - **C-3** (both): `./scripts/verify-dotnet.sh`. Evidence: exit 0. The hosted `.NET verification` check is the gate for it.
 - **C-4** (2): `sha256sum scenarios/D01/expected.yaml scenarios/D03/expected.yaml`. Evidence: the values of 3.3 and 3.4.
 - **C-5** (2): `PARCHWELL_SCENARIO=probe-batch-3 PARCHWELL_RUN_KIND=batch PARCHWELL_BATCH_ITEMS=D01,D03 python3 infra/scripts/phase/phase.py validate-batch`. Evidence: exit 0. The same command with `A05,D01` exits 2.
-- **C-6** (both): `npm run check:docs`, with each warning fixed or explained.
+- **C-6** (2): `terraform fmt -check -recursive infra tests/terraform`. Evidence: exit 0. The hosted Terraform check validates the changed description.
+- **C-7** (both): `npm run check:docs`, with each warning fixed or explained.
 
 **The Azure run.** After pull request 2 has merged, the control session dispatches the workflow `Scenario` (`.github/workflows/scenario.yml`) on `main` with exactly: `issue_number=1104`, `scenario=probe-batch-3`, `run_kind=batch`, `items=D01,D03`, and the three boolean inputs false.
 - **Cap: 2 runs.** The second is allowed only when the first ended without two `complete` outcomes and the cause is a failure outside this code or is fixed by a merged pull request. It may select only the item that is not `complete`. Each result comes from one run, never from two joined. Exhaustion action: `record the gap and continue`; the control session then asks Hari about the item that has no complete outcome.
@@ -456,7 +473,7 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
   The gate counts every `probe-batch-3` batch run on `main` that starts at or after that approval, whatever its issue (docs/operations/dispatch-budget-gate.md "Rehearsal and counting rules"). The batch runs of #1103 that started earlier do not count, the one of 2026-12-31T19:47:09Z included. A later one would use up a run of this plan. The gate then refuses before Azure, and the control session asks Hari.
 - **Environment.** At most one environment exists at a time, so the run starts after the current #1103 run has ended.
 - **Time:** 57 to 95 minutes, an estimate of 2026-12-31. The low end is the 39.2 minute job, plus 3.8 for the 600 s wait, 11.3 for five cycles and 3 for the check. The high end gives the check its 40 minutes. The time of one create is not measured. **Cost:** GBP 1.5 to 2.5, from the GBP 1.56 an hour of docs/blueprint.md section 8, itself an estimate.
-- **Evidence to continue:** both outcomes `complete`, the destroy and stop steps successful, and no archive gap other than "native capture incomplete" (Q4).
+- **Evidence to continue:** both outcomes `complete`, the destroy and stop steps successful, and no archive gap other than "native capture incomplete" (Q4). WHEN `limit_check` is `not_applicable`, the gap "required job not started" of the `limit` Job is also expected.
 
 Repeat timeline: in seconds, from the limits of the contracts (limits, not measurements).
 
@@ -473,8 +490,8 @@ The sum of the worst cases is 17280 s, more than the 14400 s of the batch. Each 
 **Why this order separates time from permission** (S5 of the owner plan). In the batch, `probe` succeeds first (C3, C4), then `loadgen` fails (C0, C1), and `probe` creates topics again in the limit check. The smokes ran `loadgen` first. So neither the age of the namespace nor the order can explain the difference.
 
 **Tried on the base commit, 2026-12-31.**
-- C-1 in part: `test_namespace_batch` (35 tests), `test_registry` (10), `test_archive_nonledger` (9), `test_archive_inventory_integration` (27) and `test_archive_config` (31) pass. The rest was traced.
-- C-2, C-3 and C-6 were traced, not run.
+- C-1 in part: `test_namespace_batch` (35 tests), `test_registry` (10), `test_archive_nonledger` (9), `test_archive_inventory_integration` (27) `test_archive_config` (31) and `test_probe_selections` (156) pass. The rest was traced.
+- C-2, C-3, C-6 and C-7 were traced, not run.
 - C-4: both files were written in a scratch clone from the text above and hashed. Both parse as YAML and are ASCII.
 - C-5: today the command exits 2 for a `D01` batch and 0 for a `D01` smoke.
 - B9: in a scratch clone, `scenarios/D03/` with only `expected.yaml` makes today's registry fail with "missing scenarios/D03/scenario.yaml". So pull request 2 must change `registry.py`.
@@ -485,6 +502,8 @@ The sum of the worst cases is 17280 s, more than the 14400 s of the batch. Each 
 |---|---|---|---|
 | Client errors of one D01 `action` repeat: 32 (`probe-v2-batch-3-limits.json`) | the 33rd | the repeat is `incomplete` | Observed: in the two smokes all 45 D01 repeats ended without a diagnostic, so none reached it. The 10 repeats of C0, where the connection breaks, are among them. No D01 pod ran longer than 113 s for its five repeats. The batch makes the same calls with the same limits, and the count starts at 0 for each repeat |
 | Client errors of the limit stage: 32 in one client over 30 minutes | the 33rd | the capture gets `capture_limit`; the check is judged from its line | New contract 3.2 and test L4, at 32 and 33. The line, its error and the transfer do not need the capture's exit code |
+| Error text: 1024 bytes (`MaxErrorBytes`), for a callback error and for the error of a call | 1025 bytes | `action`: the repeat is `incomplete`. Limit stage: the capture gets `capture_limit` and may lose its terminal result | `action`: observed, none of the 45 smoke repeats reached it, and the longest published error of a call has 78 bytes. Limit stage: the text of a quota error through Kafka is not known, so it is taken as reachable. Contract 3.2 and test L4 cover 1024 and 1025 bytes |
+| Admin record: 262144 bytes | one byte more | no admin line, and the transfer of the `action` Job fails | Observed: the largest of the nine smoke records has 4056 bytes. The size depends on the configuration entries of one topic, which no call of this item changes, and the calls are the same. The longest possible 64 entries for each repeat could pass the limit, so this rests on the observation |
 | Limit line: 65536 bytes | one byte more | `v2_limit_record` | Bounded: 133 entries of at most 90 bytes, one reason of at most 1024 bytes before JSON escaping (at most 6144 after), and identity values. That is below 20000 bytes |
 | Capture: 2097152 bytes; container log: 4194304 bytes | one byte more | the transfer fails | One statistics report of at most 262144 bytes for each client and 16384 bytes of client log. The limit stage has one client, an `action` five. Unchanged, and five clients passed in both smokes |
 | Error text of an `az rest` command: 65536 bytes private, 1024 bytes published | one byte more | the text is cut | The D03 refusal was 884 bytes after the names were replaced, and `limit_text` stands in its first 300. A cut does not change `refused` |
@@ -517,6 +536,7 @@ S1 to S3 of the owner plan are shown by run 53019399220: the workflow assigned D
 - Added: five D03 cycles. The template asks for at least five repeats, and the owner plan names five.
 - Added: B3's order and its 600 s wait. The owner plan's S5 leaves it to this plan to separate time from permission. The wait follows Microsoft's "up to 10 minutes" for a role change.
 - Added: the client report for D01, because the evidence pack needs broker connection counts.
+- Stricter: an incomplete limit check leaves all of D01 without a verdict, although its result is recorded only. Criterion 4 asks that the check ran when CreateTopics works.
 - Narrower: a create starts only with 60 s left, so the check can end after 29 minutes instead of 30.
 - Narrower: this plan reaches no published result. Section 8 says who does.
 - The grant now also covers a batch. Criterion 7 as changed allows it, for "the runs an approved plan names".
@@ -528,6 +548,8 @@ S1 to S3 of the owner plan are shown by run 53019399220: the workflow assigned D
 | Route | Evidence that it accepts the change |
 |---|---|
 | Dispatch gate, `scripts/dispatch-budget-gate.py`, contract `docs/operations/dispatch-budget-gate.md` "Budget declaration syntax" | It accepts the budget line in an approval on this issue with the thumbs-up line and Hari's reaction |
+| The `phase` test suite (C-1), run by the hosted lifecycle check | `test_probe_selections.py` lines 58, 506, 575, 620, 624 and 649 pin today's behaviour. "Expected values that change" moves them |
+| `Qualify dispatch` in `scenario.yml` | `probe-batch-3` needs no rehearsal. Run 53027935513, a batch of #1103, passed it on 2026-12-31 |
 | Admission, `phase.py` lines 166 to 176, and again in `probe_v2.py` symbol `ProbeV2.batch_3_selection` | Both refuse a D01 or D03 batch today. B1 changes both |
 | Registry, `registry.py` lines 230 to 234 | It refuses `scenarios/D03/` without `scenario.yaml` today. B9 changes it. `allowed_run_kinds` and `allowed_selections` already hold the batch kind and the three selections |
 | Variables, `phase.py` lines 567 to 571 | B2 changes the condition |
@@ -588,6 +610,8 @@ change infra/scripts/phase/tests/test_archive_nonledger.py
 change infra/scripts/phase/tests/test_archive_inventory_integration.py
 change infra/scripts/phase/tests/test_registry.py
 change infra/scripts/phase/tests/test_workflow.py
+change infra/scripts/phase/tests/test_probe_selections.py
+change infra/ephemeral/variables.tf
 change tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs
 change scenarios/D01/expected.yaml
 change scenarios/D03/expected.yaml
@@ -641,6 +665,10 @@ section infra/scripts/phase/tests/test_registry.py lines 453-480
 section infra/scripts/phase/tests/test_workflow.py lines 850-885
 section infra/scripts/phase/tests/test_workflow.py lines 904-925
 section infra/scripts/phase/tests/test_archive_nonledger.py lines 96-125
+section infra/scripts/phase/tests/test_probe_selections.py lines 28-70
+section infra/scripts/phase/tests/test_probe_selections.py lines 490-655
+section infra/ephemeral/variables.tf lines 76-82
+section infra/ephemeral/identity.tf lines 1-32
 section infra/scripts/phase/tests/test_archive_inventory_integration.py lines 660-708
 section infra/scripts/lifecycle/lifecycle.sh lines 156-162
 section infra/scripts/lifecycle/install-tools.sh lines 1-30
@@ -680,15 +708,16 @@ section AGENTS.md heading Hard safety rules
 
 ## 13. Open questions for Hari
 
-**Q1. Do you approve the two expected outcomes of 3.3 and 3.4?** Recommended: yes. Two points are yours to judge:
+**Q1. Do you approve the two expected outcomes of 3.3 and 3.4?** Recommended: yes. Three points are yours to judge:
 - D01 is `contradicted` when CreateTopics or CreatePartitions works, because Microsoft's configuration page lists topic management with the AdminClient as not available. The strongest objection is that the page may mean "not supported" rather than "does not work". The file's limits say that the result does not claim support. The alternative is `undocumented`, because two Microsoft pages disagree. I prefer `contradicted`: the page makes a claim that a reader can test, and the calls either work or do not.
+- D01 compares two identities that differ in role and in scope. `loadgen` holds Data Sender on one event hub, and `probe` holds Data Owner on the whole namespace. The file says that the result does not separate the two. It cannot be corrected after the merge without your decision.
 - Both files were written after the smokes, so the expected result is no longer a prediction. They say so.
 
 **Q2. Do you approve the batch run of section 7, with a cap of 2 runs, its budget line, and Data Owner for `probe` in it?** Recommended: yes. It takes 57 to 95 minutes (estimate, 2026-12-31). There is no new smoke: the limit stage would run in Azure for the first time in this batch, after the other measurements. If it fails, the second run is for D01 alone. This part needs your thumbs-up.
 
 **Q3. Do you accept T1 to T4 of section 9 by name until the batch tests them?** Recommended: yes. T1 or T2 can cost a run or some environment time. T3 and T4 are stated in the result.
 
-**Q4. May D01 be published although its private archive reports itself as incomplete, when the only gaps are "native capture incomplete"?** Recommended: yes. You allowed the same for A05. ADR-020 holds a publication on such a gap. By length, no report is missing (1.2), and the judge does not read that index. Any other gap comes back to you. The same answer covers D01 without public pod logs: the client report gives the errors and the log lines.
+**Q4. May D01 be published although its private archive reports itself as incomplete, when the only gaps are "native capture incomplete" and, if the limit check did not apply, its Job that never started?** Recommended: yes. You allowed the same for A05. ADR-020 holds a publication on such a gap. By length, no report is missing (1.2), and the judge does not read that index. Any other gap comes back to you. The same answer covers D01 without public pod logs: the client report gives the errors and the log lines.
 
 **Q5. Do you approve the ADR-019 change of 3.8?** Recommended: yes. The script, not the verifier, judges both items, and nothing independent compares the D01 client's settings with the baseline. The alternative is a verifier judge for D01. It would change mutation inputs, need mutation runs and wait for A05.
 
