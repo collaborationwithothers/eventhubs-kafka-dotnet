@@ -1,4 +1,6 @@
 """Synthetic pull requests, review evidence and workflow responses. No network writes."""
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
 import hashlib
 import importlib.util
 import json
@@ -497,6 +499,17 @@ class QueueRace(unittest.TestCase):
                 a.scan()
             self.assertEqual([RESERVE], a.writes)
 
+    def test_authority_changes_prevent_writes(self):
+        for change in (lambda a: a.routes["issues/44"].update(body="changed"),
+                       lambda a: a.routes["issues/43"]["labels"].clear(),
+                       lambda a: a.routes["issues/comments/52/reactions"].clear(),
+                       lambda a: a.comments[0].update(author_association="NONE"),
+                       lambda a: a.routes["issues/43/comments"][1].update(body="withdrawn")):
+            a = Synthetic()
+            change(a)
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+
     def test_no_reservation_for_missing_authority(self):
         a = Synthetic()
         handoff = a.comments.pop()
@@ -566,6 +579,20 @@ class EligibilityMatrix(unittest.TestCase):
             self.assertEqual("hold", a.scan())
             self.assertEqual([], a.writes)
 
+    def test_reply_then_resolution_on_unchanged_head(self):
+        a = Synthetic()
+        a.review.inline = [dict(id=4, node_id="root", user=a.review.codex, original_commit_id=H,
+                                body="![P2 Badge] question", created_at=a.review.early)]
+        a.review.threads = [dict(isResolved=False, comments=dict(nodes=[dict(id="root")]))]
+        self.assertEqual("hold", a.scan())
+        a.review.inline.append(dict(id=5, in_reply_to_id=4, user={"login": "haripraghash-bot"},
+                                    body="Done", author_association="MEMBER", created_at=a.review.late))
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+        a.review.threads[0]["isResolved"] = True
+        self.assertEqual("pending", a.scan())
+        self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
     def test_admission(self):
         for tool in ("Claude", "Antigravity", "Codex"):
             for path in ("docs/operations/x.md", "CONTEXT.md"):
@@ -606,7 +633,8 @@ class TrailerMatrix(unittest.TestCase):
                     q.Scan(a, a.env, 42, H, lambda: a.now).run(initial)
             a.commits = [commit("Claude", J)]
             a.review.pull["headRefOid"] = J
-            with patch.object(q, "verification", return_value=(q.stamp("2026-12-31T10:00:00Z"), False)):
+            # The replacement just started verification. H's review cannot satisfy J.
+            with patch.object(q, "verification", return_value=(q.stamp("2026-12-31T11:04:00Z"), False)):
                 a.scan()
                 a.scan()
             self.assertEqual([REMOVE] if present else [], a.writes)
@@ -633,6 +661,24 @@ class WorkflowBoundary(unittest.TestCase):
             with self.assertRaises((q.Error, AttributeError)):
                 a.scan()
             self.assertEqual([], a.writes)
+
+    def test_scan_continues_after_an_incomplete_read(self):
+        a = Synthetic()
+        a.env["FACTORY_QUEUE_ENABLED"] = "false"
+        pages = a.pages
+
+        def list_or_page(path, key=None):
+            if path == "pulls?state=open&base=main":
+                return [{"number": 41}, {"number": 42}]
+            return pages(path, key)
+
+        output = StringIO()
+        with patch.object(a, "pages", list_or_page), redirect_stdout(output), redirect_stderr(StringIO()):
+            self.assertEqual(1, q.run(a, a.env, lambda: a.now))
+        self.assertEqual(["factory-queue: pr=41 head=unknown result=error",
+                          f"factory-queue: pr=42 head={H} result=eligible"],
+                         [line for line in output.getvalue().splitlines() if " result=" in line])
+        self.assertEqual([], a.writes)
 
     def test_shadow_and_trial(self):
         with patch.dict(q.os.environ, {}, clear=True):
