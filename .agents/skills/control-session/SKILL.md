@@ -15,7 +15,7 @@ Decide whether to act or to ask under docs/agents/factory.md "Outcome responsibi
 
 You act alone only when all three hold:
 
-1. The step only starts, stops or redirects a planning, plan-check, implementation or diagnosis session, dispatches a workflow on `main` that does not reach Azure, dispatches a run that AGENTS.md hard safety rule 8 lets the control session dispatch, posts a status note, posts the `## Control action` that AGENTS.md GOVERNANCE "Merge rule" requires after checking by script that the diff matches the approved plan's scope and literal text, decides an engineering choice under docs/agents/factory-control.md "Engineering choices", approves a plan under docs/agents/factory-control.md "Plan approval", opens a retrospective issue under its "Failure review", or allows an extension under docs/agents/factory-edge-cases.md "Check cap extension".
+1. The step only starts, stops or redirects a planning, plan-check, implementation or diagnosis session, dispatches a workflow on `main` that does not reach Azure, dispatches a run that AGENTS.md hard safety rule 8 lets the control session dispatch, posts a status note, decides an engineering choice under docs/agents/factory-control.md "Engineering choices", approves a plan under docs/agents/factory-control.md "Plan approval", opens a retrospective issue under its "Failure review", or allows an extension under docs/agents/factory-edge-cases.md "Check cap extension".
 2. It can be undone before merge, unless it is a dispatch that condition 1 allows.
 3. It touches nothing on the ask list.
 
