@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Parchwell.Verifier.Common.SingleAction;
-using Parchwell.Verifier.Common.Serialization;
 
 namespace Parchwell.Verifier.VerifyRun.SingleAction;
 
@@ -179,7 +178,7 @@ internal static class SingleActionConfigurationJudgement
         if (raw is null || raw.Length > V2ConnectionBytes || pod is null) return null;
         ProbeV2Connection record;
         try { record = ProbeV2Wire.Read<ProbeV2Connection>(raw,V2ConnectionBytes); }
-        catch (Exception exception) when (exception is FormatException or InputLimitExceededException) { return null; }
+        catch (Exception exception) when (exception is FormatException or Common.Serialization.InputLimitExceededException) { return null; }
         var matrix = ProbeV2Matrix.For(options.ScenarioId,options.ConfigurationId,"action");
         bool identity = record.SchemaVersion == 1 && record.Mode == "probe_v2_connection" && record.Synthetic && record.RunId == options.RunId &&
             record.ScenarioId == options.ScenarioId && record.ConfigurationId == options.ConfigurationId && record.Stage == "action" &&
