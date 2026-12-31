@@ -73,6 +73,129 @@ def check_queue(document, filename):
     return allowed
 
 
+def check_scenario_dispatch_gate(document, filename):
+    jobs = document.get('jobs', {})
+    if not isinstance(jobs, dict):
+        return
+
+    def env_name_of(job):
+        environment = job.get('environment')
+        return environment.get('name') if isinstance(environment, dict) else environment
+
+    if not any(isinstance(job, dict) and env_name_of(job) == 'parchwell-scenarios' for job in jobs.values()):
+        return
+
+    on = document.get('on')
+    if not isinstance(on, dict) or list(on) != ['workflow_dispatch'] or not isinstance(on.get('workflow_dispatch'), dict):
+        raise ValueError(f'{filename}: workflow_dispatch must declare required string input issue_number')
+    inputs = on['workflow_dispatch'].get('inputs')
+    issue_input = inputs.get('issue_number') if isinstance(inputs, dict) else None
+    if (not isinstance(issue_input, dict)
+            or issue_input.get('type') != 'string'
+            or issue_input.get('required') != 'true'
+            or not isinstance(issue_input.get('description'), str)
+            or 'issue' not in issue_input['description'].lower()):
+        raise ValueError(f'{filename}: workflow_dispatch input issue_number must be a required string describing the authorizing issue')
+
+    run_name = document.get('run-name')
+    if filename == 'scenario.yml':
+        if run_name != 'Scenario ${{ inputs.scenario }} (${{ inputs.run_kind }}) issue #${{ inputs.issue_number }}':
+            raise ValueError(f'{filename}: run-name must match the scenario dispatch title format')
+    elif not isinstance(run_name, str) or 'issue #${{ inputs.issue_number }}' not in run_name:
+        raise ValueError(f'{filename}: run-name must include issue #${{{{ inputs.issue_number }}}}')
+
+    if document.get('permissions') != {'contents': 'read'}:
+        raise ValueError(f'{filename}: top-level permissions must be exactly {{contents: read}}')
+
+    authorize = jobs.get('authorize')
+    if not isinstance(authorize, dict):
+        raise ValueError(f'{filename}: missing pre-environment authorize job')
+    if authorize.get('name') != 'Authorize dispatch':
+        raise ValueError(f'{filename}: authorize job name must be Authorize dispatch')
+    if authorize.get('runs-on') != 'ubuntu-24.04':
+        raise ValueError(f'{filename}: authorize job must run on ubuntu-24.04')
+    if authorize.get('timeout-minutes') != '5':
+        raise ValueError(f'{filename}: authorize job timeout-minutes must be 5')
+    if 'environment' in authorize:
+        raise ValueError(f'{filename}: authorize job must not declare an environment')
+    if authorize.get('permissions') != {'contents': 'read', 'actions': 'read', 'issues': 'read'}:
+        raise ValueError(f'{filename}: authorize job permissions must be exactly contents/actions/issues read')
+    if authorize.get('outputs') != {'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}:
+        raise ValueError(f'{filename}: authorize job must export authorized_attempt from steps.budget')
+
+    def contains_secret(value):
+        if isinstance(value, str):
+            return 'secrets.' in value
+        if isinstance(value, dict):
+            return any(contains_secret(k) or contains_secret(v) for k, v in value.items())
+        if isinstance(value, list):
+            return any(contains_secret(item) for item in value)
+        return False
+
+    if contains_secret(authorize):
+        raise ValueError(f'{filename}: authorize job must not reference secrets')
+
+    steps = authorize.get('steps')
+    if not isinstance(steps, list) or len(steps) != 2:
+        raise ValueError(f'{filename}: authorize job must have exactly checkout and budget steps')
+    checkout, budget = steps
+    if (not isinstance(checkout, dict)
+            or checkout.get('id') != 'checkout'
+            or checkout.get('uses') != 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+            or checkout.get('with') != {'ref': '${{ github.sha }}', 'persist-credentials': 'false'}):
+        raise ValueError(f'{filename}: authorize checkout step must use pinned actions/checkout with github.sha and persist-credentials false')
+
+    expected_env = {
+        'GITHUB_TOKEN': '${{ github.token }}',
+        'ISSUE_NUMBER': '${{ inputs.issue_number }}',
+    }
+    expected_run = (
+        f'python3 -I scripts/dispatch-budget-gate.py --workflow {filename} '
+        '--issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
+    )
+    if filename == 'scenario.yml':
+        expected_env['SCENARIO'] = '${{ inputs.scenario }}'
+        expected_env['RUN_KIND'] = '${{ inputs.run_kind }}'
+        expected_run = (
+            'python3 -I scripts/dispatch-budget-gate.py --workflow scenario.yml '
+            '--issue-number "$ISSUE_NUMBER" --scenario "$SCENARIO" --run-kind "$RUN_KIND" '
+            '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
+        )
+    if (not isinstance(budget, dict)
+            or budget.get('id') != 'budget'
+            or budget.get('shell') != 'bash'
+            or budget.get('env') != expected_env
+            or str(budget.get('run', '')).strip() != expected_run):
+        raise ValueError(f'{filename}: authorize budget step must invoke dispatch-budget-gate.py for {filename} with env inputs')
+
+    for job_id, job in jobs.items():
+        if job_id == 'authorize' or not isinstance(job, dict):
+            continue
+        env_name = env_name_of(job)
+        uses_azure_login = any(
+            isinstance(step, dict) and str(step.get('uses', '')).startswith('azure/login@')
+            for step in (job.get('steps') or [])
+        )
+        if env_name not in ('parchwell-scenarios', 'parchwell-sweeper') and not uses_azure_login:
+            continue
+        perms = job.get('permissions')
+        if (not isinstance(perms, dict)
+                or perms.get('contents') != 'read'
+                or perms.get('id-token') != 'write'
+                or not set(perms).issubset({'contents', 'id-token', 'actions'})
+                or ('actions' in perms and perms['actions'] != 'read')):
+            raise ValueError(f'{filename}: job {job_id} must declare job-level OIDC permissions')
+        needs = job.get('needs')
+        need_list = [needs] if isinstance(needs, str) else list(needs) if isinstance(needs, list) else []
+        if 'authorize' not in need_list:
+            raise ValueError(f'{filename}: job {job_id} must need authorize')
+        condition = job.get('if')
+        if not isinstance(condition, str) or 'needs.authorize.outputs.authorized_attempt == github.run_attempt' not in condition:
+            raise ValueError(f'{filename}: job {job_id} must guard execution with needs.authorize.outputs.authorized_attempt == github.run_attempt')
+        if 'always()' in condition and "needs.authorize.result == 'success'" not in condition:
+            raise ValueError(f"{filename}: job {job_id} uses always() without needs.authorize.result == 'success'")
+
+
 def check_workflows(repository):
     expected_triggers = {
         'b10-abrupt-trial.yml': {'workflow_dispatch': {'inputs': {
@@ -110,6 +233,7 @@ def check_workflows(repository):
             environment_name = environment.get('name') if isinstance(environment, dict) else environment
             if environment_name == 'parchwell-scenarios' and any(event != 'workflow_dispatch' for event in event_names):
                 raise ValueError(f'{path.name}: scenario environment job on a trigger other than workflow_dispatch')
+        check_scenario_dispatch_gate(document, path.name)
         if path.name == 'cluster-smoke.yml':
             uploads = [step for job in document['jobs'].values() for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
             if len(uploads) != 1 or uploads[0].get('with', {}).get('path') != '${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}':
