@@ -141,7 +141,8 @@ public sealed class ProbeV2ConnectionJudgementTests
         var originals = evidence[(configuration,"action")].Capture!.Repeats;
         var sent = originals[0]; var received = evidence[(configuration,"read")].Capture!.Repeats[0];
         Fail(evidence,configuration);
-        // Each sign is set on every repeat, with that repeat's own delivery so that no other check fails.
+        // Each repeat gets its own delivery back. The assertions look only at the finding and the path reason:
+        // a repeat built this way can also fail other checks, such as the read admission.
         if (sign == "delivered_after_error") Replace(evidence,(configuration,"action"),row => row with { Delivery = originals[row.Repeat - 1].Delivery });
         if (sign == "success_without_delivery") Replace(evidence,(configuration,"action"),row => row with { Result = "success", Error = null });
         if (sign == "read_only") Replace(evidence,(configuration,"read"),row => received with { Repeat = row.Repeat });
