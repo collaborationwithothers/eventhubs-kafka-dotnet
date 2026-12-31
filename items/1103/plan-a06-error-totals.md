@@ -366,7 +366,7 @@ section src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs lines 68
 section src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs lines 100-155
 section src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs lines 1-66
 section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionRepeatJudgement.cs lines 124-260
-section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs lines -5-10
+section  lines -3-8
 section src/Parchwell.Verifier/Common/SingleAction/SingleActionWire.cs lines 30-70
 section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2CaptureTests.cs lines 10-50
 section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2LifecycleTests.cs lines 18-40
