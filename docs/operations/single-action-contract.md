@@ -79,7 +79,7 @@ The parent's 'Client-log bound' and Decision rule 10 govern bounded pod logs and
 
 ## Schema-two live probes
 
-Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01) and permission scope (F06). It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
+Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). For A05 and A06 only the actor, the helper and the [connection record](#connection-record-and-namespace-state) exist so far: no judge or run route admits them. It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
 
 A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and helpers use the LoadGen image; judges use the Verifier image and verifier service account. Roles choose Kafka configuration; service accounts choose the actual identity.
 
@@ -90,6 +90,7 @@ A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and he
 | F06 C0-C5 | action, read, judge | even action loadgen; odd action probe; read probe |
 | F06 C6-C8 | seed, action, judge | seed C6 loadgen, C7/C8 enrichment-consumer; action probe |
 | F06 C9-C11 | action, judge | action enrichment-consumer |
+| A05 C0-C2, A06 C0/C1 | action, read, judge | action loadgen; read probe |
 
 All nonjudge stages have five ordinal slots. Action slots use fresh clients. Helpers construct a fresh client only for an admitted slot. Seed setup uses a separate Job and client under an already authorized Sender identity. For state and DLQ, that identity is enrichment-consumer, which also performs the later narrow Receiver observation; its existing Sender role does not establish Receiver permission.
 
@@ -132,6 +133,8 @@ E01 uses UTF-8 key `E01:<CONFIG>:<run>:r<repeat>` and independent non-null seed 
 
 F06 sends key/value `F06:<CONFIG>:<run>:r<repeat>`. C0/C1 use events, C2/C3 state, C4/C5 DLQ. C6-C8 seed/read those respective topics at partition zero; C9-C11 read the same seed locations under the narrow identity. Seed key/value is `f06-seed:<run>:<topic>:r<repeat>`. Service [authorization](https://github.com/MicrosoftDocs/azure-docs/blob/176f290c069cdda3557ea75876a749b1edc58b20/articles/event-hubs/authorize-access-azure-active-directory.md) and [role definitions](https://github.com/MicrosoftDocs/azure-docs/blob/1b4e136a1da731e1ed16444eb6ce5701bcd8c0f4/articles/role-based-access-control/built-in-roles/analytics.md) support distinct send/receive scope, not an exact error code or denial-by-silence guarantee.
 
+A05 and A06 send one marker to `document-events` partition 0 in each action slot, with a 330000 ms window. The key and the value are both `<ITEM>:<CONFIG>:<run>:r<repeat>`. A05 has C0 to C2 and A06 has C0 and C1, and no other configuration or setup stage exists for them. The action stage takes the bootstrap port from the [scenario declaration](scenario-contract.md): 9092 for A05 C2 and 9093 otherwise. The recorded `bootstrap.servers` and the connection check use that same port. The read stage always uses 9093. The declaration's `network_path` changes nothing in the client.
+
 The action clock starts before construction: at most 330000 ms for produce and 120000 ms for read, including metadata. The first delivery, synchronous Kafka exception, ConsumeException, exact-location record or fatal callback is terminal in capture sequence order. Nonfatal callbacks are retained without becoming terminal. Only F06 C10/C11 may record `no_outcome`, after the full read window with no target/error/drop and successful cleanup. Its meaning is only `no read and no error within the window`.
 
 B08 consumers poll unassigned with slices at most 100 ms until their attached OAuth session has an installed token, a terminal/limit occurs, or their original deadline expires. Only then may the same-handle metadata call run, with min(60000 ms, remaining window); Assign follows valid metadata. No clock reset, Subscribe or extra client is introduced. This follows the pinned [Consume-driven OAuth callback contract](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ConsumerBuilder.cs) and [dependent handle API](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/DependentAdminClientBuilder.cs).
@@ -146,7 +149,7 @@ Four immutable ConfigMaps named `J-evidence`, `J-evidence-1`, `J-evidence-2` and
 
 Pod envelope keys are exactly schema_version=2, job_name, pod_name, pod_uid, service_account, owner_kind, owner_name, image_digest. Workflow requires the one owning pod and captures its actual selected container image digest. Missing parts, failed transport or missing evidence remain gaps. Fixed parts keep each ConfigMap below the existing serialized 1048576-byte transport ceiling; Kubernetes also [limits ConfigMap data to 1 MiB](https://kubernetes.io/docs/concepts/configuration/configmap/).
 
-Dependencies are fixed, never enumerated from caller paths. B08 read uses action. E01 seedread uses seed, action uses seed+seedread, and read uses action+seed+seedread. F06 producer reads use action. C6-C8 action uses its seed. C9-C11 action uses the corresponding C6-C8 seed+action. Judges mount their own and cross-configuration dependencies plus private scope. Final item judges fetch earlier same-item candidates and matching receipts from derived verifier Blob paths; other judges do not fetch them.
+Dependencies are fixed, never enumerated from caller paths. B08 read uses action. E01 seedread uses seed, action uses seed+seedread, and read uses action+seed+seedread. F06 producer reads use action. A05 and A06 read uses action. C6-C8 action uses its seed. C9-C11 action uses the corresponding C6-C8 seed+action. Judges mount their own and cross-configuration dependencies plus private scope. Final item judges fetch earlier same-item candidates and matching receipts from derived verifier Blob paths; other judges do not fetch them.
 
 A successful source receipt plus error-free Persisted delivery at a valid location requires independent readback, even if delivery followed an earlier terminal error. A complete error without acknowledged location permits `not_applicable_no_delivery`; it does not prove no append. Missing/malformed source, failed completion, absent terminal or success without location gives `not_attempted_dependency`. Cleanup failure stops subsequent construction and gives `not_attempted_cleanup`.
 

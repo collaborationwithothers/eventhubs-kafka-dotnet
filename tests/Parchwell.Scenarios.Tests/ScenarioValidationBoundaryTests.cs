@@ -45,7 +45,7 @@ public sealed class ScenarioValidationBoundaryTests
     public async Task Given_FrozenInventoryId_When_Loading_Then_AcceptsTheSharedInventory(string id)
     {
         var path = $"scenarios/{id}/scenario.yaml";
-        var yaml = id == "F06" ? ProbeV2DefinitionTests.Text(id).Replace("profiles/saturation-ramp.yaml", "profiles/synthetic.yaml", StringComparison.Ordinal) :
+        var yaml = id is "A06" or "F06" ? ProbeV2DefinitionTests.Text(id).Replace("profiles/saturation-ramp.yaml", "profiles/synthetic.yaml", StringComparison.Ordinal) :
             ScenarioTestData.ValidScenario.Replace("id: A01", "id: " + id, StringComparison.Ordinal);
         var source = new InMemoryScenarioSource((path, yaml), (ScenarioTestData.ProfilePath, ScenarioTestData.ValidProfile));
 

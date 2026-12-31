@@ -204,6 +204,39 @@ public sealed class ProbeV2OptionsTests
         Assert.Equal("C7", ProbeV2Stage.For("F06", "C10", "action").SourceConfiguration);
         Assert.Throws<InvalidOperationException>(() => ProbeV2Stage.For("F04", "C0", "action"));
     }
+    public static TheoryData<string, string, string, string?> NetworkStages
+    {
+        get
+        {
+            var cases = new TheoryData<string, string, string, string?>();
+            foreach ((string item, string config, bool declared) in new[] { ("A05", "C0", true), ("A05", "C1", true), ("A05", "C2", true), ("A05", "C3", false), ("A06", "C0", true), ("A06", "C1", true), ("A06", "C2", false) })
+            {
+                foreach (string stage in new[] { "action", "read" }) cases.Add(item, config, stage, declared ? null : "v2_configuration");
+                cases.Add(item, config, "seed", declared ? "v2_stage" : "v2_configuration");
+            }
+            return cases;
+        }
+    }
+    // A05 and A06 run only their declared action and read stages; another item's rules must never apply to them.
+    [Theory, MemberData(nameof(NetworkStages))]
+    public void Given_NetworkItem_When_StageIsSelected_Then_OnlyTheMatrixIsAccepted(string item, string configuration, string stage, string? rejection)
+    {
+        if (rejection is not null)
+        {
+            Assert.Equal(rejection, Assert.Throws<InvalidOperationException>(() => ProbeV2Stage.For(item, configuration, stage)).Message);
+            return;
+        }
+        ProbeV2Options options = ProbeV2Options.Read(Environment(Options(item, configuration, stage)));
+        ProbeV2Stage row = ProbeV2Stage.For(item, configuration, stage);
+        bool action = stage == "action";
+        Assert.Equal(
+            new ProbeV2Stage(action ? "produce_one" : "assign_consume", action ? "loadgen" : "probe", "document-events", "explicit", 0,
+                "marker", "item_unique", action ? 330000 : 120000, action ? null : configuration, action ? null : "action"),
+            row);
+        string expected = $"{item}:{configuration}:run-1:r3";
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(row.Key(options, 3)));
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(row.Value(options, 3)!));
+    }
     internal static ProbeV2Options Options(string item = "B08", string config = "C0", string stage = "action")
     {
         ProbeV2Stage row = ProbeV2Stage.For(item, config, stage);
@@ -214,7 +247,7 @@ public sealed class ProbeV2OptionsTests
             JobName = job, PodName = job + "-pod", PodUid = "00000000-0000-0000-0000-000000000003",
             NamespaceName = "synthetic-namespace", ServiceAccount = row.Account,
             WorkloadIdentityClientId = "00000000-0000-0000-0000-000000000001", ScenarioRoot = "/app", InputRoot = "/run/probe-inputs",
-            Limits = ProbeV2Limits.Fixed(), ProcessLifetimeSeconds = row.Action == "produce_one" && row.WindowMs == 330000 ? 1920 : 840,
+            Limits = ProbeV2Limits.Fixed(item), ProcessLifetimeSeconds = row.Action == "produce_one" && row.WindowMs == 330000 ? 1920 : 840,
             ScenarioLoadOptions = new() { MaxDocumentCharacters = 1048576, MaxNestingDepth = 32, MaxScalarCharacters = 65536, MaxParserEvents = 100000 }
         };
     }

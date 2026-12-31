@@ -214,7 +214,25 @@ public sealed class ProbeV2ConnectionCheckTests
     public void Given_Item_When_AskedWhetherItApplies_Then_OnlyTheTwoActionStagesDo(string item, string stage, bool expected) =>
         Assert.Equal(expected, ProbeV2ConnectionCheck.AppliesTo(item, stage));
 
-    // The stage table does not know A05 yet (issue 1103), so the worker's call is made with options set by hand.
+    // The connection record is the evidence of the network path, so it must try the port the client used.
+    [Theory]
+    [InlineData("A05", "C2", 9092)]
+    [InlineData("A06", "C1", 9093)]
+    public async Task Given_NetworkItem_When_WorkerRuns_Then_ConnectionLineUsesTheClientsPort(string item, string configuration, int port)
+    {
+        var tried = new List<int>();
+        var check = new ProbeV2ConnectionCheck(Resolves("10.0.0.4"),
+            (endpoint, _) => { tried.Add(endpoint.Port); return Task.CompletedTask; }, TimeProvider.System);
+        string output = await ProbeV2LifecycleTests.RunForOutputAsync(item, configuration, check);
+        string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["PARCHWELL_PROBE_V2_REGISTRATION", "PARCHWELL_PROBE_V2_CONNECTION", "PARCHWELL_PROBE_V2_CAPTURE"],
+            lines.Select(line => line[..line.IndexOf(' ', StringComparison.Ordinal)]));
+        using JsonDocument record = JsonDocument.Parse(lines[1][ProbeV2ConnectionCheck.Marker.Length..]);
+        Assert.Equal(port, record.RootElement.GetProperty("port").GetInt32());
+        Assert.Equal([port], tried);
+    }
+
+    // These cases call the worker's check alone, so the item is set directly on the options.
     [Theory]
     [InlineData("A05", 1)]
     [InlineData("A06", 1)]

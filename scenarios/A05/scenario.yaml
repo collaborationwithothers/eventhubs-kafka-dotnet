@@ -1,0 +1,69 @@
+schema_version: 1
+id: A05
+baseline: Parchwell.Kafka
+roles:
+- LoadGenProducer
+- VerifierConsumer
+profile: profiles/saturation-ramp.yaml
+configurations:
+  C0: {}
+  C1: {}
+  C2: {}
+fault:
+  live:
+    kind: none
+  component:
+    kind: none
+repeats: 5
+gate:
+  kind: none
+measures:
+- id: single_action.outcome
+  role: LoadGenProducer
+- id: single_action.client_errors
+  role: LoadGenProducer
+- id: single_action.outcome
+  role: VerifierConsumer
+- id: single_action.client_errors
+  role: VerifierConsumer
+probe_v2:
+  configurations:
+    C0:
+      action: produce_one
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: document-events
+      partition_mode: explicit
+      partition: 0
+      value_kind: marker
+      window_ms: 330000
+      key_rule: item_unique
+      read_rule: delivery_location
+      bootstrap_port: 9093
+      network_path: private
+    C1:
+      action: produce_one
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: document-events
+      partition_mode: explicit
+      partition: 0
+      value_kind: marker
+      window_ms: 330000
+      key_rule: item_unique
+      read_rule: delivery_location
+      bootstrap_port: 9093
+      network_path: blocked
+    C2:
+      action: produce_one
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: document-events
+      partition_mode: explicit
+      partition: 0
+      value_kind: marker
+      window_ms: 330000
+      key_rule: item_unique
+      read_rule: delivery_location
+      bootstrap_port: 9092
+      network_path: private
