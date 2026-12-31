@@ -355,6 +355,8 @@ class FakeGitHub:
                 return 200, obj
             if bare == f"/repos/{REPOSITORY}/issues/{num}/events":
                 return self._paginate(info.get("events", []), path)
+            if bare == f"/repos/{REPOSITORY}/issues/{num}/comments":
+                return self._paginate(info.get("comments", []), path)
         m_react = re.fullmatch(rf"/repos/{REPOSITORY}/issues/comments/(\d+)/reactions", bare)
         if m_react:
             cid = int(m_react.group(1))
@@ -698,6 +700,205 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
             extra_issues=parents_21,
         ))
         self.assertFailCode(rc_21, lines_21, "issue-not-authorized")
+
+    def test_child_issue_parent_link_authentication(self):
+        auth_event = [{"event": "labeled", "label": {"name": "ready-for-agent"}, "actor": dict(HARI)}]
+
+        def auth_parent(comments=()):
+            return {"labels": ["ready-for-agent"], "events": auth_event, "comments": list(comments)}
+
+        def make_parent_comment(body, user=None, comment_id=9001, association="MEMBER"):
+            return {
+                "id": comment_id,
+                "author_association": association,
+                "user": dict(HARI if user is None else user),
+                "created_at": "2026-12-30T09:00:00Z",
+                "updated_at": "2026-12-30T09:00:00Z",
+                "body": body,
+            }
+
+        # Unlabeled child naming unrelated authorized parent fails closed with pointers.
+        unlabeled = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}\n",
+            issue_labels=(),
+            issue_events=[],
+            extra_issues={PARENT_A: auth_parent()},
+        )
+        rc, lines, _ = self.run_gate(fake=unlabeled)
+        self.assertFailCode(rc, lines, "issue-not-authorized")
+        self.assertTrue(any(line.startswith("plan-scope-gate: rule issue-not-authorized:") for line in lines), lines)
+        self.assertTrue(any(line.startswith("plan-scope-gate: fix issue-not-authorized:") for line in lines), lines)
+        self.assertEqual(lines[-1], "plan-scope-gate: rejected: findings 1")
+
+        # Bot-labeled child or Hari-unlabeled child naming unrelated authorized parent fails closed.
+        child_auth_rejections = {
+            "bot-labeled child": FakeGitHub(
+                issue_body=f"Parent items: #{PARENT_A}\n",
+                issue_labels=("ready-for-agent",),
+                issue_events=[{"event": "labeled", "label": {"name": "ready-for-agent"}, "actor": dict(BOT)}],
+                extra_issues={PARENT_A: auth_parent()},
+            ),
+            "hari-unlabeled child": FakeGitHub(
+                issue_body=f"Parent items: #{PARENT_A}\n",
+                issue_labels=("ready-for-agent",),
+                issue_events=[
+                    {"event": "labeled", "label": {"name": "ready-for-agent"}, "actor": dict(HARI)},
+                    {"event": "unlabeled", "label": {"name": "ready-for-agent"}, "actor": dict(HARI)},
+                ],
+                extra_issues={PARENT_A: auth_parent()},
+            ),
+        }
+        for name, fake in child_auth_rejections.items():
+            with self.subTest(name):
+                rc, lines, _ = self.run_gate(fake=fake)
+                self.assertFailCode(rc, lines, "issue-not-authorized")
+
+        # Unlabeled child with qualifying Hari-authored Authorized child: line on authorized parent passes.
+        valid_links = {
+            "shorthand link": f"Authorized child: #{ISSUE}",
+            "full issue url": f"Authorized child: https://github.com/{REPOSITORY}/issues/{ISSUE}",
+            "full issue url with fragment": (
+                f"Authorized child: https://github.com/{REPOSITORY}/issues/{ISSUE}#issuecomment-99"
+            ),
+            "multiple children on line": f"Authorized child: #1099, #{ISSUE}",
+        }
+        for name, body in valid_links.items():
+            with self.subTest(name):
+                fake = FakeGitHub(
+                    issue_body=f"Parent items: #{PARENT_A}\n",
+                    issue_labels=(),
+                    issue_events=[],
+                    extra_issues={PARENT_A: auth_parent([make_parent_comment(body)])},
+                )
+                rc, lines, _ = self.run_gate(fake=fake)
+                self.assertEqual(rc, 0, lines)
+                self.assertTrue(lines[-1].startswith("plan-scope-gate: PASS "), lines)
+
+        # Two authorized parents, link on second parent passes.
+        second_parent_links = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}, #{PARENT_B}\n",
+            issue_labels=(),
+            issue_events=[],
+            extra_issues={
+                PARENT_A: auth_parent([]),
+                PARENT_B: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}")]),
+            },
+        )
+        rc, lines, _ = self.run_gate(fake=second_parent_links)
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(lines[-1].startswith("plan-scope-gate: PASS "), lines)
+
+        # Two parents where first links child and second is unauthorized fails closed.
+        second_unauth = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}, #{PARENT_B}\n",
+            issue_labels=(),
+            issue_events=[],
+            extra_issues={
+                PARENT_A: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}")]),
+                PARENT_B: {"labels": [], "events": []},
+            },
+        )
+        rc, lines, _ = self.run_gate(fake=second_unauth)
+        self.assertFailCode(rc, lines, "issue-not-authorized")
+
+        # Hari-labeled child with one unauthorized parent fails closed.
+        child_ok_parent_bad = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}\n",
+            extra_issues={PARENT_A: {"labels": [], "events": []}},
+        )
+        rc, lines, _ = self.run_gate(fake=child_ok_parent_bad)
+        self.assertFailCode(rc, lines, "issue-not-authorized")
+
+        # Hari-labeled child with authorized parent passes and skips parent comment fetch.
+        child_ok_parent_ok = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}\n",
+            extra_issues={PARENT_A: {"labels": ["ready-for-agent"], "events": auth_event}},
+        )
+        rc, lines, _ = self.run_gate(fake=child_ok_parent_ok)
+        self.assertEqual(rc, 0, lines)
+        parent_comment_calls = [
+            req for req in child_ok_parent_ok.requests
+            if req.startswith(f"/repos/{REPOSITORY}/issues/{PARENT_A}/comments")
+        ]
+        self.assertEqual(parent_comment_calls, [], child_ok_parent_ok.requests)
+
+        # Non-Hari or spoofed parent comment authors fail closed.
+        bad_authors = {
+            "bot": (BOT, "MEMBER"),
+            "collaborator": ({"login": "collaborator", "id": 888888, "type": "User"}, "COLLABORATOR"),
+            "spoofed login": ({"login": "haripraghash", "id": 999999, "type": "User"}, "NONE"),
+            "hari id as bot": ({"login": "haripraghash", "id": 32069184, "type": "Bot"}, "MEMBER"),
+        }
+        for name, (user, association) in bad_authors.items():
+            with self.subTest(f"author:{name}"):
+                fake = FakeGitHub(
+                    issue_body=f"Parent items: #{PARENT_A}\n",
+                    issue_labels=(),
+                    issue_events=[],
+                    extra_issues={
+                        PARENT_A: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}", user=user, association=association)])
+                    },
+                )
+                rc, lines, _ = self.run_gate(fake=fake)
+                self.assertFailCode(rc, lines, "issue-not-authorized")
+
+        # Non-matching, unprefixed, quoted, or commented link forms in Hari comment fail closed.
+        bad_links = {
+            "unprefixed mention": f"Created child #{ISSUE}.",
+            "explicit denial": f"Do not authorize #{ISSUE}.",
+            "markdown blockquote": f"> Authorized child: #{ISSUE}",
+            "indented blockquote": f"  > Authorized child: #{ISSUE}",
+            "html comment single line": f"<!-- Authorized child: #{ISSUE} -->",
+            "html comment multiline": f"<!--\nAuthorized child: #{ISSUE}\n-->",
+            "html comment unclosed": f"<!--\nAuthorized child: #{ISSUE}",
+            "quoted multiline html comment": f"> <!--\n> --> Authorized child: #{ISSUE}",
+            "html comment hiding link": f"Authorized child: <!-- #{ISSUE} -->",
+            "html comment before blockquote": f"<!-- note --> > Authorized child: #{ISSUE}",
+            "prefix collision": f"Authorized child: #{ISSUE}0",
+            "comment id fragment": f"Authorized child: https://github.com/{REPOSITORY}/issues/{PARENT_A}#issuecomment-{ISSUE}",
+            "other repo url": f"Authorized child: https://github.com/other/repo/issues/{ISSUE}",
+            "other repo shorthand": f"Authorized child: other/repo#{ISSUE}",
+            "pull request url": f"Authorized child: https://github.com/{REPOSITORY}/pull/{ISSUE}",
+            "fenced code block": f"```\nAuthorized child: #{ISSUE}\n```",
+        }
+        for name, body in bad_links.items():
+            with self.subTest(f"link:{name}"):
+                fake = FakeGitHub(
+                    issue_body=f"Parent items: #{PARENT_A}\n",
+                    issue_labels=(),
+                    issue_events=[],
+                    extra_issues={PARENT_A: auth_parent([make_parent_comment(body)])},
+                )
+                rc, lines, _ = self.run_gate(fake=fake)
+                self.assertFailCode(rc, lines, "issue-not-authorized")
+
+        # Parent comments API HTTP 500 error fails closed with api-error.
+        err_fake = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}\n",
+            issue_labels=(),
+            issue_events=[],
+            extra_issues={PARENT_A: auth_parent()},
+            override=lambda path: (500, None) if f"/issues/{PARENT_A}/comments" in path else None,
+        )
+        rc, lines, _ = self.run_gate(fake=err_fake)
+        self.assertFailCode(rc, lines, "api-error")
+
+        # Parent comments 50-page cap exhaustion fails closed with api-error after 50 requests.
+        filler = [make_parent_comment("Unrelated note", comment_id=10000 + idx) for idx in range(100)]
+        cap_fake = FakeGitHub(
+            issue_body=f"Parent items: #{PARENT_A}\n",
+            issue_labels=(),
+            issue_events=[],
+            extra_issues={PARENT_A: auth_parent()},
+            override=lambda path: (200, filler) if f"/issues/{PARENT_A}/comments" in path else None,
+        )
+        rc, lines, _ = self.run_gate(fake=cap_fake)
+        self.assertFailCode(rc, lines, "api-error")
+        cap_calls = [
+            req for req in cap_fake.requests
+            if req.startswith(f"/repos/{REPOSITORY}/issues/{PARENT_A}/comments")
+        ]
+        self.assertEqual(len(cap_calls), 50)
 
     def test_plan_not_current_rejections(self):
         untrusted = FakeGitHub(issue_comments=[make_plan_comment(association="NONE"), make_approval_comment()])
