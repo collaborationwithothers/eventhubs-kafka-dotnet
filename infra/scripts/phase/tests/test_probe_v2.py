@@ -1822,6 +1822,15 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertFalse((directory / 'admin.json').exists())
                 self.assertEqual({}, self.subject.admin_evidence)
                 self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+        # A failed handler or cleanup still transfers, and marks the record so that the runner does not judge it.
+        for key, value in (('handler_exit_code', 1), ('cleanup_completed', False), ('host_cleanup_completed', False), (None, None)):
+            with self.subTest(failed=key):
+                def lines_for(r, c, i, key=key, value=value):
+                    captured = json.loads(c[len(v2.CAPTURE_MARKER):])
+                    captured.update({key: value} if key else {})
+                    return r, admin_line(i), v2.CAPTURE_MARKER + json.dumps(captured).encode() + b'\n'
+                ok, _, record = transfer('D01', lines_for)
+                self.assertEqual((True, key is None), (ok, record['capture_complete']))
         ok, directory, _ = transfer('B08', lambda r, c, i: (r, c))
         self.assertTrue(ok)
         self.assertFalse((directory / 'admin.json').exists())

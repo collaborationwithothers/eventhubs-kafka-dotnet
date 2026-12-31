@@ -359,6 +359,9 @@ class NamespaceBatch:
                 return
         finally:
             self.p.command_deadline = previous
+        # A capture with a handler or cleanup failure transfers for diagnosis only. It is not accepted evidence.
+        if record.get("capture_complete") is not True:
+            return
         admin, capture = self.probe.admin_evidence[record["job"]]
         if admin["offer"]["status"] == "observed":
             entry["offered"] = admin["offer"][entry["call"]] is not None

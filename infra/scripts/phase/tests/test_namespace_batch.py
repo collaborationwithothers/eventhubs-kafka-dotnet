@@ -118,6 +118,7 @@ class Probe:
         self.ended = {}
         self.not_started = set()
         self.failed_transfer = set()
+        self.failed_cleanup = set()
 
     def run_stage(self, item, configuration, stage, account, seconds, deadline):
         record = {'job': f'probe-synthetic-d01-{configuration.lower()}-action', 'configuration': configuration,
@@ -133,6 +134,7 @@ class Probe:
             return False
         capture = {'repeats': [slot(number, value) for number, value in enumerate(self.answers[configuration], 1)]}
         self.admin_evidence[record['job']] = ({'offer': self.offer}, capture)
+        record['capture_complete'] = configuration not in self.failed_cleanup
         return True
 
 
@@ -367,6 +369,16 @@ class NamespaceBatchTests(unittest.TestCase):
             self.assertEqual(['offer_disagrees'], self.outcome('D01')['reasons'])
             self.assertEqual('not_taken', configurations[2]['after']['status'])
             self.assertIn(('delete', 'd01-partitions'), self.azure.commands)
+
+    def test_an_incomplete_capture_is_not_judged(self):
+        self.probe.failed_cleanup.add('C0')
+        self.probe.answers['C0'] = [None] * 5
+        self.probe.offer['create_topics'] = {'min_version': 0, 'max_version': 4}
+        self.assertEqual(1, self.run_items(['D01']))
+        d01 = self.outcome('D01')
+        first = d01['configurations'][0]
+        self.assertEqual((False, 'incomplete', None, ['incomplete'] * 5),
+                         (d01['complete'], first['answer'], first['offered'], [value['answer'] for value in first['repeats']]))
 
     def test_permission_answer_order(self):
         for answers, expected in ((['not_supported'] * 3, 'not_needed'),
