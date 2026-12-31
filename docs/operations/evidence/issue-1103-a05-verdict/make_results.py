@@ -46,8 +46,13 @@ SCENARIO_PINS = {
 }
 MANIFEST_SHA256 = "ef459111a0bfd6bd19c1fb860c47ff4da952e0ad8c38fe2a9fe8a789419916ff"
 
-# The P1 mutation runs of plan section 11. None until the control session records
-# them; R9 then needs `fast`, `full` and `source`, shaped as `sample_p1` shows.
+# The P1 mutation runs of plan section 11, None until the control session records them.
+# Then: {"fast": {"commit": <sha>, "summary_zip_sha256": <hash>},
+#        "full": {"commit": <sha>, "summary_zip_sha256": <hash>,
+#                 "prove": {"status": "equivalent", "lost": [...], "timeout_identities": [...]}},
+#        "source": <URL of the control action>}
+# The inputs directory then also holds mutation-fast.zip and mutation-full.zip,
+# the summary artifacts of the two runs.
 P1 = None
 
 PUBLICATION_DECISION = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8254085313"
@@ -82,7 +87,7 @@ EXPECTED = {
     },
 }
 
-# The namespace host is matched, never written: the report quotes the line without it.
+# The namespace host is matched, never written: the report writes it as <host>.
 LOG_LINE = re.compile(
     r"^FAIL \[thrd:[^\]]*\]: sasl_ssl://[^/]+:(9093|9092)/bootstrap: "
     r"Connection setup timed out in state CONNECT \(after (\d+)ms in state CONNECT\)$"
@@ -668,7 +673,7 @@ def quoted(expected_yaml: str, text: str) -> str:
 
 def mutation_text(mutation: dict | None) -> list[str]:
     before = [
-        "Before this publication the newest mutation run was "
+        "When this publication was planned, the newest mutation run was "
         f"[52910890495]({REPOSITORY}/actions/runs/52910890495): suite `fast`, commit `93d8f8991c81c23e422a2157a6c55fc4186faaa5`, "
         "14165 of 17663 mutants, measurement complete and break passed.",
         "The verifier's mutation inputs were equal at the run head and at the commit this publication was planned on, "
@@ -686,7 +691,7 @@ def mutation_text(mutation: dict | None) -> list[str]:
         f"{m['numerator']} of {m['denominator']} mutants, measurement complete, break passed." for m in (fast, full)
     ]
     return before + lines + [
-        f"`prove` reported `{full['prove']['status']}` for the `full` run ([record]({full['source']})). "
+        f"\n`prove` reported `{full['prove']['status']}` for the `full` run ([record]({full['source']})). "
         "Both runs have equal mutation inputs."
     ]
 
@@ -731,7 +736,8 @@ def render_report(run: dict, mutation: dict | None, expected_yaml: str) -> str:
     add("With the path blocked, an application that waits for its send learns of the failure after about 300 s. "
         "The client's error callback speaks after about 30 s. "
         "Its text, `1/1 brokers are down`, names no port and no firewall. "
-        "The client's log line, which says that the connection setup timed out, is the nearest hint. "
+        "The client's log line is the nearest hint. It names the port and says that the connection setup timed out. "
+        "It names no block and no firewall. "
         "In this run a producer that tried port 9092 showed the same picture.")
     add("")
     add("## What was tested")
@@ -788,8 +794,9 @@ def render_report(run: dict, mutation: dict | None, expected_yaml: str) -> str:
     add("- The error callback reported code -187, `1/1 brokers are down`, origin local, not fatal, ten times. "
         "The first is the time to the first error. The tenth came after the send had ended, at "
         f"{min(tenth['C1'])} to {max(tenth['C1'])} ms (C1) and {min(tenth['C2'])} to {max(tenth['C2'])} ms (C2).")
-    add("- The client logged ten lines. With the host name left out, each reads "
-        "`Connection setup timed out in state CONNECT (after <n>ms in state CONNECT)`. "
+    add("- The client logged ten lines. With the host name written as `<host>`, each C1 line reads "
+        "`FAIL [thrd:sasl_ssl://<host>:9093/bo]: sasl_ssl://<host>:9093/bootstrap: Connection setup timed out in state CONNECT "
+        "(after <n>ms in state CONNECT)`. Each C2 line reads the same with port 9092. "
         f"n was {min(logs['C1'])} to {max(logs['C1'])} in C1 and {min(logs['C2'])} to {max(logs['C2'])} in C2.")
     add("")
     add("**Inference.** The first error after about 30 s fits the client's limit for setting up a connection, whose default of "

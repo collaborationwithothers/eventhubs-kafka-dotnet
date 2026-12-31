@@ -40,7 +40,7 @@ $ python3 -I $G --self-test --inputs "$IN"
 PASS self-test: 83 predicate checks
 ```
 
-The self-test starts each case from this run's values, so it needs `--inputs`. It also renders both files with a made-up P1, so the code that P1 fills has run.
+The self-test starts each case from this run's values, so it needs `--inputs`. It also renders both files with made-up P1 facts. It does not call `mutation_facts`, which reads P1, checks the two summary files and requires `prove` to be `equivalent`. No self-test case covers that function.
 
 ## Archive
 
@@ -74,6 +74,8 @@ Read on 2026-12-31 with `curl` at the pinned versions. Each file's SHA-256 equal
 - The artifact expiry, the artifact and job IDs, and the two job windows, from plan section 1.1.
 - The job log line numbers that `check_logs` reads.
 - The processing unit count, the node size and its source text.
+- The run kind `batch` and the item `A05` in the data file.
+- `inputs_equal`, which is written as `true` once P1 is set, and the sentence that both runs have equal mutation inputs. R9's comparison is a separate manual step.
 - The earlier mutation run 52910890495, its commit and its counts, and the text on which input files differed.
 - The approval date of the expected outcome, and the decision links.
 - The gap causes, the "not tested" list, the block's scope text and the prose of the report and the README row.
