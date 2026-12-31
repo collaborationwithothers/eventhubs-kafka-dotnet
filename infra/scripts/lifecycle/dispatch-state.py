@@ -19,6 +19,15 @@ MAX_COMPLETED = 20
 WORKFLOWS = ("scenario.yml", "cluster-smoke.yml", "b10-abrupt-trial.yml", "archive-smoke.yml", "configuration-isolation-smoke.yml", "c18-stop-smoke.yml", "c06-static-smoke.yml", "c14-fencing-smoke.yml", "k02-cpu-smoke.yml", "k03-memory-smoke.yml", "k03-producer-smoke.yml", "k03-heap-cluster-trial.yml", "scenario-smoke.yml")
 
 
+V2_WORKFLOWS = {
+    "scenario.yml", "scenario-smoke.yml", "c14-fencing-smoke.yml",
+    "k02-cpu-smoke.yml", "k03-memory-smoke.yml", "k03-producer-smoke.yml",
+    "k03-heap-cluster-trial.yml",
+}
+QUALIFY = "Qualify dispatch"
+AUTHORIZE = "Authorize dispatch"
+
+
 class Unknown(Exception):
     """History cannot prove a cleanup predicate."""
 
@@ -141,6 +150,73 @@ class Actions:
         raise Unknown("pagination_cap")
 
 
+def legacy_completion(workflow, run_id, attempt, jobs):
+    completion = None
+    seen_jobs = set()
+    for job in jobs:
+        if (not isinstance(job, dict) or type(job.get("id")) is not int
+                or job["id"] in seen_jobs):
+            raise Unknown("job_shape")
+        if workflow in V2_WORKFLOWS and job.get("name") == QUALIFY:
+            raise Unknown("missing_v2_marker")
+        seen_jobs.add(job["id"])
+        end = job.get("completed_at")
+        if end is not None:
+            end = timestamp(end)
+            completion = max(completion, end) if completion else end
+        log("dispatch_job", run_id=run_id, run_attempt=attempt,
+            job_id=job["id"], completed_at=end.isoformat() if end else None)
+    if completion is None:
+        raise Unknown("no_completed_jobs")
+    return completion
+
+
+def v2_completion(workflow, run_id, attempt, jobs, seen_ids):
+    azure = ({"probe", "full-C0", "full-C3", "batch", "batch-stop"}
+             if workflow == "scenario.yml" else {"smoke", "stop"})
+    expected = azure | {QUALIFY, AUTHORIZE}
+    if workflow in ("scenario.yml", "scenario-smoke.yml"):
+        expected.add("resolve")
+
+    results = {}
+    ends = []
+    for job in jobs:
+        if (not isinstance(job, dict)
+                or any(type(job.get(key)) is not int or job[key] <= 0
+                       for key in ("id", "run_id", "run_attempt"))
+                or job["id"] in seen_ids or job["run_id"] != run_id
+                or job["run_attempt"] != attempt or job.get("status") != "completed"
+                or not isinstance(job.get("name"), str) or job["name"] in results
+                or job.get("conclusion") not in ("success", "failure", "timed_out", "cancelled", "skipped")):
+            raise Unknown("job_shape")
+        seen_ids.add(job["id"])
+        name = job["name"]
+        results[name] = job["conclusion"]
+        start = timestamp(job.get("started_at"))
+        end = timestamp(job.get("completed_at"))
+        log("dispatch_job", run_id=run_id, run_attempt=attempt,
+            job_id=job["id"], completed_at=end.isoformat())
+        # Skipped jobs can have reversed timestamps and never advance the clock.
+        if end > dt.datetime.now(dt.timezone.utc):
+            raise Unknown("invalid_timestamp")
+        if results[name] == "skipped":
+            continue
+        if start > end:
+            raise Unknown("invalid_timestamp")
+        if name in azure:
+            ends.append(end)
+
+    if results.keys() != expected:
+        raise Unknown("job_inventory")
+    if results[AUTHORIZE] != "skipped" and results[QUALIFY] != "success":
+        raise Unknown("inconsistent_qualification")
+    if results[AUTHORIZE] != "success" and (ends or results.get("resolve", "skipped") != "skipped"):
+        raise Unknown("inconsistent_admission")
+    if ends and results.get("resolve", "success") != "success":
+        raise Unknown("inconsistent_resolution")
+    return max(ends, default=None)
+
+
 def lookup(api):
     runs = []
     try:
@@ -162,7 +238,9 @@ def lookup(api):
                 updated = timestamp(run.get("updated_at"))
                 log("dispatch_run", workflow=workflow, id=run_id, run_attempt=attempt,
                     status=status, created_at=created.isoformat(), updated_at=updated.isoformat())
-                runs.append((created, updated, run_id, attempt, status))
+                title = run.get("display_title")
+                v2 = workflow in V2_WORKFLOWS and isinstance(title, str) and title.startswith("V2 ")
+                runs.append((created, updated, run_id, attempt, status, workflow, v2))
         api.remaining()
     except Unknown as error:
         log("dispatch_activity_unknown", reason=str(error))
@@ -176,33 +254,27 @@ def lookup(api):
 
     latest = None
     inspected = 0
+    seen_ids = set()
     try:
-        for created, updated, run_id, attempt, status in sorted(runs, reverse=True):
+        for created, updated, run_id, attempt, status, workflow, v2 in sorted(runs, reverse=True):
             api.remaining()
             if status != "completed":
                 continue
             if latest is not None and created < latest and updated <= latest:
                 continue
-            if inspected == MAX_COMPLETED:
-                raise Unknown("completed_run_cap")
-            inspected += 1
-            jobs = api.pages(f"/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
-            completion = None
-            seen_jobs = set()
-            for job in jobs:
-                if (not isinstance(job, dict) or type(job.get("id")) is not int
-                        or job["id"] in seen_jobs):
-                    raise Unknown("job_shape")
-                seen_jobs.add(job["id"])
-                end = job.get("completed_at")
-                if end is not None:
-                    end = timestamp(end)
-                    completion = max(completion, end) if completion else end
-                log("dispatch_job", run_id=run_id, run_attempt=attempt,
-                    job_id=job["id"], completed_at=end.isoformat() if end else None)
-            if completion is None:
-                raise Unknown("no_completed_jobs")
-            latest = max(latest, completion) if latest else completion
+            # A rejected retry can hide Azure work in an earlier attempt.
+            attempts = range(attempt, 0, -1) if v2 else (attempt,)
+            for number in attempts:
+                if inspected == MAX_COMPLETED:
+                    raise Unknown("completed_run_cap")
+                inspected += 1
+                jobs = api.pages(f"/actions/runs/{run_id}/attempts/{number}/jobs", "jobs")
+                if v2:
+                    completion = v2_completion(workflow, run_id, number, jobs, seen_ids)
+                else:
+                    completion = legacy_completion(workflow, run_id, number, jobs)
+                if completion is not None and (latest is None or completion > latest):
+                    latest = completion
         if latest is None:
             raise Unknown("no_completion_history")
         api.remaining()
