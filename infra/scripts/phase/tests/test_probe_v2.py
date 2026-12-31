@@ -1656,6 +1656,64 @@ class ProbeV2Tests(unittest.TestCase):
                 saved = json.loads((self.artifacts / record['job'] / 'public-address.json').read_text())
                 self.assertEqual((status, found['resolver']), (saved['status'], saved['resolver']))
 
+    def test_error_totals_belong_to_a06_actions(self):
+        entry = {'code': 29, 'is_fatal': False, 'origin': 'broker', 'text': 'refused.', 'count': 1,
+                 'first_elapsed_ms': 1, 'last_elapsed_ms': 2}
+
+        def accepted(item, stage, totals):
+            document = capture(registration(item, 'C0', stage))
+            for slot in document['repeats']:
+                slot['admission'] = 'required'
+                if item == 'A06' and stage == 'action':
+                    slot['client_error_totals'] = [entry]
+            if totals is Ellipsis:
+                document['repeats'][2].pop('client_error_totals', None)
+            else:
+                document['repeats'][2]['client_error_totals'] = totals
+            return self.subject.capture_shape(document, item)
+
+        def many(number):
+            return [{**entry, 'text': str(index)} for index in range(number)]
+
+        for name, totals, expected in (
+                ('valid', [entry], True), ('empty', [], True), ('16 entries', many(16), True),
+                ('1024 bytes', [{**entry, 'text': 'x' * 1024}], True), ('no key', ..., False), ('null', None, False),
+                ('extra key', [{**entry, 'extra': 1}], False), ('17 entries', many(17), False),
+                ('count 0', [{**entry, 'count': 0}], False), ('count true', [{**entry, 'count': True}], False),
+                ('count over Int32', [{**entry, 'count': 2147483648}], False),
+                ('1025 bytes', [{**entry, 'text': 'x' * 1025}], False),
+                ('1026 bytes in 513 characters', [{**entry, 'text': '\u00e9' * 513}], False),
+                ('count 2147483647', [{**entry, 'count': 2147483647}], True),
+                ('code text', [{**entry, 'code': '29'}], False), ('is_fatal number', [{**entry, 'is_fatal': 0}], False),
+                ('origin empty', [{**entry, 'origin': ''}], False), ('text number', [{**entry, 'text': 1}], False),
+                ('first negative', [{**entry, 'first_elapsed_ms': -1}], False),
+                ('last fraction', [{**entry, 'last_elapsed_ms': 1.5}], False), ('not a list', {}, False),
+                ('15 entries', many(15), True), ('1023 bytes', [{**entry, 'text': 'x' * 1023}], True),
+                ('count 2147483646', [{**entry, 'count': 2147483646}], True),
+                ('times at 0', [{**entry, 'first_elapsed_ms': 0, 'last_elapsed_ms': 0}], True)):
+            with self.subTest(name):
+                self.assertIs(expected, accepted('A06', 'action', totals))
+        for item, stage in (('A05', 'action'), ('A06', 'read'), ('B08', 'action')):
+            with self.subTest(item=item, stage=stage):
+                self.assertTrue(accepted(item, stage, ...))
+                self.assertFalse(accepted(item, stage, [entry]))
+
+    def test_client_report_has_totals_for_a06_only(self):
+        document = self.client_slots()
+        entry = {'code': -195, 'is_fatal': False, 'origin': 'local', 'text': 'connect to 20.0.0.1:9093 failed',
+                 'count': 40, 'first_elapsed_ms': 1, 'last_elapsed_ms': 2}
+        document['repeats'][0]['client_error_totals'] = [entry]
+        document['repeats'][4]['admission'] = 'not_attempted_cleanup'
+        report = v2.client_report(self.record(item='A06', configuration='C1'), registration('A06', 'C1'), document['repeats'], [])
+        self.assertEqual([{**entry, 'text': 'connect to <public-address>:9093 failed'}],
+                         report['repeats'][0]['client_error_totals'])
+        self.assertIsNone(report['repeats'][4]['client_error_totals'])
+        self.assertNotIn('20.0.0.1', json.dumps(report))
+        other = v2.client_report(self.record(item='A05', configuration='C1'), registration('A05', 'C1'),
+                                 self.client_slots()['repeats'], [])
+        for repeat in other['repeats']:
+            self.assertNotIn('client_error_totals', repeat)
+
     def client_slots(self):
         document = capture(registration('A05', 'C1'))
         def error(at, reason):
