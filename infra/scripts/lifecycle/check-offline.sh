@@ -22,6 +22,7 @@ if [ "${1:-}" != --terraform-test-paths ]; then
 fi
 "$python" - "$repository" "$@" <<'PY'
 from pathlib import Path
+import re
 import sys
 
 
@@ -129,12 +130,21 @@ def check_smoke_binding(document, filename, expected_run):
         raise ValueError(f'{filename}: resolve must compare and resolve the authorized target')
     stop_if = f"always() && needs.authorize.result == 'success' && {attempt} && needs.resolve.result == 'success'"
 
+    # A quoted Actions string can contain closing braces. Keep index access
+    # such as github.event['inputs'] visible when skipping string literals.
+    expression = re.compile(r"\$\{\{((?:'[^']*'|[^'}]|}(?!}))*?)}}")
+    input_token = re.compile(r"\[\s*'inputs'\s*\]|'[^']*'|\binputs\b", re.IGNORECASE)
+
     def reads_input(value, implicit=False):
         if isinstance(value, dict):
             return any(reads_input(key) or reads_input(child, key == 'if') for key, child in value.items())
         if isinstance(value, list):
             return any(reads_input(child) for child in value)
-        return isinstance(value, str) and (implicit or '${{' in value) and 'inputs' in value.replace(confirm, '').lower()
+        if not isinstance(value, str):
+            return False
+        text = value.replace(confirm, '')
+        expressions = [text] if implicit else expression.findall(text)
+        return any(not token.startswith("'") for expr in expressions for token in input_token.findall(expr))
 
     for name, needs, condition, environment in (
         ('smoke', ['authorize', 'resolve'], attempt, 'parchwell-scenarios'),
