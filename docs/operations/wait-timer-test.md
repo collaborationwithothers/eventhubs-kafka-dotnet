@@ -37,3 +37,10 @@ An `inconclusive` result goes to Hari with the evidence. The thresholds are poli
 ## Evidence comment
 
 The control session posts one `## Control action` comment on issue 618 with the run link, the three epochs, `created_at`, `gap`, `first_wait`, the classification above and the script it used. No file with the results is committed.
+
+## Recorded result
+
+- [Run 46177492258](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46177492258) executed `wait-timer-test.yml` once on `main` (`3a69de5db66e914a45767a73a8a2fb3b3c24dad2`) on `2026-11-28T18:44:39Z` (`conclusion: success`).
+- [Issue #618 comment 7244115952](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7244115952) (`2026-11-28T18:52:16Z`) recorded `first_wait = 65` s, `gap = 67` s, and classification `the timer spaces dependent jobs`.
+- Under [issue #618 decisions 7244404713](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7244404713) and [7244620763](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7244620763), Hari set a 20-minute wait timer on `parchwell-scenarios`, removed its required reviewers, and kept the `main`-only deployment branch policy.
+- Live GitHub REST reads (`GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/environments` and `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/environments/parchwell-scenarios/deployment-branch-policies`) on `2026-12-30` confirmed `parchwell-scenarios` (id `25035057681`) carries `branch_policy` (id `69732759`, branch `main` policy id `68660627`) and `wait_timer: 20` (id `74387444`), with no `required_reviewers` rule.
