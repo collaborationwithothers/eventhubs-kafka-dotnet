@@ -591,8 +591,34 @@ C09_TARGET_PATHS = (*K03H_TARGET_PATHS, 'VerifyRun/Consumer/Judgement/C09Judgeme
 # the A05/A06 rule applies and no earlier rule of this form does, so a record that names C09_S is not admitted there.
 # The layout script tests/Parchwell.Verifier.Tests/Mutation/layout/1103_a05a06_pertest_qualification.py fills the three
 # constants from the 25 receipts of a sizing run (A05A06_SHARED_PINS is below, next to the runner constants).
-A05A06_S = None
-A05A06_RECEIPTS = None
+A05A06_S = 'fc18f55c0cd07944a4190ab1bb2daa7955a0c9db'
+A05A06_RECEIPTS = {
+    'consumer-c09': '0793e1a284d06bb621ad8746df186f6dd9b148a7a3cf50d6be9d57add16262b9',
+    'consumer-judgement': 'a62522e12fc795e2bad2dae528e3c3b169024128d1e4a13bc0132b3b42335b4c',
+    'consumer-k02': '6887c1354161cab3f11135bc8797c30fac42210f4c2bc2ba54e83267bad3b98b',
+    'consumer-k03': 'e3eb6db305fe123c8fee88adf06571f122ae2f313a0f1d72e8b39d3ed5330a52',
+    'consumer-k04': 'a37a16563a546fde3e99827ff792ccaf5ae8d25260a11db933c6fbf15febab85',
+    'consumer-phase-evidence-crossing': 'a051387667374470ffd619f4ed284361705afd47265eb07552f7bb58d47aa3f3',
+    'consumer-phase-evidence-p1-a': 'e8e39cf0c1b3c63e14020aa1998cf76be37eedd3872a51b5c45dff0b13ce9828',
+    'consumer-phase-evidence-p1-b': '8c25827a179dc30b121db4f447adadef1e415aa3b5827b185026791892c34a04',
+    'consumer-phase-evidence-p1-c': '5a7049064d12802886b7178a9dbf0a8d8dad0766f7459d36b54ad9a0a719eef6',
+    'consumer-phase-evidence-p2-a': '18b55ce4ad6a8b953f51edb515133d1fc5c1d19e473eeede770ede4b82cbddde',
+    'consumer-phase-evidence-p2-b': '514d2175bef16170a7544743a25e84639ace6e58110dc46683e82fc178fc3e82',
+    'consumer-phase-evidence-p2-c': 'dd76fdbff85ba7e41d3800168bff640976fa5c8c5327387e0ba085f14291c016',
+    'consumer-phase-evidence-p3-a': 'edfd9c2dd570cb76050b7d35f552f5f85f123d18724e64425d7686fd22615956',
+    'consumer-phase-evidence-p3-b': 'c1c607d91224cbeded37aaac6ce8cae5c3e0e5a9bfa578770d583d107e9865a3',
+    'consumer-phase-evidence-p4': 'de94a01fc2c0a5aaaf05bfa040d8cb28c8827bb9be7599fb35b7e1068f9c8872',
+    'consumer-phase-evidence-p5': '1ddee0cf72eb72a4ed8ae19a7337180860f7e0bb4249511ad7c74ccf1d384b64',
+    'consumer-phase-evidence-p6': '33af3a3821a72fefbaaf11b4a27fb2370f5ee74e3fc4897dda4564f24f906341',
+    'consumer-phase-evidence-p7': 'f466eea9dd9bce1e4224743c0a7aa94c9226cbfbcc4160107884cc15072e947a',
+    'consumer-phase-evidence-p8': '2c591b88f0f2b96f4859b75503f04bdc6268509c62401c390d26932e9c05b3e0',
+    'consumer-phase-evidence-p9': 'fa5ca9ac2f1adda8999645e81d55f64a2b72c018cff2ff7022c4968549406e7f',
+    'producer-subject': '3f01ee50dd86934c2ef57f938c8a611fd9ab3f6eff28c07f365b778687c5085c',
+    'single-action-configuration-crossing': '6291b79faad9c058872a1c2b6342c2e62948921517904cb24d7a239da411a538',
+    'single-action-configuration-p1': 'fde8f88e62b09efb09a95b4bf8fc73759d434e2d720fe2220404e35d8ec62dc5',
+    'single-action-configuration-p2': 'c4a1792f9a2fac47a3697b3053af4f5539e1a031badacc2704acd965038337a3',
+    'single-action-configuration-p3': 'b9fa618bc09c5f6e4d43b17c2e3e280872feb7642789fbd8e26a1bba169ac09b',
+}
 A05A06_LIMIT_SECONDS = 4500
 A05A06_TARGET_PATHS = (*C09_TARGET_PATHS, 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs')
 
@@ -1545,7 +1571,11 @@ C09_SHARED_PINS = {
     CONFIG_PATH: '60315d01008d31337092d03bbe36e03a5f34a4891f1224895dafc45b804b40bf',
 }
 # A05/A06 rule (see A05A06_S): the runner, workflow and configuration hashes at A05A06_S.
-A05A06_SHARED_PINS = None
+A05A06_SHARED_PINS = {
+    RUNNER: 'a824b9e787e3d530064b9cbc66518990ff090aedfafc258c44269faa0a54a401',
+    WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
+    CONFIG_PATH: '60315d01008d31337092d03bbe36e03a5f34a4891f1224895dafc45b804b40bf',
+}
 RUNNER_REFERENCE_COMMIT = '1e38605cceaf14c92ec9157e8eead43eedbf3a8d'
 # Reviewed transition for the retained owners in issue 494. These digests
 # exclude only the literal cuts/target tables and matrix rows.
