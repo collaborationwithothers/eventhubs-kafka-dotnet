@@ -1,6 +1,6 @@
 # dotnet-verification-g6-docs contract-grade plan
 
-Revision: v1
+Revision: v2
 Issue: #1138
 PR short name: `dotnet-verification-g6-docs`
 Base commit (`main`): `93d8f8991c81c23e422a2157a6c55fc4186faaa5`
@@ -93,8 +93,8 @@ R6. **Documentation hygiene and zero new warnings.** WHEN `npm run test:docs` an
 |---|---|---|---|---|---|
 | T1 | R1 | Prerequisite check script against `origin/main` | `origin/main:.github/workflows/dotnet-verification.yml` and `origin/main:docs/agents/factory-merge-autonomy.md` | Exit 0 only when `Check admitted-path plan scope and provenance` (`--gate G6` + `scripts/plan-scope-gate.py check`) appears between `Check other tests against main` and `Download verification reports` with no `if:` line, `Test the plan scope gate` appears between `Test the wider test gate` and `Test the aggregate checker`, and `\| G6 ` appears in `docs/agents/factory-merge-autonomy.md`; exit 1 otherwise | Proceeding to edit `docs/engineering/dotnet-verification.md` while PR #1139 is still unmerged on `origin/main` |
 | T2 | R2 | Content check on `docs/engineering/dotnet-verification.md` | Edited `docs/engineering/dotnet-verification.md` | `0` matches for `factory-implementation\.md.*merge.autonomy` (case-insensitive); `>= 5` matches for `factory-merge-autonomy\.md` paired with `Merge autonomy` or `#merge-autonomy` (lines 177, 185, and G2, G5, G6 in line 187) | Updating only lines 177 and 185 while leaving `../agents/factory-implementation.md#merge-autonomy` on line 187 |
-| T3 | R3, R5 | Content check on docs-only and merge-group reuse paragraphs | Sections `## Hosted CI and completion` and `### Merge-group reuse` of edited `docs/engineering/dotnet-verification.md` | Both paragraphs contain `G3, G2, G5, G6` and `0` occurrences of `G3, G2, G5,` remain | Adding `G6` only in `## Hosted CI and completion` (line 181) and forgetting `### Merge-group reuse` (line 210) |
-| T4 | R4 | Order and presence check in `.NET verification` bullet | `.NET verification` bullet in edited `docs/engineering/dotnet-verification.md` | Substring offsets satisfy `offset("--gate G5") < offset("--gate G6") < offset("scripts/check-dotnet-matrix.py")`, both `scripts/plan-scope-gate.py` and `Check admitted-path plan scope and provenance` appear in the bullet, `Neither step depends on the scope gate` is absent, and `offset("Test the wider test gate") < offset("Test the plan scope gate")` | Mentioning `G6` after `scripts/check-dotnet-matrix.py`, omitting `Test the plan scope gate`, or leaving `Neither step depends on the scope gate` unchanged |
+| T3 | R3, R5 | Content check on docs-only and merge-group reuse paragraphs | Sections `## Hosted CI and completion` and `### Merge-group reuse` of edited `docs/engineering/dotnet-verification.md` | Both paragraphs contain `G3, G2, G5, G6` and `0` occurrences of `G3, G2, G5` not followed by `, G6` remain | Adding `G6` only in `## Hosted CI and completion` (line 181) and forgetting `### Merge-group reuse` (line 210) |
+| T4 | R4 | Order and presence check in `.NET verification` bullet | `.NET verification` bullet in edited `docs/engineering/dotnet-verification.md` | Substring offsets satisfy `0 <= offset("--gate G5") < offset("--gate G6") < offset("The steps that download the test reports")`, both `scripts/plan-scope-gate.py` and `Check admitted-path plan scope and provenance` appear in the bullet, `Neither step depends on the scope gate` is absent, and `0 <= offset("Test the wider test gate") < offset("Test the plan scope gate")` | Mentioning `G6` after the download/matrix sentence, omitting `Test the plan scope gate`, or leaving `Neither step depends on the scope gate` unchanged |
 | T5 | R6 | `npm ci --ignore-scripts && npm run test:docs && npm run check:docs` | Repository working tree with edited `docs/engineering/dotnet-verification.md` | `test:docs` exits 0; `check:docs` exits 0 and prints `docs/engineering/dotnet-verification.md: no issues found` | Broken relative link target (for example, `factory-merge-autonomy.md#wrong-anchor`) or non-ASCII punctuation in added prose |
 | T6 | Scope & startup budget | `git diff --name-only origin/main...HEAD` and `python3 -I scripts/startup-bytes.py check --rev HEAD` | Branch diff and `HEAD` | Diff lists only `docs/engineering/dotnet-verification.md`; `startup-bytes.py` exits 0 with `startup-bytes: PASS 15 cells` | Accidental edit to a second file outside scope |
 
@@ -146,7 +146,7 @@ if re.search(r"factory-implementation\.md[^\n]*merge.autonomy", text, re.I):
     errors.append("stale factory-implementation.md Merge autonomy citation remains")
 if len(re.findall(r"factory-merge-autonomy\.md(?:#merge-autonomy| \"Merge autonomy\")", text)) < 5:
     errors.append("expected at least 5 factory-merge-autonomy.md Merge autonomy citations")
-if text.count("G3, G2, G5, G6") < 2 or "G3, G2, G5," in text:
+if text.count("G3, G2, G5, G6") < 2 or re.search(r"G3, G2, G5(?!, G6)\b", text):
     errors.append("docs-only or merge-group reuse list missing G6")
 bullet_start = text.find("- `.NET verification`, a required check")
 bullet_end = text.find("\n\n", bullet_start)
@@ -162,9 +162,9 @@ for token in [
         errors.append(f"missing token in .NET verification bullet: {token}")
 if "Neither step depends on the scope gate" in bullet:
     errors.append("stale two-step scope-gate wording remains")
-if not (bullet.find("--gate G5") < bullet.find("--gate G6") < bullet.find("scripts/check-dotnet-matrix.py")):
+if not (0 <= bullet.find("--gate G5") < bullet.find("--gate G6") < bullet.find("The steps that download the test reports")):
     errors.append("G6 is not positioned between G5 and download/matrix steps")
-if not (bullet.find("Test the wider test gate") < bullet.find("Test the plan scope gate")):
+if not (0 <= bullet.find("Test the wider test gate") < bullet.find("Test the plan scope gate")):
     errors.append("Test the plan scope gate is not positioned after Test the wider test gate")
 if errors:
     print("\n".join(errors))
@@ -197,18 +197,20 @@ Expected evidence: single line `docs/engineering/dotnet-verification.md`, follow
 - **(b) Strictness or breadth vs authority:** Matches issue #1138's `Outcome` and `Acceptance criteria` without dropping qualifiers or broadening scope. R1 enforces the ordering prerequisite on PR #1139 so `main` never documents an unmerged gate; it adds no extra files or behavioural changes.
 - **(c) Dependencies neither on `main` nor in the PR:** Gate `G6` (`scripts/plan-scope-gate.py`, `scripts/gate-route.py --gate G6`, workflow steps `Check admitted-path plan scope and provenance` and `Test the plan scope gate`) and the `G6` row in `docs/agents/factory-merge-autonomy.md` are introduced by open PR #1139 (checked against PR #1139 commit `4e895a3a472a79b2f72585599f0314b048d01293`) and are not yet on `main` (`93d8f8991c81c23e422a2157a6c55fc4186faaa5`). R1 gates implementation on PR #1139 merging to `main` first, so no unverified assumption remains.
 - **(d) Routes on `main` (`93d8f8991c81c23e422a2157a6c55fc4186faaa5`):**
-  1. `Docs skip gate` (`scripts/docs-skip-gate.py` lines 136-138): `is_allowlisted_doc("docs/engineering/dotnet-verification.md")` returns `True`, setting `docs_only=true` and skipping `.NET tests`, `Worker image smoke`, `Build-file gate`, and `Terraform verification`.
-  2. `.NET verification` required check (`.github/workflows/dotnet-verification.yml` lines 253-368):
+  1. `Docs skip gate` (`.github/workflows/dotnet-verification.yml` lines 15-46; `scripts/docs-skip-gate.py` lines 136-138): `is_allowlisted_doc("docs/engineering/dotnet-verification.md")` returns `True`, setting `docs_only=true` and skipping `.NET tests`, `Worker image smoke`, `Build-file gate`, and `Terraform verification`.
+  2. `Mutation runtime qualification` (`.github/workflows/dotnet-verification.yml` lines 199-245): checks out the repository and runs `G3` (`scripts/mutation-gate-inputs.py` lines 113-117), which inspects only mutation input files and `tests/Parchwell.Verifier.Tests/`; skips tool installation and qualification when `docs_only == 'true'` (lines 222-245); accepts.
+  3. `.NET verification` required check (`.github/workflows/dotnet-verification.yml` lines 246-382):
      - `G3` (`scripts/mutation-gate-inputs.py` lines 113-117): inspects only mutation config/qualification/excluded files and `tests/Parchwell.Verifier.Tests/`; accepts a docs-only diff.
      - `G2` (`scripts/check-verifier-tests.py` lines 148-150): `in_scope` matches only `tests/Parchwell.Verifier*/`; accepts.
      - `G5` (`scripts/check-tests.py` lines 67-80): `path_class` returns `None` outside `tests/`; accepts.
      - `G6` (once PR #1139 merges): `docs/engineering/dotnet-verification.md` is class H2 (not admitted `A1` to `A4`) and is listed in this plan's `reading-list` `change` entry; accepts.
      - `Check Azure workflow triggers` (`scripts/azure-trigger-gate.py` lines 285-295): scans only `.github/workflows/`; unaffected and accepts.
      - `Check startup read budgets` (`scripts/startup-bytes.py` lines 273-287; `docs/engineering/startup-budgets.md` lines 1-537): `docs/engineering/dotnet-verification.md` is not listed in any cell's `reads`; accepts.
-     - Fast Python unit tests (`.github/workflows/dotnet-verification.yml` lines 317-360): `scripts/pin-search.py` at `93d8f8991c81c23e422a2157a6c55fc4186faaa5` shows no Python test reads or pins prose in `docs/engineering/dotnet-verification.md`; accepts.
-  3. `Lifecycle verification` required check (`.github/workflows/dotnet-verification.yml` lines 369-388): skips heavy checks when `docs_only == 'true'` and passes.
-  4. `Codex review gate` required check (`.github/workflows/dotnet-verification.yml` lines 473-489; `scripts/codex-review-gate.py`): checks Codex review state on the PR head; accepts once Codex review has no unresolved P0/P1/security findings.
-  5. `docs-advisory` workflow and acceptance commands (`.github/workflows/docs-advisory.yml` lines 1-23; `package.json` lines 6-8; `scripts/check-docs.mjs` lines 1-50; `.remarkrc.mjs` lines 1-7; `scripts/docs-rules.mjs` lines 1-129): validates Markdown links, heading anchors, ASCII punctuation, and identifiers; accepts when R2 and R6 hold.
+     - Fast Python unit tests (`.github/workflows/dotnet-verification.yml` lines 310-343, 352-357, 360-361): `scripts/pin-search.py` at `93d8f8991c81c23e422a2157a6c55fc4186faaa5` shows no Python test reads or pins prose in `docs/engineering/dotnet-verification.md`; accepts.
+     - `Report docs-only verification skip` (lines 369-373): passes when `scope-gate` succeeds with `docs_only == 'true'`.
+  4. `Lifecycle verification` required check (`.github/workflows/dotnet-verification.yml` lines 383-469): `Report docs-only lifecycle skip` (lines 397-401) runs and heavy steps (lines 402-469) skip when `docs_only == 'true'`; accepts.
+  5. `Codex review gate` required check (`.github/workflows/dotnet-verification.yml` lines 470-488; `scripts/codex-review-gate.py`): checks Codex review state on the PR head; accepts once Codex review has no unresolved P0/P1/security findings.
+  6. `docs-advisory` workflow and acceptance commands (`.github/workflows/docs-advisory.yml` lines 1-23; `package.json` lines 6-8; `scripts/check-docs.mjs` lines 1-50; `.remarkrc.mjs` lines 1-7; `scripts/docs-rules.mjs` lines 1-129): validates Markdown links, heading anchors, ASCII punctuation, and identifiers; accepts when R2 and R6 hold.
 - **(e) Inputs of checks the plan defines:** `none` (this plan defines no validator, verifier predicate, schema check, or gate in code, configuration, or rule text).
 - **(f) Moved rule text from startup-read files:** `none` (`docs/engineering/dotnet-verification.md` is not listed under `reads` in any cell of `docs/engineering/startup-budgets.md` at `93d8f8991c81c23e422a2157a6c55fc4186faaa5`).
 
@@ -226,8 +228,8 @@ base 93d8f8991c81c23e422a2157a6c55fc4186faaa5
 change docs/engineering/dotnet-verification.md
 section docs/engineering/dotnet-verification.md heading Hosted CI and completion
 section docs/engineering/dotnet-verification.md heading Merge-group reuse
-section .github/workflows/dotnet-verification.yml lines 253-388
-section .github/workflows/dotnet-verification.yml lines 473-489
+section .github/workflows/dotnet-verification.yml lines 15-46
+section .github/workflows/dotnet-verification.yml lines 199-488
 section .github/workflows/docs-advisory.yml lines 1-23
 section .github/CODEOWNERS lines 1-19
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
