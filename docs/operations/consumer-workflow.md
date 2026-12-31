@@ -2,7 +2,7 @@ The shared scenario workflow runs the consumer scenarios C03, C10, C01, C18, C06
 
 Dispatch `scenario.yml` once on `main` under [ADR-023](../adr/ADR-023.md#rehearsal-gate). The [registry](../../charts/parchwell/scenario-registry.json) selects any required scenario rehearsal. The workflow verifies its report before Azure admission at the dispatch commit. Neither a previous smoke rehearsal nor a standalone run title qualifies the scenario.
 
-C02 and C07 use C18's pod-delete stop. C07 also applies a second subject instance, the overlap Job, 60 s after the stop at 180 s. In C14 phase C0 a third member Job, the zombie, consumes but never processes. In C1 the overlap Job starts without stopping the first instance, which ends when Event Hubs fences it. C09 uses the pod-delete stop at 60 s.
+C02 and C07 use C18's pod-delete stop. C07 schedules the overlap Job for the second subject instance 60 s after the start line returns. It schedules deletion of the first subject pod 180 s after the same start line returns. In C14 phase C0 a third member Job, the zombie, consumes but never processes. In C1 the overlap Job starts without stopping the first instance, which ends when Event Hubs fences it. C09 uses the pod-delete stop at 60 s.
 
 ## Route
 
