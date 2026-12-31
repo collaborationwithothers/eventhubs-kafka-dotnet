@@ -21,7 +21,8 @@ BATCHES = {
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},
     "probe-batch-3": {"A05": dict.fromkeys(("C0", "C1", "C2"), NETWORK_STAGES),
                       "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES),
-                      "D01": dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)), "D03": {}},
+                      "D01": {**dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)),
+                              **dict.fromkeys(("C3", "C4", "C5"), (("action", "probe", 900),))}, "D03": {}},
 }
 # The batch 3 items that namespace_batch.py runs and judges, without a verifier Job. They run as a smoke only.
 NAMESPACE_ITEMS = ("D01", "D03")

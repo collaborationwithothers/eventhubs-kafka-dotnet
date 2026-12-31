@@ -564,6 +564,11 @@ class Phase:
             ephemeral_variables["probe_namespace_data_roles"] = any(item in metadata["items"] for item in ("E01", "F06"))
         elif ephemeral_variables.get("probe_namespace_data_roles", False) is not False:
             raise Failure("namespace probe roles require probe-batch-2")
+        # Only this script grants Data Owner, and only for a D01 smoke (ADR-003).
+        if ephemeral_variables.get("probe_namespace_owner_enabled", False) is not False:
+            raise Failure("the namespace owner role is set by the phase script only")
+        if selected == "probe-batch-3" and metadata.get("run_kind") == "smoke" and "D01" in metadata["items"]:
+            ephemeral_variables["probe_namespace_owner_enabled"] = True
         secrets["ephemeral_tfvars.tfvars.json"] = json.dumps(ephemeral_variables)
         persistent = strict_json(secrets["persistent-output.json"])
         acr = unwrap(persistent["acr"])

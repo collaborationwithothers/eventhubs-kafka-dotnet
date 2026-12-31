@@ -75,6 +75,12 @@ variable "probe_namespace_data_roles" {
   description = "Enable the explicitly approved test-only probe V2 namespace Sender and Receiver exception."
 }
 
+variable "probe_namespace_owner_enabled" {
+  type        = bool
+  default     = false
+  description = "Grant probe Azure Event Hubs Data Owner on the namespace, the test-only D01 exception of ADR-003. Only the phase script sets it, for a D01 smoke."
+}
+
 variable "archive_smoke_enabled" {
   type        = bool
   default     = false

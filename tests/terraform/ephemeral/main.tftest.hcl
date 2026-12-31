@@ -782,6 +782,23 @@ run "probe_v2_roles_true" {
   }
 }
 
+run "probe_namespace_owner_true" {
+  command = plan
+  variables {
+    probe_namespace_owner_enabled = true
+  }
+  assert {
+    condition = jsonencode(output.probe_v2_role_scope.assignments) == jsonencode(merge(run.probe_v2_roles_false.probe_v2_role_scope.assignments, {
+      probe_namespace_owner = { service_account = "probe", role_definition_name = "Azure Event Hubs Data Owner", scope = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-eph/providers/Microsoft.EventHub/namespaces/eh-parchwell-offline1", principal_id = "00000000-0000-0000-0000-000000000013" }
+    }))
+    error_message = "The namespace owner switch must add only probe's Data Owner grant at the namespace, preserving every existing grant."
+  }
+  assert {
+    condition     = jsonencode(output.probe_v2_role_scope.accounts) == jsonencode(run.probe_v2_roles_false.probe_v2_role_scope.accounts) && jsonencode(output.probe_v2_role_scope.topics) == jsonencode(run.probe_v2_roles_false.probe_v2_role_scope.topics) && output.probe_v2_role_scope.namespace_id == run.probe_v2_roles_false.probe_v2_role_scope.namespace_id
+    error_message = "The namespace owner switch must not alter any identity or target."
+  }
+}
+
 run "archive_smoke_source" {
   command = plan
   variables {
