@@ -446,7 +446,7 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
             path = Path(name)
             self.assertEqual(self.root, path.parent)
             self.assertEqual([], list(path.iterdir()))
-            roots.append(path)
+            roots.append(path.resolve())
             return name
 
         self.assertEqual(b'', self.env_file.read_bytes())
