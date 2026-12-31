@@ -1,6 +1,6 @@
 # A05 evidence pack: how it was produced
 
-This receipt records how `results/A05/2026-12-31.json` and `.md` were built. The pack is a draft until the two mutation runs of plan section 11 are recorded. A draft must not be published.
+This receipt records how `results/A05/2026-12-31.json` and `.md` were built.
 
 ## Authority
 
@@ -31,16 +31,15 @@ wrote results/A05/2026-12-31.json
 wrote results/A05/2026-12-31.md
 wrote README.md
 wrote docs/blueprint.md
-DRAFT: P1 is not recorded (R9)
 
 $ python3 -I $G --check --inputs "$IN"
-FAIL R9: P1 is not recorded; the files match, and they are a draft that must not be published
+PASS check
 
 $ python3 -I $G --self-test --inputs "$IN"
 PASS self-test: 83 predicate checks
 ```
 
-The self-test starts each case from this run's values, so it needs `--inputs`. It also renders both files with made-up P1 facts. It does not call `mutation_facts`, which reads P1, checks the two summary files and requires `prove` to be `equivalent`. No self-test case covers that function.
+The self-test starts each case from this run's values, so it needs `--inputs`. It also renders both files with made-up mutation facts. It does not call `mutation_facts`, which reads P1, checks the two summary files and requires `prove` to be `equivalent`. No self-test case covers that function.
 
 ## Archive
 
@@ -54,9 +53,16 @@ Four monitoring indexes were rebuilt byte for byte and match the SHA-256 in the 
 
 ## Mutation evidence
 
-**P1 is pending.** Plan section 11 names one `fast` run and one `full` run of `verifier-c5-mutation.yml` after the A06 fix merges. Neither is recorded.
+The control session recorded P1 of plan section 11 in [a control action](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8266274786). The generator reads the two summary artifacts from the inputs directory.
 
-`c5_runtime.input_maps` was compared on 2026-12-31. It is equal at the run head, at `725c4465` and at `origin/main` (`1ada597f`). It differs at `93d8f899`. This must be repeated with the P1 commits (R9, A5).
+| File name in the inputs directory | Run | Commit | SHA-256 |
+|---|---|---|---|
+| `mutation-fast.zip` | 53011355368, artifact 18350994049 | `693150850a454aab2585b3362f84f9e4f2c12c08` | `4252cc85049ffce8d4b87325cbd0120592b49cac07b3f97a641987745e9f8d35` |
+| `mutation-full.zip` | 53019386448, artifact 18361670502 | `f99bb8f1fbe351720942df7e3221b6f68dcecf18` | `80118023a263445c07d3754cff8ade4b31c99c22514ee1f628cdc5e22c79e2e1` |
+
+The `prove` result is typed into the generator from that control action. This session did not run `prove`.
+
+`c5_runtime.input_maps` was compared by script on 2026-12-31. It is equal at the two P1 commits and at `origin/main` (`6dbb2e043c4d4ee3c0ff0279a7c0a3ba0cf8f809`): 448 shared inputs and 40 targets. It differs from the run head, which is before the A06 fix.
 
 ## Sources read
 
@@ -75,6 +81,7 @@ Read on 2026-12-31 with `curl` at the pinned versions. Each file's SHA-256 equal
 - The job log line numbers that `check_logs` reads.
 - The processing unit count, the node size and its source text.
 - The run kind `batch` and the item `A05` in the data file.
+- The `prove` result, its lost list and its five timeout identities.
 - `inputs_equal`, which is written as `true` once P1 is set, and the sentence that both runs have equal mutation inputs. R9's comparison is a separate manual step.
 - The earlier mutation run 52910890495, its commit and its counts, and the text on which input files differed.
 - The approval date of the expected outcome, and the decision links.

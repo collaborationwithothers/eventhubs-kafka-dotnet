@@ -731,9 +731,39 @@
       }
     },
     "mutation_acceptance": {
-      "fast": null,
-      "full": null,
-      "inputs_equal": null,
+      "fast": {
+        "run": 53011355368,
+        "commit": "693150850a454aab2585b3362f84f9e4f2c12c08",
+        "suite": "fast",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 14162,
+        "denominator": 17663,
+        "summary_zip_sha256": "4252cc85049ffce8d4b87325cbd0120592b49cac07b3f97a641987745e9f8d35"
+      },
+      "full": {
+        "run": 53019386448,
+        "commit": "f99bb8f1fbe351720942df7e3221b6f68dcecf18",
+        "suite": "full",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 14162,
+        "denominator": 17663,
+        "summary_zip_sha256": "80118023a263445c07d3754cff8ade4b31c99c22514ee1f628cdc5e22c79e2e1",
+        "prove": {
+          "status": "equivalent",
+          "lost": [],
+          "timeout_identities": [
+            "src/Parchwell.Verifier/Judge/PhaseJudge.cs 46:43",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 125:54",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:20",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:100",
+            "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs 288:94"
+          ]
+        },
+        "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8266274786"
+      },
+      "inputs_equal": true,
       "order_decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8254085313"
     },
     "not_tested": [
@@ -780,6 +810,16 @@
         "name": "scenarios/A05/scenario.yaml",
         "source": "git show 9dc28e553be36c8f218b8742608e7abb8c744851:scenarios/A05/scenario.yaml",
         "sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+      },
+      {
+        "name": "mutation-fast.zip",
+        "source": "summary artifact of run 53011355368",
+        "sha256": "4252cc85049ffce8d4b87325cbd0120592b49cac07b3f97a641987745e9f8d35"
+      },
+      {
+        "name": "mutation-full.zip",
+        "source": "summary artifact of run 53019386448",
+        "sha256": "80118023a263445c07d3754cff8ade4b31c99c22514ee1f628cdc5e22c79e2e1"
       }
     ]
   },

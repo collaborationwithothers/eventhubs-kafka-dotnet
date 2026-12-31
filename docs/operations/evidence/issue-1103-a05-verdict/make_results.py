@@ -46,14 +46,23 @@ SCENARIO_PINS = {
 }
 MANIFEST_SHA256 = "ef459111a0bfd6bd19c1fb860c47ff4da952e0ad8c38fe2a9fe8a789419916ff"
 
-# The P1 mutation runs of plan section 11, None until the control session records them.
-# Then: {"fast": {"commit": <sha>, "summary_zip_sha256": <hash>},
-#        "full": {"commit": <sha>, "summary_zip_sha256": <hash>,
-#                 "prove": {"status": "equivalent", "lost": [...], "timeout_identities": [...]}},
-#        "source": <URL of the control action>}
-# The inputs directory then also holds mutation-fast.zip and mutation-full.zip,
-# the summary artifacts of the two runs.
-P1 = None
+# The P1 mutation runs of plan section 11, recorded by the control session
+# (issue #1103, control action 8266274786). The inputs directory also holds
+# mutation-fast.zip and mutation-full.zip, the summary artifacts of the two runs.
+P1 = {
+    "fast": {"commit": "693150850a454aab2585b3362f84f9e4f2c12c08",
+             "summary_zip_sha256": "4252cc85049ffce8d4b87325cbd0120592b49cac07b3f97a641987745e9f8d35"},
+    "full": {"commit": "f99bb8f1fbe351720942df7e3221b6f68dcecf18",
+             "summary_zip_sha256": "80118023a263445c07d3754cff8ade4b31c99c22514ee1f628cdc5e22c79e2e1",
+             "prove": {"status": "equivalent", "lost": [], "timeout_identities": [
+                 "src/Parchwell.Verifier/Judge/PhaseJudge.cs 46:43",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 125:54",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:20",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:100",
+                 "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs 288:94",
+             ]}},
+    "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8266274786",
+}
 
 PUBLICATION_DECISION = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8254085313"
 REPOSITORY = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
