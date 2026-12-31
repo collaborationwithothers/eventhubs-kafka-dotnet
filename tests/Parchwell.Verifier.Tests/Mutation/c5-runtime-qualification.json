@@ -398,7 +398,7 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2BoundaryTests.cs": "bd6274225f1cf7e16c08a9e58e8b8902336fd5263739dc63cc351c6b5f264eb5",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2CandidateProjectionAuditTests.cs": "43c9f0461e7bdc3ad065f261c07f37daafa83220d683a1c6eb871245c7951118",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": "56a426fd16853a19e81a4cf20bd619a7d2f4c648792cebd86424fe5f62f399a6",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "3c42ad118558cb6f73ac226b61425a0e914961f6e4af8c9686e1e96dab8afb03",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "8855673e0dcb4b163bf3f70b86ceabc0a42030217d34cdc5c162b48514bcc57a",
@@ -3490,9 +3490,10 @@
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
             "basis": [
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured."
             ],
-            "current_sha256": "56a426fd16853a19e81a4cf20bd619a7d2f4c648792cebd86424fe5f62f399a6"
+            "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
             "basis": [
@@ -4647,9 +4648,10 @@
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
             "basis": [
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured."
             ],
-            "current_sha256": "56a426fd16853a19e81a4cf20bd619a7d2f4c648792cebd86424fe5f62f399a6"
+            "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
             "basis": [
@@ -5210,7 +5212,14 @@
     },
     "c39b39d462c7145aef7275b0dd70044c4866122bc59bc261f224633f8c58ef7c": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
+            "basis": [
+              "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured."
+            ],
+            "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
