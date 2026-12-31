@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("queue_job", ROOT / "scripts/facto
 q = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(q)
 
-def authorized_pr(pr, routes):
+def authorized_pr(pr, routes, *, explicit=True, reaction=77, edited=None):
     """Synthetic authority. Build the expected wire digest independently of the queue code."""
     root = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
     sha = "b" * 40
@@ -32,16 +32,25 @@ def authorized_pr(pr, routes):
 
     def wire(c, reactions):
         return dict(id=c["id"], body=c["body"], login="haripraghash-bot", author_association="MEMBER",
-                    created_at=now, updated_at=now, reactions=reactions)
+                    created_at=now, updated_at=c["updated_at"], reactions=reactions)
 
     comments = [
         comment(51, f"## work contract-grade plan\n{plan}"),
         comment(52, f"## Approval\n{pointer} at {sha}\nConfirmation: thumbs-up required\n"
                     f"Adopt {root}/issues/45#issuecomment-61"),
     ]
+    if not explicit:
+        comments[1]["body"] = comments[1]["body"].replace("Confirmation: thumbs-up required\n", "")
+    comments[1]["updated_at"] = edited or now
+    text = f"```reading-list\nbase {'a' * 40}\nchange docs/operations/x.md\n```\n"
+    routes["commits/" + sha] = {"sha": sha}
+    routes[f"contents/items/43/plan-work.md?ref={sha}"] = dict(
+        path="items/43/plan-work.md", type="file", encoding="base64",
+        content=base64.b64encode(text.encode()).decode())
     linked = comment(61, "## Decision\nUse synthetic data.")
     routes["issues/comments/61"] = linked
-    routes["issues/comments/52/reactions"] = [dict(id=77, user=hari, created_at=now, content="+1")]
+    routes["issues/comments/52/reactions"] = (
+        [dict(id=reaction, user=hari, created_at=now, content="+1")] if reaction else [])
     issues = []
     for num, body in ((43, "Parent items: #44"), (44, "Synthetic parent")):
         path = f"issues/{num}"
@@ -51,7 +60,7 @@ def authorized_pr(pr, routes):
         routes[path + "/comments"] = comments if num == 43 else []
         routes[path + "/events"] = [dict(id=num, event="labeled", label=label, created_at=now, actor=hari)]
         issues.append(dict(number=num, updated_at=now, body=body, labels=["ready-for-agent"],
-                           comments=[wire(comments[0], []), wire(comments[1], [77])] if num == 43 else [],
+                           comments=[wire(comments[0], []), wire(comments[1], [reaction] if reaction else [])] if num == 43 else [],
                            events=[dict(id=num, event="labeled", created_at=now, actor="haripraghash")]))
     snapshot = json.dumps(dict(issues=issues, linked=[wire(linked, [])]), sort_keys=True, separators=(",", ":"))
     item = dict(pr=42, head="a" * 40, issue=43, parents=[44], linked=[61], plan=sha, pointer=51,
@@ -73,7 +82,7 @@ class AuthorityRefresh(unittest.TestCase):
     pages = get
 
     def check(self, *comments):
-        return q.authority(self, self.pr, list(comments), False)
+        return q.authority(self, self.pr, list(comments))
 
     def test_delegated_plain_pointer(self):
         link, error = q.scope.extract_plan_link(self.pr["body"], q.REPO)
@@ -84,7 +93,7 @@ class AuthorityRefresh(unittest.TestCase):
         text = "## Open questions for Hari\nNone\n\n## Reading list\n```reading-list\nbase " + H
         text += "\nchange docs/operations/x.md\n```\n"
         self.routes["commits/" + sha] = {"sha": sha}
-        self.routes[f"contents/{path}?ref={sha}"] = dict(type="file", encoding="base64",
+        self.routes[f"contents/{path}?ref={sha}"] = dict(path=path, type="file", encoding="base64",
                                                         content=base64.b64encode(text.encode()).decode())
         for title in ("work", "another work item", "## work"):
             for standing in (True, False):
@@ -577,6 +586,76 @@ class QueueRace(unittest.TestCase):
             self.assertEqual("hold", a.scan())
             self.assertEqual([], a.writes)
 
+    def test_confirmation_identity_and_timestamp(self):
+        for change in (dict(user=dict(login="haripraghash", type="User", id=1)),
+                       dict(content="-1"), dict(created_at="2026-12-31T09:59:59Z")):
+            a = Synthetic()
+            a.comments = [authorized_pr(a.pr, a.routes, explicit=False)]
+            a.routes["issues/comments/52/reactions"][0].update(change)
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+
+    def test_confirmation_after_edit_and_replacement_handoff(self):
+        a = Synthetic()
+        edited = "2026-12-31T10:00:01Z"
+        a.comments = [authorized_pr(a.pr, a.routes, explicit=False, edited=edited)]
+        reactions = a.routes["issues/comments/52/reactions"]
+        self.assertEqual("hold", a.scan())  # Approval was edited after the reaction.
+        reactions.clear()
+        self.assertEqual("hold", a.scan())
+        replacement = authorized_pr(a.pr, a.routes, explicit=False, edited=edited, reaction=78)
+        a.routes["issues/comments/52/reactions"][0]["created_at"] = edited
+        self.assertEqual("hold", a.scan())  # Old digest names the withdrawn reaction.
+        unconfirmed = authorized_pr(a.pr, {}, explicit=False, edited=edited, reaction=None)
+        a.comments.append(dict(unconfirmed, id=72))
+        a.routes["issues/comments/52/reactions"].clear()
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+        a.comments.append(dict(replacement, id=73))
+        a.routes["issues/comments/52/reactions"] = [
+            dict(id=78, user=a.routes["issues/43"]["user"], created_at=edited, content="+1")]
+        self.assertEqual("pending", a.scan())
+        self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
+    def test_direct_approval_requires_pinned_plan(self):
+        commit_path = "commits/" + J
+        file_path = "contents/items/43/plan-work.md?ref=" + J
+        for path, change in ((commit_path, dict(sha=H)), (file_path, dict(path="items/43/other.md")),
+                             (file_path, dict(type="dir")), (file_path, dict(content="/w==")),
+                             (file_path, dict(content="YWJj"))):
+            with self.subTest(path=path, change=change):
+                a = Synthetic()
+                a.routes[path].update(change)
+                if "sha" in change or "path" in change:
+                    with self.assertRaises(q.Error):
+                        a.scan()
+                else:
+                    self.assertEqual("hold", a.scan())
+                self.assertEqual([], a.writes)
+        for missing in (commit_path, file_path):
+            a = Synthetic()
+            get = a.get
+
+            def unavailable(path):
+                if path == missing:
+                    raise q.Error("unavailable")
+                return get(path)
+
+            with patch.object(a, "get", unavailable), self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([], a.writes)
+
+    def test_queue_rechecks_confirmation_and_plan_after_reservation(self):
+        for change in (lambda a: a.routes["issues/comments/52/reactions"].clear(),
+                       lambda a: a.routes["commits/" + J].update(sha=H),
+                       lambda a: a.routes["contents/items/43/plan-work.md?ref=" + J].update(content="")):
+            a = Synthetic()
+            a.comments = [authorized_pr(a.pr, a.routes, explicit=False)]
+            a.after_reservation = lambda: change(a)
+            with self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([RESERVE], a.writes)
+
     def test_no_reservation_for_missing_authority(self):
         a = Synthetic()
         handoff = a.comments.pop()
@@ -683,11 +762,21 @@ class EligibilityMatrix(unittest.TestCase):
     def test_admitted_bot_approval_without_confirmation_line(self):
         for admitted in (True, False):
             a = Synthetic()
-            a.routes["issues/43/comments"][1]["body"] = "## Approval"
-            a.routes["issues/comments/52/reactions"].clear()
+            if admitted:
+                a.env["FACTORY_QUEUE_ADMITTED"] = "true"
+                a.pr["labels"] = []
+                a.files[0]["filename"] = "CONTEXT.md"
+                a.commits = [commit("Claude")]
+                a.runs[0]["head_branch"] = a.pr["head"]["ref"] = "claude/43-work"
+            a.comments = [authorized_pr(a.pr, a.routes, explicit=False, reaction=None)]
             with patch.object(q, "authority_comment", wraps=q.authority_comment) as observed:
-                self.assertFalse(q.authority(a, a.pr, a.comments, admitted))
-                self.assertEqual(52 if admitted else None, observed.call_args_list[1].args[2])
+                self.assertFalse(q.authority(a, a.pr, a.comments))
+                self.assertEqual(52, observed.call_args_list[1].args[2])
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+            a.comments = [authorized_pr(a.pr, a.routes, explicit=False)]
+            self.assertEqual("pending", a.scan())
+            self.assertEqual([RESERVE, PUT, PENDING], a.writes)
 
     def test_admission_requires_switch(self):
         a = Synthetic()

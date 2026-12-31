@@ -305,7 +305,7 @@ class Scan:
             raise Error("handoff changed after reservation")
         self.candidate = pr
         self.handoff = handoff
-        if not authority(self.api, pr, comments, admitted):
+        if not authority(self.api, pr, comments):
             return "hold"
         return "eligible"
 
@@ -400,14 +400,14 @@ def queue_handoff(pr, comments):
     return item
 
 
-def authority_comment(api, comment, admitted_approval):
+def authority_comment(api, comment, selected_approval):
     row = {key: comment[key] for key in ("id", "created_at", "updated_at", "body", "author_association")}
     row.update(login=comment["user"]["login"], reactions=[])
     body = comment["body"]
     if (scope.is_trusted_non_codex(comment) and scope.is_recognized_author(comment)
             and scope.first_non_empty_line(body).startswith(("## Decision", "## Approval")) and (
                 scope.THUMBS_UP_LINE in map(str.strip, body.splitlines())
-                or (comment["id"] == admitted_approval and scope.is_bot_author(comment)
+                or (comment["id"] == selected_approval and scope.is_bot_author(comment)
                     and scope.first_non_empty_line(body).startswith("## Approval")))):
         reactions = api.pages(f"issues/comments/{comment['id']}/reactions")
         approvals = [r for r in reactions if r["content"] == "+1" and r["user"]["login"] == "haripraghash"
@@ -419,7 +419,7 @@ def authority_comment(api, comment, admitted_approval):
     return row
 
 
-def issue_snapshot(api, number, admitted_approval):
+def issue_snapshot(api, number, selected_approval):
     path = f"issues/{number}"
     issue = api.get(path)
     comments = sorted(api.pages(path + "/comments"), key=lambda c: c["id"])
@@ -437,7 +437,7 @@ def issue_snapshot(api, number, admitted_approval):
     row = {key: issue[key] for key in ("number", "updated_at", "body")}
     row.update(labels=sorted(label["name"] for label in issue["labels"]),
                events=sorted(events, key=lambda e: e["id"]),
-               comments=[authority_comment(api, c, admitted_approval) for c in comments])
+               comments=[authority_comment(api, c, selected_approval) for c in comments])
     ready = ("ready-for-agent" in row["labels"] and bool(events)
              and row["events"][-1]["event"] == "labeled" and row["events"][-1]["actor"] == "haripraghash"
              and scope.is_hari_author({"user": actors[row["events"][-1]["id"]]}))
@@ -463,16 +463,18 @@ def current_approval(api, item, plan_link, trusted, pr):
         return False
     body = selected["body"]
     heading = scope.first_non_empty_line(body)
-    if heading.startswith("## Approval"):
-        return (f"{ISSUES_URL}{number}#issuecomment-{pointer}" in body
-                and scope.has_comment_ref(body, pointer) and scope.has_sha_ref(body, sha))
 
-    # Delegate non-human approval to the existing gate including reservations and provenance.
+    # Every approval route must resolve the pinned commit and file in this repository.
     def get(url):
-        path = url.removeprefix(f"/repos/{REPO}/")
-        if path.startswith("compare/"):
-            return api.request("GET", path)
-        return 200, api.get(path)
+        endpoint = url.removeprefix(f"/repos/{REPO}/")
+        if endpoint.startswith("compare/"):
+            return api.request("GET", endpoint)
+        data = api.get(endpoint)
+        if endpoint.startswith("commits/") and data.get("sha") != sha:
+            raise Error("plan commit mismatch")
+        if endpoint.startswith("contents/") and data.get("path") != path:
+            raise Error("plan path mismatch")
+        return 200, data
 
     # The plan skill also publishes plain titles. Adapt just the verified pointer
     # for the gate's Markdown parser, leaving the signed-off snapshot untouched.
@@ -484,6 +486,10 @@ def current_approval(api, item, plan_link, trusted, pr):
     paths, error = scope.parse_reading_list(plan)
     if error:
         return False
+    if heading.startswith("## Approval"):
+        return (f"{ISSUES_URL}{number}#issuecomment-{pointer}" in body
+                and scope.has_comment_ref(body, pointer) and scope.has_sha_ref(body, sha))
+
     labels = [label["name"] for label in pr["labels"]]
     candidates = [c for c in trusted if c == selected or
                   not scope.first_non_empty_line(c["body"]).startswith("## Control action")
@@ -496,14 +502,14 @@ def current_approval(api, item, plan_link, trusted, pr):
     return route == "standing" and bool(checks) and checks[-1] == selected
 
 
-def authority(api, pr, comments, admitted):
+def authority(api, pr, comments):
     item = queue_handoff(pr, comments)
     plan_link, error = scope.extract_plan_link(pr["body"], REPO)
     if not item or error:
         return False
-    admitted_approval = item["approval"] if admitted else None
+    selected_approval = item["approval"]
     child = item["issue"]
-    issue, trusted, ready = issue_snapshot(api, child, admitted_approval)
+    issue, trusted, ready = issue_snapshot(api, child, selected_approval)
     parent_lines = [line.strip() for line in issue["body"].splitlines()
                     if line.strip().startswith(scope.PARENT_ITEMS_PREFIX)]
     parents = sorted({int(n) for line in parent_lines for n in scope.POSITIVE_INT_RE.findall(line)})
@@ -512,7 +518,7 @@ def authority(api, pr, comments, admitted):
     rows = [issue]
     by_number = {child: trusted}
     for parent in parents:
-        row, parent_comments, active = issue_snapshot(api, parent, admitted_approval)
+        row, parent_comments, active = issue_snapshot(api, parent, selected_approval)
         if not active:
             return False
         rows.append(row)
@@ -527,7 +533,7 @@ def authority(api, pr, comments, admitted):
                 or not scope.is_recognized_author(comment)
                 or not scope.first_non_empty_line(comment["body"]).startswith(("## Decision", "## Approval", "## Control action"))):
             return False
-        row = authority_comment(api, comment, admitted_approval)
+        row = authority_comment(api, comment, selected_approval)
         if row is None:
             return False
         linked.append(row)

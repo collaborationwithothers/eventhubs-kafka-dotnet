@@ -55,6 +55,10 @@ Compute `snapshot` as the lowercase SHA-256 hex digest of the refreshed object s
 - `linked`: externally adopted decision comments sorted by ID.
 - In both lists every comment has `id`, `created_at`, `updated_at`, `body`, `author_association`, `login` (user.login) and `reactions` (sorted IDs of current `haripraghash` +1 reactions for approvals or decisions requiring confirmation, otherwise an empty array).
 
+For [unattended entry on every path](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1132#issuecomment-8259985117), include Hari's current +1 reaction IDs on the selected bot-authored `## Approval` even without a confirmation line. At least one must be dated at or after that approval's latest edit. If the reaction changes, refresh the handoff. Standing and control approvals retain their own rules.
+
+Before reservation and again before submission, verify the reaction evidence and fetch the pinned commit and plan file from this repository, including for direct approvals. Check the commit SHA, file path and plan reading list. Hold on missing, mismatched or unreadable evidence.
+
 Use only the newest trusted handoff for the pull request by creation time then ID. Independently reread and compare every field, including parent and linked authority, against current GitHub data and the unique approved plan link in the PR body, even for unprotected paths. Missing or edited handoffs, duplicate or ambiguous data, incomplete reads and changed or withdrawn authority block reservation and submission. Never fall back to an older record. The implementing tool must reassess and supply a fresh handoff. A reservation already made requires manual reconciliation.
 
 ## Merge queue REST procedure
