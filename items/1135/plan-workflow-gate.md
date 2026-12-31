@@ -2,7 +2,7 @@
 
 - **Issue:** #1135
 - **PR name:** `workflow-gate` (PR 2 of 3 in the approved split)
-- **Revision:** `r1`
+- **Revision:** `r2`
 - **Base commit (`main`):** `072de1c96fc889142593c232ec024cfe1ddbf347`
 
 ## Goal and authority
@@ -36,7 +36,7 @@ Deliver Gate `G7` (`scripts/workflow-gate.py`) with its SHA-pinned action allowl
 
 ## Scope
 
-### Allowed files (7 files)
+### Allowed files (8 files)
 
 - Create `scripts/workflow-gate.py`
 - Create `scripts/workflow-action-allowlist.txt`
@@ -45,17 +45,18 @@ Deliver Gate `G7` (`scripts/workflow-gate.py`) with its SHA-pinned action allowl
 - Modify `scripts/tests/test_gate_route.py`
 - Modify `.github/workflows/dotnet-verification.yml`
 - Modify `docs/agents/factory-merge-autonomy.md`
+- Modify `infra/scripts/phase/tests/test_workflow.py`
 
 ### Paths that must not change
 
 - `.github/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/merge-procedure.md`, `docs/engineering/startup-budgets.md`, `docs/adr/ADR-018.md`, `docs/operations/factory-overview/receipt.md` (reserved for PR 3 `workflow-admission` after `G7` meets the bar on `main`).
 - Every workflow under `.github/workflows/` other than `.github/workflows/dotnet-verification.yml`.
 - `scripts/azure-trigger-gate.py`, `scripts/tests/test_azure_trigger_gate.py`, `scripts/dispatch-budget-gate.py`, `scripts/plan-scope-gate.py`, `scripts/docs-skip-gate.py`, `scripts/tests/test_docs_skip_gate.py`, `scripts/check-dotnet-matrix.py`, `scripts/merge-group-reuse.py`, `scripts/startup-bytes.py`.
-- `infra/`, `charts/`, `src/`, `tests/`, `scenarios/`, `results/`.
+- `infra/` (except `infra/scripts/phase/tests/test_workflow.py`), `charts/`, `src/`, `tests/`, `scenarios/`, `results/`.
 
 ### Size estimate
 
-Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 lines and `scripts/tests/test_azure_trigger_gate.py` at 509 lines): 7 files, approximately 950-1,250 lines added/modified across the gate script (~420 lines), allowlist (~15 lines), unit tests (~520 lines), `gate-route.py` + `test_gate_route.py` (~60 lines), `dotnet-verification.yml` (~25 lines), and `factory-merge-autonomy.md` (~10 lines).
+Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 lines and `scripts/tests/test_azure_trigger_gate.py` at 509 lines): 8 files, approximately 970-1,280 lines added/modified across the gate script (~430 lines), allowlist (~12 lines), unit tests (~540 lines), `gate-route.py` + `test_gate_route.py` (~65 lines), `dotnet-verification.yml` (~25 lines), `factory-merge-autonomy.md` (~10 lines), and `test_workflow.py` (~3 lines).
 
 ## External contracts
 
@@ -86,9 +87,8 @@ Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 line
 - UTF-8 text file in `/scripts/` (class H2 Hari-only).
 - Blank lines and lines whose stripped text starts with `#` are ignored.
 - Every other stripped line must match `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$` (40 lowercase hex SHA). Any invalid line, empty allowlist, or unreadable file fails closed with exit `2` (`error`).
-- Initial entries (exact 6 external actions used across non-gate workflows on `main` at `072de1c96fc889142593c232ec024cfe1ddbf347`):
+- Initial entries (exact 5 external actions used across the 20 non-gate workflows on `main` at `072de1c96fc889142593c232ec024cfe1ddbf347`):
   - `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1`
-  - `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093`
   - `actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68`
   - `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02`
   - `azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6`
@@ -109,10 +109,15 @@ Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 line
 
 (When issue #1132 merges a merge-enqueue workflow, that workflow's filename will be added to `RESERVED_WORKFLOWS` in #1132 or PR 3 `workflow-admission`.)
 
-### C4: `scripts/gate-route.py` update
+### C4: `scripts/gate-route.py` and `scripts/tests/test_gate_route.py` update
 
 - `GATES = ("G2", "G3", "G4", "G5", "G6", "G7")`
 - Docstring, `parse_arguments` error text (`--gate <G2|G3|G4|G5|G6|G7> is required before --`), and `RULE_POINTERS["usage"]` fix text (`run as gate-route.py --gate <G2, G3, G4, G5, G6 or G7> -- <gate command> on a merge_group, pull_request, push or workflow_dispatch event`) updated to include `G7`.
+- In `scripts/tests/test_gate_route.py`:
+  - `RulePointerTests.SCRIPTS` adds `"workflow-gate"`, and `test_every_code_has_a_pointer` adds `expected["workflow-gate"] = set(self.modules["workflow-gate"].FAILURE_NAMES) | {"usage", "error"}`.
+  - `WorkflowContractTests.REQUIRED_GATES` adds `("dotnet-verification", "--gate G7 ")`.
+  - `WorkflowContractTests.GATE_TEST_FILES` (6 stdlib test files matching `        run: python3 -I -m unittest discover -s scripts/tests -p {name} -v\n`) stays unchanged; `WorkflowContractTests` adds `PYYAML_GATE_TEST_FILES = ("test_workflow_gate.py",)` checked in `violations()` R5 against the exact isolated venv line `        run: "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m unittest discover -s scripts/tests -p {name} -v\n` (requiring exactly 1 matching line).
+  - `WorkflowContractTests.mutants()` adds `M14` removing the G7 step and `test_gate_rules_reject_mutants` updates `assertEqual(len(mutants), 14)`.
 
 ### C5: `.github/workflows/dotnet-verification.yml` wiring
 
@@ -147,17 +152,17 @@ Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 line
 6. **E6 (`unpinned-action`):** Every `step.uses` and job-level `uses` must match `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$`. Tags (`@v4`), branches (`@main`), short SHAs, `docker://`, local `./` actions, and `${{ ... }}` expressions fail with `unpinned-action`.
 7. **E7 (`disallowed-action`):** Any job-level `uses` (reusable workflow call, even if SHA-pinned) fails with `disallowed-action`. Any SHA-pinned `step.uses` not present in `scripts/workflow-action-allowlist.txt` fails with `disallowed-action`.
 8. **E8 (`missing-dispatch-budget`):** A job is **Azure-reaching** if any of the following holds: (a) it defines `environment` (any non-empty string or mapping), (b) the workflow or job grants `id-token: write` or `permissions: write-all`, (c) any step `uses` matches `^azure/login(@|/|$)` (case-insensitive), (d) `runs-on` triggers any `azure-trigger-gate.py` runner marker (contains `${{`, is a mapping, is missing, or contains a label outside `HOSTED_LABELS`), or (e) any job/step `run`, `env`, or `with` string matches `secrets\s*(\.\s*|\[\s*['"])(azure|arm)_` (case-insensitive). If the workflow has at least one Azure-reaching job:
-   - The workflow must define a job named `authorize` that is NOT Azure-reaching, has no `if`, has `continue-on-error` absent or case-insensitive `"false"`, has `steps` of length 2 where:
+   - The workflow must define a job named `authorize` that is NOT Azure-reaching, has no `if`, has `continue-on-error` absent or case-insensitive `"false"`, has no workflow-level or `authorize`-level `defaults.run.shell` other than omitted or `"bash"`, and has `steps` of length 2 where:
      - step 0 has `uses` matching `actions/checkout@<allowlisted SHA>`, `with.ref == "${{ github.sha }}"`, no `run`, no `if`, and `continue-on-error` absent or case-insensitive `"false"`;
-     - step 1 has a non-empty string `id` (`<bid>`), no `if`, `continue-on-error` absent or case-insensitive `"false"`, and a single-line stripped `run` (no newlines and no shell metacharacters `;`, `&&`, `||`, `|`, `<`, `>`, `` ` ``, `$(`) starting with `python3 -I scripts/dispatch-budget-gate.py ` containing `--workflow <this-workflow-basename>` (exact token match) and `--github-output "$GITHUB_OUTPUT"` (exact token match);
+     - step 1 has a non-empty string `id` (`<bid>`), no `if`, `continue-on-error` absent or case-insensitive `"false"`, `shell` omitted or `"bash"`, and a single-line stripped `run` (no newlines and no shell metacharacters `;`, `&`, `|`, `<`, `>`, `` ` ``, `$(`) starting with `python3 -I scripts/dispatch-budget-gate.py ` containing `--workflow <this-workflow-basename>` (exact token match) and `--github-output "$GITHUB_OUTPUT"` (exact token match);
      - `authorize.outputs.authorized_attempt` equals `${{ steps.<bid>.outputs.authorized_attempt }}`.
    - Every Azure-reaching job must include `"authorize"` in `needs` and must have a job-level `if` whose top-level `&&` conjuncts (after stripping optional outer `${{ ... }}`, rejecting any top-level `||`) contain `needs.authorize.outputs.authorized_attempt == github.run_attempt` and, whenever any top-level conjunct contains `always()`, also contain `needs.authorize.result == 'success'`.
 9. **E9 (`missing-main-ref-guard`):** For every Azure-reaching job:
-   - No `GITHUB_REF` key may appear in workflow-level `env`, job-level `env`, or any step-level `env` in that job.
+   - No `GITHUB_REF` key may appear in workflow-level `env`, job-level `env`, or any step-level `env` in that job, and neither workflow-level nor job-level `defaults.run.shell` may be set to anything other than `"bash"`.
    - Strictly before the index of the first `azure/login` step (or at index 0 if no `azure/login` step exists in the job), there must be a step with no `if`, `continue-on-error` absent or case-insensitive `"false"`, `shell` omitted or `"bash"`, and `run` whose first two non-empty stripped lines are `set -euo pipefail` and `test "$GITHUB_REF" = refs/heads/main`.
-10. **E10 (`missing-teardown-guard`):** For every Azure-reaching job:
-    - **Stop job** (`environment` name case-insensitively equals `parchwell-sweeper`): must not mention `apply-ephemeral` in any step `run`; job-level `if` top-level `&&` conjuncts must include `always()`; and must have a step with `always()` in its top-level `&&` `if` conjuncts (no top-level `||`, no literal `false` conjunct), `continue-on-error` absent or case-insensitive `"false"`, and stripped `run` equal to `bash infra/scripts/lifecycle/lifecycle.sh stop-cluster` or `PARCHWELL_PRIVATE_DIRECTORY="$STOP_PRIVATE_DIRECTORY" bash infra/scripts/lifecycle/lifecycle.sh stop-cluster`.
-    - **All other Azure-reaching jobs** (including `parchwell-scenarios` and any job with `azure/login`, `id-token: write`, or self-hosted runner): must have a step with `always()` in its top-level `&&` `if` conjuncts (no top-level `||`, no literal `false` conjunct), `continue-on-error` absent or case-insensitive `"false"`, stripped `run` equal to `bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral`, and step index strictly greater than every step whose `run` mentions `apply-ephemeral` or invokes `phase.sh` for workload execution (every `phase.sh` step except `phase.sh report` and `cleanup`/`delete_policies`). Additionally, if any step in the job mentions `start-cluster`, either the same job has an `if: always()...` `stop-cluster` step at a strictly greater index than `start-cluster`, or another job `K` in the same workflow includes this job in `K.needs`, has `always()` in `K.if` top-level `&&` conjuncts, and has a valid `if: always()...` `stop-cluster` step.
+10. **E10 (`missing-teardown-guard`):** For every Azure-reaching job (and requiring workflow-level and job-level `defaults.run.shell` to be omitted or `"bash"`):
+    - **Stop job** (`environment` name case-insensitively equals `parchwell-sweeper`): must not mention `apply-ephemeral` in any step `run`; job-level `if` top-level `&&` conjuncts must include `always()`; and must have a step with `always()` in its top-level `&&` `if` conjuncts (no top-level `||`, no literal `false` conjunct), `continue-on-error` absent or case-insensitive `"false"`, `shell` omitted or `"bash"`, and stripped `run` equal to `bash infra/scripts/lifecycle/lifecycle.sh stop-cluster` or `PARCHWELL_PRIVATE_DIRECTORY="$STOP_PRIVATE_DIRECTORY" bash infra/scripts/lifecycle/lifecycle.sh stop-cluster`.
+    - **All other Azure-reaching jobs** (including `parchwell-scenarios` and any job with `azure/login`, `id-token: write`, or self-hosted runner): must have a step with `always()` in its top-level `&&` `if` conjuncts (no top-level `||`, no literal `false` conjunct), `continue-on-error` absent or case-insensitive `"false"`, `shell` omitted or `"bash"`, stripped `run` equal to `bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral`, and step index strictly greater than every step whose `run` mentions `apply-ephemeral` or invokes `phase.sh` with a subcommand outside the post-destroy cleanup/reporting set (`report`, `disable-dns-logging`, `delete-policies`, or `cleanup-*`, matching `.github/workflows/scenario.yml` lines 806, 812, 830, 842). Additionally, if any step in the job mentions `start-cluster`, either the same job has an `if: always()...` `stop-cluster` step (`shell` omitted or `"bash"`) at a strictly greater index than `start-cluster`, or another job `K` in the same workflow includes this job in `K.needs`, has `always()` in `K.if` top-level `&&` conjuncts, and has a valid `if: always()...` `stop-cluster` step (`shell` omitted or `"bash"`).
 11. **E11 (`usage` / `error`):** Invalid CLI invocation, unsupported `GITHUB_EVENT_NAME`, missing required env vars, local `HEAD` mismatch on `pull_request`, missing/invalid allowlist, unimportable PyYAML, or failed git subprocess exits `2` (routed as fail by `scripts/gate-route.py`).
 
 ## Numbered requirements
@@ -179,7 +184,7 @@ Estimate (as of 2026-12-31, based on `scripts/azure-trigger-gate.py` at 338 line
 - **Hard safety rule 8 & 9:** `.github/workflows/dotnet-verification.yml` keeps its exact existing triggers (`pull_request`, `push` on `main`, `merge_group`, `workflow_dispatch`); `scripts/azure-trigger-gate.py` remains untouched and enforced.
 - **AC5 independence:** `scripts/workflow-gate.py`, `scripts/workflow-action-allowlist.txt`, `scripts/gate-route.py`, and `.github/workflows/dotnet-verification.yml` all live on class H2 Hari-only paths (`/.*/`, `/scripts/`). No agent PR can modify G7 or its allowlist without Hari's approval.
 - **Zero network / read-only:** `scripts/workflow-gate.py` makes no network calls and modifies no files.
-- **Standing fixture rule (Plan rule 2):** When updating `scripts/tests/test_gate_route.py` for `G7` (`FIXES["usage"]`, `RulePointerTests.SCRIPTS`, `WorkflowContractTests.REQUIRED_GATES`, `WorkflowContractTests` R5, and `mutants`), the implementer may only: (a) update expected usage strings and gate/test lists to reflect the exact `G7` contract above while keeping every existing assertion and boundary, or (b) add new assertions/mutants for `G7`. Removing any existing test case, loosening any assertion, or weakening any existing mutant `M1`-`M13` is forbidden. Every edit to `scripts/tests/test_gate_route.py` must be listed in the PR implementation notes.
+- **Standing fixture rule (Plan rule 2):** When updating `scripts/tests/test_gate_route.py` for `G7` (`FIXES["usage"]`, `RulePointerTests.SCRIPTS`, `RulePointerTests.test_every_code_has_a_pointer`, `WorkflowContractTests.REQUIRED_GATES`, `WorkflowContractTests.PYYAML_GATE_TEST_FILES`, and `mutants`) and `infra/scripts/phase/tests/test_workflow.py` (`B10AbruptWorkflowTests.BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` and the comment above it), the implementer may only: (a) update expected usage strings, gate/test lists, and the `dotnet-verification.yml` SHA-256 entry to reflect the exact `G7` contract above while keeping every existing assertion, other `BASE_WORKFLOWS` entry, and boundary intact, or (b) add new assertions/mutants for `G7`. Removing any existing test case, loosening any assertion, or weakening any existing mutant `M1`-`M13` is forbidden. Every edit to `scripts/tests/test_gate_route.py` and `infra/scripts/phase/tests/test_workflow.py` must be listed in the PR implementation notes.
 
 ## Test map
 
@@ -193,13 +198,14 @@ All new tests live in `scripts/tests/test_workflow_gate.py` (plus `G7` routing, 
 | T4 | R4, E1, E4 | `test_unreadable_duplicate_key_merge_key_nested_and_symlink_rejected` | Duplicate YAML key, `<<` merge key, invalid YAML syntax, nested `.github/workflows/sub/a.yml`, `.txt` file, symlink mode `120000` | Exit `1`, stderr code `unreadable-workflow` with `G7` pointers |
 | T5 | R5, E5 | `test_forbidden_triggers_rejected` | Non-gate workflow with each of `push`, `schedule`, `pull_request`, `pull_request_target`, `merge_group`, `workflow_call`, and `[workflow_dispatch, push]` | Exit `1`, stderr code `forbidden-trigger` for each case |
 | T6 | R6, E6, E7 | `test_unpinned_and_disallowed_actions_rejected` | `actions/checkout@v4`, `actions/checkout@main`, `actions/checkout@1234567`, `docker://alpine`, `./local`, `${{ inputs.act }}` (`unpinned-action`); unknown 40-hex SHA action and job-level `uses: org/repo/.github/workflows/x.yml@<40-hex>` (`disallowed-action`) | Exit `1`, exact `unpinned-action` vs `disallowed-action` codes |
-| T7 | R7, E8 | `test_missing_or_bypassed_dispatch_budget_rejected` | Azure job with: missing `authorize` job; `authorize` missing `dispatch-budget-gate.py`; wrong `--workflow other.yml`; shell chaining `&& true`; `continue-on-error: true` on budget step; spoofed `outputs.authorized_attempt: ${{ github.run_attempt }}`; Azure job missing `needs: authorize`; missing `if:`; `if: true \|\| needs.authorize.outputs.authorized_attempt == github.run_attempt`; `if: always() && needs.authorize.outputs.authorized_attempt == github.run_attempt` (missing `needs.authorize.result == 'success'`) | Exit `1`, stderr code `missing-dispatch-budget` for every subcase |
-| T8 | R8, E9 | `test_missing_or_late_main_ref_guard_rejected` | Azure job with: no `refs/heads/main` step; guard step after `azure/login`; guard step with `if: always()`; guard step with `continue-on-error: true`; guard step without `set -euo pipefail`; `GITHUB_REF: refs/heads/main` in job `env:` | Exit `1`, stderr code `missing-main-ref-guard` for every subcase |
-| T9 | R9, E10 | `test_missing_or_weakened_teardown_guard_rejected` | `parchwell-scenarios` job with: no `destroy-ephemeral` step; `destroy-ephemeral` without `always()`; `destroy-ephemeral` with `if: false && always()`; `destroy-ephemeral` with `if: always() \|\| false`; `destroy-ephemeral` with `continue-on-error: true`; `destroy-ephemeral` ordered before `apply-ephemeral`; `start-cluster` with no `stop-cluster` in same job or downstream `always()` job; `parchwell-sweeper` stop job without `always()` on job `if:` or without `stop-cluster` | Exit `1`, stderr code `missing-teardown-guard` for every subcase |
+| T7 | R7, E8 | `test_missing_or_bypassed_dispatch_budget_rejected` | Azure job with: missing `authorize` job; `authorize` missing `dispatch-budget-gate.py`; wrong `--workflow other.yml`; shell chaining `&& true`; single `&` backgrounding (`... & python3 -c "..."`); custom `shell: bash -c 'true' {0}` on `authorize` step 1; non-`"bash"` `defaults.run.shell`; `continue-on-error: true` on budget step; spoofed `outputs.authorized_attempt: ${{ github.run_attempt }}`; Azure job missing `needs: authorize`; missing `if:`; `if: true \|\| needs.authorize.outputs.authorized_attempt == github.run_attempt`; `if: always() && needs.authorize.outputs.authorized_attempt == github.run_attempt` (missing `needs.authorize.result == 'success'`) | Exit `1`, stderr code `missing-dispatch-budget` for every subcase |
+| T8 | R8, E9 | `test_missing_or_late_main_ref_guard_rejected` | Azure job with: no `refs/heads/main` step; guard step after `azure/login`; guard step with `if: always()`; guard step with `continue-on-error: true`; guard step without `set -euo pipefail`; custom `shell:` on guard step; non-`"bash"` `defaults.run.shell`; `GITHUB_REF: refs/heads/main` in job `env:` | Exit `1`, stderr code `missing-main-ref-guard` for every subcase |
+| T9 | R9, E10 | `test_missing_or_weakened_teardown_guard_rejected` | `parchwell-scenarios` job with: no `destroy-ephemeral` step; `destroy-ephemeral` without `always()`; `destroy-ephemeral` with `if: false && always()`; `destroy-ephemeral` with `if: always() \|\| false`; `destroy-ephemeral` with `continue-on-error: true`; custom `shell:` on `destroy-ephemeral` or non-`"bash"` `defaults.run.shell`; `destroy-ephemeral` ordered before `apply-ephemeral`; `start-cluster` with no `stop-cluster` in same job or downstream `always()` job; `parchwell-sweeper` stop job without `always()` on job `if:` or without `stop-cluster` or with custom `shell:` | Exit `1`, stderr code `missing-teardown-guard` for every subcase |
 | T10 | R2, E5-E10 | `test_committed_tree_non_gate_workflows` | All 14 standard non-gate workflows on `main` (`archive-smoke.yml`, `b10-abrupt-trial.yml`, `c06-static-smoke.yml`, `c14-fencing-smoke.yml`, `c18-stop-smoke.yml`, `cluster-smoke.yml`, `k02-cpu-smoke.yml`, `k03-heap-cluster-trial.yml`, `k03-heap-trial.yml`, `k03-memory-smoke.yml`, `k03-producer-smoke.yml`, `scenario-rehearsal.yml`, `scenario-smoke.yml`, `scenario.yml`) pass; all 6 read-only extract workflows (`c05-throttle-extract.yml`, `c18-attribution-extract.yml`, `h02-client-lag.yml`, `h02-lag-log.yml`, `judge-recount.yml`, `published-inputs-smoke.yml`) fail with `missing-teardown-guard` (routing to Hari) | Exact pass (`0`) for all 14, exact `missing-teardown-guard` (`1`) for all 6 |
 | T11 | E2, E11 | `test_merge_group_binding_and_usage_errors` | `merge_group` commit with 1 parent (`binding-parents`, exit `1`); unsupported event, bad CLI flag, missing/invalid allowlist (exit `2`) | Exact exit codes and codes |
 | T12 | R10, C4 | `test_gate_route_g7_end_to_end` (in `test_workflow_gate.py` and `test_gate_route.py`) | `gate-route.py --gate G7` on `merge_group` failing without Hari approval (`1`, `G7 FAIL ... reason=not-approved`), passing with Hari head approval (`0`, `G7 APPROVED ... review=11`), and `pull_request` reporting (`0`, `G7 REPORT ROUTED-TO-HARI ...`) | Exact exit codes and last stdout lines |
-| T13 | C1, C5, R11 | `RulePointerTests` and `WorkflowContractTests` in `scripts/tests/test_gate_route.py` | `"workflow-gate"` in `RulePointerTests.SCRIPTS`; `("dotnet-verification", "--gate G7 ")` in `REQUIRED_GATES`; `test_workflow_gate.py` in R5; mutant `M14` removing G7 step produces exactly 1 violation | All existing + new assertions pass |
+| T13 | C1, C4, C5, R11 | `RulePointerTests` and `WorkflowContractTests` in `scripts/tests/test_gate_route.py` | `"workflow-gate"` in `RulePointerTests.SCRIPTS` and `test_every_code_has_a_pointer`; `("dotnet-verification", "--gate G7 ")` in `REQUIRED_GATES`; `test_workflow_gate.py` in `PYYAML_GATE_TEST_FILES` checked by R5; mutant `M14` removing G7 step produces exactly 1 violation (`len(mutants) == 14`) | All existing + new assertions pass |
+| T14 | C5, R11 | `B10AbruptWorkflowTests.test_all_preexisting_workflows_unchanged` in `infra/scripts/phase/tests/test_workflow.py` | `BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` updated to SHA-256 of modified `.github/workflows/dotnet-verification.yml` | Exit `0`, all 6 `BASE_WORKFLOWS` hashes match |
 
 ## Plan-check questions (a) to (f)
 
@@ -212,10 +218,11 @@ All new tests live in `scripts/tests/test_workflow_gate.py` (plus `G7` routing, 
   - `scripts/docs-skip-gate.py` (lines 138-140): `.github/workflows/` and `scripts/` are non-doc paths -> `docs_only=false`, so full verification runs.
   - `scripts/tests/test_docs_skip_gate.py` (lines 251-312): `test_t14_workflow_contract_wiring` checks top-of-file triggers/permissions, `codex-review-gate` job, and `Test the gate routing` -> `Test the docs skip gate` adjacency; all preserved by C5.
   - `scripts/tests/test_azure_trigger_gate.py` (lines 492-505): `test_t29_wiring` checks `Check Azure workflow triggers` -> `Test the Azure trigger gate` -> `Test the verifier test gate` adjacency; preserved by C5.
-  - `scripts/tests/test_gate_route.py` (lines 360-627): `RulePointerTests` and `WorkflowContractTests` updated in PR 2 (R11, T13) to cover `G7` and `workflow-gate.py`.
+  - `infra/scripts/phase/tests/test_workflow.py` (lines 985-1010, 1135-1145, run by `Lifecycle verification` via `infra/scripts/lifecycle/check-offline.sh`): `B10AbruptWorkflowTests.test_all_preexisting_workflows_unchanged` hashes `.github/workflows/dotnet-verification.yml`; updated in PR 2 (T14) to the new SHA-256.
+  - `scripts/tests/test_gate_route.py` (lines 360-627): `RulePointerTests` and `WorkflowContractTests` updated in PR 2 (C4, R11, T13) to cover `G7`, `workflow-gate.py`, and `PYYAML_GATE_TEST_FILES`.
   - `scripts/check-dotnet-matrix.py` and `scripts/merge-group-reuse.py`: no new job is added to `dotnet-verification.yml`; the 4 upstream job names (`dotnet-tests`, `worker-images`, `build-file-gate`, `mutation-qualification`) are unchanged.
-  - `scripts/plan-scope-gate.py` (lines 204-244): PR 2 touches only H2 Hari-only paths (`/.*/`, `/scripts/`, `/docs/agents/`), zero A1-A4 paths, so G6 passes with `no admitted gated paths changed`.
-  - `scripts/startup-bytes.py` and `docs/engineering/startup-budgets.md`: none of the 7 files in PR 2 appears in any startup cell, so startup read budgets pass unchanged.
+  - `scripts/plan-scope-gate.py` (lines 204-244): PR 2 touches only H2 Hari-only paths (`/.*/`, `/scripts/`, `/docs/agents/`) and unprotected `infra/scripts/phase/tests/test_workflow.py`, zero A1-A4 paths, so G6 passes with `no admitted gated paths changed`.
+  - `scripts/startup-bytes.py` and `docs/engineering/startup-budgets.md`: none of the 8 files in PR 2 appears in any startup cell, so startup read budgets pass unchanged.
   - `npm run check:docs`: `docs/agents/factory-merge-autonomy.md` uses ASCII punctuation and valid links.
 - **(e) Input sources for every check (`E1`-`E11`):**
   - `E1`-`E6`, `E9`, `E10`, `E11`: every expected value, reserved workflow name, allowlisted action SHA, hosted runner label, required trigger, `refs/heads/main` guard lines, and `lifecycle.sh` teardown command is fixed in `scripts/workflow-gate.py` and `scripts/workflow-action-allowlist.txt` (both class H2 Hari-only), independent of the workflow YAML under test.
@@ -229,7 +236,7 @@ None. The PyYAML 6.0.3 wheel URL and SHA-256 (`ba1cc08a7ccde2d2ec775841541641e45
 ## Acceptance commands
 
 1. Mac partial run (in ARM64 Linux container with pinned Python 3.12.3 + PyYAML):
-   - `./scripts/mac-checks.sh --python scripts/tests/test_workflow_gate.py --python scripts/tests/test_gate_route.py --python scripts/tests/test_azure_trigger_gate.py --python scripts/tests/test_docs_skip_gate.py --python scripts/tests/test_plan_scope_gate.py`
+   - `./scripts/mac-checks.sh --python scripts/tests/test_workflow_gate.py --python scripts/tests/test_gate_route.py --python scripts/tests/test_azure_trigger_gate.py --python scripts/tests/test_docs_skip_gate.py --python scripts/tests/test_plan_scope_gate.py --python infra/scripts/phase/tests/test_workflow.py`
    - Evidence: exit `0`, every selected unittest suite reports `passed` with 0 skipped tests.
 2. Docs and startup budget checks:
    - `python3 -I scripts/startup-bytes.py check --rev HEAD && ([ -d node_modules ] || npm ci) && npm run check:docs`
@@ -266,6 +273,10 @@ change scripts/gate-route.py
 change scripts/tests/test_gate_route.py
 change .github/workflows/dotnet-verification.yml
 change docs/agents/factory-merge-autonomy.md
+change infra/scripts/phase/tests/test_workflow.py
+section infra/scripts/phase/tests/test_workflow.py lines 985-1010
+section infra/scripts/phase/tests/test_workflow.py lines 1135-1150
+section infra/scripts/lifecycle/check-offline.sh lines 225-260
 section scripts/gate-route.py lines 1-115
 section scripts/gate-route.py lines 215-245
 section scripts/tests/test_gate_route.py lines 35-55
@@ -296,6 +307,7 @@ section .github/workflows/c05-throttle-extract.yml lines 1-65
 section .github/workflows/scenario-rehearsal.yml lines 1-61
 section .github/workflows/k03-heap-trial.yml lines 1-61
 section .github/workflows/scenario.yml lines 1-85
+section .github/workflows/scenario.yml lines 785-845
 section .github/workflows/sweeper.yml lines 1-30
 section .github/workflows/archive-smoke.yml lines 1-60
 section .github/workflows/b10-abrupt-trial.yml lines 1-60
