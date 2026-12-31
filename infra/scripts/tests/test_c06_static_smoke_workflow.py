@@ -51,7 +51,11 @@ class ShapeTests(unittest.TestCase):
     def test_differs_from_c18_only_as_planned(self):
         expected = copy.deepcopy(load(C18_WORKFLOW))
         expected['name'] = 'C06 static smoke'
-        expected['on']['workflow_dispatch']['inputs'] = {'confirm_static_smoke': dict(INPUT)}
+        expected['run-name'] = 'C06 static smoke issue #${{ inputs.issue_number }}'
+        expected['on']['workflow_dispatch']['inputs'] = {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+            'confirm_static_smoke': dict(INPUT)}
+        expected['jobs']['authorize']['steps'][1]['run'] = expected['jobs']['authorize']['steps'][1]['run'].replace('c18-stop-smoke.yml', 'c06-static-smoke.yml')
         smoke = expected['jobs']['smoke']
         environment = smoke['env']
         environment.pop('PARCHWELL_CONFIRM_STOP_SMOKE')
@@ -74,15 +78,22 @@ class ShapeTests(unittest.TestCase):
 
     def test_trigger_env_and_commands(self):
         document = self.document
-        self.assertEqual({'workflow_dispatch': {'inputs': {'confirm_static_smoke': INPUT}}}, document['on'])
-        self.assertEqual({'contents': 'read', 'id-token': 'write'}, document['permissions'])
+        self.assertEqual('C06 static smoke issue #${{ inputs.issue_number }}', document['run-name'])
+        self.assertEqual({'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+            'confirm_static_smoke': INPUT}}}, document['on'])
+        self.assertEqual({'contents': 'read'}, document['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, document['concurrency'])
-        self.assertEqual(['smoke', 'stop'], list(document['jobs']))
+        self.assertEqual(['authorize', 'smoke', 'stop'], list(document['jobs']))
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.smoke['permissions'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.stop['permissions'])
+        self.assertEqual(['authorize'], self.smoke['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.smoke['if'])
         self.assertEqual(SMOKE_STEPS, [step.get('id', '-') for step in self.smoke['steps']])
         self.assertEqual(('parchwell-scenarios', 'parchwell-sweeper'), (self.smoke['environment'], self.stop['environment']))
         self.assertEqual(('360', '360'), (self.smoke['timeout-minutes'], self.stop['timeout-minutes']))
-        self.assertEqual(['smoke'], self.stop['needs'])
-        self.assertEqual('always()', self.stop['if'])
+        self.assertEqual(['authorize', 'smoke'], self.stop['needs'])
+        self.assertEqual("always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt", self.stop['if'])
         environment = self.smoke['env']
         for key, value in {'PARCHWELL_SCENARIO': 'C06', 'PARCHWELL_PHASE': 'C1', 'PARCHWELL_CONFIGURATION': 'C1',
                            'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_PURPOSE': 'c06_static_smoke',

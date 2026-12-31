@@ -124,11 +124,11 @@ class WorkflowTests(unittest.TestCase):
                           'upload': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'}, uses)
 
     def test_guard_and_session_steps_match_scenario_workflow(self):
-        def steps(path):
+        def steps(path, job_name=None):
             document = yaml.load((ROOT / path).read_text(), Loader=yaml.BaseLoader)
-            first = next(iter(document['jobs'].values()))
-            return {step['id']: step for step in first['steps'] if 'id' in step}
-        own, scenario = steps('.github/workflows/c18-attribution-extract.yml'), steps('.github/workflows/scenario.yml')
+            job = document['jobs'][job_name] if job_name else next(iter(document['jobs'].values()))
+            return {step['id']: step for step in job['steps'] if 'id' in step}
+        own, scenario = steps('.github/workflows/c18-attribution-extract.yml'), steps('.github/workflows/scenario.yml', 'probe')
         self.assertEqual(scenario['azure_session'], own['azure_session'])
         self.assertEqual(scenario['guard']['run'], own['guard']['run'])
 
