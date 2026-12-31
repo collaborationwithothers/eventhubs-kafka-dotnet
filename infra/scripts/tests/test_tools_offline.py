@@ -267,6 +267,12 @@ class ToolsOfflineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'concurrency must be exactly'):
             CHECKER['check_queue'](document, 'cluster-smoke.yml')
 
+    def test_scenario_missing_concurrency_fails_check_queue(self):
+        document = CHECKER['load_yaml']((ROOT / '.github/workflows/scenario.yml').read_text())
+        del document['concurrency']
+        with self.assertRaisesRegex(ValueError, r"^scenario\.yml: concurrency must be exactly "):
+            CHECKER['check_queue'](document, 'scenario.yml')
+
     def test_missing_root_test_directory_fails_before_terraform(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

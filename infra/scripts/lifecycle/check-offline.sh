@@ -55,7 +55,7 @@ def load_yaml(text):
 
 def check_queue(document, filename):
     expected = {'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}
-    required = filename in ('cluster-smoke.yml', 'sweeper.yml', 'b10-abrupt-trial.yml', 'archive-smoke.yml', 'c18-stop-smoke.yml', 'c06-static-smoke.yml', 'c14-fencing-smoke.yml', 'k02-cpu-smoke.yml', 'k03-memory-smoke.yml', 'k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml')
+    required = filename in ('cluster-smoke.yml', 'sweeper.yml', 'b10-abrupt-trial.yml', 'archive-smoke.yml', 'c18-stop-smoke.yml', 'c06-static-smoke.yml', 'c14-fencing-smoke.yml', 'k02-cpu-smoke.yml', 'k03-memory-smoke.yml', 'k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml', 'scenario.yml')
     allowed = required or filename == 'scenario.yml' and isinstance(document.get('concurrency'), dict) and 'queue' in document['concurrency']
     if allowed and document.get('concurrency') != expected:
         raise ValueError(f'{filename}: concurrency must be exactly {expected}')
@@ -76,14 +76,18 @@ def check_queue(document, filename):
 def check_workflows(repository):
     expected_triggers = {
         'b10-abrupt-trial.yml': {'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
             'confirm_diagnostic_trial': {'description': 'Confirm the single diagnostic-only B10 restart trial',
                                          'type': 'boolean', 'required': 'true', 'default': 'false'}}}},
         'b10-offline-image.yml': {'workflow_dispatch': ''},
-        'cluster-smoke.yml': {'workflow_dispatch': ''},
+        'cluster-smoke.yml': {'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}}},
         'wait-timer-test.yml': {'workflow_dispatch': ''},
         'k03-heap-trial.yml': {'workflow_dispatch': ''},
-        'archive-smoke.yml': {'workflow_dispatch': ''},
+        'archive-smoke.yml': {'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}}},
         'scenario.yml': {'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
             'scenario': {'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true', 'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'K02', 'K03', 'K03-producer', 'K04', 'K03-heap-limit', 'C09', 'H02', 'probe-batch', 'probe-batch-2', 'probe-batch-3', 'idle-observation', 'ledger-batch']},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true', 'default': 'smoke', 'options': ['smoke', 'batch']},
             'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; probe-batch-3: A05, A06 or A05,A06, or D01, D03 or D01,D03; idle-observation: all or ordered A02,A03,A04)', 'type': 'string', 'required': 'false', 'default': 'all'},

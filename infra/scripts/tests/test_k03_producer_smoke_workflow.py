@@ -27,9 +27,13 @@ def planned():
     """The K03 memory smoke document with exactly the changes of plan section 3D.1."""
     expected = copy.deepcopy(load(MEMORY_WORKFLOW))
     expected['name'] = 'K03 producer smoke'
-    expected['on']['workflow_dispatch']['inputs'] = {'confirm_producer_smoke': {
-        'description': 'Confirm the K03 producer smoke, which applies and destroys the ephemeral environment',
-        'type': 'boolean', 'required': 'true', 'default': 'false'}}
+    expected['run-name'] = 'K03 producer smoke issue #${{ inputs.issue_number }}'
+    expected['on']['workflow_dispatch']['inputs'] = {
+        'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+        'confirm_producer_smoke': {
+            'description': 'Confirm the K03 producer smoke, which applies and destroys the ephemeral environment',
+            'type': 'boolean', 'required': 'true', 'default': 'false'}}
+    expected['jobs']['authorize']['steps'][1]['run'] = expected['jobs']['authorize']['steps'][1]['run'].replace('k03-memory-smoke.yml', 'k03-producer-smoke.yml')
 
     smoke = expected['jobs']['smoke']
     smoke['env'].pop('PARCHWELL_CONFIRM_MEMORY_SMOKE')
