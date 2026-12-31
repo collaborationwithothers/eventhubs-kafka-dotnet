@@ -114,6 +114,122 @@ class DispatchStateTests(unittest.TestCase):
                             for size in response.read_sizes))
         return http, capture.getvalue()
 
+    def test_local_attempt_clock(self):
+        inventories = {
+            "scenario.yml": ("resolve", "probe", "full-C0", "full-C3", "batch", "batch-stop"),
+            "scenario-smoke.yml": ("resolve", "smoke", "stop"),
+            **{name + ".yml": ("smoke", "stop") for name in (
+                "c14-fencing-smoke", "k02-cpu-smoke", "k03-memory-smoke",
+                "k03-producer-smoke", "k03-heap-cluster-trial")},
+        }
+
+        def history(workflow="scenario.yml", age=3600, qualify="failure", authorize="skipped",
+                    retry=False, status="completed"):
+            def jobs(run_id, attempt, conclusions, end):
+                return [{"id": run_id * 1000 + attempt * 10 + index,
+                         "run_id": run_id, "run_attempt": attempt, "name": name,
+                         "status": "completed", "conclusion": conclusions.get(name, "skipped"),
+                         "started_at": stamp(end + 1), "completed_at": stamp(end)}
+                        for index, name in enumerate(("Qualify dispatch", "Authorize dispatch",
+                                                      *inventories[workflow]))]
+
+            worker = "probe" if workflow == "scenario.yml" else "smoke"
+            executed = {"Qualify dispatch": "success", "Authorize dispatch": "success",
+                        worker: "failure"}
+            if "resolve" in inventories[workflow]:
+                executed["resolve"] = "success"
+            prior = dict(run(1, created=20000, updated=age), display_title="V2 earlier")
+            current = dict(run(1 if retry else 2, updated=1, attempt=2 if retry else 1,
+                               status=status), display_title="V2 local")
+            local = jobs(current["id"], current["run_attempt"],
+                         {"Qualify dispatch": qualify, "Authorize dispatch": authorize}, 1)
+            return {
+                runs_path("scenario.yml"): page("workflow_runs", []),
+                runs_path("cluster-smoke.yml"): page("workflow_runs", []),
+                runs_path(workflow): page("workflow_runs", [current] if retry else [current, prior]),
+                jobs_path(1): page("jobs", jobs(1, 1, executed, age)),
+                jobs_path(current["id"], current["run_attempt"]): page("jobs", local),
+            }
+
+        for workflow in inventories:
+            for age, eligible in ((3599, False), (3600, True), (3601, True)):
+                for qualify, authorize, retry in (
+                        ("failure", "skipped", False), ("success", "failure", False),
+                        ("cancelled", "skipped", False), ("failure", "skipped", True),
+                        ("success", "success", False)):
+                    with self.subTest(workflow=workflow, age=age, qualify=qualify,
+                                      authorize=authorize, retry=retry):
+                        _, logs = self.evaluate(history(workflow, age, qualify, authorize, retry),
+                                                (True, eligible))
+                        self.assertIn(f'"age_seconds": {float(age)}', logs)
+
+            for status in ("waiting", "in_progress", "unknown", "queued"):
+                with self.subTest(workflow=workflow, status=status):
+                    idle = status == "queued"
+                    self.evaluate(history(workflow, status=status), (idle, idle))
+            self.evaluate({**history(workflow), runs_path(workflow): 500}, (False, False))
+            replies = history(workflow)
+            replies[jobs_path(1)][0]["jobs"][-1].update(
+                conclusion="timed_out", started_at=stamp(10), completed_at=stamp(1))
+            _, logs = self.evaluate(replies, (True, False))
+            self.assertIn('"age_seconds": 1.0', logs)
+
+        replies = history()
+        local = replies[jobs_path(2)][0]["jobs"]
+        local[3].update(started_at=stamp(1), completed_at=stamp(2))
+        for start, eligible in ((2, True), (1, True), (0, False)):
+            local[0]["started_at"] = stamp(start)
+            _, logs = self.evaluate(replies, (True, eligible))
+            if eligible:
+                self.assertIn('"age_seconds": 3600.0', logs)
+
+        self.evaluate(history(authorize="success"), (True, False))
+        replies = history()
+        replies[jobs_path(2)][0]["jobs"][2]["conclusion"] = "failure"
+        self.evaluate(replies, (True, False))
+        replies = history()
+        replies[jobs_path(2)][0]["jobs"][3]["completed_at"] = stamp(5000)
+        self.evaluate(replies, (True, True))
+        replies = history()
+        replies[jobs_path(1)][0]["jobs"][3]["started_at"] = stamp(3599)
+        self.evaluate(replies, (True, False))
+        for change in ({"id": 0}, {"id": 1010}, {"id": 2010}, {"name": "other"},
+                       {"name": "Qualify dispatch"}, {"run_id": 1}, {"run_attempt": True}, {"run_attempt": 2},
+                       {"status": "waiting"}, {"conclusion": "unknown"}, {"conclusion": "success"},
+                       {"started_at": None}, {"completed_at": None}):
+            with self.subTest(change=change):
+                replies = history()
+                replies[jobs_path(2)][0]["jobs"][3].update(change)
+                self.evaluate(replies, (True, False))
+
+        replies = history()
+        replies[jobs_path(1)][0]["jobs"][3].update(completed_at=stamp(-1))
+        self.evaluate(replies, (True, False))
+        replies = history(retry=True)
+        replies[jobs_path(1)] = 404
+        self.evaluate(replies, (True, False))
+        replies = history(retry=True)
+        replies[jobs_path(1, 2)] = page("jobs", replies[jobs_path(1, 2)][0]["jobs"][:-1])
+        self.evaluate(replies, (True, False))
+        replies = history()
+        runs = replies[runs_path("scenario.yml")][0]["workflow_runs"]
+        runs.pop()
+        replies[runs_path("scenario.yml")] = page("workflow_runs", runs)
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("no_completion_history", logs)
+        runs[0]["display_title"] = "legacy V2 "
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("missing_v2_marker", logs)
+
+        replies = history(retry=True)
+        replies[runs_path("scenario.yml")][0]["workflow_runs"][0]["run_attempt"] = 21
+        for attempt in range(3, 22):
+            replies[jobs_path(1, attempt)] = page("jobs", [
+                dict(job, id=attempt * 10000 + i, run_attempt=attempt)
+                for i, job in enumerate(replies[jobs_path(1, 2)][0]["jobs"])])
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("completed_run_cap", logs)
+
     def test_latest_completion_3599_seconds_defers_stop(self):
         http, logs = self.evaluate({
             runs_path("scenario.yml"): page("workflow_runs", [run(1, updated=3599)]),
