@@ -400,7 +400,7 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2CandidateProjectionAuditTests.cs": "43c9f0461e7bdc3ad065f261c07f37daafa83220d683a1c6eb871245c7951118",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": "d848eec748db325759ba8babd9d753f8cd098da0387161a565572583fcba3df7",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": "740862ad94e4770944c629531848080c90b6c7b8361a5262f3e9bf8f884fa2d1",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "19ca1f671fa123c0f1fefbb7395a6c1cf78aa4ea1f85aee1a964ed4f784921bb",
@@ -3510,9 +3510,10 @@
             "basis": [
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
+              "A06 error totals (#1103), Codex finding: one test file under tests/Parchwell.Verifier.Tests/SingleAction/ gains boundary cases. No mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "d848eec748db325759ba8babd9d753f8cd098da0387161a565572583fcba3df7"
+            "current_sha256": "740862ad94e4770944c629531848080c90b6c7b8361a5262f3e9bf8f884fa2d1"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
             "basis": [
@@ -4700,9 +4701,10 @@
             "basis": [
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
+              "A06 error totals (#1103), Codex finding: one test file under tests/Parchwell.Verifier.Tests/SingleAction/ gains boundary cases. No mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "d848eec748db325759ba8babd9d753f8cd098da0387161a565572583fcba3df7"
+            "current_sha256": "740862ad94e4770944c629531848080c90b6c7b8361a5262f3e9bf8f884fa2d1"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
             "basis": [
@@ -5313,9 +5315,10 @@
             "basis": [
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
+              "A06 error totals (#1103), Codex finding: one test file under tests/Parchwell.Verifier.Tests/SingleAction/ gains boundary cases. No mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "d848eec748db325759ba8babd9d753f8cd098da0387161a565572583fcba3df7"
+            "current_sha256": "740862ad94e4770944c629531848080c90b6c7b8361a5262f3e9bf8f884fa2d1"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
             "basis": [
