@@ -37,6 +37,10 @@
 {{- if not (has $configuration (list "C0" "C1" "C2")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
 {{- else if eq $item "A06" -}}
 {{- if not (has $configuration (list "C0" "C1")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
+{{- else if eq $item "D01" -}}
+{{- if not (has $configuration (list "C0" "C1" "C2")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
+{{- $roles = dict "action" "loadgen" -}}
+{{- $own = list "action" -}}
 {{- else -}}{{ fail "probe-v2 item mismatch" }}{{- end -}}
 {{- $role := get $roles $stage -}}
 {{- if or (eq $role "") (ne $r.action_role $role) (ne $r.phase $configuration) (ne $r.mode (ternary "single-action-v2-judge" "single-action-v2" (eq $stage "judge"))) -}}
@@ -71,7 +75,8 @@
 {{- else if and (eq $item "F06") (eq $stage "action") (ge $index 6) -}}
 {{- if lt $index 9 }}{{ $dependencies = append $dependencies (printf "%sseed" $prefix) }}{{ else }}{{ $dependencies = $sources }}{{ end -}}
 {{- end -}}
-{{- $producer := or (eq $stage "seed") (and (eq $stage "action") (or (ne $item "F06") (lt $index 6))) -}}
+{{- /* "producer" selects the producer time limits. D01 makes one admin call, so it gets the reader limits. */ -}}
+{{- $producer := and (ne $item "D01") (or (eq $stage "seed") (and (eq $stage "action") (or (ne $item "F06") (lt $index 6)))) -}}
 {{- dict "role" $role "producer" $producer "dependencies" $dependencies | toJson -}}
 {{- end -}}
 

@@ -126,6 +126,10 @@ Every other field is the same in all five rows: `produce_one`, `LoadGenProducer`
 
 A05 and A06 declare their fault in `network_path`, because `fault.live` knows only `none` and `throttling`. Both worker images package their definitions. Their expected outcomes are in `scenarios/A05/expected.yaml` and `scenarios/A06/expected.yaml`. The declaration alone admits no run.
 
+## D01 definition
+
+D01 uses the same `probe_v2.configurations` declaration with three rows, C0 to C2: `create_topics` on `d01-create`, `create_partitions` on `d01-partitions` and `describe_configs` on `document-events`. Each row has role LoadGenProducer, account loadgen, partition_mode none, partition null, value_kind none, window_ms 120000, key_rule none and read_rule azure_listing. It declares one role, LoadGenProducer, and one single_action.outcome/client_errors measure for it, because it has no consumer. It uses five repeats, no fault, no gate and no Kafka delta. Only the LoadGen image packages it. The loader reads it as port 9093 on the `private` path. The [admin call rules](single-action-contract.md#d01-admin-calls) own what each row does.
+
 ## Idle observation declarations
 
 A02, A03 and A04 use the closed `idle_observation` declaration, under the [five proposal decisions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6562996229) and the [split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6563452228). The experiment is one producer that produces, stays idle with nothing to send, and produces again. The [idle-observation contract](idle-observation-contract.md) owns the worker that runs it, its wire format and its bounds.
