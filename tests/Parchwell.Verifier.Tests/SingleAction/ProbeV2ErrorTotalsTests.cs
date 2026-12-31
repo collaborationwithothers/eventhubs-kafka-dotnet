@@ -92,6 +92,21 @@ public sealed class ProbeV2ErrorTotalsTests
     }
 
     [Fact]
+    public void Given_TotalsOfExactlyTheRows_When_TheRowsAreFull_Then_NoDefect()
+    {
+        var (rows,totals) = Long();
+        Assert.False(Defective((rows,[totals[0],totals[1]])));
+    }
+
+    [Theory]
+    [InlineData(-187,false,"local")][InlineData(-195,true,"local")][InlineData(-195,false,"broker")]
+    public void Given_EntriesThatShareOnlyText_When_Judged_Then_EachKeyPartKeepsThemApart(int code,bool fatal,string origin)
+    {
+        ProbeV2Error[] rows = [Error(-195,"local","x",10),new(code,fatal,origin,"x",20,1)];
+        Assert.False(Defective((rows,[Entry(-195,"local","x",1,10,10),new(code,fatal,origin,"x",1,20,20)])));
+    }
+
+    [Fact]
     public void Given_ErrorAtTimeZero_When_Judged_Then_NoDefect() =>
         Assert.False(Defective(([Error(29,"broker",Refused,0)],[Entry(29,"broker",Refused,1,0,0)])));
 

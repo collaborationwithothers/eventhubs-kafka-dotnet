@@ -204,6 +204,15 @@ public sealed class ProbeV2CaptureTests
         Assert.Equal(40, result.ElapsedMs);
     }
 
+    [Fact]
+    public void Given_OneTextWithTwoCodesOfOneOrigin_When_Counted_Then_EntriesStaySeparate()
+    {
+        ProbeV2Capture capture = Counted(new TestClock());
+        Raise(capture, "x", ErrorCode.Local_Transport);
+        Raise(capture, "x", ErrorCode.Local_AllBrokersDown);
+        Assert.Equal([Entry(-195, "local", "x", 1, 0, 0), Entry(-187, "local", "x", 1, 0, 0)], CountedSnapshot(capture).ClientErrorTotals);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
