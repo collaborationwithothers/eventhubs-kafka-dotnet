@@ -1779,6 +1779,13 @@ class ProbeV2Tests(unittest.TestCase):
                 admin, captured = self.subject.admin_evidence[record['job']]
                 self.assertEqual((expected, 5), (admin, len(captured['repeats'])))
         sensitive = {'name': 'synthetic', 'value': 'synthetic', 'is_default': True, 'is_read_only': False, 'is_sensitive': True}
+        entry = dict(sensitive, is_sensitive=False)
+        versions = {'min_version': 0, 'max_version': 4}
+        offer = {'status': 'observed', 'metadata': versions, 'create_topics': None, 'create_partitions': None,
+                 'describe_configs': None}
+        with self.subTest('entries at the limits'):
+            largest = [dict(entry, name='n' * 128, value='v' * 256)] * 64
+            self.assertTrue(transfer('D01', repeats(lambda value: value[0].update(config_entries=largest)))[0])
         for name, lines_for in (
                 ('none', lambda r, c, i: (r, c)),
                 ('two', lambda r, c, i: (r, admin_line(i), admin_line(i), c)),
@@ -1790,6 +1797,16 @@ class ProbeV2Tests(unittest.TestCase):
                 ('wrong call', repeats(lambda value: value[0].update(call='describe_configs'))),
                 ('wrong target', repeats(lambda value: value[1].update(target='d01-create-r1'))),
                 ('a value for a sensitive entry', repeats(lambda value: value[0].update(config_entries=[sensitive]))),
+                ('65 entries', repeats(lambda value: value[0].update(config_entries=[entry] * 65))),
+                ('a name of 129', repeats(lambda value: value[0].update(config_entries=[dict(entry, name='n' * 129)]))),
+                ('a value of 257', repeats(lambda value: value[0].update(config_entries=[dict(entry, value='v' * 257)]))),
+                ('wrong partitions', repeats(lambda value: value[0].update(requested_partitions=2))),
+                ('wrong factor', repeats(lambda value: value[0].update(replication_factor=None))),
+                ('wrong timeout', repeats(lambda value: value[0].update(request_timeout_ms=30000))),
+                ('attempted not boolean', repeats(lambda value: value[0].update(attempted=1))),
+                ('observed without metadata', changed(offer=dict(offer, metadata=None))),
+                ('text version', changed(offer=dict(offer, metadata=dict(versions, max_version='4')))),
+                ('version key missing', changed(offer=dict(offer, create_topics={'min_version': 0}))),
                 ('unknown offer status', changed(offer={'status': 'guessed', 'metadata': None, 'create_topics': None,
                                                         'create_partitions': None, 'describe_configs': None})),
                 ('wrong schema version', changed(schema_version=2)),
@@ -1837,6 +1854,8 @@ class ProbeV2Tests(unittest.TestCase):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
                     self.subject.selection({**frozen, **change})
             self.assertEqual(('smoke', ()), self.subject.selection({**frozen, 'items': ['D03'], 'probe_v2_selection': 'D03'}))
+        with patch.dict(v2.BATCHES['probe-batch-3'], {'A05': {}}), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
+            self.subject.selection(frozen)
 
     def test_access_gap_or_mismatch_blocks_every_f06_client_but_keeps_judges(self):
         self.batch_phase(('F06',))

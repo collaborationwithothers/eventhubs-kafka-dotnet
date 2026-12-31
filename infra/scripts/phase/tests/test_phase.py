@@ -2351,6 +2351,12 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                             run.assert_not_called()
                         self.assertEqual('' if admitted else 'unsupported probe batch selection', error.getvalue().strip())
 
+    def test_probe_batch_3_refuses_a_judged_item_without_configurations(self):
+        with patch.dict(phase.probe_v2_module().BATCHES['probe-batch-3'], {'A05': {}}), patch.dict(os.environ, {
+                'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke', 'PARCHWELL_BATCH_ITEMS': 'A05'}):
+            with self.assertRaisesRegex(phase.Failure, 'unsupported probe batch selection'):
+                phase.batch_items()
+
     def test_d01_d03_smoke_is_admitted_and_batch_refused(self):
         temporary = self.root / 'd01-d03'
         temporary.mkdir()

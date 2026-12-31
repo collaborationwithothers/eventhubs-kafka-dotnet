@@ -105,6 +105,8 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual([], self.call([]))
         self.assertEqual(5, len(self.f.gaps))
         self.phase.update(items=['A05'], probe_v2_selection='A05')
+        with patch.dict(m.V3, {'A05': {}}), self.assertRaisesRegex(ValueError, 'selection'):
+            self.call([])
         rows = {'C0': ('action', 'read', 'judge'), 'C1': ('action', 'read', 'judge')}
         with patch.dict(m.V3, {'A05': rows, 'D01': rows}):
             units = self.call([])

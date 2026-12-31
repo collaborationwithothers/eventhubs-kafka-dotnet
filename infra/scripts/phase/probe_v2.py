@@ -195,6 +195,7 @@ def admin_shape(document, configuration):
     offer, repeats = document["offer"], document["repeats"]
     offered = ("metadata", "create_topics", "create_partitions", "describe_configs")
     if (not closed(offer, ("status",) + offered) or offer["status"] not in ("observed", "not_observed")
+            or offer["status"] == "observed" and offer["metadata"] is None
             or any(offer[key] is not None and not (closed(offer[key], "min_version max_version")
                    and all(integer(value) for value in offer[key].values())) for key in offered)
             or not isinstance(repeats, list) or len(repeats) != 5):

@@ -319,7 +319,8 @@ class NamespaceBatchTests(unittest.TestCase):
     def test_answer_tables(self):
         for value, expected in ((None, 'succeeded'), (error(-165, 'local'), 'not_supported'), (error(35), 'not_supported'),
                                 (error(29), 'not_allowed'), (error(31), 'not_allowed'), (error(-185, 'local'), 'no_answer'),
-                                (error(-195, 'local'), 'no_answer'), (error(42), 'other_error'), ('diagnostic', 'incomplete')):
+                                (error(-195, 'local'), 'no_answer'),
+                                (error(-185, 'construction'), 'no_answer'), (error(42), 'other_error'), ('diagnostic', 'incomplete')):
             with self.subTest(value=value):
                 self.assertEqual(expected, batch.repeat_answer(slot(1, value)))
         with self.subTest('no terminal result'):
@@ -496,6 +497,80 @@ class NamespaceBatchTests(unittest.TestCase):
                 self.assertEqual(['unexpected_hub'], self.outcome('D01')['reasons'])
                 self.assertEqual(['unexpected_hub'], self.outcome('D03')['cycles'][0]['reasons'])
 
+    def test_a_changed_listing_alone_is_a_security_finding(self):
+        self.probe.during['C0'] = lambda: self.azure.hubs.update({'d01-create-r1': 1})
+        self.probe.answers['C0'] = [error(-185, 'local')] * 5
+        self.assertEqual(1, self.run_items(['D01']))
+        d01 = self.outcome('D01')
+        self.assertEqual((True, True, True), (d01['security_finding'], d01['configurations'][0]['changed'],
+                                              d01['configurations'][0]['listing_disagrees']))
+
+    def test_an_unexpected_hub_stops_every_later_create_and_delete(self):
+        def on_observe(label):
+            observe = self.subject.observe
+
+            def changed(current, *args, **kwargs):
+                if current == label:
+                    self.azure.hubs['other'] = 1
+                return observe(current, *args, **kwargs)
+            self.subject.observe = changed
+
+        fills = [('put', 'd03-r1-a'), ('put', 'd03-r1-b')]
+        for label, item, commands in (('d01-c0-before', 'D01', []),
+                                      ('d01-end', 'D01', [('put', 'd01-partitions'), ('delete', 'd01-partitions')]),
+                                      ('d03-r1-start', 'D03', []), ('d03-r1-full', 'D03', fills),
+                                      ('d03-r1-after', 'D03', fills + [('put', 'd03-r1-c')]),
+                                      ('d03-r1-clean', 'D03', fills + [('put', 'd03-r1-c'), ('delete', 'd03-r1-c'),
+                                                                       ('delete', 'd03-r1-b'), ('delete', 'd03-r1-a')])):
+            with self.subTest(label):
+                self.fresh()
+                on_observe(label)
+                self.assertEqual(1, self.run_items([item]))
+                self.assertEqual(commands, self.azure.commands)
+                outcome = self.outcome(item)
+                reasons = outcome['reasons'] if item == 'D01' else outcome['cycles'][0]['reasons']
+                self.assertIn('unexpected_hub', reasons)
+
+    def test_a_create_is_accepted_only_with_its_name_and_count(self):
+        for name, body, expected in (
+                ('exact', b'{"name":"d03-r1-c","properties":{"partitionCount":1}}', 'accepted'),
+                ('another name', b'{"name":"d03-r1-b","properties":{"partitionCount":1}}', 'no_answer'),
+                ('another count', b'{"name":"d03-r1-c","properties":{"partitionCount":2}}', 'no_answer'),
+                ('not JSON', b'accepted', 'no_answer'), ('empty', b'', 'no_answer')):
+            with self.subTest(name):
+                self.fresh()
+                self.azure.replies['put', 'd03-r1-c'] = (0, body, '')
+                self.run_items(['D03'])
+                self.assertEqual(expected, self.outcome('D03')['cycles'][0]['attempt']['outcome'])
+
+    def test_waits_and_limits_are_fixed(self):
+        waits = {}
+        observe = batch.state.NamespaceState.observe
+
+        def recorded(instance, label, hubs, partitions, wait_seconds=0):
+            waits[label] = wait_seconds
+            return observe(instance, label, hubs, partitions, wait_seconds)
+
+        with patch.object(batch.state.NamespaceState, 'observe', recorded):
+            self.run_items()
+        self.assertEqual({label: 0 if label.endswith('-after') and label.startswith('d01') else 120 for label in waits}, waits)
+        self.assertEqual(11, len(waits))
+        self.assertEqual((60, 65536), (batch.AZ_SECONDS, batch.PRIVATE_BYTES))
+
+    def test_a_missing_after_listing_leaves_d01_incomplete(self):
+        def list_fails_after_the_last_call(args, seconds, output=None, maximum=None):
+            if 'C2' in self.probe.ended and not (self.p.artifacts / 'namespace-state-d01-c2-after.json').exists():
+                return 1
+            output.write_bytes(json.dumps(self.azure.listing()).encode())
+            return 0
+
+        self.p.run = list_fails_after_the_last_call
+        self.assertEqual(1, self.run_items(['D01']))
+        d01 = self.outcome('D01')
+        self.assertEqual(['incomplete'], [value['after']['status'] for value in d01['configurations'][2:]])
+        self.assertEqual('matched', self.record('d01-end')['status'])
+        self.assertFalse(d01['complete'])
+
     def test_safety_stop_ends_every_later_part(self):
         self.probe.during['C0'] = lambda: self.p.status.update(safety_stop=True)
         self.assertEqual(1, self.run_items())
@@ -554,6 +629,19 @@ class NamespaceBatchTests(unittest.TestCase):
         self.assertTrue(private)
         self.assertEqual([], list((self.p.private / 'namespace-batch').glob('*.stdout')))
         self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 and path.stat().st_size <= 65536 for path in private))
+
+    def test_the_private_error_file_is_cut(self):
+        tools = self.root / 'tools'
+        tools.mkdir()
+        script = tools / 'az'
+        script.write_text("#!/usr/bin/env python3\nimport sys\nsys.stderr.write('x' * 70000)\nsys.exit(1)\n")
+        script.chmod(0o700)
+        del self.subject.send
+        self.subject.bind()
+        patch.stopall()
+        with patch.dict(os.environ, PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}'):
+            self.assertFalse(self.subject.create(batch.attempt('d03-r1-a', 100)))
+        self.assertEqual([65536], [path.stat().st_size for path in (self.p.private / 'namespace-batch').glob('*.stderr')])
 
     def test_a_command_that_outlives_its_limit_is_stopped(self):
         tools = self.root / 'tools'

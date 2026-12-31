@@ -102,7 +102,7 @@ def repeat_answer(slot):
     if error is None:
         return "incomplete"
     code, origin = error["code"], error["origin"]
-    if origin == "local":
+    if origin != "broker":
         return "not_supported" if code == -165 else "no_answer"
     if code == 35:
         return "not_supported"
