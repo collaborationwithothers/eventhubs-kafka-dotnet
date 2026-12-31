@@ -811,6 +811,8 @@ class ProbeV2:
             if state.get("safety_stop") or skip or deadline - time.monotonic() <= 5:
                 record["reason"] = "safety_stop" if state.get("safety_stop") else skip or "orchestration_deadline"
                 return record
+            # Command output is written into this folder and command.py does not create it.
+            (self.p.private / "probe-v2").mkdir(mode=0o700, parents=True, exist_ok=True)
             values_path = self.p.private / ("values-" + name + ".json")
             rendered = self.p.private / ("rendered-" + name + ".yaml")
             values = self.values(item, configuration, stage, account)
