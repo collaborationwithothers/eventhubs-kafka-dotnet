@@ -16,6 +16,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
     internal List<ProbeV2Repeat> Repeats { get; } = [];
     private readonly Dictionary<int, ProbeV2AdminRepeat> adminRepeats = [];
     private IReadOnlyDictionary<string, string>? adminSettings;
+    private ProbeV2Control? control;
 
     internal async Task ExecuteAsync(ResolvedScenario scenario, TextWriter output, TextWriter logs, CancellationToken token)
     {
@@ -25,6 +26,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         if (options.Stage == "action")
             resolved = WithBootstrapPort(resolved, scenario.Definition.ProbeV2!.Configurations[options.ConfigurationId].BootstrapPort);
         await WriteAsync(output, "PARCHWELL_PROBE_V2_REGISTRATION ", ProbeV2Wire.Registration(options), options.Limits.MaxRegistrationBytes, token).ConfigureAwait(false);
+        // Before the first repeat, so that the record shows whether the grant was in force when the calls began.
+        if (stage.NeedsControl) await SendControlAsync(resolved, token).ConfigureAwait(false);
         for (int repeat = 1; repeat <= 5; repeat++)
         {
             token.ThrowIfCancellationRequested();
@@ -82,9 +85,9 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             // A stop from here on is caught by the write below, which takes the same token.
             ProbeV2AdminRepeat[] repeats = [.. Enumerable.Range(1, 5).Select(repeat =>
                 adminRepeats.TryGetValue(repeat, out ProbeV2AdminRepeat? value) ? value : ProbeV2AdminCalls.Describe(stage, repeat, attempted: false))];
-            await WriteAsync(output, ProbeV2AdminCalls.Marker, new ProbeV2AdminRecord(1, "probe_v2_admin", true, options.RunId,
+            await WriteAsync(output, ProbeV2AdminCalls.Marker, new ProbeV2AdminRecord(2, "probe_v2_admin", true, options.RunId,
                 options.ScenarioId, options.ConfigurationId, options.Stage, options.SourceCommit, options.JobName, options.PodName,
-                options.PodUid, options.ServiceAccount, offer, repeats), ProbeV2AdminCalls.MaxRecordBytes, token).ConfigureAwait(false);
+                options.PodUid, options.ServiceAccount, offer, control, repeats), ProbeV2AdminCalls.MaxRecordBytes, token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -98,6 +101,15 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                 // A log that cannot be written must not change the exit code either.
             }
         }
+    }
+    // The control client has a repeat's settings and its own client id.
+    private async Task SendControlAsync(ResolvedRoleConfiguration resolved, CancellationToken token)
+    {
+        var settings = resolved.Settings.ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal);
+        settings["client.id"] = options.PodName + "-control";
+        control = await ProbeV2AdminCalls.SendControlAsync(() => sessions.ControlClient(settings, token),
+            $"{options.ScenarioId}:{options.ConfigurationId}:{options.RunId}:control", clock,
+            TimeSpan.FromSeconds(options.Limits.CleanupSeconds), token).ConfigureAwait(false);
     }
     // Makes the repeat's one admin call on the producer's handle, within the repeat's window.
     private async Task CallAdminAsync(ProbeV2Stage stage, int repeat, IProducer<byte[], byte[]> producer, ProbeV2Capture capture,

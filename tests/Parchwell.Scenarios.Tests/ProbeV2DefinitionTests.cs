@@ -186,9 +186,9 @@ public sealed class ProbeV2DefinitionTests
         Assert.All(definition.Measures, measure => Assert.Equal(KafkaClientRole.LoadGenProducer, measure.Role));
         Assert.Equal(5, definition.Repeats);
         (string Action, string Topic)[] rows = [("create_topics", "d01-create"), ("create_partitions", "d01-partitions"), ("describe_configs", "document-events")];
-        Assert.Equal(3, probe.Configurations.Count);
-        for (int index = 0; index < rows.Length; index++)
-            Assert.Equal(new(rows[index].Action, KafkaClientRole.LoadGenProducer, "loadgen", rows[index].Topic, "none", null, "none", 120000, "none", "azure_listing", 9093, "private"),
+        Assert.Equal(6, probe.Configurations.Count);
+        for (int index = 0; index < rows.Length * 2; index++)
+            Assert.Equal(new(rows[index % 3].Action, KafkaClientRole.LoadGenProducer, index < 3 ? "loadgen" : "probe", rows[index % 3].Topic, "none", null, "none", 120000, "none", "azure_listing", 9093, "private"),
                 probe.Configurations["C" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
     }
 
@@ -199,6 +199,8 @@ public sealed class ProbeV2DefinitionTests
     [InlineData("probe_v2:", "- id: stats.broker.disconnects\n  role: LoadGenProducer\nprobe_v2:", "probe_v2_literal")]
     [InlineData("id: single_action.client_errors", "id: stats.broker.disconnects", "probe_v2_literal")]
     [InlineData("  C2: {}\n", "", "probe_v2_configurations")]
+    [InlineData("  C5: {}\n", "", "probe_v2_configurations")]
+    [InlineData("service_account: probe", "service_account: loadgen", "probe_v2_literal")]
     public async Task Given_ChangedD01_When_Loading_Then_Rejects(string before, string after, string code)
     {
         var yaml = Text("D01").Replace(before, after, StringComparison.Ordinal);

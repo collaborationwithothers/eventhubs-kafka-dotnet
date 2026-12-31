@@ -62,8 +62,11 @@ CONNECTION_BYTES = 65536
 # A D01 action also writes one record of what its calls asked for and which calls the broker offers.
 ADMIN_MARKER = b"PARCHWELL_PROBE_V2_ADMIN "
 ADMIN_BYTES = 262144
-ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe_configs"}
-ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events"}
+# C3 to C5 repeat the calls of C0 to C2 under the probe identity, and each sends one control message first.
+ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe_configs",
+               "C3": "create_topics", "C4": "create_partitions", "C5": "describe_configs"}
+ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events",
+                "C3": "d01-create", "C4": "d01-partitions", "C5": "document-events"}
 CLIENT_LOG = re.compile(r"probe_v2_client_log(?P<capped>_capped)? scenario_id=\S+ run_id=\S+ configuration_id=\S+ "
                         r"stage=\S+ repeat=(?P<repeat>[1-5]) (?P<text>.*)")
 IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9]|\.[0-9])")
@@ -197,10 +200,27 @@ def connection_record(lines, indexes, expected):
         raise ConnectionRecordError() from exception
 
 
+def control_shape(value, configuration):
+    if configuration in ("C0", "C1", "C2"):
+        return value is None
+    if not closed(value, "outcome code origin"):
+        return False
+    outcome, code, origin = value["outcome"], value["code"], value["origin"]
+    if outcome == "delivered":
+        return code is None and origin is None
+    # A client error code below -1 is a local error. A broker error is -1 or above 0.
+    if outcome == "refused":
+        return type(code) is int and (code == -1 or code > 0) and origin == "broker"
+    if outcome == "no_answer":
+        return code is None and origin is None or type(code) is int and code < -1 and origin == "local"
+    return False
+
+
 def admin_shape(document, configuration):
-    keys = IDENTITY_KEYS + ["offer", "repeats"]
-    if (not closed(document, keys) or type(document["schema_version"]) is not int or document["schema_version"] != 1
-            or document["mode"] != "probe_v2_admin" or document["synthetic"] is not True):
+    keys = IDENTITY_KEYS + ["offer", "control", "repeats"]
+    if (not closed(document, keys) or type(document["schema_version"]) is not int or document["schema_version"] != 2
+            or document["mode"] != "probe_v2_admin" or document["synthetic"] is not True
+            or not control_shape(document["control"], configuration)):
         return False
     offer, repeats = document["offer"], document["repeats"]
     offered = ("metadata", "create_topics", "create_partitions", "describe_configs")
@@ -223,9 +243,9 @@ def admin_shape(document, configuration):
     call, topic = ADMIN_CALLS[configuration], ADMIN_TOPICS[configuration]
     keys = "repeat call target requested_partitions replication_factor request_timeout_ms attempted config_entries config_entries_truncated"
     for ordinal, repeat in enumerate(repeats, 1):
-        target = f"{topic}-r{ordinal}" if configuration == "C0" else topic
-        partitions = {"C0": 1, "C1": 1 + ordinal, "C2": None}[configuration]
-        factor = 1 if configuration == "C0" else None
+        target = f"{topic}-r{ordinal}" if call == "create_topics" else topic
+        partitions = {"create_topics": 1, "create_partitions": 1 + ordinal, "describe_configs": None}[call]
+        factor = 1 if call == "create_topics" else None
         if (not closed(repeat, keys)
                 or any(type(repeat[key]) is not type(value) or repeat[key] != value for key, value in
                        (("repeat", ordinal), ("call", call), ("target", target), ("requested_partitions", partitions),

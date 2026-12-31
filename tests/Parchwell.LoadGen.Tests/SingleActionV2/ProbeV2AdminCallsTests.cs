@@ -25,23 +25,32 @@ public sealed class ProbeV2AdminCallsTests
     [InlineData("C1", 5, "d01-partitions", 6)]
     [InlineData("C2", 1, "document-events", null)]
     [InlineData("C2", 5, "document-events", null)]
+    [InlineData("C3", 1, "d01-create-r1", 1)]
+    [InlineData("C3", 5, "d01-create-r5", 1)]
+    [InlineData("C4", 1, "d01-partitions", 2)]
+    [InlineData("C4", 5, "d01-partitions", 6)]
+    [InlineData("C5", 1, "document-events", null)]
+    [InlineData("C5", 5, "document-events", null)]
     public async Task Given_Configuration_When_CallIsBuilt_Then_RequestIsExact(string configuration, int repeat, string target, int? partitions)
     {
         var (admin, recorder) = Admin();
-        ProbeV2AdminRepeat call = ProbeV2AdminCalls.Describe(ProbeV2Stage.For("D01", configuration, "action"), repeat, attempted: true);
+        ProbeV2Stage stage = ProbeV2Stage.For("D01", configuration, "action");
+        bool owner = configuration is "C3" or "C4" or "C5";
+        Assert.Equal((owner ? "probe" : "loadgen", owner), (stage.Account, stage.NeedsControl));
+        ProbeV2AdminRepeat call = ProbeV2AdminCalls.Describe(stage, repeat, attempted: true);
         await ProbeV2AdminCalls.CallAsync(admin, call);
         (string method, object?[] arguments) = Assert.Single(recorder.Calls);
-        Assert.Equal((target, partitions, 60000, configuration == "C0" ? 1 : null), (call.Target, call.RequestedPartitions, call.RequestTimeoutMs, call.ReplicationFactor));
+        Assert.Equal((target, partitions, 60000, configuration is "C0" or "C3" ? 1 : null), (call.Target, call.RequestedPartitions, call.RequestTimeoutMs, call.ReplicationFactor));
         switch (configuration)
         {
-            case "C0":
+            case "C0" or "C3":
                 Assert.Equal("CreateTopicsAsync", method);
                 TopicSpecification topic = Assert.Single((IEnumerable<TopicSpecification>)arguments[0]!);
                 Assert.Equal((target, 1, (short)1), (topic.Name, topic.NumPartitions, topic.ReplicationFactor));
                 var create = (CreateTopicsOptions)arguments[1]!;
                 Assert.Equal((TimeSpan.FromSeconds(60), false), (create.RequestTimeout, create.ValidateOnly));
                 break;
-            case "C1":
+            case "C1" or "C4":
                 Assert.Equal("CreatePartitionsAsync", method);
                 PartitionsSpecification increase = Assert.Single((IEnumerable<PartitionsSpecification>)arguments[0]!);
                 Assert.Equal((target, partitions!.Value), (increase.Topic, increase.IncreaseTo));
@@ -295,7 +304,17 @@ public sealed class ProbeV2AdminCallsTests
     public async Task Given_ProductionSessionFactory_When_OfferClientStarts_Then_ItsLogGoesToTheReader()
     {
         using var cluster = new ProbeV2MockCluster(1);
-        ProbeV2Options options = ProbeV2OptionsTests.Options("D01", "C0", "action");
+        var (factory, settings) = ProductionFactory("C0", cluster);
+        settings["client.id"] = "synthetic-offer";
+        settings["debug"] = "feature";
+        var logged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using IDisposable client = factory.OfferClient(settings, _ => logged.TrySetResult(), TestContext.Current.CancellationToken);
+        await logged.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    private static (ProbeV2SessionFactory Factory, Dictionary<string, string> Settings) ProductionFactory(string configuration, ProbeV2MockCluster cluster)
+    {
+        ProbeV2Options options = ProbeV2OptionsTests.Options("D01", configuration, "action");
         var services = new ServiceCollection();
         services.AddSingleton<IKafkaTokenProvider, SyntheticTokens>();
         services.AddParchwellKafka(KafkaClientRole.LoadGenProducer, value =>
@@ -306,16 +325,12 @@ public sealed class ProbeV2AdminCallsTests
             value.TenantId = "00000000-0000-0000-0000-000000000004";
             value.TokenFilePath = "/unopened/synthetic-token";
         });
-        using ServiceProvider provider = services.BuildServiceProvider();
+        ServiceProvider provider = services.BuildServiceProvider();
         var factory = new ProbeV2SessionFactory(provider.GetRequiredService<KafkaAuthenticationFactory>(), options);
         var settings = provider.GetRequiredService<KafkaConfigurationFactory>().CreateLoadGenProducer().Configuration
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         settings["bootstrap.servers"] = cluster.BootstrapServers;
-        settings["client.id"] = "synthetic-offer";
-        settings["debug"] = "feature";
-        var logged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using IDisposable client = factory.OfferClient(settings, _ => logged.TrySetResult(), TestContext.Current.CancellationToken);
-        await logged.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        return (factory, settings);
     }
 
     [Theory]
@@ -375,7 +390,7 @@ public sealed class ProbeV2AdminCallsTests
         using JsonDocument document = JsonDocument.Parse(line[ProbeV2AdminCalls.Marker.Length..]);
         JsonElement root = document.RootElement;
         string[] topKeys = ["schema_version", "mode", "synthetic", "run_id", "scenario_id", "configuration_id", "stage", "source_commit",
-            "job_name", "pod_name", "pod_uid", "service_account", "offer", "repeats"];
+            "job_name", "pod_name", "pod_uid", "service_account", "offer", "control", "repeats"];
         string[] offerKeys = ["status", "metadata", "create_topics", "create_partitions", "describe_configs"];
         string[] versionKeys = ["min_version", "max_version"];
         string[] repeatKeys = ["repeat", "call", "target", "requested_partitions", "replication_factor", "request_timeout_ms", "attempted",
@@ -428,7 +443,7 @@ public sealed class ProbeV2AdminCallsTests
             Assert.Equal(entryKeys, Names(document.RootElement.GetProperty("repeats")[0].GetProperty("config_entries")[0]));
         }
         ProbeV2AdminRecord record = Read(lines[1]);
-        Assert.Equal((1, "probe_v2_admin", true, "D01", "C2", "loadgen"),
+        Assert.Equal((2, "probe_v2_admin", true, "D01", "C2", "loadgen"),
             (record.SchemaVersion, record.Mode, record.Synthetic, record.ScenarioId, record.ConfigurationId, record.ServiceAccount));
         Assert.Equal([1, 2, 3, 4, 5], record.Repeats.Select(repeat => repeat.Repeat));
         Assert.All(record.Repeats, repeat =>
@@ -459,6 +474,137 @@ public sealed class ProbeV2AdminCallsTests
         // A send that never starts, here for want of metadata, keeps the diagnostic it had before D01.
         var unready = await RunAsync("C0", (_, _) => null, item: "B08", partitions: 31);
         Assert.All(unready.Worker.Repeats, repeat => Assert.Equal(["metadata_partition_input", "action_window_elapsed"], repeat.Diagnostics));
+    }
+
+    [Fact]
+    public async Task Given_OwnerConfiguration_When_WorkerRuns_Then_ControlComesFirst()
+    {
+        var events = new List<string>();
+        IReadOnlyDictionary<string, string>? controlSettings = null;
+        List<(string Topic, int Partition, string Key, string Value)> sends = [];
+        Func<IReadOnlyDictionary<string, string>, IProducer<byte[], byte[]>> control = settings =>
+        {
+            controlSettings = settings;
+            return ControlClient(arguments =>
+            {
+                events.Add("control");
+                var target = (TopicPartition)arguments[0]!;
+                var message = (Message<byte[], byte[]>)arguments[1]!;
+                sends.Add((target.Topic, target.Partition.Value, System.Text.Encoding.UTF8.GetString(message.Key), System.Text.Encoding.UTF8.GetString(message.Value)));
+                Report((Action<DeliveryReport<byte[], byte[]>>)arguments[2]!, ErrorCode.NoError, PersistenceStatus.Persisted);
+            });
+        };
+        var run = await RunAsync("C3", (method, _) => { events.Add("call"); return Reply(method, 1); }, control: control);
+        ProbeV2Options options = ProbeV2OptionsTests.Options("D01", "C3", "action");
+        Assert.Equal(["control", "call", "call", "call", "call", "call"], events);
+        Assert.Equal(("document-events", 0, $"D01:C3:{options.RunId}:control", $"D01:C3:{options.RunId}:control"), Assert.Single(sends));
+        var expected = new Dictionary<string, string>(run.Worker.Repeats[0].Settings, StringComparer.Ordinal)
+        { ["client.id"] = options.PodName + "-control" };
+        Assert.Equal(expected.OrderBy(pair => pair.Key, StringComparer.Ordinal), controlSettings!.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.Equal(new ProbeV2Control("delivered", null, null), Read(run.Output).Control);
+
+        events.Clear();
+        controlSettings = null;
+        var plain = await RunAsync("C0", (method, _) => { events.Add("call"); return Reply(method, 1); }, control: control);
+        Assert.Equal(["call", "call", "call", "call", "call"], events);
+        Assert.Null(controlSettings);
+        Assert.Null(Read(plain.Output).Control);
+    }
+
+    // The last row has no code, so it stands for a client that cannot be built.
+    [Theory]
+    [InlineData(ErrorCode.NoError, PersistenceStatus.Persisted, "delivered", null, null)]
+    [InlineData(ErrorCode.TopicAuthorizationFailed, PersistenceStatus.NotPersisted, "refused", 29, "broker")]
+    [InlineData(ErrorCode.Unknown, PersistenceStatus.NotPersisted, "refused", -1, "broker")]
+    [InlineData(ErrorCode.Local_MsgTimedOut, PersistenceStatus.NotPersisted, "no_answer", -192, "local")]
+    [InlineData(ErrorCode.NoError, PersistenceStatus.PossiblyPersisted, "no_answer", null, null)]
+    [InlineData(null, PersistenceStatus.NotPersisted, "no_answer", null, null)]
+    public async Task Given_ControlReport_When_Recorded_Then_OutcomeIsExact(ErrorCode? code, PersistenceStatus status,
+        string outcome, int? recorded, string? origin)
+    {
+        Func<IReadOnlyDictionary<string, string>, IProducer<byte[], byte[]>> control = _ => code is null
+            ? throw new InvalidOperationException(Host)
+            : ControlClient(arguments => Report((Action<DeliveryReport<byte[], byte[]>>)arguments[2]!, code.Value, status));
+        var run = await RunAsync("C3", (method, _) => Reply(method, 1), control: control);
+        Assert.Equal(new ProbeV2Control(outcome, recorded, origin), Read(run.Output).Control);
+        // The control result changes no repeat and no cleanup state, and the host name stays out of every output.
+        Assert.Equal(5, run.Worker.Repeats.Count);
+        Assert.All(run.Worker.Repeats, repeat => Assert.Equal("success", repeat.Result));
+        Assert.True(run.Worker.CleanupSucceeded);
+        Assert.DoesNotContain(Host, run.Output + run.Logs, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ErrorCode.Local_QueueFull, -184, "local")]
+    [InlineData(ErrorCode.TopicAuthorizationFailed, null, null)]
+    public async Task Given_SendThatThrows_When_Recorded_Then_ItIsNotARefusal(ErrorCode thrown, int? code, string? origin)
+    {
+        ProbeV2Control result = await ProbeV2AdminCalls.SendControlAsync(
+            () => ControlClient(_ => throw new KafkaException(new Error(thrown))), "synthetic", new AutoClock(),
+            TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(new ProbeV2Control("no_answer", code, origin), result);
+    }
+
+    [Fact]
+    public async Task Given_NoControlReport_When_ThirtySecondsPass_Then_ItIsNoAnswer()
+    {
+        var clock = new AutoClock();
+        bool closed = false;
+        Task<ProbeV2Control> send = ProbeV2AdminCalls.SendControlAsync(() =>
+        {
+            IProducer<byte[], byte[]> client = ControlClient(_ => { });
+            ((Recorder)(object)client).Disposing = () => closed = true;
+            return client;
+        }, "synthetic", clock, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        clock.Elapse(29999);
+        // An early timeout finishes on another thread, after the client is closed. So give it time to do that.
+        await Assert.ThrowsAsync<TimeoutException>(() => send.WaitAsync(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+        Assert.False(closed);
+        clock.Elapse(1);
+        Assert.Equal(new ProbeV2Control("no_answer", null, null), await send.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public async Task Given_StopWhileTheControlIsPending_When_Sent_Then_ItStops()
+    {
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ProbeV2AdminCalls.SendControlAsync(
+            () => ControlClient(_ => stopping.Cancel()), "synthetic", new AutoClock(), TimeSpan.FromSeconds(10), stopping.Token)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("hang")]
+    [InlineData("failure")]
+    public async Task Given_ControlClientThatDoesNotClose_When_Sent_Then_TheResultStands(string close)
+    {
+        using var release = new ManualResetEventSlim();
+        ProbeV2Control result = await ProbeV2AdminCalls.SendControlAsync(() =>
+        {
+            IProducer<byte[], byte[]> client = ControlClient(arguments =>
+                Report((Action<DeliveryReport<byte[], byte[]>>)arguments[2]!, ErrorCode.NoError, PersistenceStatus.Persisted));
+            ((Recorder)(object)client).Disposing = () =>
+            {
+                if (close == "failure") throw new InvalidOperationException("synthetic");
+                release.Wait(TimeSpan.FromSeconds(30));
+            };
+            return client;
+        }, "synthetic", TimeProvider.System, TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        release.Set();
+        Assert.Equal(new ProbeV2Control("delivered", null, null), result);
+    }
+
+    // The production control client is built by the same factory as the offer client. Its build must not throw.
+    [Fact]
+    public async Task Given_ProductionSessionFactory_When_ControlClientStarts_Then_ItIsAProducer()
+    {
+        using var cluster = new ProbeV2MockCluster(1);
+        var (factory, settings) = ProductionFactory("C3", cluster);
+        using IProducer<byte[], byte[]> client = factory.ControlClient(settings, TestContext.Current.CancellationToken);
+        Assert.NotNull(client.Name);
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -516,6 +662,16 @@ public sealed class ProbeV2AdminCallsTests
         _ => Task.FromResult(Enumerable.Range(0, count).Select(_ => new DescribeConfigsResult { ConfigResource = new(), Entries = [] }).ToList())
     };
 
+    private static IProducer<byte[], byte[]> ControlClient(Action<object?[]> produce)
+    {
+        IProducer<byte[], byte[]> client = DispatchProxy.Create<IProducer<byte[], byte[]>, Recorder>();
+        ((Recorder)(object)client).Answer = (method, arguments) => { if (method == "Produce") produce(arguments); return null; };
+        return client;
+    }
+
+    private static void Report(Action<DeliveryReport<byte[], byte[]>> handler, ErrorCode code, PersistenceStatus status) =>
+        handler(new DeliveryReport<byte[], byte[]> { Error = new Error(code, Host), Status = status });
+
     private static LogMessage Line(string text) => new("client", SyslogLevel.Debug, "APIVERSION", text);
 
     private static ProbeV2AdminRecord Read(string output) => ProbeV2Wire.Read<ProbeV2AdminRecord>(
@@ -532,7 +688,8 @@ public sealed class ProbeV2AdminCallsTests
 
     private static async Task<(ProbeV2Worker Worker, string Output, string Logs, IReadOnlyDictionary<string, string>? OfferSettings)> RunAsync(
         string configuration, Func<string, object?[], object?> answer, string item = "D01", CancellationTokenSource? stopping = null,
-        AutoClock? clock = null, Action? construct = null, Func<Action<LogMessage>, IDisposable>? offer = null, bool disposeFailure = false, int partitions = 32)
+        AutoClock? clock = null, Action? construct = null, Func<Action<LogMessage>, IDisposable>? offer = null, bool disposeFailure = false, int partitions = 32,
+        Func<IReadOnlyDictionary<string, string>, IProducer<byte[], byte[]>>? control = null)
     {
         string root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Parchwell.slnx"))) root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException("repository_root");
@@ -569,7 +726,9 @@ public sealed class ProbeV2AdminCallsTests
                 log(Line($"{Host}:9093 ApiKey Metadata (3) Versions 0..9"));
                 log(Line("ApiKey CreateTopics (19) Versions 0..4"));
                 return Admin().Client;
-            });
+            },
+            controlClient: (settings, _) => control is not null ? control(settings)
+                : ControlClient(arguments => Report((Action<DeliveryReport<byte[], byte[]>>)arguments[2]!, ErrorCode.NoError, PersistenceStatus.Persisted)));
         var worker = new ProbeV2Worker(options, sessions, new ProbeV2Inputs(options, clock), clock);
         using var output = new StringWriter();
         using var logs = new StringWriter();

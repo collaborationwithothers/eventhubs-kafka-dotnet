@@ -242,8 +242,8 @@ def d01_case(config='C0', stage='action', role='loadgen'):
 
 def test_d01_action_renders_with_reader_limits(directory):
     fixture = directory / 'd01.yaml'
-    for config in ('C0', 'C1', 'C2'):
-        values = d01_case(config); with_case(values, fixture)
+    for config, role in (('C0', 'loadgen'), ('C1', 'loadgen'), ('C2', 'loadgen'), ('C3', 'probe'), ('C4', 'probe'), ('C5', 'probe')):
+        values = d01_case(config, role=role); with_case(values, fixture)
         rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
         assert rendered.returncode == 0, (config, rendered.stderr)
         verify(rendered.stdout, values)
@@ -256,7 +256,8 @@ def test_d01_action_renders_with_reader_limits(directory):
         assert checked.returncode == 0, checked.stdout + checked.stderr
     wrong_limit = d01_case(); wrong_limit['runtime']['bounds']['probe_v2'] = deepcopy(LIMITS)
     namespace_roles = d01_case(); namespace_roles['runtime']['probe_namespace_data_roles'] = True
-    for bad, expected in ((d01_case('C3'), 'configuration mismatch'), (d01_case(stage='read', role='probe'), 'mismatch'),
+    for bad, expected in ((d01_case('C6', role='probe'), 'configuration mismatch'), (d01_case('C3'), 'mismatch'),
+                          (d01_case('C3', stage='read', role='probe'), 'mismatch'), (d01_case(stage='read', role='probe'), 'mismatch'),
                           (d01_case(stage='judge', role='verifier'), 'mismatch'), (d01_case(role='probe'), 'mismatch'),
                           (wrong_limit, "values don't meet the specifications"),
                           (namespace_roles, "values don't meet the specifications")):
