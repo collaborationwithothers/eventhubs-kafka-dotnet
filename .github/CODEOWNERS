@@ -1,19 +1,22 @@
 # Review requests only. The merge gate is the required reviewers rule in the
-# main-protection ruleset (docs/agents/factory-implementation.md, "Ruleset"). Keep both lists
-# identical. A path listed with no owner has no owner.
+# main-protection ruleset (docs/agents/factory-implementation.md, "Ruleset"),
+# split across repo-owners and repo-owners-gates. Keep this file equal to the
+# union of both teams' patterns. A path listed with no owner has no owner.
 
 /docs/                            @haripraghash
 /docs/operations/
+/docs/networking/
 /.*/                              @haripraghash
 /*.md                             @haripraghash
+/CONTEXT.md
 /skills-lock.json                 @haripraghash
+/scripts/                         @haripraghash
+Directory.Build.props             @haripraghash
+Directory.Build.targets           @haripraghash
+Directory.Packages.props          @haripraghash
+/results/                         @haripraghash
+expected.yaml                     @haripraghash
 /infra/persistent/                @haripraghash
 /infra/ephemeral/identity*.tf     @haripraghash
 /infra/ephemeral/network*.tf      @haripraghash
-/scripts/                         @haripraghash
-/results/                         @haripraghash
-expected.yaml                     @haripraghash
-Parchwell.Verifier*/              @haripraghash
-/Directory.*.props                @haripraghash
-*.sln*                            @haripraghash
-*.csproj                          @haripraghash
+/src/Parchwell.Verifier*/         @haripraghash

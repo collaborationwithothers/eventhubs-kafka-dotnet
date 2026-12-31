@@ -844,7 +844,8 @@ class WorkflowTests(unittest.TestCase):
                 })
                 self.assertEqual(expected == 0, code == 0 and outputs.get('run_batch_stop') == 'true')
 
-        # Issue 1102: no probe-batch-3 item has a configuration yet. resolve-dispatch and validate-batch reject it fail-closed.
+        # D01 and D03 have no configuration yet. The stop job starts, and its first step refuses the selection
+        # before any Azure login. Issue 1104 moves those selections to the admitted list, as issue 1103 did for A05 and A06.
         for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
             for kind in ('smoke', 'batch'):
                 with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
@@ -853,16 +854,27 @@ class WorkflowTests(unittest.TestCase):
                                PARCHWELL_CAPTURE_AUTHENTICATION_METADATA='false', RUNNER_TEMP=temporary,
                                GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
                                PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
-                    code, outputs, _ = self.resolve_dispatch({
+                    admitted = items.startswith('A0')
+                    code, outputs, stderr = self.resolve_dispatch({
                         'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                         'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
                     })
-                    self.assertEqual((2, {}), (code, outputs))
+                    if admitted:
+                        self.assertEqual(0, code, stderr)
+                        self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
+                            outputs['run_batch'], outputs['run_batch_stop'],
+                            outputs['run_probe'], outputs['run_full_c0'], outputs['run_full_c3'],
+                        ))
+                    else:
+                        self.assertEqual((2, {}), (code, outputs))
                     for command in ('validate-batch', 'prepare-stop'):
                         run = subprocess.run(['python3', 'infra/scripts/phase/phase.py', command], cwd=REPO, env=env,
                                              text=True, capture_output=True)
-                        self.assertEqual((2, 'unsupported probe batch selection'), (run.returncode, run.stderr.strip()))
-                    self.assertFalse(output.exists() or environment.exists())
+                        self.assertEqual((0, '') if admitted else (2, 'unsupported probe batch selection'),
+                                         (run.returncode, run.stderr.strip()))
+                    self.assertEqual(admitted, output.exists() and environment.exists())
+                    if not admitted:
+                        self.assertFalse(output.exists() or environment.exists())
 
         full_c3 = self.jobs['full-C3']
         for scenario in ('A01', 'B04', 'B10'):
@@ -886,14 +898,21 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual('skipped', outcomes['azure_session'])
 
     def test_probe_batch_3_routes_to_batch_and_stops_only_the_six_selections(self):
-        # On main, probe-batch-3 stage dicts are empty pending #1103/#1104, so resolve-dispatch fails closed.
+        # Issue 1103 admitted A05 and A06; D01 and D03 remain empty pending #1104 and fail closed.
         for kind in ('smoke', 'batch'):
             for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'all', 'A05,D01'):
-                code, outputs, _ = self.resolve_dispatch({
+                code, outputs, stderr = self.resolve_dispatch({
                     'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                     'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
                 })
-                self.assertEqual((2, {}), (code, outputs), (kind, items))
+                if items in ('A05', 'A06', 'A05,A06'):
+                    self.assertEqual(0, code, (kind, items, stderr))
+                    self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
+                        outputs['run_batch'], outputs['run_batch_stop'],
+                        outputs['run_probe'], outputs['run_full_c0'], outputs['run_full_c3'],
+                    ), (kind, items))
+                else:
+                    self.assertEqual((2, {}), (code, outputs), (kind, items))
         code, outputs, _ = self.resolve_dispatch({
             'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': 'smoke',
             'PARCHWELL_BATCH_ITEMS': 'A05', 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'true',

@@ -12,14 +12,27 @@ import time
 
 # Each V2 batch's items, and each item's configurations in run order. A batch 2 configuration's stages
 # follow from its item and number (see stages). A batch 3 configuration carries its own
-# (stage, account, seconds) rows. Issues 1103 and 1104 add them; until then batch 3 is refused.
+# (stage, account, seconds) rows. Issue 1104 adds those of D01 and D03; until then they are refused.
 # Rows are not enough for run_kind batch: each item also needs assessment labels (assessment_shape),
 # because the final configuration counts as evidence only with a verdict.
+NETWORK_STAGES = (("action", "loadgen", 1980), ("read", "probe", 900), ("judge", "verifier", 120))
 BATCHES = {
     "probe-batch-2": {"B08": dict.fromkeys(("C0", "C1")), "E01": dict.fromkeys(("C0", "C1")),
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},
-    "probe-batch-3": {"A05": {}, "A06": {}, "D01": {}, "D03": {}},
+    "probe-batch-3": {"A05": dict.fromkeys(("C0", "C1", "C2"), NETWORK_STAGES),
+                      "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES), "D01": {}, "D03": {}},
 }
+# The configurations whose action stage has a network fault, as scenarios/A05 and A06 declare in network_path.
+NETWORK_PATHS = {("A05", "C1"): "blocked", ("A06", "C1"): "public_address"}
+# A blocked path is a network policy that is in force at some moment after its read-back. Kubernetes gives
+# no signal for that moment, so the 30 s wait is a policy choice and not a measurement.
+POLICY_SETTLE_SECONDS = 30
+# A configuration whose fault cannot be set up skips its client stages for this reason, and only those.
+FAULT_GAPS = ("network_policy_unconfirmed", "public_address_unavailable")
+ASSESSMENT_LABELS = {"B08": {"H_partition"}, "E01": {"H_transport"}, "F06": {"H_positive_scope", "H_negative_surface"},
+                     "A05": {"H_blocked_path", "H_port_9092"}, "A06": {"H_tcp_open", "H_kafka_refused"}}
+
+
 def _load_registry():
     spec = importlib.util.spec_from_file_location("parchwell_registry_probe_v2", Path(__file__).with_name("registry.py"))
     module = importlib.util.module_from_spec(spec)
@@ -43,6 +56,12 @@ CAPTURE_MARKER = b"PARCHWELL_PROBE_V2_CAPTURE "
 CONNECTION_MARKER = b"PARCHWELL_PROBE_V2_CONNECTION "
 CONNECTION_ITEMS = ("A05", "A06")
 CONNECTION_BYTES = 65536
+CLIENT_LOG = re.compile(r"probe_v2_client_log(?P<capped>_capped)? scenario_id=\S+ run_id=\S+ configuration_id=\S+ "
+                        r"stage=\S+ repeat=(?P<repeat>[1-5]) (?P<text>.*)")
+IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9]|\.[0-9])")
+# A stdout line that matches is never published. archive.py fails closed on the same pattern.
+CREDENTIAL = re.compile(r"""(?i)(?:["']?value_base64["']?\s*[:=]|\b(?:password|client_secret|access_token|connection_string|sharedaccesskey)\s*["']?\s*[:=]|\bbearer\s+[A-Za-z0-9._~+/=-]+)""")
+BROKER_FIELDS = ("source", "state", "connects", "disconnects", "tx", "rx", "rxbytes")
 IDENTITY_KEYS = "schema_version mode synthetic run_id scenario_id configuration_id stage source_commit job_name pod_name pod_uid service_account".split()
 CANDIDATE_KEYS = "schema_version mode synthetic run_id scenario_id configuration_id source_commit managed_version native_version image_digests status repeats deterministic outcome_class adr012_counts diagnostics security_finding item_assessment".split()
 RECEIPT_KEYS = "schema_version mode run_id scenario_id configuration_id source_commit job_name pod_name pod_uid candidate_name candidate_sha256 handler_exit_code cleanup_completed".split()
@@ -163,6 +182,73 @@ def connection_record(lines, indexes, expected):
         return document
     except (ValueError, KeyError, TypeError) as exception:
         raise ConnectionRecordError() from exception
+
+
+def address_class(value):
+    """The class of one IPv4 address, as the connection check of the client names it."""
+    first, second = (int(part) for part in value.split(".")[:2])
+    if first == 127 or value == "0.0.0.0" or (first, second) == (169, 254):
+        return "other"
+    private = first == 10 or first == 172 and 16 <= second <= 31 or (first, second) == (192, 168)
+    return "private" if private else "public"
+
+
+def mask_addresses(value):
+    return IPV4.sub(lambda match: f"<{address_class(match.group())}-address>", value)
+
+
+def client_report(record, identity, slots, lines):
+    """What the client of one action stage reported, with every IPv4 address replaced by its class."""
+    logs, capped = {number: [] for number in range(1, 6)}, set()
+    for line in lines:
+        if not line.startswith(b"probe_v2_client_log"):
+            continue
+        match = CLIENT_LOG.fullmatch(line.decode("utf-8", errors="replace").rstrip("\r\n"))
+        if match is None:
+            raise ValueError("v2_client_log")
+        number = int(match["repeat"])
+        if match["capped"]:
+            capped.add(number)
+        else:
+            logs[number].append("[withheld]" if CREDENTIAL.search(match["text"]) else mask_addresses(match["text"]))
+
+    def error(value):
+        if value is None:
+            return None
+        return {**{key: value[key] for key in ("code", "is_fatal", "origin", "observed_elapsed_ms")},
+                "reason": mask_addresses(value["reason"])}
+
+    def brokers(rows):
+        try:
+            report = json.loads(base64.b64decode(rows[0]["raw_base64"], validate=True))
+            return [{key: broker[key] for key in BROKER_FIELDS} for broker in report["brokers"].values()
+                    if broker["source"] in ("configured", "learned")]
+        except (IndexError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return None
+
+    repeats = []
+    for slot in slots:
+        terminal, reported = error(slot["error"]), [error(value) for value in slot["client_errors"]]
+        times = [value["observed_elapsed_ms"] for value in (terminal, *reported) if value is not None]
+        repeats.append({"repeat": slot["repeat"], "result": slot["result"], "elapsed_ms": slot["elapsed_ms"],
+                        "error": terminal, "client_errors": reported, "first_error_ms": min(times, default=None),
+                        "log_lines": logs[slot["repeat"]], "log_capped": slot["repeat"] in capped,
+                        "brokers": brokers(slot["statistics"])})
+    return {"schema_version": 1, "mode": "probe_v2_client_report", "synthetic": True,
+            **{key: identity[key] for key in ("run_id", "scenario_id", "configuration_id", "source_commit")},
+            "job_name": record["job"], "repeats": repeats}
+
+
+def sibling(name):
+    """A module beside this file. This file is itself loaded by path, so a plain import would not find it."""
+    spec = importlib.util.spec_from_file_location("parchwell_v2_" + name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def unix_ms():
+    return int(time.time() * 1000)
 
 
 def final_configuration(item):
@@ -495,11 +581,21 @@ class ProbeV2:
                 indexes[key] = index
             if indexes["registration.json"] >= indexes["capture.json"]:
                 raise ValueError("v2_receipt_order")
+            connection, reported = None, True
             if record["stage"] == "action" and record["item"] in CONNECTION_ITEMS:
-                private_json(self.p.artifacts / record["job"] / "connection.json", connection_record(lines, indexes, expected))
+                connection = private_json(self.p.artifacts / record["job"] / "connection.json", connection_record(lines, indexes, expected))
             found["pod.json"] = json.dumps(pod, separators=(",", ":")).encode("utf-8")
             decode(found["pod.json"], self.limits["capture"]["MaxPodBytes"])
             capture = found.pop("capture.json")
+            if connection is not None:
+                # The judge reads the connection record. The report is for the published result only, so a
+                # report that cannot be written fails the batch and does not hold back the judge's evidence.
+                found["connection.json"] = connection
+                try:
+                    private_json(self.p.artifacts / record["job"] / "client-report.json",
+                                 client_report(record, expected, capture_document["repeats"], lines))
+                except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError):
+                    reported = False
             if len(capture) > CAPTURE_PART_BYTES * CAPTURE_PART_COUNT:
                 raise TransferLimit("capture_parts_bytes", len(capture), CAPTURE_PART_BYTES * CAPTURE_PART_COUNT)
             transferred = True
@@ -519,7 +615,7 @@ class ProbeV2:
                     if saved["job"] == record["job"]:
                         saved.update(admitted_client_slots=record["admitted_client_slots"], capture_complete=record["capture_complete"])
                 self.p.save_state(state)
-            return transferred
+            return transferred and reported
         except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError) as exception:
             gap = {"job": record["job"], "reason": "v2_connection_record" if isinstance(exception, ConnectionRecordError)
                    else "v2_evidence_transport"}
@@ -634,13 +730,22 @@ class ProbeV2:
 
         previous = self.p.command_deadline
         self.p.command_deadline = deadline
+        policy = None
         try:
             if state.get("safety_stop") or skip or deadline - time.monotonic() <= 5:
                 record["reason"] = "safety_stop" if state.get("safety_stop") else skip or "orchestration_deadline"
                 return record
             values_path = self.p.private / ("values-" + name + ".json")
             rendered = self.p.private / ("rendered-" + name + ".yaml")
-            private_json(values_path, self.values(item, configuration, stage, account))
+            values = self.values(item, configuration, stage, account)
+            path_kind = NETWORK_PATHS.get((item, configuration)) if stage == "action" else None
+            if path_kind == "public_address":
+                address = self.public_address(record)
+                if address is None:
+                    record["reason"] = "public_address_unavailable"
+                    return record
+                values["runtime"]["public_bootstrap_ip"] = address
+            private_json(values_path, values)
             code = self.p.run(["helm", "template", "parchwell", "charts/parchwell", "--values", str(values_path)], 60, output=rendered, maximum=4194304)
             record["render"] = code
             if code:
@@ -655,6 +760,12 @@ class ProbeV2:
             if phase["run_kind"] == "batch" and item == "F06" and stage != "judge" and not self.access_admission(consume=True):
                 record["reason"] = "permission_evidence_incomplete"
                 return record
+            if path_kind == "blocked":
+                policy = self.new_policy(record)
+                if not self.apply_policy(policy):
+                    record["reason"] = "network_policy_unconfirmed"
+                    return record
+                self.p.sleep(POLICY_SETTLE_SECONDS)
             record["apply"] = self.p.run(["kubectl", "apply", "-f", str(rendered), "--request-timeout=30s"], 60)
             save()
             if record["apply"]:
@@ -683,8 +794,81 @@ class ProbeV2:
                 self.p.save_state(current)
             return record
         finally:
-            save()
+            # The removal has its own command limits, so a spent configuration deadline does not leave the policy.
             self.p.command_deadline = previous
+            if policy is not None and not self.delete_policy(record, policy):
+                record["network_policy_deleted"] = False
+            save()
+
+    def public_address(self, record):
+        """The namespace's public address for one host alias, or None. The record never holds the address."""
+        phase, ephemeral = self.p.read("phase.json"), self.p.read("ephemeral-output.json")
+        host = unwrap(ephemeral["eventhubs"])["namespace_name"] + ".servicebus.windows.net"
+        found = self.lookup_public_address(host)
+        private_json(self.p.artifacts / record["job"] / "public-address.json", {
+            "schema_version": 1, "mode": "probe_v2_public_address", "run_id": phase["run_id"],
+            "source_commit": phase["source_commit"], "job_name": record["job"],
+            "status": "resolved" if found["address"] else "failed", "resolver": found["resolver"],
+            "answer_count": found["answer_count"], "observed_unix_ms": unix_ms()})
+        if found["address"] == unwrap(ephemeral["private_endpoint_ips"])["eventhubs"]:
+            return None
+        return found["address"]
+
+    @staticmethod
+    def lookup_public_address(host):
+        return sibling("public_address").lookup(host)
+
+    def new_policy(self, record):
+        """The policy that blocks the private endpoint for the pod of exactly this Job, and its empty record."""
+        phase = self.p.read("phase.json")
+        address = unwrap(self.p.read("ephemeral-output.json")["private_endpoint_ips"])["eventhubs"]
+        manifest = sibling("k03_producer_smoke").stall_policy(record["job"], phase["run_id"], address)
+        return {"manifest": manifest, "applied_unix_ms": None, "confirmed": False}
+
+    def apply_policy(self, policy):
+        """Apply the policy and read it back. True only when the cluster holds the same name and spec."""
+        manifest = policy["manifest"]
+        name = manifest["metadata"]["name"]
+        path = self.p.private / "probe-v2" / (name + ".json")
+        found = self.p.private / "probe-v2" / (name + "-applied.json")
+        try:
+            private_json(path, manifest)
+            if self.p.run(["kubectl", "apply", "-f", str(path), "--request-timeout=30s"], 60):
+                return False
+            policy["applied_unix_ms"] = unix_ms()
+            if self.p.run(["kubectl", "get", "networkpolicy", name, "-n", "parchwell", "-o", "json", "--request-timeout=30s"],
+                          30, output=found, maximum=1048576):
+                return False
+            observed = read(found, 1048576)[1]
+            policy["confirmed"] = observed["metadata"]["name"] == name and observed["spec"] == manifest["spec"]
+        except (OSError, ValueError, KeyError, TypeError, UnicodeError):
+            return False
+        return policy["confirmed"]
+
+    def delete_policy(self, record, policy):
+        """Delete the policy, confirm that it is gone and write its record. False leaves the batch failed."""
+        name = policy["manifest"]["metadata"]["name"]
+        found = self.p.private / "probe-v2" / (name + "-deleted.json")
+        phase = self.p.read("phase.json")
+        gone = False
+        try:
+            self.p.run(["kubectl", "delete", "networkpolicy", name, "-n", "parchwell", "--ignore-not-found", "--wait=true",
+                        "--timeout=60s", "--request-timeout=30s"], 60)
+            found.unlink(missing_ok=True)
+            code = self.p.run(["kubectl", "get", "networkpolicy", name, "-n", "parchwell", "--ignore-not-found", "-o", "json",
+                               "--request-timeout=30s"], 30, output=found, maximum=1048576)
+            gone = not code and found.is_file() and not found.read_bytes().strip()
+        except OSError:
+            pass
+        try:
+            private_json(self.p.artifacts / record["job"] / "network-policy.json", {
+                "schema_version": 1, "mode": "probe_v2_network_policy", "run_id": phase["run_id"],
+                "source_commit": phase["source_commit"], "job_name": record["job"], "name": name,
+                "applied_unix_ms": policy["applied_unix_ms"], "confirmed": policy["confirmed"],
+                "deleted_unix_ms": unix_ms() if gone else None, "delete_confirmed": gone})
+        except OSError:
+            return False
+        return gone
 
     @staticmethod
     def candidate_shape(candidate, run_kind="smoke"):
@@ -849,11 +1033,11 @@ class ProbeV2:
         if run_kind == "smoke":
             return assessment is None
         item = candidate["scenario_id"]
-        if item not in ITEMS or candidate["configuration_id"] != final_configuration(item):
+        if item not in ASSESSMENT_LABELS or candidate["configuration_id"] != final_configuration(item):
             return assessment is None
         if assessment is None:
             return True
-        labels = {"B08": {"H_partition"}, "E01": {"H_transport"}, "F06": {"H_positive_scope", "H_negative_surface"}}[item]
+        labels = ASSESSMENT_LABELS[item]
         return (closed(assessment, "verdict hypotheses reason") and assessment["verdict"] in (None, "confirmed", "contradicted", "undocumented", "untestable")
                 and closed(assessment["hypotheses"], labels)
                 and all(v in ("holds", "contradicted", "recorded_only", "undecided") for v in assessment["hypotheses"].values())
@@ -961,8 +1145,9 @@ class ProbeV2:
             reservation = sum(seconds + 120 for _, _, seconds in selected_stages)
             reason = None if clock and self.p.admission_allowed() and end - time.monotonic() >= reservation else "start_cap"
             deadline = min(end, time.monotonic() + reservation)
+            fault_gap = None
             for stage, account, seconds in selected_stages:
-                skip = reason
+                skip = reason or (fault_gap if stage != "judge" else None)
                 if phase["run_kind"] == "batch" and item == "F06" and stage != "judge":
                     audit = self.p.state().get("permission_audit", {})
                     if audit.get("status") == "mismatch":
@@ -970,7 +1155,9 @@ class ProbeV2:
                     elif not self.access_admission():
                         skip = "permission_evidence_incomplete"
                 record = self.run_stage(item, configuration, stage, account, seconds, deadline, skip)
-                if record["outcome"] != "complete" or record["collect"] != 0:
+                if record.get("reason") in FAULT_GAPS:
+                    fault_gap = record["reason"]
+                if record["outcome"] != "complete" or record["collect"] != 0 or record.get("network_policy_deleted") is False:
                     passed = False
                 if stage == "judge":
                     if record["outcome"] == "not_attempted":

@@ -94,9 +94,14 @@ class InventoryTests(unittest.TestCase):
         self.assertTrue(any(g[1]=='judge receipt contract' for g in self.f.gaps))
         self.assertTrue(any(x[0]=='source' and x[2]==prefix+'candidate.json' for x in self.f.calls))
     def test_probe_batch_3_archive_identity_and_refusal(self):
-        self.phase.update(scenario='probe-batch-3', items=['A05'], probe_v2_selection='A05')
+        for selection, count in (('A05', 9), ('A06', 6), ('A05,A06', 15)):
+            with self.subTest(selection=selection):
+                self.phase.update(scenario='probe-batch-3', items=selection.split(','), probe_v2_selection=selection)
+                self.assertEqual(count, len(self.call([])))
+        self.phase.update(items=['D01'], probe_v2_selection='D01')
         with self.assertRaisesRegex(ValueError, 'selection'):
             self.call([])
+        self.phase.update(items=['A05'], probe_v2_selection='A05')
         rows = {'C0': ('action', 'read', 'judge'), 'C1': ('action', 'read', 'judge')}
         with patch.dict(m.V3, {'A05': rows, 'D01': rows}):
             units = self.call([])

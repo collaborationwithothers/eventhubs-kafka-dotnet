@@ -967,9 +967,9 @@ def publication_inventory(data, prefix, identity):
     return result
 
 
-# Batch 3 items and their configurations. Issues 1103 and 1104 add the configurations, here and in
+# Batch 3 items and their configurations. Issue 1104 adds those of D01 and D03, here and in
 # archive_nonledger.py, which checks the same phase independently.
-BATCH_3 = {'A05': (), 'A06': (), 'D01': (), 'D03': ()}
+BATCH_3 = {'A05': ('C0', 'C1', 'C2'), 'A06': ('C0', 'C1'), 'D01': (), 'D03': ()}
 BATCH_3_SELECTIONS = _REGISTRY.batch_3_selections()
 
 
@@ -2198,7 +2198,7 @@ def check_v2_actor_logs(collector, phase, status, units, artifacts, private):
                     diagnostic_lines.append({'record': 'registration' if index == indices[0] else 'capture'})
                     continue
                 text = line.decode('utf-8', errors='strict')
-                if re.search(r'(?i)(?:[\"\']?value_base64[\"\']?\s*[:=]|\b(?:password|client_secret|access_token|connection_string|sharedaccesskey)\s*[\"\']?\s*[:=]|\bbearer\s+[A-Za-z0-9._~+/=-]+)', text):
+                if module.CREDENTIAL.search(text):
                     raise InvalidArchiveConfig()
                 diagnostic_lines.append({'text': text})
             name = f'probe-v2/raw/{job}/{pod}.containers.{role}.log'

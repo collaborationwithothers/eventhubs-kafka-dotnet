@@ -11,9 +11,11 @@ V1 = (('B01','C0'),('B01','C1'),('B03','C1'),('B03','C2'),('B03','C3'),('B03','C
       ('B05','C1'),('C08','C0'),('C08','C1'),('C12','C1'),('C12','C2'),
       ('F04','C0'),('F04','C1'),('F04','C2'),('F04','C3'),('F04','C4'))
 V2 = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'), *(("F06", f"C{i}") for i in range(12)))
-# Batch 3 items: each configuration's stage names. Issues 1103 and 1104 add the configurations, here
-# and in archive.py, which checks the same phase independently.
-V3 = {'A05': {}, 'A06': {}, 'D01': {}, 'D03': {}}
+# Batch 3 items: each configuration's stage names. Issue 1104 adds those of D01 and D03, here and in
+# archive.py, which checks the same phase independently.
+_NETWORK_STAGES = ('action', 'read', 'judge')
+V3 = {'A05': dict.fromkeys(('C0', 'C1', 'C2'), _NETWORK_STAGES), 'A06': dict.fromkeys(('C0', 'C1'), _NETWORK_STAGES),
+      'D01': {}, 'D03': {}}
 V3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
 IDLE = (('A02','C0'),('A02','C1'),('A03','C0'),('A03','C1'),('A03','C2'),('A04','C0'),('A04','C1'))
 SEGMENT = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')

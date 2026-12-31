@@ -455,7 +455,7 @@ class ResolveDispatchTests(unittest.TestCase):
         cases = [
             {"PARCHWELL_SCENARIO": ""},
             {"PARCHWELL_SCENARIO": "UNKNOWN"},
-            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "smoke", "PARCHWELL_BATCH_ITEMS": "A05"},
+            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "smoke", "PARCHWELL_BATCH_ITEMS": "D01"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_RUN_KIND": "invalid"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_BATCH_ITEMS": "Z99"},
             {"PARCHWELL_SCENARIO": "probe-batch-2", "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA": "maybe"},
