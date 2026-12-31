@@ -688,8 +688,8 @@ def mutation_text(mutation: dict | None) -> list[str]:
         "The verifier's mutation inputs were equal at the run head and at the commit this publication was planned on, "
         f"`{BASE}`. They differed from `93d8f899` in two files, both changed for D01. Every mutation target file was equal.",
         "Hari's answer to Q2: publish A05 after the A06 fix has merged, and let one `fast` run and one `full` run after that merge "
-        f"serve A05 ([approval]({PUBLICATION_DECISION})). So these runs measure the verifier with the A06 change, not the exact one "
-        "that judged A05. The run above measured every judging file as it was then.",
+        f"serve A05 ([approval]({PUBLICATION_DECISION})). So these runs measure the verifier with the A06 change and one D01 change to "
+        "a shared input, not the exact one that judged A05. The run above measured every judging file as it was then.",
         "For A05 only, the two runs may be on different commits when their mutation inputs are equal.",
     ]
     if mutation is None:
@@ -763,7 +763,8 @@ def render_report(run: dict, mutation: dict | None, expected_yaml: str) -> str:
     add("The block was a Kubernetes network policy. It selected the pod of the C1 `action` Job only. "
         "It allowed all of that pod's egress except to the private endpoint address, so it blocked every port at that address, "
         f"not 9093 alone. It was applied at {n['applied']}, before the client started, and was confirmed. "
-        f"It was deleted at {n['deleted']}, and the deletion was confirmed.")
+        f"It was deleted at {n['deleted']}, and the deletion was confirmed. "
+        "Confirmed means that the read-back had the same name and `spec`. It does not show that the policy was in force.")
     add("")
     add(f"The [expected outcome]({scenario}/expected.yaml) was approved on 2026-12-30, before the run "
         f"([approval]({REPOSITORY}/issues/1103#issuecomment-8234385584)).")

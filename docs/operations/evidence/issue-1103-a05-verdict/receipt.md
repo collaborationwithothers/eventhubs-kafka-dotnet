@@ -62,7 +62,7 @@ The control session recorded P1 of plan section 11 in [a control action](https:/
 
 The `prove` result is typed into the generator from that control action. This session did not run `prove`.
 
-`c5_runtime.input_maps` was compared by script on 2026-12-31. It is equal at the two P1 commits and at `origin/main` (`6dbb2e043c4d4ee3c0ff0279a7c0a3ba0cf8f809`): 448 shared inputs and 40 targets. It differs from the run head, which is before the A06 fix.
+`c5_runtime.input_maps` was compared by script on 2026-12-31. It is equal at the two P1 commits and at `origin/main` (`6dbb2e043c4d4ee3c0ff0279a7c0a3ba0cf8f809`): 448 shared inputs and 40 targets. It differs from the run head in seven shared files, changed by the A06 fix and, for `ProbeV2DefinitionReader.cs`, by D01. All targets are equal.
 
 ## Sources read
 
