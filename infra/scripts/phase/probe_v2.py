@@ -12,7 +12,7 @@ import time
 
 # Each V2 batch's items, and each item's configurations in run order. A batch 2 configuration's stages
 # follow from its item and number (see stages). A batch 3 configuration carries its own
-# (stage, account, seconds) rows. Issue 1104 adds those of D01 and D03; until then they are refused.
+# (stage, account, seconds) rows. D03 has none, because it has no Job: namespace_batch.py runs it and D01.
 # Rows are not enough for run_kind batch: each item also needs assessment labels (assessment_shape),
 # because the final configuration counts as evidence only with a verdict.
 NETWORK_STAGES = (("action", "loadgen", 1980), ("read", "probe", 900), ("judge", "verifier", 120))
@@ -20,8 +20,11 @@ BATCHES = {
     "probe-batch-2": {"B08": dict.fromkeys(("C0", "C1")), "E01": dict.fromkeys(("C0", "C1")),
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},
     "probe-batch-3": {"A05": dict.fromkeys(("C0", "C1", "C2"), NETWORK_STAGES),
-                      "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES), "D01": {}, "D03": {}},
+                      "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES),
+                      "D01": dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)), "D03": {}},
 }
+# The batch 3 items that namespace_batch.py runs and judges, without a verifier Job. They run as a smoke only.
+NAMESPACE_ITEMS = ("D01", "D03")
 # The configurations whose action stage has a network fault, as scenarios/A05 and A06 declare in network_path.
 NETWORK_PATHS = {("A05", "C1"): "blocked", ("A06", "C1"): "public_address"}
 # A blocked path is a network policy that is in force at some moment after its read-back. Kubernetes gives
@@ -56,6 +59,11 @@ CAPTURE_MARKER = b"PARCHWELL_PROBE_V2_CAPTURE "
 CONNECTION_MARKER = b"PARCHWELL_PROBE_V2_CONNECTION "
 CONNECTION_ITEMS = ("A05", "A06")
 CONNECTION_BYTES = 65536
+# A D01 action also writes one record of what its calls asked for and which calls the broker offers.
+ADMIN_MARKER = b"PARCHWELL_PROBE_V2_ADMIN "
+ADMIN_BYTES = 262144
+ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe_configs"}
+ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events"}
 CLIENT_LOG = re.compile(r"probe_v2_client_log(?P<capped>_capped)? scenario_id=\S+ run_id=\S+ configuration_id=\S+ "
                         r"stage=\S+ repeat=(?P<repeat>[1-5]) (?P<text>.*)")
 IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9]|\.[0-9])")
@@ -80,6 +88,11 @@ class TransferLimit(ValueError):
 class ConnectionRecordError(ValueError):
     def __init__(self):
         super().__init__("v2_connection_record")
+
+
+class AdminRecordError(ValueError):
+    def __init__(self):
+        super().__init__("v2_admin_record")
 
 
 def closed(value, keys):
@@ -182,6 +195,60 @@ def connection_record(lines, indexes, expected):
         return document
     except (ValueError, KeyError, TypeError) as exception:
         raise ConnectionRecordError() from exception
+
+
+def admin_shape(document, configuration):
+    keys = IDENTITY_KEYS + ["offer", "repeats"]
+    if (not closed(document, keys) or type(document["schema_version"]) is not int or document["schema_version"] != 1
+            or document["mode"] != "probe_v2_admin" or document["synthetic"] is not True):
+        return False
+    offer, repeats = document["offer"], document["repeats"]
+    offered = ("metadata", "create_topics", "create_partitions", "describe_configs")
+    if (not closed(offer, ("status",) + offered) or offer["status"] not in ("observed", "not_observed")
+            or offer["status"] == "observed" and offer["metadata"] is None
+            or any(offer[key] is not None and not (closed(offer[key], "min_version max_version")
+                   and all(integer(value) for value in offer[key].values())) for key in offered)
+            or not isinstance(repeats, list) or len(repeats) != 5):
+        return False
+
+    def entries(value):
+        return value is None or (isinstance(value, list) and len(value) <= 64
+            and all(closed(entry, "name value is_default is_read_only is_sensitive")
+                    and isinstance(entry["name"], str) and len(entry["name"]) <= 128
+                    and (entry["value"] is None or isinstance(entry["value"], str) and len(entry["value"]) <= 256
+                         and entry["is_sensitive"] is False)
+                    and all(type(entry[key]) is bool for key in ("is_default", "is_read_only", "is_sensitive"))
+                    for entry in value))
+
+    call, topic = ADMIN_CALLS[configuration], ADMIN_TOPICS[configuration]
+    keys = "repeat call target requested_partitions replication_factor request_timeout_ms attempted config_entries config_entries_truncated"
+    for ordinal, repeat in enumerate(repeats, 1):
+        target = f"{topic}-r{ordinal}" if configuration == "C0" else topic
+        partitions = {"C0": 1, "C1": 1 + ordinal, "C2": None}[configuration]
+        factor = 1 if configuration == "C0" else None
+        if (not closed(repeat, keys)
+                or any(type(repeat[key]) is not type(value) or repeat[key] != value for key, value in
+                       (("repeat", ordinal), ("call", call), ("target", target), ("requested_partitions", partitions),
+                        ("replication_factor", factor), ("request_timeout_ms", 60000)))
+                or type(repeat["attempted"]) is not bool or type(repeat["config_entries_truncated"]) is not bool
+                or not entries(repeat["config_entries"])):
+            return False
+    return True
+
+
+def admin_record(lines, indexes, expected):
+    """The one admin line between the registration and capture lines, checked against the frozen record and pod."""
+    try:
+        matches = [(index, line[len(ADMIN_MARKER):].removesuffix(b"\n").removesuffix(b"\r"))
+                   for index, line in enumerate(lines) if line.startswith(ADMIN_MARKER)]
+        if len(matches) != 1 or not indexes["registration.json"] < matches[0][0] < indexes["capture.json"]:
+            raise AdminRecordError()
+        document = decode(matches[0][1], ADMIN_BYTES)
+        if not admin_shape(document, expected["configuration_id"]) or any(document[k] != v for k, v in expected.items()):
+            raise AdminRecordError()
+        return document
+    except (ValueError, KeyError, TypeError) as exception:
+        raise AdminRecordError() from exception
 
 
 def address_class(value):
@@ -312,6 +379,8 @@ class ProbeV2:
         self.p = phase
         self.limits = decode((phase.repo / "docs/operations/probe-v2-runtime-limits.json").read_bytes(), 65536)
         self.batch_3_limits = decode((phase.repo / "docs/operations/probe-v2-batch-3-limits.json").read_bytes(), 65536)
+        # The admin record and capture of each D01 job that transferred, by job name.
+        self.admin_evidence = {}
 
     def limits_for(self, item):
         """The runtime limits of one item. The caller takes the item from its own record, never from a capture."""
@@ -330,7 +399,8 @@ class ProbeV2:
         if (kind not in ("smoke", "batch") or any(phase.get(flag, False) is not False for flag in flags)
                 or phase.get("probe_v2_selection") not in BATCH_3_SELECTIONS
                 or not isinstance(items, list) or items != phase["probe_v2_selection"].split(",")
-                or not all(BATCHES["probe-batch-3"][item] for item in items)):
+                or not all(BATCHES["probe-batch-3"][item] or item in NAMESPACE_ITEMS for item in items)
+                or kind == "batch" and any(item in NAMESPACE_ITEMS for item in items)):
             raise ValueError("v2_smoke_selection")
         return kind, tuple((item, configuration) for item in items for configuration in BATCHES["probe-batch-3"][item])
 
@@ -584,6 +654,10 @@ class ProbeV2:
             connection, reported = None, True
             if record["stage"] == "action" and record["item"] in CONNECTION_ITEMS:
                 connection = private_json(self.p.artifacts / record["job"] / "connection.json", connection_record(lines, indexes, expected))
+            admin = None
+            if record["stage"] == "action" and record["item"] == "D01":
+                admin = admin_record(lines, indexes, expected)
+                private_json(self.p.artifacts / record["job"] / "admin.json", admin)
             found["pod.json"] = json.dumps(pod, separators=(",", ":")).encode("utf-8")
             decode(found["pod.json"], self.limits["capture"]["MaxPodBytes"])
             capture = found.pop("capture.json")
@@ -615,10 +689,12 @@ class ProbeV2:
                     if saved["job"] == record["job"]:
                         saved.update(admitted_client_slots=record["admitted_client_slots"], capture_complete=record["capture_complete"])
                 self.p.save_state(state)
+                if admin is not None:
+                    self.admin_evidence[record["job"]] = (admin, capture_document)
             return transferred and reported
         except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError) as exception:
             gap = {"job": record["job"], "reason": "v2_connection_record" if isinstance(exception, ConnectionRecordError)
-                   else "v2_evidence_transport"}
+                   else "v2_admin_record" if isinstance(exception, AdminRecordError) else "v2_evidence_transport"}
             if isinstance(exception, TransferLimit):
                 gap.update(exception.details)
             private_json(self.p.artifacts / record["job"] / "v2-transfer-gap.json", gap)
@@ -1127,6 +1203,8 @@ class ProbeV2:
         clock = self.p.start_batch_clock()
         phase = self.p.read("phase.json")
         end = phase["batch_started_monotonic"] + 14400
+        if phase["scenario"] == "probe-batch-3" and set(items) <= set(NAMESPACE_ITEMS):
+            return sibling("namespace_batch").NamespaceBatch(self).run(items, end)
         previous = self.p.command_deadline
         self.p.command_deadline = end
         scope_valid = False

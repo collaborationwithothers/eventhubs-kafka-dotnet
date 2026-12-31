@@ -1,6 +1,6 @@
 """Read the event hubs and partitions of the run's namespace at one moment (issue 1102).
 
-D01 and D03 need to show what was on the namespace when a client acted. No caller runs it yet.
+D01 and D03 need to show what was on the namespace when a client acted. namespace_batch.py calls it.
 """
 import importlib.util
 from pathlib import Path
@@ -27,11 +27,17 @@ v2 = _probe_v2()
 
 
 class NamespaceState:
-    def __init__(self, phase):
+    def __init__(self, phase, on_listing=None):
         self.p = phase
+        # Called with the hubs of every listing that could be read, also of those that a wait replaces.
+        self.on_listing = on_listing
 
-    def observe(self, label, expected_event_hubs, expected_partitions):
-        """Write namespace-state-<label>.json and return True only when both totals are as expected."""
+    def observe(self, label, expected_event_hubs, expected_partitions, wait_seconds=0):
+        """Write namespace-state-<label>.json and return True only when both totals are as expected.
+
+        With wait_seconds above 0 the listing repeats every 10 s until both totals match or that time is
+        over. One record is written, of the last listing.
+        """
         if not isinstance(label, str) or not re.fullmatch(LABEL, label):
             raise ValueError("namespace_state_label")
         target = self.p.artifacts / f"namespace-state-{label}.json"
@@ -43,32 +49,39 @@ class NamespaceState:
         if match is None:
             raise ValueError("namespace_state_resource_id")
         listing = self.p.private / f"namespace-state-{label}-list.json"
-        listing.unlink(missing_ok=True)
-        code = self.p.run(["az", "eventhubs", "eventhub", "list", "--resource-group", match["group"],
-                           "--namespace-name", match["name"], "--query", QUERY, "--output", "json"],
-                          60, output=listing, maximum=MAXIMUM)
-        observed = time.time_ns() // 1_000_000
-        hubs = None
-        reason = "list_failed"
-        try:
-            if code == 0:
-                with listing.open("rb") as stream:
-                    raw = stream.read(MAXIMUM + 1)
-                if len(raw) <= MAXIMUM:
-                    reason = "invalid_list"
-                    hubs = self.event_hubs(v2.decode(raw, MAXIMUM))
-        except (OSError, ValueError, RecursionError):
-            pass
-        record = {"schema_version": 1, "mode": "namespace_state", "run_id": frozen["run_id"],
-                  "source_commit": frozen["source_commit"], "label": label, "observed_unix_ms": observed,
-                  "status": "incomplete", "reason": reason,
-                  "expected": {"event_hub_count": expected_event_hubs, "partition_count": expected_partitions},
-                  "event_hub_count": None, "partition_count": None, "event_hubs": hubs}
-        if hubs is not None:
-            count, partitions = len(hubs), sum(hub["partitions"] for hub in hubs)
-            matched = count == expected_event_hubs and partitions == expected_partitions
-            record.update(status="matched" if matched else "mismatched", reason=None if matched else "unexpected_state",
-                          event_hub_count=count, partition_count=partitions)
+        end = time.monotonic() + wait_seconds
+        while True:
+            listing.unlink(missing_ok=True)
+            code = self.p.run(["az", "eventhubs", "eventhub", "list", "--resource-group", match["group"],
+                               "--namespace-name", match["name"], "--query", QUERY, "--output", "json"],
+                              60, output=listing, maximum=MAXIMUM)
+            observed = time.time_ns() // 1_000_000
+            hubs = None
+            reason = "list_failed"
+            try:
+                if code == 0:
+                    with listing.open("rb") as stream:
+                        raw = stream.read(MAXIMUM + 1)
+                    if len(raw) <= MAXIMUM:
+                        reason = "invalid_list"
+                        hubs = self.event_hubs(v2.decode(raw, MAXIMUM))
+            except (OSError, ValueError, RecursionError):
+                pass
+            if hubs is not None and self.on_listing is not None:
+                self.on_listing(hubs)
+            record = {"schema_version": 1, "mode": "namespace_state", "run_id": frozen["run_id"],
+                      "source_commit": frozen["source_commit"], "label": label, "observed_unix_ms": observed,
+                      "status": "incomplete", "reason": reason,
+                      "expected": {"event_hub_count": expected_event_hubs, "partition_count": expected_partitions},
+                      "event_hub_count": None, "partition_count": None, "event_hubs": hubs}
+            if hubs is not None:
+                count, partitions = len(hubs), sum(hub["partitions"] for hub in hubs)
+                matched = count == expected_event_hubs and partitions == expected_partitions
+                record.update(status="matched" if matched else "mismatched", reason=None if matched else "unexpected_state",
+                              event_hub_count=count, partition_count=partitions)
+            if record["status"] == "matched" or time.monotonic() >= end:
+                break
+            self.p.sleep(10)
         v2.private_json(target, record)
         return record["status"] == "matched"
 

@@ -11,11 +11,17 @@ V1 = (('B01','C0'),('B01','C1'),('B03','C1'),('B03','C2'),('B03','C3'),('B03','C
       ('B05','C1'),('C08','C0'),('C08','C1'),('C12','C1'),('C12','C2'),
       ('F04','C0'),('F04','C1'),('F04','C2'),('F04','C3'),('F04','C4'))
 V2 = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'), *(("F06", f"C{i}") for i in range(12)))
-# Batch 3 items: each configuration's stage names. Issue 1104 adds those of D01 and D03, here and in
-# archive.py, which checks the same phase independently.
+# Batch 3 items: each configuration's stage names. D01 has no judge stage and D03 has no Job.
+# archive.py checks the same phase independently.
 _NETWORK_STAGES = ('action', 'read', 'judge')
 V3 = {'A05': dict.fromkeys(('C0', 'C1', 'C2'), _NETWORK_STAGES), 'A06': dict.fromkeys(('C0', 'C1'), _NETWORK_STAGES),
-      'D01': {}, 'D03': {}}
+      'D01': dict.fromkeys(('C0', 'C1', 'C2'), ('action',)), 'D03': {}}
+# The files of the runner for D01 and D03, by name (namespace_batch.py). D01 adds each Job's admin.json.
+NAMESPACE_FILES = {
+    'D01': ('d01-outcome.json', *(f'namespace-state-d01-{label}.json' for label in
+                                  ('c0-before', 'c0-after', 'c1-before', 'c1-after', 'c2-before', 'c2-after', 'end'))),
+    'D03': ('d03-outcome.json', *(f'namespace-state-d03-r1-{label}.json' for label in ('start', 'full', 'after', 'clean'))),
+}
 V3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
 IDLE = (('A02','C0'),('A02','C1'),('A03','C0'),('A03','C1'),('A03','C2'),('A04','C0'),('A04','C1'))
 SEGMENT = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
@@ -188,7 +194,7 @@ def collect(collector, phase, status, containers, artifacts):
         flags = ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication')
         if (selector not in V3_SELECTIONS or items != selector.split(',')
                 or any(phase.get(flag, False) is not False for flag in flags)
-                or not all(V3[item] for item in items)):
+                or not all(V3[item] or item == 'D03' for item in items)):
             raise ValueError('selection')
         for item in items:
             for config, stages in V3[item].items():
@@ -196,6 +202,17 @@ def collect(collector, phase, status, containers, artifacts):
                     mode = 'single-action-v2-judge' if stage == 'judge' else 'single-action-v2'
                     u = unit(mode, item, config, None, f'{run}-{item.lower()}-{config.lower()}-{stage}', stage)
                     if stage == 'judge': judge(u, f'{run}/single-action-v2/{item}/{config}/', True)
+        # The names come from the frozen phase, so a file that was never written shows as a gap.
+        for item in items:
+            names = NAMESPACE_FILES.get(item, ())
+            if item == 'D01':
+                names += tuple(f'{run}-d01-{config.lower()}-action/admin.json' for config in V3[item])
+            for name in names:
+                path = artifacts / name
+                if path.is_file() and not path.is_symlink():
+                    collector.runner(name, path, 'namespace_batch')
+                else:
+                    collector.gap('monitoring_incomplete', 'namespace batch record', name)
     elif scenario == 'probe-batch-2':
         matrix = V2
         selector = phase.get('probe_v2_selection', 'all')

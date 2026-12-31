@@ -455,7 +455,7 @@ class ResolveDispatchTests(unittest.TestCase):
         cases = [
             {"PARCHWELL_SCENARIO": ""},
             {"PARCHWELL_SCENARIO": "UNKNOWN"},
-            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "smoke", "PARCHWELL_BATCH_ITEMS": "D01"},
+            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "batch", "PARCHWELL_BATCH_ITEMS": "D01"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_RUN_KIND": "invalid"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_BATCH_ITEMS": "Z99"},
             {"PARCHWELL_SCENARIO": "probe-batch-2", "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA": "maybe"},
@@ -472,6 +472,11 @@ class ResolveDispatchTests(unittest.TestCase):
                 code, text = self._run(env_vars)
                 self.assertEqual(2, code, env_vars)
                 self.assertEqual("", text)
+        # A D01 smoke is admitted since issue 1104. Only its batch selection stays refused above.
+        code, text = self._run({"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "smoke",
+                                "PARCHWELL_BATCH_ITEMS": "D01"})
+        self.assertEqual(0, code)
+        self.assertIn("run_batch=true\n", text)
 
 
 class AllowFinalTests(unittest.TestCase):

@@ -967,17 +967,18 @@ def publication_inventory(data, prefix, identity):
     return result
 
 
-# Batch 3 items and their configurations. Issue 1104 adds those of D01 and D03, here and in
-# archive_nonledger.py, which checks the same phase independently.
+# Batch 3 items and their configurations that a verifier judges. D01 and D03 have no verifier Job.
+# archive_nonledger.py checks the same phase independently.
 BATCH_3 = {'A05': ('C0', 'C1', 'C2'), 'A06': ('C0', 'C1'), 'D01': (), 'D03': ()}
+UNJUDGED_ITEMS = ('D01', 'D03')
 BATCH_3_SELECTIONS = _REGISTRY.batch_3_selections()
 
 
 def batch_3_matrix(phase):
-    """The (item, configuration) units of a batch 3 phase. An item without configurations is refused."""
+    """The judged (item, configuration) units of a batch 3 phase. A judged item without configurations is refused."""
     items, selection = phase.get('items'), phase.get('probe_v2_selection')
     if (selection not in BATCH_3_SELECTIONS or not isinstance(items, list) or items != selection.split(',')
-            or not all(BATCH_3[item] for item in items)):
+            or not all(BATCH_3[item] or item in UNJUDGED_ITEMS for item in items)):
         raise InvalidArchiveConfig()
     return tuple((item, configuration) for item in items for configuration in BATCH_3[item])
 

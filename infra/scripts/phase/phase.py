@@ -164,9 +164,13 @@ def batch_items():
         raise Failure('unsupported probe batch selection')
     if selected_scenario == 'probe-batch-3':
         probe = probe_v2_module()
-        if os.environ.get('PARCHWELL_RUN_KIND') in ('smoke', 'batch') and value in probe.BATCH_3_SELECTIONS:
+        kind = os.environ.get('PARCHWELL_RUN_KIND')
+        if kind in ('smoke', 'batch') and value in probe.BATCH_3_SELECTIONS:
             selected = value.split(',')
-            if all(probe.BATCHES['probe-batch-3'][item] for item in selected):
+            namespace = [item for item in selected if item in probe.NAMESPACE_ITEMS]
+            # D01 and D03 have no approved expected outcome yet, so no scientific run may start.
+            if (all(probe.BATCHES['probe-batch-3'][item] or item in namespace for item in selected)
+                    and not (namespace and kind == 'batch')):
                 return selected
         raise Failure('unsupported probe batch selection')
     if value == 'all':
