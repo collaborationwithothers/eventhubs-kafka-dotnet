@@ -17,8 +17,10 @@ SMOKE_STEPS = ('guard checkout rehearsal - tools - prepare login azure_session i
 INPUT = {'description': 'Confirm the K03 memory smoke, which applies and destroys the ephemeral environment',
          'type': 'boolean', 'required': 'true', 'default': 'false'}
 REHEARSAL_STEP = {'name': 'Require a passing rehearsal of this commit', 'id': 'rehearsal', 'shell': 'bash',
-                  'env': {'GITHUB_TOKEN': '${{ github.token }}', 'PARCHWELL_SCENARIO': 'K03'},
-                  'run': 'python3 infra/scripts/phase/phase.py require-rehearsal'}
+                  'env': {'QUALIFIED_PROOF': '${{ needs.authorize.outputs.proof }}',
+                          'QUALIFIED_ROUTE': '${{ needs.authorize.outputs.route_sha256 }}',
+                          'DISPATCH_INPUTS': '${{ toJSON(inputs) }}', 'PARCHWELL_SCENARIO': 'K03'},
+                  'run': 'python3 infra/scripts/phase/phase.py require-combined'}
 # A step that installs a tool, logs in, or applies infrastructure: the rehearsal step must come before each.
 REACHING_STEPS = {'-', 'tools', 'prepare', 'login', 'azure_session', 'images', 'cluster_init', 'start', 'cluster_plan', 'cluster_apply',
                   'ephemeral_init', 'ephemeral_plan', 'ephemeral_apply'}
@@ -57,11 +59,13 @@ class ShapeTests(unittest.TestCase):
     def test_differs_from_k02_only_as_planned(self):
         expected = copy.deepcopy(load(K02_WORKFLOW))
         expected['name'] = 'K03 memory smoke'
-        expected['run-name'] = 'K03 memory smoke issue #${{ inputs.issue_number }}'
+        expected['run-name'] = 'V2 K03 memory smoke issue #${{ inputs.issue_number }}'
         expected['on']['workflow_dispatch']['inputs'] = {
             'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
             'confirm_memory_smoke': dict(INPUT)}
-        expected['jobs']['authorize']['steps'][1]['run'] = expected['jobs']['authorize']['steps'][1]['run'].replace('k02-cpu-smoke.yml', 'k03-memory-smoke.yml')
+        for job in ('qualify', 'authorize'):
+            gate = next(step for step in expected['jobs'][job]['steps'] if step.get('id') in ('preflight', 'budget'))
+            gate['run'] = gate['run'].replace('k02-cpu-smoke.yml', 'k03-memory-smoke.yml')
         smoke = expected['jobs']['smoke']
         smoke['env'].pop('PARCHWELL_CONFIRM_CPU_SMOKE')
         smoke['env'].update({'PARCHWELL_SCENARIO': 'K03', 'PARCHWELL_PURPOSE': 'k03_memory_smoke',
@@ -83,7 +87,7 @@ class ShapeTests(unittest.TestCase):
 
     def test_trigger_and_safety_shape(self):
         document = self.document
-        self.assertEqual('K03 memory smoke issue #${{ inputs.issue_number }}', document['run-name'])
+        self.assertEqual('V2 K03 memory smoke issue #${{ inputs.issue_number }}', document['run-name'])
         self.assertEqual({'workflow_dispatch': {'inputs': {
             'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
             'confirm_memory_smoke': INPUT}}}, document['on'])
@@ -91,7 +95,7 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.smoke['permissions'])
         self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.stop['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, document['concurrency'])
-        self.assertEqual(['authorize', 'smoke', 'stop'], list(document['jobs']))
+        self.assertEqual(['qualify', 'authorize', 'smoke', 'stop'], list(document['jobs']))
         self.assertEqual(['authorize'], self.smoke['needs'])
         self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.smoke['if'])
         self.assertEqual(['authorize', 'smoke'], self.stop['needs'])
