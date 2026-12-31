@@ -231,11 +231,12 @@
     "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a",
     "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "0785c6c1042f19adf1eb2b4012d233120e7f63c893def3e273998a4c51f7ffaa",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": "9efb29084b04705bbac1454ddc976e568452b67f13558d963541034722a268fd",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "d7a3b8ef707d65eef793a87bf6178d0cba281936c8d8e683826c4e28122cc5dd",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Host.cs": "4f8034abe31f52c3e1c8a419e43f074867f54b21ac480b1c202f2ad14d8b743f",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": "e742cbfe15d946721b86102daa5a55e1b82b859d77edc06bf080270e828cde1b",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "dd3d206cd97fc2b5c509a39b0bb9b7204806d840e0128ede6d9ddaee9b7e92a4",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "5e1169f92d57ff78587f9e20f1b1a2f6750bbae673a1b80721fd77d830a12dda",
@@ -399,9 +400,10 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2CandidateProjectionAuditTests.cs": "43c9f0461e7bdc3ad065f261c07f37daafa83220d683a1c6eb871245c7951118",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": "1b7e28d7e1f2e0aa10aaef37e19ccf4743315a1dd9e4b89012dcc148589a603c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "3c42ad118558cb6f73ac226b61425a0e914961f6e4af8c9686e1e96dab8afb03",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "8855673e0dcb4b163bf3f70b86ceabc0a42030217d34cdc5c162b48514bcc57a",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "1691134af6c46e206eef67644fc747fe1086025cd3e62facfb0784494191db2e",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
@@ -3238,12 +3240,19 @@
             ],
             "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "9efb29084b04705bbac1454ddc976e568452b67f13558d963541034722a268fd"
+          },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
             "basis": [
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "0785c6c1042f19adf1eb2b4012d233120e7f63c893def3e273998a4c51f7ffaa"
+            "current_sha256": "d7a3b8ef707d65eef793a87bf6178d0cba281936c8d8e683826c4e28122cc5dd"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
@@ -3259,9 +3268,10 @@
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
             "basis": [
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "dd3d206cd97fc2b5c509a39b0bb9b7204806d840e0128ede6d9ddaee9b7e92a4"
+            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
           },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
@@ -3496,12 +3506,25 @@
             ],
             "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
           },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "1b7e28d7e1f2e0aa10aaef37e19ccf4743315a1dd9e4b89012dcc148589a603c"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d"
+          },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
             "basis": [
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "8855673e0dcb4b163bf3f70b86ceabc0a42030217d34cdc5c162b48514bcc57a"
+            "current_sha256": "1691134af6c46e206eef67644fc747fe1086025cd3e62facfb0784494191db2e"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -4403,12 +4426,19 @@
             ],
             "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "9efb29084b04705bbac1454ddc976e568452b67f13558d963541034722a268fd"
+          },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
             "basis": [
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "0785c6c1042f19adf1eb2b4012d233120e7f63c893def3e273998a4c51f7ffaa"
+            "current_sha256": "d7a3b8ef707d65eef793a87bf6178d0cba281936c8d8e683826c4e28122cc5dd"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
@@ -4424,9 +4454,10 @@
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
             "basis": [
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "dd3d206cd97fc2b5c509a39b0bb9b7204806d840e0128ede6d9ddaee9b7e92a4"
+            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
           },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
@@ -4661,12 +4692,25 @@
             ],
             "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
           },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "1b7e28d7e1f2e0aa10aaef37e19ccf4743315a1dd9e4b89012dcc148589a603c"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d"
+          },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
             "basis": [
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
-              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
+              "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
             ],
-            "current_sha256": "8855673e0dcb4b163bf3f70b86ceabc0a42030217d34cdc5c162b48514bcc57a"
+            "current_sha256": "1691134af6c46e206eef67644fc747fe1086025cd3e62facfb0784494191db2e"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -5233,11 +5277,47 @@
             ],
             "current_sha256": "249174fa905302664a9bea3f189fa51c51f930797090e03b8567a6971b8d4581"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "9efb29084b04705bbac1454ddc976e568452b67f13558d963541034722a268fd"
+          },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "d7a3b8ef707d65eef793a87bf6178d0cba281936c8d8e683826c4e28122cc5dd"
+          },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
+          },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured."
             ],
             "current_sha256": "1e6cad19509ac99814ba8585efd41cae3643b73a236fedc1aa254bb1e9a7ece1"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "1b7e28d7e1f2e0aa10aaef37e19ccf4743315a1dd9e4b89012dcc148589a603c"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": {
+            "basis": [
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+            ],
+            "current_sha256": "1691134af6c46e206eef67644fc747fe1086025cd3e62facfb0784494191db2e"
           },
           "tests/fixtures/ProbeV2MockCluster.cs": {
             "basis": [
