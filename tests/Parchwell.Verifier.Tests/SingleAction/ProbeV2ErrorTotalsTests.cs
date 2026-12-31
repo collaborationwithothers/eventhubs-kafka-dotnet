@@ -33,7 +33,7 @@ public sealed class ProbeV2ErrorTotalsTests
     [InlineData("no_totals")]
     [InlineData("seventeen")][InlineData("duplicate")]
     [InlineData("code")][InlineData("origin")][InlineData("bytes")][InlineData("ending")][InlineData("count")][InlineData("first")][InlineData("last")]
-    [InlineData("no_entry")][InlineData("count_low")][InlineData("first_time")][InlineData("equal_count_last")][InlineData("last_time")]
+    [InlineData("no_entry")][InlineData("count_low")][InlineData("first_time")][InlineData("first_time_early")][InlineData("multibyte")][InlineData("equal_count_last")][InlineData("last_time")]
     [InlineData("sum")]
     [InlineData("short_without_row")][InlineData("early_without_row")]
     public void Given_Totals_When_Judged_Then_EachDefectIsInvalid(string defect)
@@ -55,6 +55,9 @@ public sealed class ProbeV2ErrorTotalsTests
             "no_entry" => [totals[0],totals[2]],
             "count_low" => With(totals,0,x => x with { Count = 30 }),
             "first_time" => With(totals,0,x => x with { FirstElapsedMs = 441 }),
+            "first_time_early" => With(totals,0,x => x with { FirstElapsedMs = 439 }),
+            // 513 characters and 1026 bytes: the limit counts bytes.
+            "multibyte" => With(totals,2,x => x with { Text = new string('\u00e9',513) }),
             "equal_count_last" => With(totals,0,x => x with { LastElapsedMs = 1950 }),
             "last_time" => With(totals,0,x => x with { Count = 32,LastElapsedMs = 1939 }),
             "sum" => With(totals,0,x => x with { Count = 3 }),
