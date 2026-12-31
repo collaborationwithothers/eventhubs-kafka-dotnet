@@ -1518,6 +1518,7 @@ class StagedDispatchTests(unittest.TestCase):
         for key in ("k02-cpu-smoke", "c14-fencing-smoke"):
             self.dispatch(key)
             self.both("invalid_registry", script=script)
+        self.dispatch("C99")
         data["smokes"]["c14-fencing-smoke"]["rehearsal_scenario"] = "X99"
         write_json(registry, data)
         self.check("invalid_registry", script=script)
