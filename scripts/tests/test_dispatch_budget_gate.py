@@ -1,10 +1,14 @@
 """Unit tests for scripts/dispatch-budget-gate.py."""
 
+import base64
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1253,6 +1257,901 @@ class DispatchBudgetGateTests(unittest.TestCase):
                         f"dispatch-budget-gate: error: {registry_path}: {expected_reason}",
                         err_buf.getvalue(),
                     )
+
+
+# Synthetic dispatches, with independently enumerated expectations from the
+# registry at 072de1c9. Keep the implementation's resolver out of the oracle.
+GATED = "C01 C02 C03 C04 C07 C10 C14 K02 K03 K03-producer K04 K03-heap-limit C09 H02".split()
+DIRECT = "A01 B04 B10 C06 C18".split()
+BATCH_ONLY = "B01 B03 B05 C08 C12 F04 B08 E01 F06 A02 A03 A04 B06 B07 A05 A06 D01 D03".split()
+BATCHES = "probe-batch probe-batch-2 probe-batch-3 idle-observation ledger-batch".split()
+SMOKES = {
+    "c18-stop-smoke": ("C03", None),
+    "c06-static-smoke": ("C06", None),
+    "c14-fencing-smoke": ("C06", "C14"),
+    "k02-cpu-smoke": ("K02", "K02"),
+    "k03-memory-smoke": ("K03", "K03"),
+    "k03-producer-smoke": ("K03-producer", "K03-producer"),
+    "k03-heap-cluster-trial": ("K03-heap-limit", "K03-heap-limit"),
+}
+DEDICATED = {
+    "c14-fencing-smoke": ("C14 fencing smoke", "confirm_fencing_smoke"),
+    "k02-cpu-smoke": ("K02 CPU smoke", "confirm_cpu_smoke"),
+    "k03-memory-smoke": ("K03 memory smoke", "confirm_memory_smoke"),
+    "k03-producer-smoke": ("K03 producer smoke", "confirm_producer_smoke"),
+    "k03-heap-cluster-trial": ("K03 heap-limit cluster trial", "confirm_heap_cluster_trial"),
+}
+BEFORE = "2026-12-30T09:59:59Z"
+WINDOW = "2026-12-30T10:00:00Z"
+AFTER = "2026-12-30T10:00:01Z"
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, separators=(",", ":"), sort_keys=True).encode()).hexdigest()
+
+
+class StagedDispatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+    def dispatch(self, key="C06", *, number=42, dedicated=False):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.proof = self.root / "qualification"
+        inputs = {"issue_number": "100"}
+        args = ["--issue-number", "100"]
+        if key in SMOKES:
+            scenario, rehearsal = SMOKES[key]
+            if dedicated:
+                workflow = key + ".yml"
+                title, confirm = DEDICATED[key]
+                inputs[confirm] = True
+                fields = f"workflow={workflow}"
+            else:
+                workflow = "scenario-smoke.yml"
+                inputs.update(target=key, confirm_smoke=True)
+                args += ["--target", key]
+                title = f"Scenario smoke ({key})"
+                fields = f"workflow={workflow} target={key}"
+        else:
+            scenario = key
+            rehearsal = key if key in GATED or key == "C99" else None
+            workflow = "scenario.yml"
+            kind = "batch" if key in BATCHES else "smoke"
+            inputs.update(scenario=key, run_kind=kind, items="A05,A06" if key == "probe-batch-3" else "all",
+                          capture_authentication_metadata=False, test_handler_refresh_path=False,
+                          test_native_authentication=False)
+            args += ["--scenario", key, "--run-kind", kind]
+            title = f"Scenario {key} ({kind})"
+            fields = f"workflow={workflow} scenario={key}"
+            if key in BATCHES:
+                fields += f" run_kind={kind}"
+        self.workflow = workflow
+        self.title = f"V2 {title} issue #100"
+        self.fields = fields
+        self.args = ["--workflow", workflow, *args, "--github-output", str(self.root / "out"),
+                     "--step-summary", str(self.root / "summary")]
+        event_inputs = {k: str(v).lower() if isinstance(v, bool) else v for k, v in inputs.items()}
+        write_json(self.root / "event", {"inputs": event_inputs, "ref": "main"})
+        self.env = make_env(workflow, GITHUB_EVENT_PATH=str(self.root / "event"), DISPATCH_INPUTS=json.dumps(inputs),
+                            GITHUB_RUN_ID=str(1000 + number), GITHUB_RUN_NUMBER=str(number), GITHUB_SHA=self.sha,
+                            PROOF_DIR=str(self.proof))
+        self.route = dict(repository=REPO, workflow=workflow, issue=100, inputs=inputs, scenario=scenario,
+                          rehearsal_scenario=rehearsal, source_commit=self.sha, run_id=1000 + number, attempt=1)
+        self.grants = [[100, 11, BEFORE, 1, WINDOW, WINDOW]]
+        self.comments = [make_comment(11, f"Dispatch budget: {fields} runs=1")]
+        self.listing = {"total_count": 0, "workflow_runs": []}
+        self.routes = {
+            "issues/100": make_issue(),
+            "issues/100/events": [make_event(1, "labeled", WINDOW)],
+            "issues/100/comments": self.comments,
+            f"actions/workflows/{workflow}/runs": self.listing,
+        }
+        self.record(number, status="in_progress")
+        if number > 40:
+            self.record(40)
+        if number > 41:
+            self.record(41, admitted=False)
+        self.qualification = {"result": "success", "outputs": self.preflight()}
+        self.encoded = "none"
+
+    def preflight(self):
+        rehearsal = self.route["rehearsal_scenario"]
+        return dict(checked_attempt="1", required=str(bool(rehearsal)).lower(), rehearsal_scenario=rehearsal or "",
+                    route_sha256=fingerprint(self.route), grant_sha256=fingerprint(self.grants))
+
+    def record(self, number, *, status="completed", admitted=True, attempt=1, title=None):
+        run_id = 1000 + number
+        path = f"actions/runs/{run_id}"
+        when = BEFORE if number < 41 else WINDOW if number == 41 else AFTER
+        run = make_run(run_id, self.workflow, head_sha=self.sha, display_title=title or self.title, created_at=when,
+                       run_attempt=attempt, conclusion=("success" if admitted else "failure") if status == "completed" else None)
+        run.update(run_number=number, status=status, event="workflow_dispatch")
+        rows = self.listing["workflow_runs"]
+        rows[:] = [r for r in rows if r["id"] != run_id] + [run]
+        self.listing["total_count"] = len(rows)
+        self.routes[path] = run.copy()
+        self.routes[f"{path}/attempts/{attempt}"] = run.copy()
+        if status != "completed":
+            return
+        names = ["Qualify dispatch", "Authorize dispatch", "resolve"]
+        if self.workflow not in ("scenario.yml", "scenario-smoke.yml"):
+            names.remove("resolve")
+        names += (["probe", "full-C0", "full-C3", "batch", "batch-stop"] if self.workflow == "scenario.yml"
+                  else ["smoke", "stop"])
+        if not run["display_title"].startswith("V2 "):
+            names.remove("Qualify dispatch")
+        jobs = []
+        for index, name in enumerate(names):
+            if not admitted:
+                conclusion = "failure" if index == 0 else "skipped"
+            elif name in ("probe", "full-C0", "full-C3", "batch", "batch-stop"):
+                batch = self.route["scenario"] in BATCHES
+                conclusion = "success" if batch == name.startswith("batch") else "skipped"
+            else:
+                conclusion = "success"
+            jobs.append(dict(make_job(name, conclusion=conclusion), id=run_id*10000 + attempt*10 + index,
+                             run_id=run_id, run_attempt=attempt, started_at="2026-12-31T07:50:32Z",
+                             completed_at="2026-12-31T07:50:32Z"))
+        self.routes[f"{path}/attempts/{attempt}/jobs"] = {"total_count": len(jobs), "jobs": jobs}
+        return jobs
+
+    def extra(self, at=WINDOW, confirmation=WINDOW):
+        body = f"## Decision\nConfirmation: thumbs-up required\nDispatch extra budget: {self.fields} runs=1"
+        self.comments.append(make_comment(12, body, created_at=at, updated_at=at))
+        self.routes["issues/comments/12/reactions"] = [make_reaction(created_at=confirmation)]
+        if confirmation >= at:
+            self.grants.append([100, 12, at, 1, at, confirmation])
+
+    def check(self, reason=None, *, stage="preflight", used=0, client=None, script=None):
+        out, summary = self.root / "out", self.root / "summary"
+        out.write_text("")
+        summary.write_text("")
+        env = dict(self.env, QUALIFICATION=json.dumps(self.qualification))
+        args = self.args + ["--stage", stage]
+        if script:
+            offline = self.root / "offline"
+            for path, response in self.routes.items():
+                write_json(offline / (path + ".json"), response)
+            result = subprocess.run([sys.executable, "-I", str(script), *args, "--offline", str(offline)],
+                                    capture_output=True, text=True, env=env, timeout=30)
+            code, stdout, stderr = result.returncode, result.stdout, result.stderr
+        else:
+            code, stdout, stderr = DispatchBudgetGateTests.invoke_with_client(
+                self, args, env, client or FakeGitHubClient(self.routes))
+        audit = json.loads(stderr)
+        self.assertEqual((audit["stage"], audit["outcome"], audit.get("reason")),
+                         (stage, "fail" if reason else "pass", reason))
+        self.assertNotIn(env["GITHUB_TOKEN"], stdout + stderr)
+        self.assertNotIn(env["DISPATCH_INPUTS"], stdout + stderr)
+        total = sum(row[3] for row in self.grants)
+        if reason:
+            self.assertEqual(code, 1, stdout + stderr)
+            expected = f"dispatch_budget_gate=fail reason={reason} workflow={self.workflow} issue=100"
+            if reason == "budget_exhausted":
+                expected += f" allowed={total} used={used}"
+            self.assertEqual(stdout, expected + "\n")
+            self.assertEqual(summary.read_text(), stdout)
+            self.assertEqual(out.read_text(), "")
+            return
+        self.assertEqual(code, 0, stdout + stderr)
+        key = ":".join(field.split("=", 1)[1] for field in self.fields.split())
+        extra = sum(row[3] for row in self.grants if f"issues/comments/{row[1]}/reactions" in self.routes)
+        self.assertEqual((audit["run"], audit["attempt"], audit["commit"], audit["key"]),
+                         (self.route["run_id"], self.route["attempt"], self.sha, key))
+        self.assertEqual(audit["comments"], [row[1] for row in self.grants])
+        self.assertEqual((audit["standard"], audit["extra"], audit["remaining"]), (total - extra, extra, total - used))
+        if stage == "authorize" and self.route["rehearsal_scenario"]:
+            self.assertEqual(audit["artifact_id"], self.qualification["outputs"]["artifact_id"])
+            self.assertEqual(audit["binding_sha256"], hashlib.sha256((self.proof / "binding.json").read_bytes()).hexdigest())
+        self.assertEqual((audit["used"], audit["window"], audit["grant_sha256"]),
+                         (used, min(row[4] for row in self.grants), fingerprint(self.grants)))
+        if stage == "authorize" and self.route["rehearsal_scenario"]:
+            report = (self.proof / "rehearsal-report.json").read_bytes()
+            self.assertEqual(audit["report_sha256"], hashlib.sha256(report).hexdigest())
+        expected = self.preflight() if stage == "preflight" else dict(
+            authorized="true", authorized_attempt="1", budget_allowed=str(total), budget_used=str(used + 1),
+            issue_number="100", proof=self.encoded, route_sha256=fingerprint(self.route))
+        self.assertCountEqual(out.read_text().splitlines(), [f"{k}={v}" for k, v in expected.items()])
+        if stage == "preflight":
+            self.qualification["outputs"].update(expected)
+
+    def both(self, reason=None, **kwargs):
+        for stage in ("preflight", "authorize"):
+            with self.subTest(stage=stage):
+                self.check(reason, stage=stage, **kwargs)
+
+    def test_effective_route(self):
+        data = json.loads(GATE.REGISTRY_FILE.read_bytes())
+        self.assertCountEqual(data["scenarios"], GATED + DIRECT + BATCH_ONLY)
+        self.assertCountEqual(data["smokes"], SMOKES)
+        self.assertCountEqual(data["batches"], BATCHES)
+        for key in [*data["scenarios"], *BATCHES, *SMOKES]:
+            with self.subTest(key=key):
+                self.dispatch(key)
+                self.check("invalid_target" if key in BATCH_ONLY else None)
+        for key in DEDICATED:
+            with self.subTest(dedicated=key):
+                self.dispatch(key, dedicated=True)
+                self.check()
+        self.dispatch("k02-cpu-smoke")
+        original = self.env["DISPATCH_INPUTS"]
+        for invalid in (original.replace("true", "false"), original.replace("k02", "K02"),
+                        original.replace("100", "101"), '{"target":"k02-cpu-smoke",' + original[1:],
+                        original.replace("true", '"true"'), original.replace("{", '{"ref":"main",')):
+            self.env["DISPATCH_INPUTS"] = invalid
+            self.check("invalid_target")
+        self.env["DISPATCH_INPUTS"] = original
+        self.args[5] = "c18-stop-smoke"
+        self.check("invalid_target")
+        del self.args[4:6]
+        self.check("invalid_target")
+        self.dispatch()
+        original = {"issue_number": "100", "scenario": "C06", "run_kind": "smoke"}
+        write_json(self.root / "event", {"inputs": original})
+        self.check()
+        write_json(self.root / "event", {"inputs": dict(original, scenario="C01")})
+        self.check("invalid_target")
+        self.dispatch("X99")
+        self.check("invalid_target")
+        self.dispatch("C99")
+        scratch = self.root / "repo"
+        script = scratch / SCRIPT.relative_to(ROOT)
+        script.parent.mkdir(parents=True)
+        for name in (SCRIPT.name, "repository-settings.py", "repository.json"):
+            shutil.copy2(SCRIPT.parent / name, script.parent)
+        for path in ("scenarios", "infra/scripts/phase"):
+            shutil.copytree(ROOT / path, scratch / path)
+        shutil.copytree(scratch / "scenarios/C01", scratch / "scenarios/C99")
+        registry = scratch / GATE.REGISTRY_RELATIVE_PATH
+        data["scenarios"]["C99"] = data["scenarios"]["C01"]
+        write_json(registry, data)
+        self.check(script=script)
+        registry.write_text('{"schema_version":1,' + registry.read_text()[1:])
+        self.check("invalid_registry", script=script)
+        # A duplicate map can hide a valid target from the import-time reader.
+        # Both stages must diagnose the registry before consulting that map.
+        remaining = {"c18-stop-smoke": data["smokes"]["c18-stop-smoke"]}
+        registry.write_text(json.dumps(data)[:-1] + ', "smokes": ' + json.dumps(remaining) + '}')
+        for key in ("k02-cpu-smoke", "c14-fencing-smoke"):
+            self.dispatch(key)
+            self.both("invalid_registry", script=script)
+        self.dispatch("C99")
+        data["smokes"]["c14-fencing-smoke"]["rehearsal_scenario"] = "X99"
+        write_json(registry, data)
+        self.check("invalid_registry", script=script)
+        data["scenarios"]["H02"]["rehearsal"] = 1
+        write_json(registry, data)
+        proc = subprocess.run([sys.executable, "-I", str(script), *self.args, "--stage", "preflight"],
+                              capture_output=True, text=True, env=self.env, timeout=30)
+        self.assertEqual((proc.returncode, proc.stdout, (self.root / "out").read_text()), (2, "", ""))
+        self.assertEqual(proc.stderr, "dispatch-budget-gate: error: charts/parchwell/scenario-registry.json: "
+                         "scenario H02 must define boolean rehearsal\n")
+
+    def test_scoped_grants(self):
+        key = "k02-cpu-smoke"
+        self.dispatch(key)
+        self.check()
+        unscoped = "Dispatch budget: workflow=scenario-smoke.yml runs=1"
+        scoped = self.comments[0]["body"]
+        for body in (unscoped, "Dispatch budget: workflow=k02-cpu-smoke.yml runs=1",
+                     scoped.replace(key, "k03-memory-smoke")):
+            self.comments[0]["body"] = body
+            self.check("no_approved_budget")
+        self.comments[0]["body"] = unscoped + "\n" + scoped
+        self.check()
+        retired = scoped.replace(key, "retired-smoke")
+        self.comments[0]["body"] = scoped + "\n" + retired
+        self.check("malformed_budget_line")
+        self.comments[0]["body"] = scoped + "\n" + scoped
+        self.check("duplicate_budget_entry")
+        self.comments[0]["body"] = scoped
+        self.routes["issues/100"] = make_issue(body="Parent items: #10, #11")
+        for parent in (10, 11):
+            self.routes[f"issues/{parent}"] = make_issue(parent)
+            self.routes[f"issues/{parent}/events"] = [make_event(parent, "labeled", WINDOW)]
+            self.routes[f"issues/{parent}/comments"] = [make_comment(parent + 100, scoped)]
+        self.check("ambiguous_parent_budget")
+
+        self.dispatch(key)
+        self.extra(confirmation=BEFORE)
+        self.check()
+        self.dispatch(key)
+        self.extra()
+        self.routes["issues/comments/12/reactions"].insert(0, make_reaction())
+        self.check()
+        self.comments.pop()
+        self.grants.pop()
+        self.seal(self.report("K02", ["C0", "C1"]))
+        self.check("grant_changed", stage="authorize")
+        self.check()
+        self.comments[0]["id"] = 99
+        self.check("grant_changed", stage="authorize")
+        self.comments[0]["id"] = 11
+        del self.qualification["outputs"]["grant_sha256"]
+        self.check("grant_changed", stage="authorize")
+        self.check()
+        self.routes["issues/100"] = make_issue(labels=())
+        self.routes["issues/100/events"].append(make_event(2, "unlabeled", AFTER))
+        self.check("no_approved_budget", stage="authorize")
+
+    def test_dispatch_identity_and_ownership(self):
+        self.dispatch()
+        for field in ("GITHUB_RUN_ATTEMPT", "GITHUB_RUN_NUMBER"):
+            for invalid in ("", "0", "1.0"):
+                with self.subTest(field=field, value=invalid), mock.patch.dict(self.env, {field: invalid}):
+                    self.both("invalid_environment")
+        current = self.routes["actions/runs/1042"]
+        for key, value in (("display_title", "V2 Scenario C06 (smoke) issue #99"),
+                           ("head_branch", "other"), ("head_sha", SHA), ("run_number", 43),
+                           ("status", "queued"), ("event", "push"), ("id", 1041)):
+            with self.subTest(key=key), mock.patch.dict(current, {key: value}):
+                self.check("history_unknown")
+        attempt = self.routes["actions/runs/1042/attempts/1"]
+        with mock.patch.dict(attempt, created_at=BEFORE):
+            self.check()
+        with mock.patch.dict(attempt, status="completed"):
+            self.check("history_unknown")
+        self.record(43, status="queued", attempt=2)
+        self.check("history_unknown")
+        self.record(43, status="queued")
+        self.routes["actions/runs/1043"]["status"] = "in_progress"
+        self.check("history_unknown")
+
+        self.dispatch()
+        self.record(41, title="V2 Scenario H02 (smoke) issue #91")
+        self.check()
+        self.record(41, title="V2 V2 Scenario H02 (smoke) issue #91")
+        self.check("budget_exhausted", used=1)
+        jobs = self.record(41, admitted=False)
+        for changes in (dict(name="unknown"), dict(run_attempt=2), dict(run_id=1042),
+                        dict(status="in_progress"), dict(conclusion="success")):
+            with self.subTest(changes=changes), mock.patch.dict(jobs[-1], changes):
+                self.check("history_unknown")
+        with mock.patch.dict(jobs[-1], completed_at="2026-02-30T07:50:31Z"):
+            self.check("invalid_api_response")
+        self.routes["actions/runs/1041/attempts/1"] = GATE.GateError("api_unavailable")
+        self.check("api_unavailable")
+
+    def test_direct_qualification(self):
+        for key in ("C06", "probe-batch-3", "c18-stop-smoke"):
+            with self.subTest(key=key):
+                self.dispatch(key)
+                outputs = self.qualification["outputs"]
+                del outputs["rehearsal_scenario"]
+                self.check(stage="authorize")
+                for field, value in (("required", "true"), ("rehearsal_scenario", "H02"),
+                                     ("artifact_id", "1"), ("binding_sha256", "a" * 64)):
+                    with mock.patch.dict(outputs, {field: value}):
+                        self.check("rehearsal_invalid", stage="authorize")
+                self.proof.mkdir()
+                (self.proof / "binding.json").touch()
+                self.check("rehearsal_invalid", stage="authorize")
+        self.dispatch("H02")
+        self.seal(self.report("H02", ["C0"]))
+        outputs = self.qualification["outputs"]
+        for field, value in (("required", "false"), ("rehearsal_scenario", "C01")):
+            with mock.patch.dict(outputs, {field: value}):
+                self.check("rehearsal_invalid", stage="authorize")
+        del outputs["rehearsal_scenario"]
+        self.check("rehearsal_invalid", stage="authorize")
+
+    def test_history_continuity(self):
+        self.dispatch()
+        current, oldest, prior = self.listing["workflow_runs"]
+        with mock.patch.dict(current, head_sha=SHA):
+            self.check("history_unknown")
+        with mock.patch.dict(oldest, id=prior["id"]):
+            self.check("history_unknown")
+        with mock.patch.dict(self.listing, total_count=4, workflow_runs=[current, oldest, prior, dict(oldest, id=1039)]):
+            self.check("history_unknown")
+        earlier = dict(oldest, id=1039, run_number=39)
+        with mock.patch.dict(self.listing, total_count=4, workflow_runs=[earlier, current, oldest, prior]), \
+                mock.patch.dict(oldest, created_at="2026-12-30T09:59:58Z"):
+            self.check("history_unknown")
+        with mock.patch.dict(self.listing, total_count=2, workflow_runs=[prior, current]):
+            self.check("history_unknown")
+        with mock.patch.dict(prior, head_branch="other"):
+            client = FakeGitHubClient(self.routes)
+            with mock.patch.object(client, "get_json", wraps=client.get_json) as read:
+                self.check(client=client)
+                self.assertFalse(any("runs/1041" in call.args[0] for call in read.call_args_list))
+        listing = "actions/workflows/scenario.yml/runs"
+        with mock.patch.object(GATE, "PAGE_SIZE", 2):
+            self.routes[listing, 1] = dict(total_count=4, workflow_runs=[current, oldest])
+            self.routes[listing, 2] = dict(total_count=3, workflow_runs=[dict(prior, head_branch="other")])
+            self.check("history_unknown")
+            del self.routes[listing, 2]["total_count"]
+            self.check("invalid_api_response")
+
+        self.dispatch()
+        path = "actions/runs/1041/attempts/"
+        latest = self.record(41, attempt=2, admitted=False)
+        with mock.patch.dict(self.routes[path + "2"], run_attempt=1):
+            self.check("history_unknown")
+        with mock.patch.dict(self.routes[path + "2/jobs"], jobs=latest[:-1], total_count=len(latest)-1):
+            self.check("history_unknown")
+        self.record(43, admitted=False)
+        client = FakeGitHubClient(self.routes)
+        with mock.patch.object(client, "get_json", wraps=client.get_json) as read:
+            self.check(client=client)
+            self.assertEqual([c.args[0] for c in read.call_args_list if c.args[0].endswith("/jobs")],
+                             [path + "1/jobs", path + "2/jobs", "actions/runs/1043/attempts/1/jobs"])
+        self.routes[path + "1"] = GATE.GateError("api_unavailable")
+        self.check("api_unavailable")
+
+    def test_attempt_ledger(self):
+        for extra_only in (False, True):
+            for number in (40, 41, 42):
+                with self.subTest(extra_only=extra_only, number=number):
+                    self.dispatch(number=number)
+                    if extra_only:
+                        self.comments.clear()
+                        self.grants.clear()
+                        self.extra()
+                        self.qualification["outputs"] = self.preflight()
+                    if number == 40:
+                        self.both("grant_after_dispatch")
+                    elif number == 41:
+                        self.record(42, status="queued")
+                        self.both()
+                    else:
+                        self.record(41)
+                        self.both("budget_exhausted", used=1)
+        self.dispatch(number=41)
+        self.extra(at=BEFORE, confirmation=AFTER)
+        self.qualification["outputs"] = self.preflight()
+        self.both("grant_after_dispatch")
+        self.dispatch()
+        self.record(41)
+        self.extra(at=AFTER, confirmation=AFTER)
+        self.both(used=1)
+        self.dispatch()
+        self.record(41)
+        self.record(43)
+        self.both("budget_exhausted", used=2)
+
+        for key in ("C06", "H02", "c18-stop-smoke", "k02-cpu-smoke"):
+            for number in (40, 41):
+                with self.subTest(key=key, number=number):
+                    self.dispatch(key, number=number)
+                    self.env["GITHUB_RUN_ATTEMPT"] = "2"
+                    self.record(number, attempt=2, status="in_progress")
+                    if self.route["rehearsal_scenario"]:
+                        self.seal(self.report(self.route["rehearsal_scenario"], ["C0"] if key == "H02" else ["C0", "C1"]))
+                    client = FakeGitHubClient(self.routes)
+                    with mock.patch.object(client, "get_json") as get:
+                        self.both("rerun_forbidden", client=client)
+                        self.extra()
+                        self.both("rerun_forbidden", client=client)
+                        get.assert_not_called()
+            self.dispatch(key, number=43)
+            self.record(42)
+            self.check("budget_exhausted", used=1)
+
+        jobs_path = "actions/runs/1041/attempts/1/jobs"
+        self.dispatch()
+        self.both()
+        for status in ("pending", "in_progress"):
+            self.record(41, status=status)
+            self.check("history_unknown")
+        self.dispatch()
+        self.record(43, status="in_progress")
+        self.check("history_unknown")
+        for missing in (41, 42):
+            self.dispatch()
+            rows = self.listing["workflow_runs"]
+            rows.remove(next(r for r in rows if r["run_number"] == missing))
+            self.listing["total_count"] -= 1
+            self.check("history_unknown")
+        self.dispatch()
+        self.listing["total_count"] += 1
+        self.check("history_unknown")
+        self.listing["workflow_runs"].append(self.routes["actions/runs/1041"])
+        self.check("history_unknown")
+        self.dispatch()
+        self.routes["actions/runs/1041/attempts/1"]["head_sha"] = SHA
+        self.check("history_unknown")
+        self.dispatch()
+        self.routes["actions/runs/1041"]["run_attempt"] = 2
+        self.check("history_unknown")
+        self.dispatch()
+        jobs = self.routes[jobs_path]["jobs"]
+        jobs.pop()
+        self.check("history_unknown")
+        self.routes[jobs_path]["total_count"] -= 1
+        self.check("history_unknown")
+        jobs = self.record(41)
+        jobs[1]["id"] = jobs[0]["id"]
+        self.check("history_unknown")
+        self.record(41)
+        jobs = self.record(41, attempt=2, admitted=False)
+        self.both("budget_exhausted", used=1)
+        self.routes["actions/runs/1041/attempts/2/jobs"].update(jobs=jobs[:1], total_count=1)
+        self.check("history_unknown")
+        self.dispatch()
+        self.listing["workflow_runs"][-1]["run_number"] = "41"
+        self.check("invalid_api_response")
+        self.dispatch()
+        for error in (TimeoutError(), urllib.error.HTTPError("https://example.org", 302, "redirect", {}, None)):
+            client = GATE.GitHubClient("fake")
+            with mock.patch.object(client.opener, "open", side_effect=error):
+                self.check("api_unavailable", client=client)
+        with mock.patch.object(GATE, "MAX_RUN_PAGES", 1), mock.patch.object(GATE, "PAGE_SIZE", 3):
+            self.check("pagination_limit_exceeded")
+        self.dispatch()
+        for attempt in range(1, 51):
+            self.record(41, attempt=attempt, admitted=False)
+        self.check()
+        self.record(41, attempt=51, admitted=False)
+        client = FakeGitHubClient(self.routes)
+        with mock.patch.object(client, "get_json", wraps=client.get_json) as read:
+            self.check("run_inspection_cap_exceeded", client=client)
+            self.assertFalse(any("/attempts/51" in c.args[0] for c in read.call_args_list))
+
+        self.dispatch()
+        legacy = "Scenario C06 (smoke) issue #99"
+        self.record(41, title=legacy)
+        self.record(41, title=legacy, admitted=False, attempt=2)
+        self.check("budget_exhausted", used=1)
+        self.dispatch("c18-stop-smoke")
+        self.record(40, title="old title")
+        self.record(41, title="Scenario smoke (k02-cpu-smoke) issue #99")
+        self.check()
+        self.record(41, title="Scenario smoke (k02-cpu-smoke) issue #?")
+        self.check("budget_exhausted", used=1)
+
+        self.dispatch("probe-batch-3")
+        for admitted in (False, True):
+            jobs = self.record(41, admitted=admitted)
+            self.assertEqual((jobs[3]["name"], jobs[3]["conclusion"]), ("probe", "skipped"))
+            jobs[3]["completed_at"] = "2026-12-31T07:50:31Z"
+            if admitted:
+                self.both("budget_exhausted", used=1)
+            else:
+                self.both()
+                jobs[0]["completed_at"] = jobs[3]["completed_at"]
+                self.both("history_unknown")
+        for admitted in (True, False):
+            jobs = self.record(41, admitted=admitted)
+            for path in ("actions/runs/1041", "actions/runs/1041/attempts/1"):
+                self.routes[path]["conclusion"] = "cancelled"
+            self.listing["workflow_runs"][-1]["conclusion"] = "cancelled"
+            jobs[0]["conclusion"] = "success"
+            jobs[1]["conclusion"] = "success" if admitted else "cancelled"
+            for job in jobs[2:]:
+                job["conclusion"] = "skipped"
+            self.both("budget_exhausted" if admitted else None, used=int(admitted))
+
+    def report(self, scenario, phases, producer=False):
+        status = None if producer else "complete_valid"
+        entries = [dict(configuration=phase, outcome="counted", verify_wait=None if producer else 0,
+                        root_status=status, consumer_status=status, reasons=None if producer else []) for phase in phases]
+        return dict(schema_version=1, scenario=scenario, source_commit=self.sha, result="pass",
+                    failure=None, configurations=entries)
+
+    def seal(self, report, *, route=None, pad=0):
+        self.proof.mkdir(exist_ok=True)
+        raw = report if isinstance(report, bytes) else json.dumps(report).encode()
+        raw = raw.ljust(pad)
+        (self.proof / "rehearsal-report.json").write_bytes(raw)
+        binding = dict(schema_version=1, route_sha256=fingerprint(route or self.route),
+                       report_sha256=hashlib.sha256(raw).hexdigest())
+        encoded = json.dumps(binding).encode()
+        (self.proof / "binding.json").write_bytes(encoded)
+        self.encoded = base64.b64encode(encoded).decode()
+        self.qualification["outputs"].update(artifact_id="15", binding_sha256=hashlib.sha256(encoded).hexdigest())
+
+    def test_verified_report(self):
+        for key in ("C01", "K03-producer"):
+            self.dispatch(key)
+            producer = key == "K03-producer"
+            self.seal(self.report(key, ["C0", "C1"], producer))
+            self.both()
+            self.seal(self.report(key, ["C0", "C1"], not producer))
+            self.check("rehearsal_invalid", stage="authorize")
+            for phases in ([], ["C0"], ["C0", "C0"], ["C1", "C0"], ["C0", "C1", "C2"]):
+                self.seal(self.report(key, phases, producer))
+                self.check("rehearsal_invalid", stage="authorize")
+
+        self.dispatch("H02")
+        valid = self.report("H02", ["C0"])
+        self.check("rehearsal_missing", stage="authorize")
+        self.seal(valid, pad=65536)
+        self.both()
+        self.seal(valid, pad=65537)
+        self.check("rehearsal_invalid", stage="authorize")
+        for patch in (dict(outcome="not_counted"), dict(outcome="not_run"), dict(verify_wait=1),
+                      dict(verify_wait=False), dict(root_status="invalid"), dict(consumer_status=None),
+                      dict(reasons=[1])):
+            report = self.report("H02", ["C0"])
+            report["configurations"][0].update(patch)
+            self.seal(report)
+            self.check("rehearsal_invalid", stage="authorize")
+        for report in (b"{", b"\xff", dict(valid, failure="bad"), dict(valid, result="fail"),
+                       dict(valid, schema_version=True), dict(valid, scenario="C01"), dict(valid, source_commit=SHA),
+                       dict(valid, failure=float("nan")), dict(valid, extra=True), b'{"result":"pass",' + json.dumps(valid).encode()[1:]):
+            self.seal(report)
+            self.check("rehearsal_invalid", stage="authorize")
+        for field, value in dict(repository="other/repo", workflow="scenario-rehearsal.yml", issue=101,
+                                 inputs=dict(self.route["inputs"], run_kind="batch"), scenario="C01",
+                                 rehearsal_scenario="C01", source_commit=SHA, run_id=1041, attempt=2).items():
+            with self.subTest(field=field):
+                self.seal(valid, route={**self.route, field: value})
+                self.check("rehearsal_invalid", stage="authorize")
+        self.seal(valid)
+        self.qualification["result"] = "failure"
+        self.check("rehearsal_invalid", stage="authorize")
+        self.qualification["result"] = "success"
+        for field, value in (("artifact_id", "0"), ("binding_sha256", "0"*64), ("checked_attempt", "2")):
+            with mock.patch.dict(self.qualification["outputs"], {field: value}):
+                self.check("rehearsal_invalid", stage="authorize")
+        (self.proof / "rehearsal-report.json").write_text(json.dumps(valid) + " ")
+        self.check("rehearsal_invalid", stage="authorize")
+        self.seal(valid)
+        (self.proof / "extra").touch()
+        self.check("rehearsal_invalid", stage="authorize")
+        (self.proof / "extra").unlink()
+        path = self.proof / "binding.json"
+        path.rename(self.root / "link-target")
+        path.symlink_to(self.root / "link-target")
+        self.check("rehearsal_invalid", stage="authorize")
+        self.env["GITHUB_REF"] = "refs/heads/other"
+        self.check("non_main_ref", stage="authorize")
+        self.dispatch()
+        self.qualification["outputs"]["route_sha256"] = "0"*64
+        self.check("rehearsal_invalid", stage="authorize")
+
+    def test_seal_and_protected_job(self):
+        def require(expected, **changes):
+            env = dict(self.env, QUALIFIED_ROUTE=fingerprint(self.route), QUALIFIED_PROOF=self.encoded,
+                       PARCHWELL_SCENARIO=self.route["rehearsal_scenario"] or self.route["scenario"])
+            env.update(changes)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(GATE.combined().require_combined(env), int(expected == "fail"))
+            self.assertEqual(out.getvalue(), f"rehearsal_gate={expected}\n")
+
+        self.dispatch("H02")
+        self.check()
+        directory = self.root / "rehearsal"
+        write_json(directory / "rehearsal-report.json", self.report("H02", ["C0"]))
+        output = self.root / "sealed"
+        subprocess.run([sys.executable, "-I", PHASE_SCRIPT.with_name("combined.py"), "seal"],
+                       env=dict(RUNNER_TEMP=str(self.root), ROUTE_SHA256=fingerprint(self.route),
+                                GITHUB_OUTPUT=str(output)), check=True, timeout=30)
+        raw = (directory / "binding.json").read_bytes()
+        seal = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(output.read_text(), f"binding_sha256={seal}\n")
+        self.qualification["outputs"].update(binding_sha256=seal, artifact_id="11")
+        directory.rename(self.proof)
+        self.encoded = base64.b64encode(raw).decode()
+        self.check(stage="authorize")
+        require("pass")
+        require("fail", GITHUB_REF="refs/heads/other")
+        require("fail", GITHUB_RUN_NUMBER="0")
+        require("fail", GITHUB_WORKFLOW_REF="scenario.yml")
+        require("fail", QUALIFIED_PROOF="none")
+        require("fail", GITHUB_RUN_ATTEMPT="2")
+        require("fail", QUALIFIED_ROUTE="0"*64)
+        require("fail", GITHUB_RUN_ID="1023")
+        self.dispatch("c14-fencing-smoke", dedicated=True)
+        self.seal(self.report("C14", ["C0", "C1"]))
+        require("pass")
+        require("fail", PARCHWELL_SCENARIO="C06")
+        previous = self.encoded
+        self.dispatch()
+        require("not_applicable")
+        require("fail", QUALIFIED_PROOF=previous)
+
+    def test_grant_response_identity(self):
+        self.dispatch()
+        withdrawn = make_comment(22, "Dispatch budget: none", association="NONE")
+        self.comments.append(withdrawn)
+        self.check()
+        for bad in (None, [], {}, 1, False):
+            with self.subTest(association=bad), mock.patch.dict(withdrawn, author_association=bad):
+                self.check("invalid_api_response")
+        del withdrawn["author_association"]
+        self.check("invalid_api_response")
+        self.comments.pop()
+        issue = self.routes["issues/100"]
+        for value in (100.0, 101):
+            with mock.patch.dict(issue, number=value):
+                self.check("invalid_api_response")
+        del issue["number"]
+        self.check("invalid_api_response")
+        self.dispatch()
+        with mock.patch.dict(self.routes["issues/100/events"][0], id=0):
+            self.check("invalid_api_response")
+        self.extra()
+        self.comments.append(self.comments[-1].copy())
+        self.check("invalid_api_response")
+
+    def test_independent_evidence(self):
+        self.dispatch("H02")
+        self.seal(self.report("H02", ["C0"]))
+        with mock.patch.object(subprocess, "check_output", return_value=SHA):
+            self.check("rehearsal_invalid", stage="authorize")
+        with mock.patch.dict(self.qualification, unknown="extra"):
+            self.check("rehearsal_invalid", stage="authorize")
+        with mock.patch.dict(self.qualification["outputs"], unknown="extra"):
+            self.check("rehearsal_invalid", stage="authorize")
+        with self.assertRaisesRegex(ValueError, "rehearsal_missing"):
+            GATE.combined().verify(self.route, self.env)
+        self.proof.rename(self.root / "real")
+        self.proof.symlink_to(self.root / "real", target_is_directory=True)
+        self.check("rehearsal_invalid", stage="authorize")
+        for invalid in ("NaN", "Infinity", "-Infinity", "1e999"):
+            with self.subTest(number=invalid), self.assertRaises(ValueError):
+                GATE.combined().loads(invalid)
+
+    def test_uncertain_history(self):
+        for key, title in (("C06", "V2 Scenario X99 (smoke) issue #100"),
+                           ("c18-stop-smoke", "V2 Scenario smoke (unknown-smoke) issue #100")):
+            self.dispatch(key)
+            self.record(41, title=title)
+            self.check("budget_exhausted", used=1)
+        self.dispatch()
+        jobs = self.record(41)
+        jobs[-1]["conclusion"] = "unknown"
+        self.check("history_unknown")
+        jobs = self.record(41, admitted=False)
+        jobs[0]["conclusion"] = "success"
+        jobs[1]["conclusion"] = "timed_out"
+        self.check("history_unknown")
+        self.record(41, admitted=False)
+        for row in (self.listing["workflow_runs"][-1], self.routes["actions/runs/1041"],
+                    self.routes["actions/runs/1041/attempts/1"]):
+            row["display_title"] = self.title.removeprefix("V2 ")
+        self.check("history_unknown")
+
+    def test_consistent_invalid_inputs(self):
+        # Change both sources together so agreement alone cannot pass validation.
+        for key, patch in (
+            ("k02-cpu-smoke", {"confirm_smoke": False}),
+            ("k02-cpu-smoke", {"target": "K02-cpu-smoke"}),
+            ("C06", {"ref": "main"}),
+            ("C06", {"items": 1}),
+            ("C06", {"issue_number": "101"}),
+            ("C06", {"issue_number": 100}),
+            ("C06", {"test_native_authentication": 0}),
+            ("C06", {"capture_authentication_metadata": True}),
+            ("probe-batch", {"items": "Z99"}),
+            ("probe-batch", {"test_handler_refresh_path": True}),
+            ("probe-batch", {"test_native_authentication": True}),
+        ):
+            with self.subTest(key=key, change=patch):
+                self.dispatch(key)
+                inputs = dict(self.route["inputs"], **patch)
+                self.env["DISPATCH_INPUTS"] = json.dumps(inputs)
+                write_json(self.root / "event", {"inputs": inputs, "ref": "main"})
+                if "target" in patch:
+                    self.args[self.args.index("--target") + 1] = patch["target"]
+                if "items" in patch and not isinstance(patch["items"], str):
+                    with self.assertRaises(ValueError):
+                        GATE.combined()._inputs(self.env, self.workflow)
+                self.check("invalid_target")
+
+        self.dispatch()
+        write_json(self.root / "event", {"inputs": self.route["inputs"], "ref": "refs/heads/other"})
+        self.check("invalid_target")
+
+        # Integer zero compares equal to False. Check each source independently.
+        for typed, event in ((0, False), (False, 0)):
+            self.dispatch()
+            inputs = self.route["inputs"]
+            self.env["DISPATCH_INPUTS"] = json.dumps(dict(inputs, test_native_authentication=typed))
+            write_json(self.root / "event", {"inputs": dict(inputs, test_native_authentication=event)})
+            with mock.patch.object(GATE.combined(), "_resolve", wraps=GATE.combined()._resolve) as resolve:
+                self.check("invalid_target")
+                resolve.assert_not_called()
+
+        self.dispatch("c14-fencing-smoke", dedicated=True)
+        workflow = ROOT / ".github/workflows" / self.workflow
+        original = Path.read_text
+        text = original(workflow)
+
+        def read_text(path, *args, **kwargs):
+            return changed if path == workflow else original(path, *args, **kwargs)
+
+        for old, new in (("PARCHWELL_SCENARIO: C06", "PARCHWELL_SCENARIO: C03"),
+                         ("PARCHWELL_SCENARIO: C14", "PARCHWELL_SCENARIO: C01"),
+                         ("PARCHWELL_SCENARIO: C06", 'PARCHWELL_SCENARIO: C06\n      TF_VAR_k03_producer_topic_enabled: "true"')):
+            changed = text.replace(old, new, 1)
+            self.assertNotEqual(changed, text)
+            with mock.patch.object(Path, "read_text", read_text):
+                self.check("invalid_registry")
+
+    def test_parent_and_ordered_contributions(self):
+        self.dispatch("c18-stop-smoke")
+        self.routes["issues/100"] = make_issue(body="Parent items: #20")
+        self.routes["issues/20"] = make_issue(20)
+        self.routes["issues/20/events"] = [make_event(2, "labeled", AFTER)]
+        self.routes["issues/20/comments"] = [make_comment(22, self.comments.pop()["body"])]
+        self.grants = [[20, 22, BEFORE, 1, AFTER, AFTER]]
+        self.both()
+        parent = self.routes["issues/20/comments"][0]
+        retired = parent["body"].replace("c18-stop-smoke", "retired-smoke")
+        with mock.patch.dict(parent, body=parent["body"] + "\n" + retired):
+            self.both("malformed_budget_line")
+        self.extra()
+        self.comments.append(dict(self.comments[-1], id=9))
+        self.routes["issues/comments/9/reactions"] = [make_reaction(created_at=WINDOW)]
+        self.grants.insert(1, [100, 9, WINDOW, 1, WINDOW, WINDOW])
+        self.both()
+        self.comments[-1]["body"] = self.comments[-1]["body"].replace("c18-stop-smoke", "unknown-smoke")
+        self.check("malformed_budget_line")
+
+    def test_admission_contradictions(self):
+        self.dispatch()
+        jobs = self.record(41, admitted=False)
+        jobs[0]["conclusion"] = "success"
+        jobs[1]["conclusion"] = "failure"
+        self.both()
+        jobs = self.record(41)
+        jobs[0]["conclusion"] = "failure"
+        self.both("history_unknown")
+
+    def test_binding_schema_and_links(self):
+        self.dispatch("H02")
+        report = self.report("H02", ["C0"])
+        self.seal(report)
+        path = self.proof / "binding.json"
+        (self.root / "alias").hardlink_to(path)
+        self.check("rehearsal_invalid", stage="authorize")
+        (self.root / "alias").unlink()
+        original = json.loads(path.read_bytes())
+        for change in (dict(schema_version=True), dict(schema_version=2), dict(extra=True)):
+            write_json(path, dict(original, **change))
+            raw = path.read_bytes()
+            self.qualification["outputs"]["binding_sha256"] = hashlib.sha256(raw).hexdigest()
+            self.check("rehearsal_invalid", stage="authorize")
+
+        for change in (dict(report_sha256="xyz"), dict(route_sha256="0"*64)):
+            encoded = base64.b64encode(json.dumps(dict(original, **change)).encode()).decode()
+            env = dict(self.env, PARCHWELL_SCENARIO="H02", QUALIFIED_ROUTE=fingerprint(self.route),
+                       QUALIFIED_PROOF=encoded)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(GATE.combined().require_combined(env), 1)
+            self.assertEqual(out.getvalue(), "rehearsal_gate=fail\n")
+
+        directory = self.root / "rehearsal"
+        write_json(directory / "rehearsal-report.json", report)
+        output = self.root / "seal-output"
+        output.touch()
+        proc = subprocess.run([sys.executable, "-I", PHASE_SCRIPT.with_name("combined.py"), "seal"],
+                              env=dict(RUNNER_TEMP=str(self.root), ROUTE_SHA256="bad", GITHUB_OUTPUT=str(output)),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((proc.returncode, proc.stdout, output.read_text()), (1, "", ""))
+        self.assertFalse((directory / "binding.json").exists())
+
+    def test_response_validation(self):
+        self.dispatch()
+        valid = json.dumps(make_issue()).encode()
+        for reason in ("invalid_api_response", "api_unavailable"):
+            client = GATE.GitHubClient("fake")
+            response = mock.MagicMock()
+            response.status = 200
+            response.read.return_value = b'{"number":100,' + valid[1:]
+            if reason == "api_unavailable":
+                response.read.return_value = valid
+            with mock.patch.object(client.opener, "open") as opened, mock.patch.object(GATE.time, "monotonic") as clock:
+                opened.return_value.__enter__.return_value = response
+                clock.return_value = client.started_at
+
+                def read(_limit):
+                    if reason == "api_unavailable":
+                        clock.return_value += GATE.TOTAL_DEADLINE_SECONDS + 1
+                    return response.read.return_value
+
+                response.read.side_effect = read
+                with self.assertRaises(GATE.GateError) as raised:
+                    client.get_json("issues/100")
+                self.assertEqual(raised.exception.code, reason)
+                opened.assert_called_once()
+                response.read.assert_called_once()
 
 
 if __name__ == "__main__":
