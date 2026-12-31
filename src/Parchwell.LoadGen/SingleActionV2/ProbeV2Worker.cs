@@ -1,5 +1,6 @@
 using System.Text;
 using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Parchwell.Kafka.Authentication;
 using Parchwell.Scenarios;
 
@@ -13,6 +14,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
     private readonly ProbeV2DiagnosticBudget diagnosticBudget = new(options.Limits.MaxDiagnostics);
     internal bool CleanupSucceeded { get; private set; } = true;
     internal List<ProbeV2Repeat> Repeats { get; } = [];
+    private readonly Dictionary<int, ProbeV2AdminRepeat> adminRepeats = [];
+    private IReadOnlyDictionary<string, string>? adminSettings;
 
     internal async Task ExecuteAsync(ResolvedScenario scenario, TextWriter output, TextWriter logs, CancellationToken token)
     {
@@ -30,8 +33,9 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             (string admission, ProbeV2Requested? requested) = await inputs.AdmitAsync(stage, repeat, token).ConfigureAwait(false);
             if (admission != "required")
             { Repeats.Add(ProbeV2Wire.Skipped(repeat, stage.Action, admission)); continue; }
-            Repeats.Add(await CaptureAsync(stage, resolved, repeat, requested!, logs, token).ConfigureAwait(false));
+            Repeats.Add(await CaptureAsync(stage, resolved, repeat, requested, logs, token).ConfigureAwait(false));
         }
+        if (stage.IsAdminCall) await WriteAdminRecordAsync(stage, output, logs, token).ConfigureAwait(false);
         // After the last repeat, so that the check cannot act on a measured first connection.
         await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
     }
@@ -65,8 +69,66 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             }
         }
     }
+    // Like the connection line, this is an extra observation: it cannot change the repeats, the capture or the exit code.
+    private async Task WriteAdminRecordAsync(ProbeV2Stage stage, TextWriter output, TextWriter logs, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return;
+        try
+        {
+            ProbeV2Offer offer = adminSettings is null ? ProbeV2AdminCalls.NotObserved : await ProbeV2AdminCalls.ReadOfferAsync(
+                (settings, log) => sessions.OfferClient(settings, log, token),
+                new Dictionary<string, string>(adminSettings, StringComparer.Ordinal) { ["client.id"] = options.PodName + "-offer" },
+                clock, TimeSpan.FromMilliseconds(options.Limits.PollSliceMs), TimeSpan.FromSeconds(options.Limits.CleanupSeconds), token).ConfigureAwait(false);
+            // A stop from here on is caught by the write below, which takes the same token.
+            ProbeV2AdminRepeat[] repeats = [.. Enumerable.Range(1, 5).Select(repeat =>
+                adminRepeats.TryGetValue(repeat, out ProbeV2AdminRepeat? value) ? value : ProbeV2AdminCalls.Describe(stage, repeat, attempted: false))];
+            await WriteAsync(output, ProbeV2AdminCalls.Marker, new ProbeV2AdminRecord(1, "probe_v2_admin", true, options.RunId,
+                options.ScenarioId, options.ConfigurationId, options.Stage, options.SourceCommit, options.JobName, options.PodName,
+                options.PodUid, options.ServiceAccount, offer, repeats), ProbeV2AdminCalls.MaxRecordBytes, token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                await logs.WriteLineAsync($"probe_v2_admin_record_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A log that cannot be written must not change the exit code either.
+            }
+        }
+    }
+    // Makes the repeat's one admin call on the producer's handle, within the repeat's window.
+    private async Task CallAdminAsync(ProbeV2Stage stage, int repeat, IProducer<byte[], byte[]> producer, ProbeV2Capture capture,
+        CancellationToken window, CancellationToken token)
+    {
+        ProbeV2AdminRepeat call = ProbeV2AdminCalls.Describe(stage, repeat, attempted: false);
+        adminRepeats[repeat] = call;
+        IAdminClient admin = sessions.Admin(producer);
+        try
+        {
+            adminRepeats[repeat] = call = call with { Attempted = true };
+            (int results, DescribeConfigsResult? config) = await ProbeV2AdminCalls.CallAsync(admin, call).WaitAsync(window).ConfigureAwait(false);
+            if (results != 1) { capture.Diagnostic("admin_result_count"); return; }
+            if (config is not null)
+            {
+                (IReadOnlyList<ProbeV2ConfigEntry> entries, bool truncated) = ProbeV2AdminCalls.ConfigEntries(config);
+                adminRepeats[repeat] = call with { ConfigEntries = entries, ConfigEntriesTruncated = truncated };
+            }
+            capture.Answer(null);
+        }
+        catch (KafkaException exception)
+        {
+            if (ProbeV2AdminCalls.TryGetError(exception, out Error error)) capture.Answer(error);
+            else capture.Diagnostic("admin_result_count");
+        }
+        catch (OperationCanceledException) when (window.IsCancellationRequested && !token.IsCancellationRequested)
+        { capture.Diagnostic("action_window_elapsed"); }
+        finally { admin.Dispose(); }
+    }
     internal async Task<ProbeV2Repeat> CaptureAsync(ProbeV2Stage stage, ResolvedRoleConfiguration resolved, int repeat,
-        ProbeV2Requested requested, TextWriter logs, CancellationToken token)
+        ProbeV2Requested? requested, TextWriter logs, CancellationToken token)
     {
         long started = clock.GetTimestamp();
         using var actionDeadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(stage.WindowMs), clock);
@@ -124,7 +186,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                 capture.CaptureLimit(nameof(options.Limits.MaxSettingsBytes), settingsBytes, options.Limits.MaxSettingsBytes);
             else
             {
-                if (stage.Action == "produce_one")
+                if (stage.Action != "assign_consume")
                 {
                     producer = sessions.Producer(settings, capture, sessionToken);
                     authentication = capture.AuthenticationSession;
@@ -132,10 +194,11 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                 else (consumer, authentication) = sessions.Consumer(settings, capture, sessionToken);
                 clientConstructed = producer is not null || consumer is not null;
                 constructing = false;
+                if (stage.IsAdminCall) adminSettings = settings;
                 if (options.ScenarioId == "B08")
                 {
                     if (consumer is not null)
-                        Bootstrap(consumer, () => authentication!.InstalledTokenExpiresOn is not null, capture, requested,
+                        Bootstrap(consumer, () => authentication!.InstalledTokenExpiresOn is not null, capture, requested!,
                             options.Limits.PollSliceMs, stage.WindowMs, token);
                     if (Continue() && (producer is not null || authentication!.InstalledTokenExpiresOn is not null))
                     {
@@ -145,13 +208,17 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                     }
                 }
                 bool metadataReady = options.ScenarioId != "B08" || metadata?.SequenceEqual(Enumerable.Range(0, 32)) == true;
-                if (Continue() && metadataReady)
+                if (stage.IsAdminCall)
+                {
+                    if (Continue()) await CallAdminAsync(stage, repeat, producer!, capture, actionCancellation.Token, token).ConfigureAwait(false);
+                }
+                else if (Continue() && metadataReady)
                 {
                     if (producer is not null)
                     {
                         var message = new Message<byte[], byte[]>
                         {
-                            Key = Convert.FromBase64String(requested.KeyBase64),
+                            Key = Convert.FromBase64String(requested!.KeyBase64),
                             Value = requested.ValueBase64 is null ? null! : Convert.FromBase64String(requested.ValueBase64)
                         };
                         Action<DeliveryReport<byte[], byte[]>> delivery = refreshPath is null
@@ -164,7 +231,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                     }
                     else
                     {
-                        consumer!.Assign(new TopicPartitionOffset(requested.Topic, new Partition(requested.Partition!.Value), new Offset(requested.Offset!.Value)));
+                        consumer!.Assign(new TopicPartitionOffset(requested!.Topic, new Partition(requested.Partition!.Value), new Offset(requested.Offset!.Value)));
                         while (Continue())
                         {
                             token.ThrowIfCancellationRequested();
@@ -175,7 +242,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                         if (options.ScenarioId == "F06" && options.ConfigurationId is "C10" or "C11") capture.NoOutcome();
                     }
                 }
-                if (!capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
+                // An admin reply that is not usable has its own diagnostic, so only a used-up window adds this one.
+                if ((!stage.IsAdminCall || Remaining() == 0) && !capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
             }
         }
         catch (KafkaException exception) { capture.Exception(exception.Error, constructing); }
@@ -207,7 +275,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                             try
                             {
                                 ConsumeResult<byte[], byte[]>? result = consumer.Consume(slice);
-                                if (!diagnosticConsumerOperationStarted) capture.Read(result, requested);
+                                if (!diagnosticConsumerOperationStarted) capture.Read(result, requested!);
                             }
                             catch (ConsumeException exception)
                             {
@@ -289,12 +357,12 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                     var message = new Message<byte[], byte[]> { Key = key, Value = value };
                     Action<DeliveryReport<byte[], byte[]>> callback = refreshPath.ObserveAfterDelivery;
                     if (stage.PartitionMode == "automatic") producer.Produce(stage.Topic, message, callback);
-                    else producer.Produce(new TopicPartition(stage.Topic, new Partition(requested.Partition!.Value)), message, callback);
+                    else producer.Produce(new TopicPartition(stage.Topic, new Partition(requested!.Partition!.Value)), message, callback);
                     return;
                 }
 
                 diagnosticConsumerOperationStarted = true;
-                consumer!.Seek(new TopicPartitionOffset(requested.Topic,
+                consumer!.Seek(new TopicPartitionOffset(requested!.Topic,
                     new Partition(requested.Partition!.Value), new Offset(requested.Offset!.Value)));
                 refreshPath.SeekReturned();
                 while (refreshPath.CanContinue(token))

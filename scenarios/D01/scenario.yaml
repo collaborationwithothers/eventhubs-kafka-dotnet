@@ -1,0 +1,58 @@
+schema_version: 1
+id: D01
+baseline: Parchwell.Kafka
+roles:
+- LoadGenProducer
+profile: profiles/saturation-ramp.yaml
+configurations:
+  C0: {}
+  C1: {}
+  C2: {}
+fault:
+  live:
+    kind: none
+  component:
+    kind: none
+repeats: 5
+gate:
+  kind: none
+measures:
+- id: single_action.outcome
+  role: LoadGenProducer
+- id: single_action.client_errors
+  role: LoadGenProducer
+probe_v2:
+  configurations:
+    C0:
+      action: create_topics
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: d01-create
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
+    C1:
+      action: create_partitions
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: d01-partitions
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
+    C2:
+      action: describe_configs
+      role: LoadGenProducer
+      service_account: loadgen
+      topic: document-events
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
