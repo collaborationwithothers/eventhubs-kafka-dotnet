@@ -18,8 +18,20 @@ class ArchiveSmokeWorkflowTests(unittest.TestCase):
         cls.steps = {step.get('id'): step for step in cls.smoke['steps'] if step.get('id')}
 
     def test_manual_only_and_serialization(self):
-        self.assertEqual({'workflow_dispatch': ''}, self.document['on'])
+        self.assertEqual('Archive smoke issue #${{ inputs.issue_number }}', self.document['run-name'])
+        self.assertEqual({'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}}}, self.document['on'])
+        self.assertEqual({'contents': 'read'}, self.document['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.document['concurrency'])
+        self.assertEqual(['authorize', 'smoke', 'stop'], list(self.jobs))
+        authorize = self.jobs['authorize']
+        self.assertEqual('Authorize dispatch', authorize['name'])
+        self.assertNotIn('environment', authorize)
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, authorize['permissions'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.smoke['permissions'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.stop['permissions'])
+        self.assertEqual(['authorize'], self.smoke['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.smoke['if'])
         self.assertEqual('true', self.smoke['env']['TF_VAR_archive_smoke_enabled'])
         self.assertEqual('true', self.smoke['env']['PARCHWELL_AZ_SESSION_DIAGNOSTICS'])
         self.assertNotIn('PARCHWELL_AZ_SESSION_DIAGNOSTICS', self.stop['env'])
@@ -57,8 +69,8 @@ class ArchiveSmokeWorkflowTests(unittest.TestCase):
         self.assertIn('check_dns', report['WORKLOAD_STEPS'].split())
         self.assertIn('probe', report['WORKLOAD_STEPS'].split())
         self.assertIn('upload', report['WORKLOAD_STEPS'].split())
-        self.assertEqual('always()', self.stop['if'])
-        self.assertEqual(['smoke'], self.stop['needs'])
+        self.assertEqual("always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt", self.stop['if'])
+        self.assertEqual(['authorize', 'smoke'], self.stop['needs'])
         self.assertEqual('parchwell-sweeper', self.stop['environment'])
         steps = {step.get('id'): step for step in self.stop['steps'] if step.get('id')}
         self.assertEqual("always() && steps.stop_prepare.outcome == 'success' && steps.azure_session.outcome == 'success'", steps['stop']['if'])

@@ -83,8 +83,8 @@ public sealed class WorkflowAuthenticationContractTests
         Assert.Contains("        description: Test our handler refresh path with a 5000 ms advertised expiry cap (selected authentication controls only)", lines);
         Assert.Contains("      PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}", resolve);
         Assert.Equal(6, lines.Count(line => line == "      PARCHWELL_TEST_HANDLER_REFRESH_PATH: ${{ inputs.test_handler_refresh_path && 'true' || 'false' }}"));
-        Assert.Contains("    if: needs.resolve.outputs.run_batch == 'true'", lines);
-        Assert.Contains("    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", lines);
+        Assert.Contains("    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_batch == 'true'", lines);
+        Assert.Contains("    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", lines);
         Assert.Contains("        if: always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success'", lines);
         Assert.Contains("        if: always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success' && steps.credentials.outcome == 'success'", lines);
     }
@@ -98,10 +98,12 @@ public sealed class WorkflowAuthenticationContractTests
         Assert.Contains("        description: Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)", lines);
         Assert.Contains("      PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}", resolve);
         Assert.Equal(6, lines.Count(line => line == "      PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}"));
-        Assert.Equal(5, lines.Count(line => line.StartsWith("    needs: [resolve", StringComparison.Ordinal)));
+        Assert.Equal(5, lines.Count(line => line.StartsWith("    needs: [authorize, resolve", StringComparison.Ordinal)));
+        Assert.Contains("    needs: [authorize]", resolve);
         string[] conditions = lines.Where(line => line.StartsWith("    if: ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(5, conditions.Length);
-        Assert.All(conditions, line => Assert.Contains("needs.resolve.outputs.run_", line, StringComparison.Ordinal));
+        Assert.Equal(6, conditions.Length);
+        Assert.All(conditions, line => Assert.Contains("needs.authorize.outputs.authorized_attempt == github.run_attempt", line, StringComparison.Ordinal));
+        Assert.Equal(5, conditions.Count(line => line.Contains("needs.resolve.outputs.run_", StringComparison.Ordinal)));
     }
 
     private static string[] ReadJob(string file, string job)

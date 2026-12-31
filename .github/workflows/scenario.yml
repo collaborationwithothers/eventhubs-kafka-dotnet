@@ -1,7 +1,12 @@
 name: Scenario
+run-name: "Scenario ${{ inputs.scenario }} (${{ inputs.run_kind }}) issue #${{ inputs.issue_number }}"
 on:
   workflow_dispatch:
     inputs:
+      issue_number:
+        description: Authorizing GitHub issue number
+        type: string
+        required: true
       scenario:
         description: Scenario or batch identifier from charts/parchwell/scenario-registry.json
         type: string
@@ -36,20 +41,48 @@ on:
         required: false
         default: false
 permissions:
-  actions: read
   contents: read
-  id-token: write
 concurrency:
   group: parchwell-ephemeral
   queue: max
   cancel-in-progress: false
 jobs:
+  authorize:
+    name: Authorize dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      authorized_attempt: ${{ steps.budget.outputs.authorized_attempt }}
+    steps:
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check dispatch authorization, rehearsal, and run budget
+        id: budget
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          SCENARIO: ${{ inputs.scenario }}
+          RUN_KIND: ${{ inputs.run_kind }}
+        run: python3 -I scripts/dispatch-budget-gate.py --workflow scenario.yml --issue-number "$ISSUE_NUMBER" --scenario "$SCENARIO" --run-kind "$RUN_KIND" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
   probe:
-    needs: [resolve]
-    if: needs.resolve.outputs.run_probe == 'true'
+    needs: [authorize, resolve]
+    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_probe == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
     outputs:
       full_allowed: ${{ steps.candidate.outputs.full_allowed }}
       loadgen_digest: ${{ steps.images.outputs.loadgen_digest }}
@@ -291,11 +324,14 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   full-C0:
-    needs: [resolve, probe]
-    if: needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'
+    needs: [authorize, resolve, probe]
+    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -517,11 +553,14 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   full-C3:
-    needs: [resolve, probe, full-C0]
-    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'
+    needs: [authorize, resolve, probe, full-C0]
+    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -802,11 +841,14 @@ jobs:
           WORKLOAD_STEPS: tools prepare images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   batch:
-    needs: [resolve]
-    if: needs.resolve.outputs.run_batch == 'true'
+    needs: [authorize, resolve]
+    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_batch == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -1026,11 +1068,14 @@ jobs:
           WORKLOAD_STEPS: images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace seed batch upload_candidates upload_pods archive upload_archive_manifest delete_workload destroy
         run: bash infra/scripts/phase/phase.sh report
   batch-stop:
-    needs: [resolve, batch]
-    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'
+    needs: [authorize, resolve, batch]
+    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-sweeper
     timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -1107,6 +1152,8 @@ jobs:
           WORKLOAD_STEPS: ''
         run: bash infra/scripts/phase/phase.sh report
   resolve:
+    needs: [authorize]
+    if: needs.authorize.outputs.authorized_attempt == github.run_attempt
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

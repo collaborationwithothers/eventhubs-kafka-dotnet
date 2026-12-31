@@ -117,9 +117,12 @@ class WorkflowTests(unittest.TestCase):
 
     def test_dispatch_contract(self):
         self.assertFalse((REPO / '.github/workflows/b04-scenario.yml').exists())
-        self.assertEqual({'workflow_dispatch': {'inputs': {'scenario': {
-            'description': 'Scenario or batch identifier from charts/parchwell/scenario-registry.json',
-            'type': 'string', 'required': 'true', 'default': 'A01'},
+        self.assertEqual('Scenario ${{ inputs.scenario }} (${{ inputs.run_kind }}) issue #${{ inputs.issue_number }}', self.workflow['run-name'])
+        self.assertEqual({'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+            'scenario': {
+                'description': 'Scenario or batch identifier from charts/parchwell/scenario-registry.json',
+                'type': 'string', 'required': 'true', 'default': 'A01'},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true',
                          'default': 'smoke', 'options': ['smoke', 'batch']},
             'items': {'description': 'Batch items selector (see charts/parchwell/scenario-registry.json)',
@@ -130,7 +133,7 @@ class WorkflowTests(unittest.TestCase):
                       'type': 'boolean', 'required': 'false', 'default': 'false'},
             'test_native_authentication': {'description': 'Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)',
                       'type': 'boolean', 'required': 'false', 'default': 'false'}}}}, self.workflow['on'])
-        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.workflow['concurrency'])
         self.assertNotIn('options', self.workflow['on']['workflow_dispatch']['inputs']['scenario'])
         phase_spec = importlib.util.spec_from_file_location('phase_for_workflow', REPO / 'infra/scripts/phase/phase.py')
@@ -151,16 +154,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual({'name': 'Require a passing rehearsal of this commit', 'id': 'rehearsal', 'shell': 'bash',
                           'env': {'GITHUB_TOKEN': '${{ github.token }}'},
                           'run': 'python3 infra/scripts/phase/phase.py require-rehearsal'}, step)
-        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
-        for name, job in self.all_jobs.items():
-            if name == 'resolve':
-                self.assertEqual({'contents': 'read'}, job['permissions'])
-            else:
-                self.assertNotIn('permissions', job)
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
+        expected_permissions = {
+            'authorize': {'actions': 'read', 'contents': 'read', 'issues': 'read'},
+            'probe': {'actions': 'read', 'contents': 'read', 'id-token': 'write'},
+            'full-C0': {'contents': 'read', 'id-token': 'write'},
+            'full-C3': {'contents': 'read', 'id-token': 'write'},
+            'batch': {'contents': 'read', 'id-token': 'write'},
+            'batch-stop': {'contents': 'read', 'id-token': 'write'},
+            'resolve': {'contents': 'read'},
+        }
+        self.assertEqual(expected_permissions, {name: job['permissions'] for name, job in self.all_jobs.items()})
 
     def test_job_topology_routing_and_main_guards(self):
-        self.assertEqual(['probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
+        auth_guard = 'needs.authorize.outputs.authorized_attempt == github.run_attempt'
+        auth_always = "always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt"
+        self.assertEqual(['authorize', 'probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
         resolve = self.all_jobs['resolve']
+        self.assertEqual(['authorize'], resolve['needs'])
+        self.assertEqual(auth_guard, resolve['if'])
         self.assertEqual('ubuntu-24.04', resolve['runs-on'])
         self.assertEqual('5', resolve['timeout-minutes'])
         self.assertEqual({'contents': 'read'}, resolve['permissions'])
@@ -172,12 +184,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual('python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"',
                          self.steps(resolve)['dispatch']['run'])
 
-        self.assertEqual(['resolve'], self.jobs['probe']['needs'])
-        self.assertEqual("needs.resolve.outputs.run_probe == 'true'", self.jobs['probe']['if'])
-        self.assertEqual(['resolve', 'probe'], self.jobs['full-C0']['needs'])
-        self.assertEqual("needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'", self.jobs['full-C0']['if'])
-        self.assertEqual(['resolve', 'probe', 'full-C0'], self.jobs['full-C3']['needs'])
-        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'", self.jobs['full-C3']['if'])
+        self.assertEqual(['authorize', 'resolve'], self.jobs['probe']['needs'])
+        self.assertEqual(f"{auth_guard} && needs.resolve.outputs.run_probe == 'true'", self.jobs['probe']['if'])
+        self.assertEqual(['authorize', 'resolve', 'probe'], self.jobs['full-C0']['needs'])
+        self.assertEqual(f"{auth_guard} && needs.resolve.outputs.run_full_c0 == 'true' && needs.probe.outputs.full_allowed == 'true'", self.jobs['full-C0']['if'])
+        self.assertEqual(['authorize', 'resolve', 'probe', 'full-C0'], self.jobs['full-C3']['needs'])
+        self.assertEqual(f"{auth_always} && needs.resolve.result == 'success' && needs.resolve.outputs.run_full_c3 == 'true'", self.jobs['full-C3']['if'])
         expected_phases = {
             'probe': ('${{ needs.resolve.outputs.probe_phase }}', '${{ needs.resolve.outputs.scenario }}'),
             'full-C0': ('C0', '${{ needs.resolve.outputs.scenario }}'),
@@ -206,7 +218,7 @@ class WorkflowTests(unittest.TestCase):
                 matches = [i for i, step in enumerate(steps) if step.get('id') == private_step]
                 for index in matches:
                     self.assertLess(2, index)
-        smoke_steps = next(iter(self.smoke['jobs'].values()))['steps']
+        smoke_steps = self.smoke['jobs']['smoke']['steps']
         smoke_login = next(step for step in smoke_steps if step.get('uses', '').startswith('azure/login@'))
         smoke_session = next(step for step in smoke_steps if step.get('id') == 'azure_session')
         for job in self.jobs.values():
@@ -244,12 +256,14 @@ class WorkflowTests(unittest.TestCase):
             ))
 
     def test_refresh_path_admission_factors_preserve_batch_parentheses_and_cleanup(self):
+        auth_guard = 'needs.authorize.outputs.authorized_attempt == github.run_attempt'
+        auth_always = "always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt"
         batch = self.all_jobs['batch']
         stop = self.all_jobs['batch-stop']
-        self.assertEqual(['resolve'], batch['needs'])
-        self.assertEqual("needs.resolve.outputs.run_batch == 'true'", batch['if'])
-        self.assertEqual(['resolve', 'batch'], stop['needs'])
-        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
+        self.assertEqual(['authorize', 'resolve'], batch['needs'])
+        self.assertEqual(f"{auth_guard} && needs.resolve.outputs.run_batch == 'true'", batch['if'])
+        self.assertEqual(['authorize', 'resolve', 'batch'], stop['needs'])
+        self.assertEqual(f"{auth_always} && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
         self.assertIn('PARCHWELL_TEST_HANDLER_REFRESH_PATH', batch['env'])
         self.assertIn('PARCHWELL_TEST_NATIVE_AUTHENTICATION', batch['env'])
         steps = self.steps(batch)
@@ -349,7 +363,7 @@ class WorkflowTests(unittest.TestCase):
             evaluated = evaluated[3:-2]
         inputs = {'scenario': scenario, 'run_kind': 'smoke', 'items': 'all', 'capture_authentication_metadata': False,
                   'test_handler_refresh_path': False, 'test_native_authentication': False}
-        evaluated = evaluated.replace('always()', 'True').replace("needs.probe.outputs.full_allowed", "'true'")
+        evaluated = evaluated.replace('always()', 'True').replace("needs.authorize.result == 'success'", 'True').replace('needs.authorize.outputs.authorized_attempt == github.run_attempt', 'True').replace("needs.probe.outputs.full_allowed", "'true'")
         for name in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
             evaluated = evaluated.replace('!inputs.' + name, 'not inputs.' + name)
         evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
@@ -619,13 +633,15 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual('', output.read_text())
 
     def test_batch_topology_and_exact_steps(self):
-        self.assertEqual(['probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
+        auth_guard = 'needs.authorize.outputs.authorized_attempt == github.run_attempt'
+        auth_always = "always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt"
+        self.assertEqual(['authorize', 'probe', 'full-C0', 'full-C3', 'batch', 'batch-stop', 'resolve'], list(self.all_jobs))
         batch = self.all_jobs['batch']
         stop = self.all_jobs['batch-stop']
-        self.assertEqual("needs.resolve.outputs.run_batch == 'true'", batch['if'])
-        self.assertEqual(['resolve'], batch['needs'])
-        self.assertEqual(['resolve', 'batch'], stop['needs'])
-        self.assertEqual("always() && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
+        self.assertEqual(f"{auth_guard} && needs.resolve.outputs.run_batch == 'true'", batch['if'])
+        self.assertEqual(['authorize', 'resolve'], batch['needs'])
+        self.assertEqual(['authorize', 'resolve', 'batch'], stop['needs'])
+        self.assertEqual(f"{auth_always} && needs.resolve.result == 'success' && needs.resolve.outputs.run_batch_stop == 'true'", stop['if'])
         expected_ids = {
             'batch': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace seed batch upload_candidates upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'batch-stop': 'guard checkout stop_prepare login azure_session stop report'.split(),
@@ -633,6 +649,9 @@ class WorkflowTests(unittest.TestCase):
         expected_environments = {'batch': 'parchwell-scenarios', 'batch-stop': 'parchwell-sweeper'}
         self.assertEqual(['batch-stop'], [name for name, job in self.all_jobs.items()
                                           if job.get('environment') == 'parchwell-sweeper'])
+        # That environment's secrets are reachable without a human gate, so the
+        # stop job may reference only the three Azure identifiers that
+        # azure/login needs (issue 118), and no other secret.
         allowed_secrets = r'secrets\.AZURE_(?:CLIENT|TENANT|SUBSCRIPTION)_ID\b'
         self.assertNotRegex(re.sub(allowed_secrets, '', json.dumps(stop)), r'\bsecrets\b')
         for name in expected_ids:
@@ -761,7 +780,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_capture_validation_and_actual_stop_prerequisites(self):
         def expression(source, inputs, outcomes):
-            evaluated = source.replace('always()', 'True')
+            evaluated = source.replace('always()', 'True').replace("needs.authorize.result == 'success'", 'True').replace('needs.authorize.outputs.authorized_attempt == github.run_attempt', 'True')
             for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
                 evaluated = evaluated.replace('!inputs.' + field, 'not inputs.' + field)
             evaluated = evaluated.replace('&&', ' and ').replace('||', ' or ')
@@ -948,13 +967,13 @@ class WorkflowTests(unittest.TestCase):
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078, and the probe-batch-3 admission of issue #1102, and the dispatch budget gate tests of issue #1134, and the scenario registry migration of issue #1135.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078, and the probe-batch-3 admission of issue #1102, and the dispatch budget gate tests of issue #1134, and the pre-environment dispatch budget gate wiring of issue #1134, and the scenario registry migration of issue #1135.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
-        '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
+        '.github/workflows/cluster-smoke.yml': 'df9b80f8b37cab295b15f073d09b39b11ca9f317ec8b9623e1e5b5144f66f3c9',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
         '.github/workflows/dotnet-verification.yml': 'bef8093ed6ddea99e6e3d7609712f43783f877c900725db36ca03d2b6dc2ed3e',
-        '.github/workflows/scenario.yml': '1a84eebe6f61c1d150fea834b112ed5239ed5aadc36ed065482b42bfc1fbb824',
+        '.github/workflows/scenario.yml': '773bbefab8a78e42e531bec49d95b46bb37ec970601cc0304a7a5f603038c87a',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
     }
@@ -972,12 +991,18 @@ class B10AbruptWorkflowTests(unittest.TestCase):
         return {step['id']: step for step in job['steps'] if 'id' in step}
 
     def test_manual_confirmation_and_fixed_diagnostic_selection(self):
-        self.assertEqual({'workflow_dispatch': {'inputs': {'confirm_diagnostic_trial': {
-            'description': 'Confirm the single diagnostic-only B10 restart trial',
-            'type': 'boolean', 'required': 'true', 'default': 'false'}}}}, self.workflow['on'])
-        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        self.assertEqual('B10 abrupt diagnostic trial issue #${{ inputs.issue_number }}', self.workflow['run-name'])
+        self.assertEqual({'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+            'confirm_diagnostic_trial': {
+                'description': 'Confirm the single diagnostic-only B10 restart trial',
+                'type': 'boolean', 'required': 'true', 'default': 'false'}}}}, self.workflow['on'])
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.workflow['concurrency'])
-        self.assertEqual(['trial', 'stop'], list(self.workflow['jobs']))
+        self.assertEqual(['authorize', 'trial', 'stop'], list(self.workflow['jobs']))
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, self.workflow['jobs']['authorize']['permissions'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.trial['permissions'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.stop['permissions'])
         self.assertNotIn('outputs', self.trial)
         for name, value in {'PARCHWELL_SCENARIO': 'B10', 'PARCHWELL_PHASE': 'C1',
                             'PARCHWELL_CONFIGURATION': 'C1', 'PARCHWELL_RUN_KIND': 'smoke',
@@ -985,9 +1010,10 @@ class B10AbruptWorkflowTests(unittest.TestCase):
                             'PARCHWELL_B10_ABRUPT_DIAGNOSTIC': 'true',
                             'PARCHWELL_CONFIRM_DIAGNOSTIC_TRIAL': "${{ inputs.confirm_diagnostic_trial && 'true' || 'false' }}"}.items():
             self.assertEqual(value, self.trial['env'][name])
-        self.assertNotIn('needs', self.trial)
-        self.assertEqual(['trial'], self.stop['needs'])
-        self.assertEqual('always()', self.stop['if'])
+        self.assertEqual(['authorize'], self.trial['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.trial['if'])
+        self.assertEqual(['authorize', 'trial'], self.stop['needs'])
+        self.assertEqual("always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt", self.stop['if'])
         for job, environment in ((self.trial, 'parchwell-scenarios'), (self.stop, 'parchwell-sweeper')):
             self.assertEqual(environment, job['environment'])
             self.assertEqual('${{ vars.PARCHWELL_RUNNER_LABEL }}', job['runs-on'])
@@ -1058,8 +1084,11 @@ class B10AbruptWorkflowTests(unittest.TestCase):
             self.assertEqual(set(indexed) - {'login', 'report'}, set(required))
 
     def test_success_failure_timeout_and_cancelled_paths_keep_cleanup(self):
-        def allowed(expression, outcomes):
+        def allowed(expression, outcomes, authorize_result='success', authorized_attempt='1', run_attempt='1'):
             expression = expression.replace('always()', 'True').replace('&&', ' and ')
+            expression = expression.replace('needs.authorize.result', repr(authorize_result))
+            expression = expression.replace('needs.authorize.outputs.authorized_attempt', repr(authorized_attempt))
+            expression = expression.replace('github.run_attempt', repr(run_attempt))
             for name, value in outcomes.items():
                 expression = expression.replace('steps.' + name + '.outcome', repr(value))
             return eval(expression, {'__builtins__': {}}, {})
@@ -1075,6 +1104,10 @@ class B10AbruptWorkflowTests(unittest.TestCase):
                 self.assertTrue(allowed(self.stop['if'], outcomes))
                 self.assertTrue(allowed(stop['stop']['if'], {'stop_prepare': 'success', 'azure_session': 'success'}))
                 self.assertTrue(allowed(stop['report']['if'], {}))
+        self.assertFalse(allowed(self.trial['if'], {}, authorize_result='failure', authorized_attempt=''))
+        self.assertFalse(allowed(self.stop['if'], {}, authorize_result='failure', authorized_attempt=''))
+        self.assertFalse(allowed(self.trial['if'], {}, authorized_attempt='1', run_attempt='2'))
+        self.assertFalse(allowed(self.stop['if'], {}, authorized_attempt='1', run_attempt='2'))
         for failed in ('prepare', 'azure_session', 'credentials'):
             outcomes = {name: 'success' for name in steps}
             outcomes[failed] = 'failure'
@@ -1087,6 +1120,68 @@ class B10AbruptWorkflowTests(unittest.TestCase):
     def test_all_preexisting_workflows_unchanged(self):
         for relative, expected in self.BASE_WORKFLOWS.items():
             self.assertEqual(expected, hashlib.sha256((REPO / relative).read_bytes()).hexdigest(), relative)
+
+    def test_authorize_gates_every_azure_and_stop_job(self):
+        workflows = (
+            'scenario.yml', 'archive-smoke.yml', 'b10-abrupt-trial.yml', 'c06-static-smoke.yml',
+            'c14-fencing-smoke.yml', 'c18-stop-smoke.yml', 'cluster-smoke.yml', 'k02-cpu-smoke.yml',
+            'k03-heap-cluster-trial.yml', 'k03-memory-smoke.yml', 'k03-producer-smoke.yml',
+        )
+
+        def eval_job_if(source, authorize_result, authorized_attempt, run_attempt, inputs):
+            expr = source.replace('always()', 'True')
+            expr = expr.replace('needs.authorize.result', repr(authorize_result))
+            expr = expr.replace('needs.authorize.outputs.authorized_attempt', repr(authorized_attempt))
+            expr = expr.replace('github.run_attempt', repr(run_attempt))
+            expr = expr.replace('needs.probe.outputs.full_allowed', "'true'")
+            expr = expr.replace('needs.resolve.result', "'success'")
+            for output in ('run_batch_stop', 'run_probe', 'run_full_c0', 'run_full_c3', 'run_batch'):
+                expr = expr.replace('needs.resolve.outputs.' + output, "'true'")
+            for field in ('capture_authentication_metadata', 'test_handler_refresh_path', 'test_native_authentication'):
+                expr = expr.replace('!inputs.' + field, 'not inputs.' + field)
+            expr = expr.replace('&&', ' and ').replace('||', ' or ')
+            for field, value in inputs.items():
+                expr = expr.replace('inputs.' + field, repr(value))
+            context = {
+                'contains': lambda candidates, value: any(str(c).casefold() == str(value).casefold() for c in candidates),
+                'fromJSON': json.loads,
+            }
+            return bool(eval(expr, {'__builtins__': {}}, context))
+
+        for name in workflows:
+            document = yaml.load((REPO / '.github/workflows' / name).read_text(), Loader=UniqueLoader)
+            self.assertEqual({'contents': 'read'}, document['permissions'], name)
+            self.assertIn('issue_number', document['on']['workflow_dispatch']['inputs'], name)
+            self.assertIn('issue #${{ inputs.issue_number }}', document['run-name'], name)
+            authorize = document['jobs']['authorize']
+            self.assertEqual('Authorize dispatch', authorize['name'], name)
+            self.assertNotIn('environment', authorize, name)
+            self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, authorize['permissions'], name)
+            self.assertNotIn('secrets.', json.dumps(authorize), name)
+            self.assertIn(f'--workflow {name} ', authorize['steps'][1]['run'], name)
+            self.assertEqual('${{ inputs.issue_number }}', authorize['steps'][1]['env']['ISSUE_NUMBER'], name)
+            self.assertNotIn('inputs.', authorize['steps'][1]['run'], name)
+            default_inputs = {'scenario': 'A01', 'run_kind': 'smoke', 'items': 'all',
+                              'capture_authentication_metadata': False, 'test_handler_refresh_path': False,
+                              'test_native_authentication': False}
+            batch_inputs = {**default_inputs, 'scenario': 'probe-batch'}
+            for job_name, job in document['jobs'].items():
+                if job_name == 'authorize':
+                    continue
+                with self.subTest(workflow=name, job=job_name):
+                    self.assertIn('authorize', job['needs'])
+                    if name == 'scenario.yml' and job_name == 'resolve':
+                        self.assertNotIn('environment', job)
+                        self.assertEqual({'contents': 'read'}, job['permissions'])
+                    else:
+                        self.assertEqual('write', job['permissions']['id-token'])
+                        self.assertEqual('read', job['permissions']['contents'])
+                    self.assertIn('needs.authorize.outputs.authorized_attempt == github.run_attempt', job['if'])
+                    self.assertFalse(eval_job_if(job['if'], 'failure', '', '1', batch_inputs if job_name.startswith('batch') else default_inputs))
+                    self.assertFalse(eval_job_if(job['if'], 'success', '1', '2', batch_inputs if job_name.startswith('batch') else default_inputs))
+                    if job_name in ('stop', 'batch-stop', 'full-C3'):
+                        self.assertIn("needs.authorize.result == 'success'", job['if'])
+                        self.assertTrue(eval_job_if(job['if'], 'success', '1', '1', batch_inputs if job_name == 'batch-stop' else default_inputs))
 
 
 class ScenarioRehearsalWorkflowTests(unittest.TestCase):
