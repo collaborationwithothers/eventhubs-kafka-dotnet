@@ -33,7 +33,7 @@ public sealed class ProbeV2ErrorTotalsTests
     [InlineData("no_totals")]
     [InlineData("seventeen")][InlineData("duplicate")]
     [InlineData("code")][InlineData("origin")][InlineData("bytes")][InlineData("ending")][InlineData("count")][InlineData("first")][InlineData("last")]
-    [InlineData("no_entry")][InlineData("count_low")][InlineData("first_time")][InlineData("first_time_early")][InlineData("multibyte")][InlineData("equal_count_last")][InlineData("last_time")]
+    [InlineData("no_entry")][InlineData("count_low")][InlineData("first_time")][InlineData("first_time_early")][InlineData("multibyte")][InlineData("equal_count_last_after")][InlineData("equal_count_last")][InlineData("last_time")]
     [InlineData("sum")]
     [InlineData("short_without_row")][InlineData("early_without_row")]
     public void Given_Totals_When_Judged_Then_EachDefectIsInvalid(string defect)
@@ -59,6 +59,7 @@ public sealed class ProbeV2ErrorTotalsTests
             // 513 characters and 1026 bytes: the limit counts bytes.
             "multibyte" => With(totals,2,x => x with { Text = new string('\u00e9',513) }),
             "equal_count_last" => With(totals,0,x => x with { LastElapsedMs = 1950 }),
+            "equal_count_last_after" => With(totals,0,x => x with { LastElapsedMs = 1941 }),
             "last_time" => With(totals,0,x => x with { Count = 32,LastElapsedMs = 1939 }),
             "sum" => With(totals,0,x => x with { Count = 3 }),
             "short_without_row" => [.. totals,third],
@@ -110,6 +111,7 @@ public sealed class ProbeV2ErrorTotalsTests
     [Theory]
     [InlineData("fifteen_entries")][InlineData("bytes_1023")][InlineData("code_above_zero")][InlineData("code_below_zero")]
     [InlineData("first_above_zero")][InlineData("late_first_just_after")][InlineData("late_last_just_after")][InlineData("thirty_three_rows")]
+    [InlineData("last_just_after_first")][InlineData("sum_thirty_three")][InlineData("empty_text")]
     public void Given_TotalsBesideALimit_When_Judged_Then_NoDefect(string limit)
     {
         var (rows,totals) = Long();
@@ -123,6 +125,9 @@ public sealed class ProbeV2ErrorTotalsTests
             "late_first_just_after" => (rows,With(totals,2,x => x with { FirstElapsedMs = 1941 })),
             "late_last_just_after" => (rows,With(totals,0,x => x with { Count = 32,LastElapsedMs = 1941 })),
             "thirty_three_rows" => ((ProbeV2Error[])[.. rows,Error(29,"broker",Refused,1990)],With(totals,0,x => x with { Count = 32,LastElapsedMs = 1990 })),
+            "last_just_after_first" => (rows,With(totals,2,x => x with { LastElapsedMs = 2001 })),
+            "sum_thirty_three" => (rows,With(totals,2,x => x with { Count = 1,LastElapsedMs = 2000 })),
+            "empty_text" => (rows,With(totals,2,x => x with { Text = "" })),
             _ => throw new ArgumentOutOfRangeException(nameof(limit))
         };
         Assert.False(Defective(value));
