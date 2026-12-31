@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import stat
 import subprocess
 
 import yaml
@@ -109,7 +110,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.private, self.artifacts, self.candidates = (root / p for p in ('private', 'artifacts', 'candidates'))
-        for path in (self.private, self.artifacts, self.candidates, self.private / 'probe-v2'):
+        for path in (self.private, self.artifacts, self.candidates):
             path.mkdir()
         self.environment = patch.dict(os.environ, {'PARCHWELL_PRIVATE_DIRECTORY': str(self.private), 'PARCHWELL_ARTIFACT_DIRECTORY': str(self.artifacts),
             'PARCHWELL_CANDIDATE_DIRECTORY': str(self.candidates), 'PARCHWELL_REPOSITORY': str(REPO), 'PARCHWELL_SCENARIO': 'probe-batch-2',
@@ -874,6 +875,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertNotIn('ProbeV2__CaptureAuthenticationMetadata', {e['name'] for e in container['env']})
 
     def test_scope_is_private_bound_and_created_immutably_once(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         confirmation = {'schema_version': 2, 'namespace_id': NS,
             'accounts': {a: {'principal_id': ACCOUNTS[a]['principal_id'], 'no_additional_data_access': True} for a in ('loadgen', 'enrichment-consumer')}}
         raw = json.dumps(confirmation, indent=2).encode()
@@ -906,6 +908,7 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertIsNone(snapshot['effective_scope_sha256'])
 
     def test_superseded_or_commit_bound_confirmation_stays_a_gap(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         accounts = {a: {'principal_id': ACCOUNTS[a]['principal_id'], 'no_additional_data_access': True} for a in ('loadgen', 'enrichment-consumer')}
         for invalid in ({'schema_version': 1, 'source_commit': SHA, 'namespace_id': NS, 'accounts': accounts},
                         {'schema_version': 2, 'source_commit': SHA, 'namespace_id': NS, 'accounts': accounts},
@@ -967,6 +970,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertEqual(4, len(self.calls))
 
     def test_collection_log_limit_is_inclusive_and_truncation_reports_safe_bound_details(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         maximum_log = self.subject.limits['execution']['max_container_log_bytes']
         for offset in (-1, 0, 1):
             with self.subTest(offset=offset):
@@ -1855,6 +1859,84 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertEqual(['D01', 'D03'], calls[1][0])
         self.assertTrue(14300 < calls[1][1] <= 14400)
         self.assertEqual(['A05', 'A06'], self.p.state()['not_selected'])
+
+    def test_d01_and_d03_complete_on_a_run_that_made_no_folder_before(self):
+        """The real run_batch, NamespaceBatch and run_stage in one run. Only the commands are faked."""
+        self.network_phase(('D01', 'D03'))
+        ephemeral = self.p.read('ephemeral-output.json')
+        ephemeral['probe_v2_role_scope']['value']['namespace_id'] = (
+            '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/synthetic/providers'
+            '/Microsoft.EventHub/namespaces/synthetic')
+        self.write(self.private / 'ephemeral-output.json', ephemeral)
+        self.assertFalse((self.private / 'probe-v2').exists())
+        batch = module('namespace_batch_route', REPO / 'infra/scripts/phase/namespace_batch.py')
+        hubs = {'document-events': 32, 'document-state': 32, 'document-events-dlq': 4}
+        applied, unwritable, modes = [], [], []
+
+        def command(args, _seconds, output=None, maximum=None):
+            if output is not None and not output.parent.is_dir():
+                unwritable.append(output.name)
+                return 1
+            job = applied[-1] if applied else None
+            if args[0] == 'az':
+                self.write(output, [{'name': name, 'partitions': count} for name, count in hubs.items()])
+            elif args[0] == 'helm':
+                values = json.loads(Path(args[-1]).read_text())
+                name = v2.job_name(RUN, 'D01', values['configuration_id'], 'action')
+                output.write_text(f'kind: Job\n  name: "{name}"\n  activeDeadlineSeconds: 900\n')
+            elif args[1] == 'apply':
+                modes.append(stat.S_IMODE((self.private / 'probe-v2').stat().st_mode) if (self.private / 'probe-v2').is_dir() else None)
+                applied.append(('C0', 'C1', 'C2')[len(applied)])
+            elif args[1:3] == ['get', 'job']:
+                self.write(output, {'status': {'conditions': [{'type': 'Complete', 'status': 'True'}]}})
+            elif args[1:3] == ['get', 'pods']:
+                self.write(output, {'items': [pod(self.record(item='D01', configuration=job))]})
+            elif args[1] == 'logs':
+                identity = registration('D01', job)
+                document = capture(identity)
+                for slot in document['repeats']:
+                    slot.update(terminal=True, result='error', error={
+                        'code': -165, 'is_fatal': False, 'origin': 'local', 'reason': 'synthetic', 'observed_elapsed_ms': 1, 'sequence': 1})
+                output.write_bytes(v2.REGISTRATION_MARKER + json.dumps(identity).encode() + b'\n' + admin_line(identity)
+                                   + v2.CAPTURE_MARKER + json.dumps(document).encode() + b'\n')
+            return 0
+
+        def send(_self, method, name, body=None):
+            if method == 'delete':
+                hubs.pop(name, None)
+                return 0, b'', ''
+            count = json.loads(body)['properties']['partitionCount']
+            if sum(hubs.values()) + count > 200:
+                return 1, b'', 'ERROR: Forbidden({"error":{"code":"X","message":"m"}})'
+            hubs[name] = count
+            return 0, json.dumps({'name': name, 'properties': {'partitionCount': count}}).encode(), ''
+
+        with patch.object(v2, 'sibling', return_value=batch), patch.object(batch.NamespaceBatch, 'send', send), \
+             patch.object(self.p, 'run', side_effect=command), patch.object(self.p, 'sleep'):
+            code = self.subject.run_batch()
+        self.assertEqual([], unwritable)
+        self.assertEqual(['C0', 'C1', 'C2'], applied)
+        self.assertEqual([0o700] * 3, modes)
+        self.assertEqual([('complete', 0, 0, True)] * 3,
+                         [tuple(record[k] for k in ('outcome', 'wait', 'collect', 'capture_complete')) for record in self.p.state()['modes']])
+        for name in ('d01-outcome.json', 'd03-outcome.json'):
+            outcome = json.loads((self.artifacts / name).read_text())
+            self.assertEqual((True, []), (outcome['complete'], outcome['reasons']))
+        self.assertEqual(0, code)
+        self.assertEqual({f'{RUN}-d01-{c}-action-pods.json' for c in ('c0', 'c1', 'c2')},
+                         {path.name for path in (self.private / 'probe-v2').glob('*-pods.json')})
+
+    def test_no_job_starts_when_the_private_folder_cannot_be_made(self):
+        (self.private / 'probe-v2').write_text('a file in the place of the folder')
+        with patch.object(self.p, 'run', side_effect=self.fake):
+            result = self.subject.run_stage('B08', 'C0', 'action', 'loadgen', 1980, time.monotonic() + 2100)
+        self.assertEqual(('unknown', None), (result['outcome'], result['apply']))
+        self.assertEqual([], self.calls)
+        self.assertFalse(self.p.state()['safety_stop'])
+        with patch.object(self.p, 'run', side_effect=self.fake):
+            later = self.subject.run_stage('B08', 'C0', 'action', 'loadgen', 1980, time.monotonic() + 2100, 'start_cap')
+        self.assertEqual(('not_attempted', 'start_cap'), (later['outcome'], later['reason']))
+        self.assertEqual([], self.calls)
 
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
