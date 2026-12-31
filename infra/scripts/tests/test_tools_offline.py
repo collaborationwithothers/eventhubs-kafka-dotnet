@@ -39,6 +39,34 @@ class ToolsOfflineTests(unittest.TestCase):
     def test_committed_scenario_items_map_passes_check_workflows(self):
         CHECKER['check_workflows'](ROOT)
 
+    def test_committed_registry_passes_validate_registry(self):
+        CHECKER['validate_registry'](ROOT)
+
+    def test_mutated_registry_fails_validate_registry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / 'charts/parchwell', root / 'charts/parchwell')
+            shutil.copytree(ROOT / 'infra/scripts/phase', root / 'infra/scripts/phase')
+            shutil.copytree(ROOT / 'scenarios', root / 'scenarios')
+            (root / 'charts/parchwell/scenario-registry.json').write_text('{"schema_version": 2, "scenarios": {}, "batches": {}, "smokes": {}}\n')
+            with self.assertRaisesRegex(ValueError, 'schema_version'):
+                CHECKER['validate_registry'](root)
+
+    def test_scenario_smoke_bad_trigger_and_concurrency_fail_check_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            path = root / '.github/workflows/scenario-smoke.yml'
+            original = CHECKER['load_yaml'](path.read_text())
+            bad_trigger = dict(original, on={**original['on'], 'push': {'branches': ['main']}})
+            path.write_text(yaml.safe_dump(bad_trigger, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: unexpected workflow triggers$'):
+                CHECKER['check_workflows'](root)
+            bad_queue = dict(original, concurrency={'group': 'parchwell-ephemeral', 'queue': 'wrong', 'cancel-in-progress': 'false'})
+            path.write_text(yaml.safe_dump(bad_queue, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: concurrency must be exactly'):
+                CHECKER['check_workflows'](root)
+
     def scenario_workflow_fixture(self, mutation):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

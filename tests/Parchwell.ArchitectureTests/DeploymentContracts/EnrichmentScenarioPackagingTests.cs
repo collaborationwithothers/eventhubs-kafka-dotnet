@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Xml.Linq;
 using Xunit;
 
@@ -13,21 +14,24 @@ public sealed class EnrichmentScenarioPackagingTests
     private static string RepositoryRoot => Environment.GetEnvironmentVariable("PARCHWELL_REPOSITORY_ROOT")
         ?? throw new InvalidOperationException("Missing repository root. Run ./scripts/verify-dotnet.sh.");
 
+    public static TheoryData<string> ConsumerScenarios()
+    {
+        using JsonDocument registry = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "charts/parchwell/scenario-registry.json")));
+        TheoryData<string> data = new();
+        foreach (JsonProperty scenario in registry.RootElement.GetProperty("scenarios").EnumerateObject())
+        {
+            if (scenario.Value.GetProperty("consumer").GetBoolean())
+            {
+                data.Add(scenario.Name);
+            }
+        }
+
+        Assert.True(data.Count >= 14, $"Expected at least 14 consumer scenarios in scenario-registry.json, found {data.Count}.");
+        return data;
+    }
+
     [Theory]
-    [InlineData("C03")]
-    [InlineData("C10")]
-    [InlineData("C01")]
-    [InlineData("C18")]
-    [InlineData("C02")]
-    [InlineData("C07")]
-    [InlineData("C06")]
-    [InlineData("C04")]
-    [InlineData("C14")]
-    [InlineData("K02")]
-    [InlineData("K03")]
-    [InlineData("K04")]
-    [InlineData("C09")]
-    [InlineData("H02")]
+    [MemberData(nameof(ConsumerScenarios))]
     public void Given_EnrichmentProject_When_ContentIsRead_Then_EveryConsumerScenarioIsPublished(string scenario)
     {
         XElement project = XDocument.Load(Path.Combine(RepositoryRoot, "src/Parchwell.Enrichment/Parchwell.Enrichment.csproj")).Root!;

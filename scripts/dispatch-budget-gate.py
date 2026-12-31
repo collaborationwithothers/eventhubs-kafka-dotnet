@@ -8,7 +8,8 @@ input fails closed with exit 1 and writes nothing to `--github-output`.
 
 This script writes nothing to GitHub and uses only the Python standard library,
 loading repository identity and account settings from `scripts/repository.json`
-through `scripts/repository-settings.py`.
+through `scripts/repository-settings.py` and rehearsal-gated scenario names from
+`charts/parchwell/scenario-registry.json`.
 """
 
 import argparse
@@ -38,22 +39,54 @@ BATCH_SCENARIOS = frozenset((
     "idle-observation",
     "ledger-batch",
 ))
-REHEARSAL_GATED = (
-    "C01",
-    "C03",
-    "C10",
-    "C04",
-    "C02",
-    "C07",
-    "C14",
-    "K02",
-    "K03",
-    "K03-producer",
-    "K04",
-    "K03-heap-limit",
-    "C09",
-    "H02",
-)
+REGISTRY_RELATIVE_PATH = "charts/parchwell/scenario-registry.json"
+REGISTRY_FILE = Path(__file__).resolve().parents[1] / REGISTRY_RELATIVE_PATH
+
+
+def read_rehearsal_gated(registry_path=REGISTRY_FILE):
+    """Return rehearsal-gated scenario names from the registry, or raise ValueError."""
+    try:
+        text = Path(registry_path).read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        raise ValueError("file is missing") from None
+    except (OSError, UnicodeDecodeError):
+        raise ValueError("file cannot be read") from None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        raise ValueError("file is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    schema_version = data.get("schema_version")
+    if type(schema_version) is not int or schema_version != 1:
+        raise ValueError("expected schema_version 1")
+    scenarios = data.get("scenarios")
+    if not isinstance(scenarios, dict) or not scenarios:
+        raise ValueError("expected a non-empty scenarios object")
+    gated = []
+    for name, entry in scenarios.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("scenario name must be a non-empty string")
+        if not isinstance(entry, dict):
+            raise ValueError(f"scenario {name} must be an object")
+        if "rehearsal" not in entry or not isinstance(entry["rehearsal"], bool):
+            raise ValueError(f"scenario {name} must define boolean rehearsal")
+        if entry["rehearsal"]:
+            gated.append(name)
+    return tuple(gated)
+
+
+def load_rehearsal_gated(registry_path=REGISTRY_FILE):
+    """Return checked rehearsal-gated scenario names, or print one error line and exit 2."""
+    try:
+        return read_rehearsal_gated(registry_path)
+    except ValueError as reason:
+        label = REGISTRY_RELATIVE_PATH if Path(registry_path) == REGISTRY_FILE else str(registry_path)
+        print(f"dispatch-budget-gate: error: {label}: {reason}", file=sys.stderr)
+        sys.exit(2)
+
+
+REHEARSAL_GATED = load_rehearsal_gated()
 REHEARSAL_WORKFLOW_SCENARIOS = {
     "c14-fencing-smoke.yml": "C14",
     "k02-cpu-smoke.yml": "K02",

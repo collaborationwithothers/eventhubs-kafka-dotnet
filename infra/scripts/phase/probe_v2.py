@@ -31,7 +31,17 @@ POLICY_SETTLE_SECONDS = 30
 FAULT_GAPS = ("network_policy_unconfirmed", "public_address_unavailable")
 ASSESSMENT_LABELS = {"B08": {"H_partition"}, "E01": {"H_transport"}, "F06": {"H_positive_scope", "H_negative_surface"},
                      "A05": {"H_blocked_path", "H_port_9092"}, "A06": {"H_tcp_open", "H_kafka_refused"}}
-BATCH_3_SELECTIONS = ("A05", "A06", "A05,A06", "D01", "D03", "D01,D03")
+
+
+def _load_registry():
+    spec = importlib.util.spec_from_file_location("parchwell_registry_probe_v2", Path(__file__).with_name("registry.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRY = _load_registry()
+BATCH_3_SELECTIONS = _REGISTRY.batch_3_selections()
 ITEMS = tuple(BATCHES["probe-batch-2"])
 AUTHENTICATION_CONTROLS = (("F06", "C6"), ("F06", "C9"))
 NATIVE_STAGES = (("nativejwt", "jwt-bearer"), ("nativeimds", "azure-imds-workload"), ("nativeimdsnode", "azure-imds-default"))

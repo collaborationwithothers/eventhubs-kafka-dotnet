@@ -1,0 +1,874 @@
+{
+  "schema_version": 1,
+  "scenarios": {
+    "A01": {
+      "dispatch_mode": "standard",
+      "chart_kind": "standard",
+      "batch_id": null,
+      "phases": {
+        "probe": "C0",
+        "C0": "C0",
+        "C3": "C3"
+      },
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": {
+        "probe_phase": "probe",
+        "run_full_c0": true,
+        "full_c3_phase": "C3",
+        "final_workload_mode": "allow-c3",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "B04": {
+      "dispatch_mode": "standard",
+      "chart_kind": "standard",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "B10": {
+      "dispatch_mode": "standard",
+      "chart_kind": "standard",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C01": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C02": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C03": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C04": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C06": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": false,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C07": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C10": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C14": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "C18": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": false,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "K02": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "K03": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "K03-producer": {
+      "dispatch_mode": "standard",
+      "chart_kind": "producer-subject",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": false,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": true,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": true,
+          "leftover_policies": true,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": "k03-producer"
+      }
+    },
+    "K04": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": true,
+          "leftover_policies": false,
+          "disable_dns_logging": true
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "K03-heap-limit": {
+      "dispatch_mode": "standard",
+      "chart_kind": "producer-subject",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": false,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": true,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": true,
+          "leftover_policies": true,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": "k03-heap-limit"
+      }
+    },
+    "C09": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0",
+        "C1": "C1"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C1",
+        "final_workload_mode": "allow-images",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": false
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "H02": {
+      "dispatch_mode": "standard",
+      "chart_kind": "consumer",
+      "batch_id": null,
+      "phases": {
+        "C0": "C0"
+      },
+      "consumer": true,
+      "rehearsal": true,
+      "workflow": {
+        "probe_phase": "C0",
+        "run_full_c0": false,
+        "full_c3_phase": "C3",
+        "final_workload_mode": "stop-only",
+        "infra_flags": {
+          "k03_producer_topic_enabled": false,
+          "eventhubs_legacy_log_format_enabled": true
+        },
+        "cleanup_flags": {
+          "leftover_credentials_on_skip": false,
+          "leftover_policies": false,
+          "disable_dns_logging": false
+        },
+        "leftover_policy_run_prefix": null
+      }
+    },
+    "B01": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "B03": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "B05": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "C08": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "C12": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "F04": {
+      "dispatch_mode": "batch",
+      "chart_kind": "single-action",
+      "batch_id": "probe-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "B08": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-2",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "E01": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-2",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "F06": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-2",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "A02": {
+      "dispatch_mode": "batch",
+      "chart_kind": "idle-observation",
+      "batch_id": "idle-observation",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "A03": {
+      "dispatch_mode": "batch",
+      "chart_kind": "idle-observation",
+      "batch_id": "idle-observation",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "A04": {
+      "dispatch_mode": "batch",
+      "chart_kind": "idle-observation",
+      "batch_id": "idle-observation",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "B06": {
+      "dispatch_mode": "batch",
+      "chart_kind": "ledger",
+      "batch_id": "ledger-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "B07": {
+      "dispatch_mode": "batch",
+      "chart_kind": "ledger",
+      "batch_id": "ledger-batch",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "A05": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-3",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "A06": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-3",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "D01": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-3",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    },
+    "D03": {
+      "dispatch_mode": "batch",
+      "chart_kind": "probe-v2",
+      "batch_id": "probe-batch-3",
+      "phases": {},
+      "consumer": false,
+      "rehearsal": false,
+      "workflow": null
+    }
+  },
+  "batches": {
+    "probe-batch": {
+      "items": ["B01", "B03", "B05", "C08", "C12", "F04"],
+      "allowed_run_kinds": ["smoke", "batch"],
+      "artifact_prefix": "probe-batch",
+      "selection_mode": "ordered_subset",
+      "allowed_selections": null,
+      "requires_all_items": false,
+      "supports_auth_controls": false,
+      "use_probe_v2_effective_scope_on_smoke": false
+    },
+    "probe-batch-2": {
+      "items": ["B08", "E01", "F06"],
+      "allowed_run_kinds": ["smoke", "batch"],
+      "artifact_prefix": "probe-batch",
+      "selection_mode": "probe_batch_2",
+      "allowed_selections": null,
+      "requires_all_items": false,
+      "supports_auth_controls": true,
+      "use_probe_v2_effective_scope_on_smoke": true
+    },
+    "probe-batch-3": {
+      "items": ["A05", "A06", "D01", "D03"],
+      "allowed_run_kinds": ["smoke", "batch"],
+      "artifact_prefix": "probe-batch",
+      "selection_mode": "explicit_list",
+      "allowed_selections": ["A05", "A06", "A05,A06", "D01", "D03", "D01,D03"],
+      "requires_all_items": false,
+      "supports_auth_controls": false,
+      "use_probe_v2_effective_scope_on_smoke": false
+    },
+    "idle-observation": {
+      "items": ["A02", "A03", "A04"],
+      "allowed_run_kinds": ["smoke", "batch"],
+      "artifact_prefix": "idle-observation",
+      "selection_mode": "ordered_subset",
+      "allowed_selections": null,
+      "requires_all_items": false,
+      "supports_auth_controls": false,
+      "use_probe_v2_effective_scope_on_smoke": false
+    },
+    "ledger-batch": {
+      "items": ["B06", "B07"],
+      "allowed_run_kinds": ["smoke", "batch"],
+      "artifact_prefix": "ledger-batch",
+      "selection_mode": "all_only",
+      "allowed_selections": null,
+      "requires_all_items": true,
+      "supports_auth_controls": false,
+      "use_probe_v2_effective_scope_on_smoke": false
+    }
+  },
+  "smokes": {
+    "c18-stop-smoke": {
+      "scenario": "C03",
+      "rehearsal_scenario": null,
+      "phase": "C0",
+      "configuration": "C0",
+      "purpose": "c18_stop_smoke",
+      "module": "c18_stop_smoke.py",
+      "commands": {
+        "prepare": "prepare-c18-stop-smoke",
+        "run": "run-c18-stop-smoke",
+        "collect": "collect-c18-stop-smoke",
+        "cleanup": null
+      },
+      "run_id_prefix": null,
+      "artifact_subpath": "c18-stop-smoke",
+      "artifact_prefix": "c18-stop-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": false
+      }
+    },
+    "c06-static-smoke": {
+      "scenario": "C06",
+      "rehearsal_scenario": null,
+      "phase": "C1",
+      "configuration": "C1",
+      "purpose": "c06_static_smoke",
+      "module": "c06_static_smoke.py",
+      "commands": {
+        "prepare": "prepare-c06-static-smoke",
+        "run": "run-c06-static-smoke",
+        "collect": "collect-c06-static-smoke",
+        "cleanup": null
+      },
+      "run_id_prefix": null,
+      "artifact_subpath": "c06-static-smoke",
+      "artifact_prefix": "c06-static-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": false
+      }
+    },
+    "c14-fencing-smoke": {
+      "scenario": "C06",
+      "rehearsal_scenario": "C14",
+      "phase": "C1",
+      "configuration": "C1",
+      "purpose": "c14_fencing_smoke",
+      "module": "c14_fencing_smoke.py",
+      "commands": {
+        "prepare": "prepare-c14-fencing-smoke",
+        "run": "run-c14-fencing-smoke",
+        "collect": "collect-c14-fencing-smoke",
+        "cleanup": null
+      },
+      "run_id_prefix": null,
+      "artifact_subpath": "c14-fencing-smoke",
+      "artifact_prefix": "c14-fencing-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": false
+      }
+    },
+    "k02-cpu-smoke": {
+      "scenario": "K02",
+      "rehearsal_scenario": "K02",
+      "phase": "C0",
+      "configuration": "C0",
+      "purpose": "k02_cpu_smoke",
+      "module": "k02_cpu_smoke.py",
+      "commands": {
+        "prepare": "prepare-k02-cpu-smoke",
+        "run": "run-k02-cpu-smoke",
+        "collect": "collect-k02-cpu-smoke",
+        "cleanup": null
+      },
+      "run_id_prefix": null,
+      "artifact_subpath": "k02-cpu-smoke",
+      "artifact_prefix": "k02-cpu-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": false
+      }
+    },
+    "k03-memory-smoke": {
+      "scenario": "K03",
+      "rehearsal_scenario": "K03",
+      "phase": "C0",
+      "configuration": "C0",
+      "purpose": "k03_memory_smoke",
+      "module": "k03_memory_smoke.py",
+      "commands": {
+        "prepare": "prepare-k03-memory-smoke",
+        "run": "run-k03-memory-smoke",
+        "collect": "collect-k03-memory-smoke",
+        "cleanup": null
+      },
+      "run_id_prefix": null,
+      "artifact_subpath": "k03-memory-smoke",
+      "artifact_prefix": "k03-memory-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": false
+      }
+    },
+    "k03-producer-smoke": {
+      "scenario": "K03-producer",
+      "rehearsal_scenario": "K03-producer",
+      "phase": "C0",
+      "configuration": "C0",
+      "purpose": "k03_producer_smoke",
+      "module": "k03_producer_smoke.py",
+      "commands": {
+        "prepare": "prepare-k03-producer-smoke",
+        "run": "run-k03-producer-smoke",
+        "collect": "collect-k03-producer-smoke",
+        "cleanup": "cleanup-k03-producer-smoke"
+      },
+      "run_id_prefix": "k03p",
+      "artifact_subpath": "k03-producer-smoke",
+      "artifact_prefix": "k03-producer-smoke",
+      "infra_flags": {
+        "k03_producer_topic_enabled": true
+      }
+    },
+    "k03-heap-cluster-trial": {
+      "scenario": "K03-heap-limit",
+      "rehearsal_scenario": "K03-heap-limit",
+      "phase": "C0",
+      "configuration": "C0",
+      "purpose": "k03_heap_cluster_trial",
+      "module": "k03_heap_cluster_trial.py",
+      "commands": {
+        "prepare": "prepare-k03-heap-cluster-trial",
+        "run": "run-k03-heap-cluster-trial",
+        "collect": "collect-k03-heap-cluster-trial",
+        "cleanup": "cleanup-k03-heap-cluster-trial"
+      },
+      "run_id_prefix": "k03h",
+      "artifact_subpath": "k03-heap-cluster-trial",
+      "artifact_prefix": "k03-heap-cluster-trial",
+      "infra_flags": {
+        "k03_producer_topic_enabled": true
+      }
+    }
+  }
+}

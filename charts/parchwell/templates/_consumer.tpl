@@ -1,5 +1,12 @@
 {{- /* Scenarios that run consumer member Jobs and the consumer verifier modes. */ -}}
-{{- define "parchwell.consumerScenarios" -}}C01 C02 C03 C04 C06 C07 C10 C14 C18 K02 K03 K04 C09 H02{{- end -}}
+{{- define "parchwell.consumerScenarios" -}}
+{{- $scenarios := (include "parchwell.registry" . | mustFromJson).scenarios -}}
+{{- $ids := list -}}
+{{- range $id, $entry := $scenarios -}}
+{{- if $entry.consumer -}}{{- $ids = append $ids $id -}}{{- end -}}
+{{- end -}}
+{{- join " " $ids -}}
+{{- end -}}
 {{- define "parchwell.isConsumerScenario" -}}
 {{- if has .Values.scenario_id (splitList " " (include "parchwell.consumerScenarios" .)) -}}true{{- end -}}
 {{- end -}}
