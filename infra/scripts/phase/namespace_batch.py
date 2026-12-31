@@ -34,7 +34,7 @@ BASELINE = frozenset(("document-events", "document-state", "document-events-dlq"
 # The only event hubs that this script, or a D01 call, may create, and so the only ones it may delete.
 TEST_HUB = re.compile(r"d01-create-r[1-5]|d01-partitions|d03-r1-[abc]")
 # Worst case seconds of the whole D01 part and of one D03 cycle, from the limits of its steps.
-D01_SECONDS = 4560
+D01_SECONDS = 8940
 D03_SECONDS = 1140
 D01_JOB_SECONDS = 900
 # The time an Azure listing gets to show a change before it is judged. No record shows the real delay.
@@ -46,6 +46,10 @@ TEXT_BYTES = 1024
 API_VERSION = "2024-01-01"
 CALLS = ("create_topics", "create_partitions", "describe_configs")
 TARGETS = ("d01-create", "d01-partitions", "document-events")
+# D01 makes the three calls under loadgen (C0 to C2) and again, in the same order, under probe (C3 to C5).
+IDENTITIES = ("loadgen", "probe")
+# Azure Event Hubs Data Owner, which only probe may hold, and only at the namespace (ADR-003).
+OWNER_ROLE = "Azure Event Hubs Data Owner"
 FILLS = (("d03-r1-a", 100), ("d03-r1-b", 32))
 ATTEMPT = ("d03-r1-c", 1)
 # Azure CLI prints a failed request as the HTTP reason phrase and the body in parentheses (azure-cli 2.94.1,
@@ -138,6 +142,7 @@ def permission_answer(answers):
 
 def listing_disagrees(index, repeats, hubs, changed):
     """Whether Azure's listing after the calls differs from what the client's answers say happened."""
+    index %= len(CALLS)
     succeeded = {repeat["repeat"] for repeat in repeats if repeat["answer"] == "succeeded"}
     partitions = {hub["name"]: hub["partitions"] for hub in hubs}
     if index == 0:
@@ -145,6 +150,34 @@ def listing_disagrees(index, repeats, hubs, changed):
     if index == 1:
         return partitions.get("d01-partitions") != 1 + max(succeeded, default=0)
     return changed
+
+
+def permission_of(loadgen, probe):
+    """What the Data Owner role does for one call, from its two configurations. First match wins."""
+    answers = (loadgen["answer"], probe["answer"])
+    if set(answers) & {"not_attempted", "incomplete"}:
+        return "incomplete"
+    if "mixed" in answers:
+        return "mixed"
+    if loadgen["listing_disagrees"] is True or probe["listing_disagrees"] is True:
+        return "disputed"
+    if loadgen["answer"] == "succeeded":
+        return "not_needed"
+    if probe["answer"] == "succeeded":
+        return "decides"
+    # Without a delivered control message, the role may not have been in force when the calls ran.
+    if probe["control"] is None or probe["control"]["outcome"] != "delivered":
+        return "unproven"
+    codes = [{repeat["code"] for repeat in entry["repeats"]} for entry in (loadgen, probe)]
+    return "no_effect" if answers[0] == answers[1] and codes[0] == codes[1] else "changes_error"
+
+
+def owner_granted(deployed):
+    """Whether the only Data Owner assignment is probe's own, at this namespace."""
+    principal = deployed.get("accounts", {}).get("probe", {}).get("principal_id")
+    owners = [(entry.get("service_account"), entry.get("principal_id"), entry.get("scope"))
+              for entry in deployed["assignments"].values() if entry["role_definition_name"] == OWNER_ROLE]
+    return bool(principal) and owners == [("probe", principal, deployed["namespace_id"])]
 
 
 class NamespaceBatch:
@@ -177,8 +210,7 @@ class NamespaceBatch:
             raise ValueError("namespace_batch_resource_id")
         names = ((match["name"], "<namespace>"), (match["group"], "<resource-group>"))
         self.private_names = tuple(sorted(names, key=lambda pair: -len(pair[0])))
-        return sorted({assignment["role_definition_name"] for assignment in deployed["assignments"].values()
-                       if assignment["service_account"] == "loadgen"})
+        return deployed
 
     def observe(self, label, event_hubs, partitions, wait_seconds=STATE_WAIT_SECONDS):
         """Take one namespace state record. Returns {label, status} and keeps the listed hubs."""
@@ -275,23 +307,33 @@ class NamespaceBatch:
     # D01.
 
     def d01_outcome(self, run, commit):
-        configurations = [{"configuration_id": f"C{index}", "call": call, "target": target, "offered": None,
+        calls = [(identity, call, target) for identity in IDENTITIES for call, target in zip(CALLS, TARGETS)]
+        configurations = [{"configuration_id": f"C{index}", "identity": identity, "call": call, "target": target,
+                           "offered": None, "control": None,
                            "answer": "not_attempted", "changed": None, "listing_disagrees": None,
                            "before": not_taken(f"d01-c{index}-before"), "after": not_taken(f"d01-c{index}-after"),
                            "repeats": [repeat_entry(number, "not_attempted") for number in range(1, 6)]}
-                          for index, (call, target) in enumerate(zip(CALLS, TARGETS))]
-        return {"schema_version": 1, "mode": "d01_admin_outcome", "run_id": run, "source_commit": commit,
-                "complete": False, "reasons": [], "identity": "loadgen", "roles": [], "permission_answer": "incomplete",
-                "security_finding": False, "setup": attempt("d01-partitions", 1), "deletes": [],
-                "configurations": configurations}
+                          for index, (identity, call, target) in enumerate(calls)]
+        return {"schema_version": 2, "mode": "d01_admin_outcome", "run_id": run, "source_commit": commit,
+                "complete": False, "reasons": [], "identity": "loadgen", "roles": [], "probe_roles": [],
+                "permission_answer": "incomplete", "permissions": [{"call": call, "answer": "incomplete"} for call in CALLS],
+                "security_finding": False, "setup": attempt("d01-partitions", 1),
+                "probe_setup": attempt("d01-partitions", 1), "deletes": [], "configurations": configurations}
 
     def stop_for(self, reason, reasons):
         self.stop = self.stop or reason
         add(reasons, reason)
 
     def run_d01(self, outcome, end):
-        outcome["roles"] = self.bind()
+        deployed = self.bind()
+        for key, account in (("roles", "loadgen"), ("probe_roles", "probe")):
+            outcome[key] = sorted({assignment["role_definition_name"] for assignment in deployed["assignments"].values()
+                                   if assignment["service_account"] == account})
         reasons = outcome["reasons"]
+        # Before the time check, so that a missing grant is the only reason. It also stops D03.
+        if not owner_granted(deployed):
+            self.stop_for("grant_missing", reasons)
+            return
         if not self.time_left(end, D01_SECONDS):
             add(reasons, "start_cap")
             return
@@ -312,8 +354,9 @@ class NamespaceBatch:
     def run_configuration(self, outcome, index, entry, end):
         reasons = outcome["reasons"]
         hubs, partitions = 3, 68
-        if index == 1:
-            if not self.create(outcome["setup"]):
+        # Both CreatePartitions configurations start from a new hub with 1 partition.
+        if entry["call"] == "create_partitions":
+            if not self.create(outcome["setup" if entry["identity"] == "loadgen" else "probe_setup"]):
                 self.stop_for("target_setup_failed", reasons)
                 return
             hubs, partitions = 4, 69
@@ -326,7 +369,8 @@ class NamespaceBatch:
         if self.stop:
             return
         deadline = min(end, time.monotonic() + D01_JOB_SECONDS + 120)
-        record = self.probe.run_stage("D01", entry["configuration_id"], "action", "loadgen", D01_JOB_SECONDS, deadline)
+        record = self.probe.run_stage("D01", entry["configuration_id"], "action", entry["identity"], D01_JOB_SECONDS,
+                                      deadline)
         started = record["apply"] is not None
         if started:
             entry["answer"] = "incomplete"
@@ -367,6 +411,7 @@ class NamespaceBatch:
         admin, capture = self.probe.admin_evidence[record["job"]]
         if admin["offer"]["status"] == "observed":
             entry["offered"] = admin["offer"][entry["call"]] is not None
+        entry["control"] = admin["control"]
         repeats = []
         for slot in capture["repeats"]:
             error = slot["error"]
@@ -379,11 +424,16 @@ class NamespaceBatch:
         configurations = outcome["configurations"]
         end_status = outcome.pop("end_status", None)
         answers = [entry["answer"] for entry in configurations]
-        outcome["permission_answer"] = permission_answer(answers)
+        loadgen, probe = configurations[:len(CALLS)], configurations[len(CALLS):]
+        # permission_answer and security_finding speak about loadgen only. A change made by probe is not a finding.
+        outcome["permission_answer"] = permission_answer(answers[:len(CALLS)])
+        outcome["permissions"] = [{"call": call, "answer": permission_of(*pair)}
+                                  for call, pair in zip(CALLS, zip(loadgen, probe))]
         outcome["security_finding"] = (
-            any(entry["changed"] is True for entry in configurations)
-            or any(repeat["answer"] == "succeeded" for entry in configurations[:2] for repeat in entry["repeats"]))
+            any(entry["changed"] is True for entry in loadgen)
+            or any(repeat["answer"] == "succeeded" for entry in loadgen[:2] for repeat in entry["repeats"]))
         outcome["complete"] = (not set(answers) & {"not_attempted", "incomplete"} and end_status == "matched"
+                               and "unexpected_hub" not in outcome["reasons"]
                                and all(entry["after"]["status"] in ("matched", "mismatched") for entry in configurations))
 
     # D03.

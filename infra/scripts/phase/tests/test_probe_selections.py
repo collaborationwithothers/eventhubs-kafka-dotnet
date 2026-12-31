@@ -55,7 +55,7 @@ def expected_jobs(items, controls, native):
             ('B08', range(2), normal), ('E01', range(2), 'seed seedread action read judge'),
             ('F06', range(6), normal), ('F06', range(6, 9), 'seed action judge'),
             ('F06', range(9, 12), 'action judge'),
-            ('A05', range(3), normal), ('A06', range(2), normal), ('D01', range(3), 'action')):
+            ('A05', range(3), normal), ('A06', range(2), normal), ('D01', range(6), 'action')):
         if item not in items:
             continue
         for number in numbers:
@@ -147,6 +147,10 @@ class LaterMixin:
                     'accounts': {name: {'client_id': row['client_id'],
                                         'principal_id': access.BINDING['principals'].get(name, row['principal_id'])}
                                  for name, row in transport.ACCOUNTS.items()}}
+        if 'D01' in self.items:
+            deployed['assignments'] = {'probe_namespace_owner': {
+                'service_account': 'probe', 'role_definition_name': 'Azure Event Hubs Data Owner',
+                'scope': access.NS, 'principal_id': deployed['accounts']['probe']['principal_id']}}
         hubs = {**fixture.EPHEMERAL['eventhubs']['value'], 'namespace_name': 'synthetic-ns',
                 'bootstrap_servers': 'synthetic-ns.servicebus.windows.net:9093'}
         ephemeral = {**fixture.EPHEMERAL, 'eventhubs': {'value': hubs}, 'probe_v2_role_scope': {'value': deployed}}
@@ -547,7 +551,7 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
     def check_namespace(self):
         changes = []
         if 'D01' in self.items:
-            changes.extend([('put', 'd01-partitions'), ('delete', 'd01-partitions')])
+            changes.extend([('put', 'd01-partitions'), ('delete', 'd01-partitions')] * 2)
         if 'D03' in self.items:
             changes.extend(('put', 'd03-r1-' + suffix) for suffix in 'abc')
             changes.extend(('delete', 'd03-r1-' + suffix) for suffix in 'cba')
@@ -563,7 +567,7 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
             self.assertEqual([], outcome['reasons'], name)
             if name == 'd01-outcome.json':
                 self.assertIs(False, outcome['security_finding'])
-                for number in range(3):
+                for number in range(6):
                     for suffix in ('wait', 'pods'):
                         path = self.private / 'probe-v2' / f'{self.run_id}-d01-c{number}-action-{suffix}.json'
                         self.assertTrue(json.loads(path.read_bytes()), path.name)

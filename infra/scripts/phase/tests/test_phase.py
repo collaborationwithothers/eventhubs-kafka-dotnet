@@ -2339,6 +2339,37 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                             self.assertEqual(0, phase.Phase().delete_workload())
                             self.assertEqual('jobs,configmaps,networkpolicies', run.call_args.args[0][2])
 
+    def test_owner_grant_is_set_for_a_d01_smoke_only(self):
+        def prepare(scenario, kind, items, supplied=None):
+            variables = {} if supplied is None else {'probe_namespace_owner_enabled': supplied[0]}
+            self.env_file.write_text('')
+            with patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario, 'PARCHWELL_RUN_KIND': kind,
+                                         'PARCHWELL_BATCH_ITEMS': items, 'S_EPHEMERAL_TFVARS': json.dumps(variables)}):
+                code = self.main('prepare-batch')
+            if code:
+                return code, None
+            private = Path(dict(line.split('=', 1) for line in self.env_file.read_text().splitlines())['PARCHWELL_PRIVATE_DIRECTORY'])
+            return code, json.loads((private / 'ephemeral_tfvars.tfvars.json').read_text())
+
+        with self.mocked():
+            for scenario, kind, items, granted in (
+                    ('probe-batch-3', 'smoke', 'D01', True), ('probe-batch-3', 'smoke', 'D01,D03', True),
+                    ('probe-batch-3', 'smoke', 'D03', False), ('probe-batch-3', 'smoke', 'A05', False),
+                    ('probe-batch-3', 'batch', 'A05', False), ('probe-batch-2', 'smoke', 'all', False)):
+                with self.subTest(scenario=scenario, kind=kind, items=items):
+                    code, variables = prepare(scenario, kind, items)
+                    self.assertEqual(0, code)
+                    self.assertIs(True if granted else None, variables.get('probe_namespace_owner_enabled'))
+            for scenario, items in (('probe-batch-3', 'D01'), ('probe-batch-3', 'A05'), ('probe-batch-2', 'all')):
+                for supplied in (True, 'false'):
+                    with self.subTest(scenario=scenario, items=items, supplied=supplied):
+                        self.fake.calls.clear()
+                        self.assertEqual((2, None), prepare(scenario, 'smoke', items, (supplied,)))
+                        self.assertEqual([], self.fake.calls)
+            with self.subTest('supplied false'):
+                self.assertEqual((0, {'probe_namespace_owner_enabled': False}),
+                                 prepare('probe-batch-3', 'smoke', 'A05', (False,)))
+
     def test_probe_batch_3_admits_network_items(self):
         for kind in ('smoke', 'batch'):
             namespace = kind == 'smoke'
