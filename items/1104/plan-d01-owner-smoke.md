@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`a82909cccabc8f1e4310cae274cdd0346cd3b876`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8257959968):
+- Finding 1: S4 now says that a late change after C1 is not seen either.
+- Finding 2: `docs/operations/loadgen-contract.md` joins pull request 1, with its new text.
+- Finding 3: the known causes of the A05 archive flag are stated correctly.
+- Finding 4: the new risk S5 names the fixed order of the two identities. Q2 asks for it.
+- P2-1 to P2-3 are applied: the control client's settings, the answer for code -1, and three more changed tests.
+- The result table of section 7 has one row for each case, and question (d) names gate G6.
+- Findings 1, 2 and 4 change a named risk, the scope and a contract, so this revision gets a new check. Findings 5 and 6 are Q1 to Q3.
 
 # Plan: find out whether permission decides the D01 answers (d01-owner-smoke)
 
@@ -74,7 +83,7 @@ Two pull requests, in this order. Each merges green on its own. After the first,
 - Reader of the admin record: `infra/scripts/phase/probe_v2.py`, `infra/scripts/phase/tests/test_probe_v2.py`.
 - Tests: `tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs`, `tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2AdminCallsTests.cs`.
 - `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, by `renew` only.
-- Contracts, under `docs/operations/`: `scenario-contract.md`, `single-action-contract.md`, `chart-contract.md`.
+- Contracts, under `docs/operations/`: `scenario-contract.md`, `single-action-contract.md`, `chart-contract.md`, `loadgen-contract.md`.
 
 ### Pull request 2: `d01-owner-run`
 
@@ -93,7 +102,7 @@ A test or script that only pins a list this plan extends may also change, by add
 
 | Pull request | Files | Changed lines |
 |---|---|---|
-| 1 | 15 to 17 | 350 to 600, plus the generated qualification file |
+| 1 | 16 to 18 | 350 to 600, plus the generated qualification file |
 | 2 | 16 to 18 | 400 to 700 |
 
 ### The merge hold
@@ -125,10 +134,12 @@ The call settings, the window, the five fresh clients and the offer client are t
 | `outcome` | Rule | `code` and `origin` |
 |---|---|---|
 | `delivered` | the delivery report has no error and status `Persisted` | null |
-| `refused` | the delivery report has a broker error | that error, `broker` |
+| `refused` | the delivery report has an error that is not local (`IsLocalError` false), code -1 included | that error, `broker` |
 | `no_answer` | anything else: a local error, no report within 30 s, or a client that cannot be built | the local error and `local`, or null when there is none |
 
 The control sends one message to partition 0 of `document-events`. Its key and value are both `D01:<configuration>:<run_id>:control`. `probe` cannot send there without the grant: its other Event Hubs role is Data Receiver (`infra/ephemeral/identity.tf` line 3). So a delivery shows that Data Owner is in force for that identity in that pod.
+
+In `docs/operations/loadgen-contract.md` (the paragraph that starts "`--single-action-v2` runs the isolated actor/helper slice"), replace "instead of sending records, and writes one admin record between the two." with "instead of sending measured records, and writes one admin record between the two. C3 to C5 first send one unmeasured control message."
 
 ### 3.3 Terraform switch
 
@@ -184,7 +195,7 @@ The implementer fills in the approval link. Nothing else in that file changes.
 
 - **R1. Definition.** WHEN D01 is loaded THEN it has the six rows of 3.1. WHEN a row is missing or differs THEN the loader reports the codes it reports today.
 - **R2. Identity.** WHEN a D01 `action` stage of C3 to C5 runs THEN its account is `probe`, and every other setting of its five clients is that of C0 to C2.
-- **R3. Control.** WHEN the stage is D01 C3, C4 or C5 `action` THEN the client makes the one control send of 3.2, on a client of its own with client ID `<pod>-control`, before the first repeat. It waits at most 30 s and then at most 10 s for the client to close. WHEN the control does not deliver THEN the five repeats still run. No control result changes a repeat, the capture or the exit code. The control's log and error text is never printed, because it holds the host name. WHEN the stage is C0, C1 or C2 THEN no control client is built.
+- **R3. Control.** WHEN the stage is D01 C3, C4 or C5 `action` THEN the client makes the one control send of 3.2, on a client of its own, before the first repeat. The control client has the settings of a repeat's client, with `client.id` `<pod>-control` and nothing else changed. Like the offer client, it has no capture, no statistics handler and no monitoring lifetime. It waits at most 30 s and then at most 10 s for the client to close. WHEN the control does not deliver THEN the five repeats still run. No control result changes a repeat, the capture or the exit code. The control's log and error text is never printed, because it holds the host name. WHEN the stage is C0, C1 or C2 THEN no control client is built.
 - **R4. Record.** WHEN a D01 `action` stage writes its admin line THEN the line is version 2. WHEN `probe_v2.py` transfers it THEN it accepts only version 2, with `control` null for C0 to C2 and in the closed form of 3.2 for C3 to C5. Otherwise it writes the gap `v2_admin_record`, as today.
 - **R5. Chart.** WHEN the item is D01 THEN `action` renders under `loadgen` for C0 to C2 and under `probe` for C3 to C5, with today's reader limits (840 s process, 900 s Job). Any other pairing fails as today. The process needs at most 820 s: 40 s for the control, five repeats of 150 s, and 30 s for the offer.
 
@@ -209,6 +220,8 @@ These existing tests pin the state before this plan. Their expected values move 
 - The admin line tests of `ProbeV2AdminCallsTests` and `test_probe_v2.py`: version 2 and the key `control`.
 - `test_d01_action_renders_with_reader_limits`: C0 to C5. The refused cases become C6, C3 under `loadgen` and C0 under `probe`.
 - `test_namespace_batch.py`: 6 jobs, 13 D01 labels, version 2, and 8939 and 8940 in place of 4559 and 4560.
+- The case `end not clean` of `test_d01_runs_in_order_and_records_state`: the leftover hub moves from the C2 Job to the C5 Job, and `not_clean` with 4 and 69 stays. Left at C2, the run would stop at `d01-c3-before`.
+- `test_d01_and_d03_complete_on_a_run_that_made_no_folder_before` (`test_probe_v2.py`): six Jobs, records, folder modes and `-pods.json` names, with `probe` for C3 to C5, and the Data Owner entry in its role output.
 - The two archive tests of section 6: 6 units and 20 files.
 
 ### Standing fixture rule (both pull requests)
@@ -235,8 +248,8 @@ This never permits removing a case, loosening an assertion or changing a check. 
 | R1 | `Given_D01_When_Loaded_Then_RowsAreExact` (`ProbeV2DefinitionTests`) | the file | 6 rows; C3 to C5 with `probe` | a loader that accepts `loadgen` in C3 |
 | R1 | `Given_ChangedD01_When_Loading_Then_Rejects`, new cases | `service_account: probe` changed to `loadgen` in all three rows; `  C5: {}` removed | `probe_v2_literal`; `probe_v2_configurations` | a matrix that still ends at C2 |
 | R2 | `Given_Configuration_When_CallIsBuilt_Then_RequestIsExact`, new cases | C3, C4 and C5, repeats 1 and 5 | the targets and counts of C0, C1 and C2; account `probe` | a client that maps C3 by its number and fails or uses another name |
-| R3 | `Given_OwnerConfiguration_When_WorkerRuns_Then_ControlComesFirst` (`ProbeV2AdminCallsTests`) | C3 with a recording factory; C0 | one control send, before the first admin call, to `document-events` partition 0 with key and value `D01:C3:<run>:control` and client ID `<pod>-control`; none for C0 | a control after the repeats, which could hide a grant that came late |
-| R3 | `Given_ControlReport_When_Recorded_Then_OutcomeIsExact` (same file) | persisted; broker code 29; local code -192; status `PossiblyPersisted` without error; no report at 29999 and at 30000 ms of a test clock; a client that cannot be built | `delivered`, nulls; `refused`, 29, `broker`; `no_answer`, -192, `local`; `no_answer`, nulls; still waiting, then `no_answer`, nulls; `no_answer`, nulls | a rule that calls a timeout a refusal |
+| R3 | `Given_OwnerConfiguration_When_WorkerRuns_Then_ControlComesFirst` (`ProbeV2AdminCallsTests`) | C3 with a recording factory; C0 | one control send, before the first admin call, to `document-events` partition 0 with key and value `D01:C3:<run>:control` and the settings of the first repeat with only `client.id` replaced by `<pod>-control`; none for C0 | a control after the repeats, which could hide a grant that came late |
+| R3 | `Given_ControlReport_When_Recorded_Then_OutcomeIsExact` (same file) | persisted; broker code 29; code -1; local code -192; status `PossiblyPersisted` without error; no report at 29999 and at 30000 ms of a test clock; a client that cannot be built | `delivered`, nulls; `refused`, 29, `broker`; `refused`, -1, `broker`; `no_answer`, -192, `local`; `no_answer`, nulls; still waiting, then `no_answer`, nulls; `no_answer`, nulls | a rule that calls a timeout a refusal |
 | R3 | same test, with a full worker run | each of those outcomes | five repeats, exit code 0, and the host name in no output | a control that stops the measurement |
 | R4 | `test_admin_record_is_required_ordered_and_closed` (`test_probe_v2.py`), new cases | C3 with each outcome; C0 with `control` null; C3 with null; C0 with an object; `refused` with null code; `delivered` with a code; an extra key; version 1 | accepted for the first two; `v2_admin_record` for the other six | a transfer that accepts C3 without its control |
 | R5 | `test_d01_action_renders_with_reader_limits` (`test_probe_v2_chart.py`) | C0 to C5 with their roles; C6; C3 under `loadgen`; C0 under `probe`; C3 `read` | 900 and 840, no evidence volume; four failures | a chart that accepts either role for each configuration |
@@ -279,9 +292,9 @@ Run on Linux from the repository root, with the pinned tools of `infra/scripts/l
 | Result | What the next plan does |
 |---|---|
 | `permissions` `decides` for CreateTopics | Six D01 configurations, whatever CreatePartitions gave, and the conditional check under `probe` within its three limits |
-| `decides` for CreatePartitions only | Six configurations, no conditional check |
+| `decides` for CreatePartitions, and `no_effect` or `changes_error` for CreateTopics | Six configurations, no conditional check |
 | `no_effect` or `changes_error` for both failing calls | Six configurations, no conditional check. The result says that Data Owner did not make the call work |
-| `unproven`, `mixed` or `incomplete` for a failing call, with no run left | The control session asks Hari. The result cannot say what permission does for that call |
+| `unproven`, `mixed` or `incomplete` for CreateTopics, or for CreatePartitions when CreateTopics is not `decides`, and the cap rule allows no further run | The control session asks Hari. The result cannot say what permission does for that call |
 | `security_finding` true, or `not_needed` for CreateTopics or CreatePartitions | The control session hands off to Hari before any plan |
 
 Repeat timeline: in seconds, from the limits of R3, O5 and the chart (limits, not measurements).
@@ -310,7 +323,7 @@ No verifier completion or counting rule applies, because no measured message is 
 | The batch plan: both `expected.yaml` files, the `batch` run kind with five D03 cycles, the dispatch and its cap, both verdicts | Yes | A smoke of the grant must exist first, and the D01 rules depend on what it shows | A `plan-pr` session on #1104, started by the control session after this smoke | Hari's approval of that plan |
 | The conditional check: one-partition topics until the first error, 133 topics or 30 minutes | Only if CreateTopics works for `probe` | It runs only in that case (docs/blueprint.md, "D01 note") | The batch plan's sessions | The result names the limit that ended it |
 | ADR-019 names the verifier as the only judge of live evidence. D01 and D03 are judged by a script on the runner | Yes | No verdict rests on this smoke | The batch plan, before the first verdict | Hari merges the ADR change |
-| The archive reports "native capture incomplete" for every D01 Job, so it cannot report itself complete | Yes, for publication | A smoke is not published. For A05 the flag came from a statistics counter that went down, not from a missing report ([a05-verdict plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/1f2163ceb99aa759f8c69ee41c21140e06dafb87/items/1103/plan-a05-verdict.md) 1.3). For D01 the cause is not known | The batch plan's session compares the index hashes of the archive manifest, as that plan did, and asks Hari what A05's Q1 asked | A stated cause or an accepted gap |
+| The archive reports "native capture incomplete" for every D01 Job, so it cannot report itself complete | Yes, for publication | A smoke is not published. For A05, two of the six gaps came from a statistics counter that went down, two from a Job that built no client, and the cause of the other two is not known ([a05-verdict plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/1f2163ceb99aa759f8c69ee41c21140e06dafb87/items/1103/plan-a05-verdict.md) 1.3). For D01 the cause is not known | The batch plan's session compares the index hashes of the archive manifest, as that plan did, and asks Hari what A05's Q1 asked | A stated cause or an accepted gap |
 | A passing C5 mutation run on `main` that covers pull request 1 | Yes, for the first verdict | Accepted only on `main` after the merge (docs/agents/factory-scenarios.md "Evidence pack") | The control session. If pull request 1 merges before the A05 `fast` run starts, that run covers it | `break_passed` true at or after the merge of pull request 1 |
 
 ## 9. Deployment assumptions
@@ -320,7 +333,8 @@ No offline test covers these. The smoke is the test, on fresh connections and an
 - **S1. The workflow's identity may assign Data Owner.** Read: job [164023415571](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/52975924166/job/164023415571) of run 52975924166, 2026-12-31, success. It created Event Hubs Data Sender and Receiver assignments. The rights of that identity are set outside this repository, and Azure can limit which roles an identity may assign. No record shows an assignment of Data Owner. If it is refused, the Terraform step fails, no client runs, and one of the two runs is used.
 - **S2. The grant is in force when C3 starts.** Microsoft says that a role change can take up to 10 minutes. In the last smoke, D01's three configurations ended 12.2 minutes after the role assignments were created. The control of 3.2 shows it for each Job. A late grant gives `unproven`, not a wrong answer.
 - **S3. A delivered control means that the grant also counts for the admin calls.** This is an inference: one role assignment holds all the actions, but no source says that Event Hubs checks both kinds of call against the same data. If it is wrong, `no_effect` could be a late grant. The five repeats of C3 to C5 run over about 10 minutes, which makes that less likely.
-- **S4. A change made through Kafka appears in Azure's listing within 60 s.** No record shows it, because no Kafka call has changed anything yet. A later change stops the run at the next `before` record or at `d01-end`, except after C4, where the runner deletes the hub first.
+- **S4. A change made through Kafka appears in Azure's listing within 60 s.** No record shows it, because no Kafka call has changed anything yet. A later change stops the run at the next `before` record or at `d01-end`, except after C1 and C4, where the runner deletes `d01-partitions` right after the listing. A late change there is not seen. After C1 that would also hide a security finding.
+- **S5. The time of a call does not change its answer.** C0 to C2 always run before C3 to C5. If the age of the namespace matters, `decides` could be wrong. The batch plan says how it separates the two.
 
 R1 and R3 of the first plan are now shown by the smoke: `az rest` created and deleted hubs, a refusal had the expected form, and the namespace was clean at each next check. R2 is shown too: the offer was observed in all three Jobs.
 
@@ -351,6 +365,7 @@ R1 and R3 of the first plan are now shown by the smoke: `az rest` created and de
 | Candidate upload and report of `scenario.yml` | Unchanged: one outcome file for each selected item |
 | Destroy step | It uses the same variables file, and the namespace takes its role assignments with it |
 | Mutation qualification in `.NET verification` | C-4 |
+| Gate G6, `scripts/plan-scope-gate.py` | Pull request 1 touches a gated path, the qualification file. Every file of section 2 has a `change` entry in section 12, and the approval links this plan comment |
 | Test gates in `.NET verification` | Changed expected values and the changed file under `tests/terraform/` may send each pull request to Hari, who merges both in any case: `scenarios/`, `docs/adr/` and `infra/ephemeral/identity.tf` stay with him |
 
 (e) **Where each check's inputs come from.**
@@ -406,6 +421,7 @@ change docs/adr/ADR-003.md
 change docs/operations/scenario-contract.md
 change docs/operations/single-action-contract.md
 change docs/operations/chart-contract.md
+change docs/operations/loadgen-contract.md
 change docs/operations/probe-v2-smoke-contract.md
 change docs/operations/archive-smoke.md
 section scenarios/D01/scenario.yaml lines 1-58
@@ -465,6 +481,10 @@ section docs/operations/scenario-contract.md heading D01 definition
 section docs/operations/single-action-contract.md heading D01 admin calls
 section docs/operations/single-action-contract.md heading D01 and D03 runner records
 section docs/operations/chart-contract.md line 139
+section docs/operations/loadgen-contract.md line 258
+section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Capture.cs lines 180-192
+section infra/scripts/phase/tests/test_probe_v2.py symbol ProbeV2Tests.test_d01_and_d03_complete_on_a_run_that_made_no_folder_before
+section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section docs/operations/probe-v2-smoke-contract.md heading Dispatch and lifecycle
 section docs/operations/archive-smoke.md line 93
 section docs/operations/dispatch-budget-gate.md heading Budget declaration syntax
@@ -477,6 +497,7 @@ section docs/agents/factory.md heading Item lifecycle
 section docs/agents/session-rules.md heading Rules
 section .github/workflows/scenario.yml lines 860-870
 section scripts/dispatch-budget-gate.py lines 36-50
+section scripts/plan-scope-gate.py lines 1-40
 section scripts/decision-log.py lines 1-30
 section AGENTS.md heading Hard safety rules
 ```
@@ -485,7 +506,7 @@ section AGENTS.md heading Hard safety rules
 
 **Q1. May `probe` hold Data Owner on the temporary namespace for D01 smokes, although the first smoke did not show that permission matters?** Recommended: yes. This changes point 4 of [decision 8188989593](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1099#issuecomment-8188989593) and the first condition of the issue's criterion 7: from "only if the smoke showed that it matters" to "only if the smoke showed that it matters or could not tell". Without it, the published D01 result cannot say whether permission decides the answer, which the issue's outcome asks for. Criterion 2 does allow a result that says so.
 
-**Q2. Do you accept S1 to S4 of section 9 by name until the smoke tests them?** Recommended: yes. S1 can cost a run. S2 leaves the answer open. S3 and S4 could mislead the smoke's answer, but the smoke publishes nothing.
+**Q2. Do you accept S1 to S5 of section 9 by name until the smoke tests them?** Recommended: yes. S1 can cost a run. S2 leaves the answer open. S3 to S5 could mislead the smoke's answer, but the smoke publishes nothing.
 
 **Q3. Do you approve the smoke of section 7, with a cap of 2 runs and its budget line?** Recommended: yes. It takes 36 to 76 minutes (estimate, 2026-12-31). This part needs your thumbs-up.
 
