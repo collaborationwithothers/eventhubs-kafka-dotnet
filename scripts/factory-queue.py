@@ -40,6 +40,7 @@ def stamp(value):
 class API:
     def __init__(self, token):
         self.token = token
+        self.last_status = "unknown"
 
     def request(self, method, path, body=None, *, log=False):
         target = "graphql" if path == "graphql" else f"repos/{REPO}/{path}"
@@ -71,28 +72,39 @@ class API:
             raise Error("API request failed") from exc
 
     def get(self, path):
-        return self.request("GET", path)[1]
+        self.last_status, payload = self.request("GET", path)
+        return payload
 
     def pages(self, path, key=None):
+        def invalid_page(reason):
+            print(f"factory-queue: GET {path.split('?')[0]} status={self.last_status}", file=sys.stderr)
+            return Error(reason)
+
         results, seen = [], set()
         sep = "&" if "?" in path else "?"
         for page in range(1, 1001):
             data = self.get(f"{path}{sep}per_page=100&page={page}")
-            rows = data if key is None else data[key]
+            try:
+                rows = data if key is None else data[key]
+            except (KeyError, TypeError) as exc:
+                raise invalid_page("missing collection") from exc
             if not isinstance(rows, list) or len(rows) > 100:
-                raise Error("invalid page")
+                raise invalid_page("invalid page")
             for row in rows:
-                identity = row.get("id", row.get("filename", row.get("sha")))
+                try:
+                    identity = row.get("id", row.get("filename", row.get("sha")))
+                except AttributeError as exc:
+                    raise invalid_page("malformed row") from exc
                 if identity is not None:
                     if identity in seen:
-                        raise Error("overlapping pages")
+                        raise invalid_page("overlapping pages")
                     seen.add(identity)
             results.extend(rows)
             if len(rows) < 100:
                 if key and data.get("total_count", len(results)) != len(results):
-                    raise Error("incomplete list")
+                    raise invalid_page("incomplete list")
                 return results
-        raise Error("incomplete pagination")
+        raise invalid_page("incomplete pagination")
 
     def graphql(self, query, variables):
         status, response = self.request("POST", "graphql", {"query": query, "variables": variables})

@@ -224,8 +224,20 @@ class ChecksAPI:
 
 
 class VerificationEvidence(unittest.TestCase):
+    def assert_scan(self, api, eligible=False, admitted=False):
+        # Each observation gets an independent live-mode scan of the same synthetic evidence.
+        candidate = deepcopy(api)
+        if admitted:
+            candidate.env["FACTORY_QUEUE_ADMITTED"] = "true"
+            candidate.pr["labels"] = []
+            candidate.files[0]["filename"] = "CONTEXT.md"
+            candidate.commits = [commit("Claude")]
+            candidate.runs[0]["head_branch"] = candidate.pr["head"]["ref"] = "claude/43-work"
+        self.assertEqual("pending" if eligible else "hold", candidate.scan())
+        self.assertEqual([RESERVE, PUT, PENDING] if eligible else [], candidate.writes)
+
     def test_clock_and_current_checks(self):
-        api = ChecksAPI()
+        api = Synthetic()
         self.assertEqual(q.verification(api, api.pr, False), (q.stamp("2026-12-31T10:00:00Z"), True))
         api.runs.append(dict(api.runs[0], id=16))
         with self.assertRaises(q.Error):
@@ -241,43 +253,53 @@ class VerificationEvidence(unittest.TestCase):
                        lambda a: a.rules[3]["parameters"]["required_reviewers"][0]["file_patterns"].pop(),
                        lambda a: a.rules[4]["parameters"]["required_status_checks"].pop()):
             with self.subTest(line=change.__code__.co_firstlineno):
-                api = ChecksAPI()
+                api = Synthetic()
                 change(api)
                 self.assertFalse(api.clear())
+                self.assert_scan(api, eligible=False, admitted=False)
 
     def test_each_report_required_and_only_proven_skip_accepted(self):
         for job, gates in ChecksAPI().gates.items():
             for gate in gates:
                 with self.subTest(job=job, gate=gate):
-                    api = ChecksAPI()
+                    api = Synthetic()
                     api.logs[job] = "\n".join(s for s in api.logs[job].splitlines() if gate not in s)
                     self.assertFalse(api.clear())
-        api = ChecksAPI()
+                    self.assert_scan(api, eligible=False, admitted=False)
+        api = Synthetic()
         api.logs[1] += "gate-route: G5 REPORT PASS\n"
         self.assertFalse(api.clear())
-        api = ChecksAPI()
+        self.assert_scan(api, eligible=False, admitted=False)
+        api = Synthetic()
         del api.logs[5]
         api.jobs["Build-file gate"]["conclusion"] = "skipped"
         self.assertFalse(api.clear())
+        self.assert_scan(api, eligible=False, admitted=False)
         api.skip["conclusion"] = "success"
         self.assertTrue(api.clear())
+        self.assert_scan(api, eligible=True, admitted=False)
 
     def test_only_current_approval_clears_routing_outside_admitted_paths(self):
         for status in ("ROUTED-TO-HARI pr=42 head=" + "a" * 40 + " reason=not-approved",
                        "APPROVED pr=42 head=" + "a" * 40 + " review=82"):
             for gate in ("G5", "G6"):
                 with self.subTest(gate=gate, status=status):
-                    api = ChecksAPI()
+                    api = Synthetic()
                     self.assertTrue(api.clear(admitted=True))
+                    self.assert_scan(api, eligible=True, admitted=True)
                     api.logs[1] = api.logs[1].replace(gate + " REPORT PASS", gate + " REPORT " + status)
                     self.assertFalse(api.clear())
+                    self.assert_scan(api, eligible=False, admitted=False)
                     approval = dict(user=dict(id=32069184, type="User"), id=82, state="APPROVED", commit_id="a" * 40)
                     api.reviews = [approval]
                     self.assertTrue(api.clear())
+                    self.assert_scan(api, eligible=True, admitted=False)
                     self.assertFalse(api.clear(admitted=True))
+                    self.assert_scan(api, eligible=False, admitted=True)
                     for change in (dict(state="DISMISSED"), dict(state="CHANGES_REQUESTED"), dict(commit_id="b" * 40)):
                         api.reviews = [approval, dict(approval, id=83, **change)]
                         self.assertFalse(api.clear())
+                        self.assert_scan(api, eligible=False, admitted=False)
 
 
 class ReviewEvidence(unittest.TestCase):
@@ -785,6 +807,21 @@ class WorkflowBoundary(unittest.TestCase):
             result = "error" if fail else "pending"
             self.assertEqual(f"factory-queue: pr=42 head={H} result={result}", output.getvalue().splitlines()[-1])
             self.assertEqual([RESERVE, PUT] if fail else [RESERVE, PUT, PENDING], a.writes)
+
+    def test_incomplete_final_page_diagnostic(self):
+        api = q.API("synthetic-secret")
+        for count in (0, 1, 2, 50, 99):
+            jobs = [dict(id=i, name="private") for i in range(count)]
+            for payload in (dict(total_count=count + 1, jobs=jobs), {}, {"jobs": [None]},
+                            {"jobs": "private"}, {"jobs": [{"id": 1}, {"id": 1}]}):
+                with self.subTest(count=count, keys=list(payload)):
+                    response = BytesIO(json.dumps(payload).encode())
+                    response.status, response.headers = 200, {}
+                    output = StringIO()
+                    with patch.object(q.urllib.request, "urlopen", return_value=response), redirect_stderr(output):
+                        with self.assertRaises(q.Error):
+                            api.pages("actions/runs/15/jobs?filter=private", "jobs")
+                    self.assertEqual("factory-queue: GET actions/runs/15/jobs status=200\n", output.getvalue())
 
     def test_partial_and_repeated_pages(self):
         api = q.API("synthetic")
