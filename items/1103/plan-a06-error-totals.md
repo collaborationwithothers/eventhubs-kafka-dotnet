@@ -1,4 +1,14 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`a5b2b4684647d8266a9889d0990f46f70b3833a5`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8251152374):
+- F1: Q2 no longer says that only the counting is new. 30 harness files changed since the smoke. Run 2 now needs a reading of that diff, and Q2 asks for it.
+- F2: the client report has null for a repeat that has no totals.
+- F3: a defect in the totals gets its own reason, `v2_error_totals`, so it cannot hide a security finding. Gate point 2 looks at the sends again.
+- F4: the check's text for the defect test is applied.
+- F5: E1 cites Microsoft's port number for AKS nodes and its statement on closed connections.
+- The reading list and the smaller points are corrected.
+
+F1 to F3 change a gate and a contract, so this revision gets a new check.
 
 # Plan: let the A06 client finish when it reports thousands of errors
 
@@ -7,7 +17,7 @@ The A06 smoke gave no evidence for the refused client, because each repeat stopp
 **Read this first.**
 - **A higher limit is the wrong fix.** The client retries about every 50 ms, and the librdkafka source gives no reason for that to slow down (section 9, L2). That is about 4400 to 5800 errors for each repeat (estimate of 2026-12-31, from the smoke's mean gaps over 300 s).
 - **No verdict rule and no `expected.yaml` changes.** One line of A06's approved text needs your reading (Q1).
-- **I recommend no second smoke.** On this route a smoke runs the same Jobs for the same time as a batch, and its outcomes are never published (Q2).
+- **I recommend no second smoke, but it is a real choice.** On this route a smoke runs the same Jobs for the same time as a batch, and its outcomes are never published. The harness around the client has changed since the first smoke (Q2).
 - **The retries may use up the node's outbound ports.** That is a new named risk (E1, Q3).
 - **A05, D01 and D03 do not change.** The plan holds whether A05 runs alone first or not.
 
@@ -122,7 +132,7 @@ A counted repeat never gives `capture_rejected:MaxClientErrors`. Errors after th
 
 **Transfer.** `probe_v2.py` refuses the capture with its existing reason `v2_evidence_transport` when a counted repeat lacks the key or has null, when any other repeat has it, or when a value is not the closed shape of 3.1 with its types and bounds (`text` at most 1024 bytes). The archive uses the same function, so it accepts exactly the same captures.
 
-**Judge.** For each repeat the judge applies these checks. A failure adds `v2_wire` to that repeat and makes it `invalid`.
+**Judge.** For each repeat the judge applies these checks. A failure adds the new reason `v2_error_totals` to that repeat and makes it `invalid`. The reason is not `v2_wire`, because a repeat with `v2_wire` raises no security finding (`SingleActionConfigurationJudgement.cs` lines 365 and 367). An A06 C1 send that got through stays a security finding when only its totals are wrong.
 1. The key is present on a counted repeat and absent on every other one.
 2. There are at most 16 entries, and no two have the same combination.
 3. In each entry `code` is not 0, `origin` is `local` or `broker`, `text` is at most 1024 bytes and has no ending of the text rule, `count` is at least 1, and 0 <= `first_elapsed_ms` <= `last_elapsed_ms`.
@@ -130,13 +140,13 @@ A counted repeat never gives `capture_rejected:MaxClientErrors`. Errors after th
 5. The counts add up to the number of rows when there are fewer than 32 rows, and to at least 32 when there are 32.
 6. An entry that has no row exists only when there are 32 rows, and its first time is not before the last row's time.
 
-A value of the wrong JSON type, a missing or an extra key, or a count that is not an Int32 fails in the reader, as any such defect does today: `v2_wire` for the whole capture.
+A value of the wrong JSON type, a missing or an extra key, or a count that is not an Int32 fails in the reader, as any such defect does today: `v2_wire` for the whole capture. The transfer refuses such a capture first, so the judge then has none. Gate point 2 covers both.
 
-The checks do not change a verdict rule. They make malformed evidence unusable. The candidate, the receipt and the assessment keep their keys.
+The checks change no verdict rule. They make contradictory evidence unusable. The candidate, the receipt and the assessment keep their keys.
 
 ### 3.3 The client report
 
-In `client-report.json` of an A06 `action` Job, each repeat gets the key `client_error_totals` with the same entries. In `text`, IPv4 addresses are replaced as they are in `reason`. The report of every other Job keeps its keys. `first_error_ms` keeps its rule. It stays right, because the first error is always recorded.
+In `client-report.json` of an A06 `action` Job, each repeat gets the key `client_error_totals`: the same entries for a counted repeat, and null for a repeat that is not one, such as `not_attempted_cleanup`. In `text`, IPv4 addresses are replaced as they are in `reason`. The report of every other Job keeps its keys. `first_error_ms` keeps its rule. It stays right, because the first error is always recorded.
 
 ### 3.4 What the A06 result will say
 
@@ -150,8 +160,9 @@ The published A06 result gives, for each repeat: the first 32 errors with code, 
 - **T4.** WHEN a repeat is not a counted repeat THEN its JSON, its limit and its diagnostics are what they are today.
 - **T5.** WHEN the judge reads a capture THEN it applies 3.2, and a counted repeat with more than 32 errors and a terminal result is `complete_valid` when nothing else is wrong.
 - **T6.** WHEN the transfer or the archive reads a capture THEN it applies 3.2 "Transfer". The item is the one of the frozen job record or archive unit. The stage is the document's, which both callers compare with their own record before they call the function.
-- **T7.** WHEN the report of an A06 `action` Job is written THEN it holds 3.3.
-- **T8.** `single-action-contract.md` states 3.1 to 3.3 once, in "Raw envelopes", "Enforced evidence checks" and "Fault records and client report". Its limits paragraph no longer says that an A06 action repeat stops at the 33rd error.
+- **T7.** WHEN an A06 C1 send got through over the public address and its totals are defective THEN the repeat is `invalid`, the candidate has `security_finding` true, and a batch assessment has no verdict, reason `security_finding_requires_hari`.
+- **T8.** WHEN the report of an A06 `action` Job is written THEN it holds 3.3.
+- **T9.** `single-action-contract.md` states 3.1 to 3.3 once, in "Raw envelopes", "Enforced evidence checks" and "Fault records and client report", with the reason `v2_error_totals`. Its limits paragraph no longer says that an A06 action repeat stops at the 33rd error.
 
 **Standing fixture rule.** When an existing test's fixture is rejected by a new check, the implementer does exactly one of:
 - (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises;
@@ -182,10 +193,12 @@ This never permits removing a case, loosening an assertion or changing a check. 
 | T4 | `Given_ErrorsAtAndAboveTheLimit_When_Captured_Then_OnlyTheExcessIsRejected` (existing) | its F06 and A05 cases | unchanged | the new rule applied to A05 |
 | T4 | `Given_Stage_When_Captured_Then_OnlyA06ActionHasTotals` (`ProbeV2LifecycleTests`) | full worker runs of A06 C0 and C1 `action`, A06 C1 `read`, A05 C1 `action` and B08 C0 `action`, read as JSON | the key is there for the first two, with an empty list; absent for the others, whose keys are `ScientificRepeatFields` | a null written for other items; a rule for C1 only |
 | T5 | `Given_CountedErrors_When_Judged_Then_TheRepeatIsComplete` (`ProbeV2HandlerTests`) | A06 C1 `action` with 32 rows, totals as in the first test and a delivery error -192, in all five repeats | every repeat `complete_valid`, class `error`, -192, `local` | a judge that refuses more errors than rows |
-| T5 | `Given_Totals_When_Judged_Then_EachDefectIsInvalid` (`ProbeV2ErrorTotalsTests`) | From a valid A06 repeat, one change each. Check 1: no totals. Check 2: 17 entries; two equal combinations. Check 3: code 0; origin `construction`; a 1025-byte text; a text with an ending; count 0; first -1; first after last. Check 4: a row without an entry; count below its rows; another first time; a last time before the last row; equal count and another last time. Check 5: 3 rows and a sum of 4. Check 6: 3 rows and an entry without a row; 32 rows and an entry without a row that starts before the last row | each is a defect; the unchanged repeat, an empty one, and one with exactly 16 entries and 1024 bytes are not | the removal of any one condition |
-| T5 | `Given_TotalsOnAnotherRepeat_When_Judged_Then_ItIsInvalid` (`ProbeV2HandlerTests`) | A05 C1 `action`, A06 C1 `read` and an A06 `action` repeat that was not attempted, each with an empty list in repeat 3 | `v2_wire` and `invalid` for repeat 3 only | a check that takes the rule from the capture |
+| T5 | `Given_Totals_When_Judged_Then_EachDefectIsInvalid` (`ProbeV2ErrorTotalsTests`) | Two valid repeats. Long: 32 rows, which are "refused." at 440 ms, -187 "1/1 brokers are down" at 440 ms and 30 "refused." from 490 to 1940 ms, one each 50 ms; entries E1 (29, broker, "refused.", 31, 440, 1940), E2 (-187, local, "1/1 brokers are down", 1, 440, 440) and E3 without a row (-195, local, "late", 2, 2000, 2100). Short: 3 rows, "refused." at 440 and 490 ms and -187 at 440 ms; entries (29, broker, "refused.", 2, 440, 490) and (-187, local, "1/1 brokers are down", 1, 440, 440). One change each. Check 1: Long without totals. Check 2: Long with 14 more entries like E3 with other texts, 17 in all; Long with E3 twice. Check 3, all on E3: code 0; origin `construction`; a 1025-byte text; the text "late (after 1ms in state CONNECT)"; count 0; first -1; last 1999. Check 4, on Long: no E2; E1 count 30; E1 first 441; E1 count 32 and last 1939; E1 last 1950. Check 5: Short with count 3 in its first entry. Check 6: Short with E3 added; Long with E3 first 1939 | each is a defect; Long, Short, an empty repeat, and Long with exactly 16 entries of which one has a 1024-byte text are not | the removal of any one condition, except the three that the others imply: `0 <= first_elapsed_ms`, the sum of at least 32, and "only when there are 32 rows" |
+| T5 | `Given_TotalsOnAnotherRepeat_When_Judged_Then_ItIsInvalid` (`ProbeV2HandlerTests`) | A05 C1 `action`, A06 C1 `read` and an A06 `action` repeat that was not attempted, each with an empty list in repeat 3 | `v2_error_totals` and `invalid` for repeat 3 only | a check that takes the rule from the capture |
+| T7 | `Given_PublicSendWithDefectiveTotals_When_BatchJudged_Then_TheSecurityFindingStays` (`ProbeV2HandlerTests`) | A06 C1 batch, a public `connected` record, repeat 3 delivered and read back, its totals with a count one too high; the same with correct totals | both: `security_finding` true, no verdict, `security_finding_requires_hari`; repeat 3 is `invalid` in the first only | the reason `v2_wire`, which drops the finding |
 | T6 | `test_error_totals_belong_to_a06_actions` (`test_probe_v2.py`) | A06 `action`: valid; no key; null; an extra key; 16 and 17 entries; count 0, true and 2147483648; a text of 1024 and 1025 bytes. A05 `action`, A06 `read` and B08 with the key | accepted for the valid one, 16 entries and 1024 bytes; refused for each other | a shape that only allows the key |
-| T7 | `test_client_report_has_totals_for_a06_only` (same) | an A06 `action` with an entry whose text holds `20.0.0.1`; the A05 report | the entry with `<public-address>`; the A05 repeat keys unchanged | an address in a public artifact |
+| T8 | `test_client_report_has_totals_for_a06_only` (same) | an A06 `action` with an entry whose text holds `20.0.0.1` in repeat 1 and `not_attempted_cleanup` in repeat 5; the A05 report | the entry with `<public-address>`; null in repeat 5, and the report is written; the A05 repeat keys unchanged | an address in a public artifact, or a `KeyError` that fails the batch |
+| T9 | none; A-4, the cold review and Codex review | the contract document | states 3.1 to 3.3 | - |
 
 ## 7. Acceptance commands
 
@@ -211,19 +224,21 @@ Each is on `main`, dispatched by the control session and recorded in a `## Contr
 | | Run | When | Cap | Exhaustion action |
 |---|---|---|---|---|
 | 1 | `verifier-c5-mutation.yml`, `suite: fast`. No Azure | After the pull request merges | 1; failed jobs re-run at most four times, for lost shards only | open a fix issue and hand off to Hari; no publication |
-| 2 | `scenario.yml`: `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, `issue_number` `1103`, every other input at its default. Uses `parchwell-scenarios` | After the merge. It does not wait for run 1 | 1 | no second dispatch; hand off to Hari with the evidence |
+| 2 | `scenario.yml`: `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, `issue_number` `1103`, every other input at its default. Uses `parchwell-scenarios` | After the merge and the reading of the diff below. It does not wait for run 1 | 1 | no second dispatch; hand off to Hari with the evidence |
 
 A passing run of the same workflow and suite on a later `main` commit serves as run 1 when it covers this change.
 
-**Together with A05.** When Hari decides that A05 waits for A06, run 2 is the run of `A05,A06` that decision 8247050608 already budgets, with this plan's conditions in place of the old gate. It is then the only batch run, and the extra budget stays unused.
+**Reading of the diff, before run 2.** The a05-a06 plan let a batch start only when nothing had changed since the smoke. [Decision 8248232261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8248232261) dropped that for one run and kept it for any other. That condition cannot hold here, because this plan itself changes `src`. In its place, the control session reads `git diff 7d750b406cfaaeb5badfe3039b61a38122b3da12 <commit of run 2>` over `src`, `infra`, `charts`, `scenarios`, `.github/workflows/scenario.yml` and the two limits files. It records the diff and, for each changed file on the A06 route, why the change cannot give a wrong result. A change that can only make the run fail is no obstacle. When it cannot say that for a file, run 2 does not start, and it hands off to Hari. It also names each newer `scenario.yml` run with `probe-batch-3`, and which of these changes that run used live.
+
+**Together with A05.** When Hari decides that A05 waits for A06, run 2 is the run of `A05,A06` that decision 8247050608 already budgets, with the reading of the diff and the gate below in place of the old gate, for both items. Gate points 1 and 2 then cover the five candidates and also the A05 C1 sends, and `network-policy.json` must have `confirmed` and `delete_confirmed` true. It is then the only batch run, and the extra budget stays unused.
 
 **Budget line for the approval** (outside a code block there): `Dispatch extra budget: workflow=scenario.yml scenario=probe-batch-3 run_kind=batch runs=1`.
 
 **Gate between run 2 and a verdict plan.** The control session reads the artifacts. When a point fails, no verdict plan starts, and the handoff to Hari names the point.
-1. Both A06 candidates are accepted, and all ten `action` repeats are `complete_valid`.
-2. No candidate has `security_finding` true. The control session tells Hari at once of one.
+1. Both A06 candidates are accepted, and all ten repeats are `complete_valid`.
+2. No candidate has `security_finding` true, and no A06 C1 repeat has `result` `success` in `client-report.json`. The control session tells Hari at once when either fails, and also when the A06 C1 report or candidate is missing, because a send that got through could then go unseen.
 3. `public-address.json` has `status` `resolved`.
-4. The connection record of C1 agrees with the totals. An entry with code 29 and the text "SASL authentication error" means that TCP connected, because that answer arrives over the connection. When such an entry exists and the record has no `connected` attempt, the two disagree, and our own port use is the likely cause (E1).
+4. The connection record of C1 agrees with the totals. An entry with code 29 whose text contains "SASL authentication error" means that TCP connected, because that answer arrives over the connection. When such an entry exists and the record has no `connected` attempt, the two disagree, and our own port use is the likely cause (E1).
 
 **Repeat timeline** (bounds from `docs/operations/probe-v2-runtime-limits.json` and `ProbeV2Stage.cs`; unchanged by this plan).
 
@@ -236,13 +251,13 @@ A passing run of the same workflow and suite on a later `main` commit serves as 
 
 Five repeats take at most 1800 s and the connection check at most 50 s, inside the 1920 s process limit. The judge needs a terminal result inside the 330 s window and one statistics report in the 20 s after it (`SingleActionRepeatJudgement.cs` lines 200 to 217). The statistics interval is 15 s. There is no kill or restart.
 
-**Time and cost (estimates of 2026-12-31, by script from the smoke's job and pod times).** 35.4 min before the first Job, 20.1 of them between the authorize job and the batch job; 4.1 min for C0; 27.5 min for C1, taken from A05 C1, which ran its full 300 s; and 8.9 min after the last Job. That is about 76 min, and about GBP 1.45 at the harness estimate of GBP 1.56 per hour. With A05 it is about 135 min.
+**Time and cost (estimates of 2026-12-31, by script from the smoke's job and pod times).** 35.4 min before the first Job, 20.1 of them between the authorize job and the batch job; 4.1 min for C0; 27.5 min for C1, taken from A05 C1, which ran its full 300 s; and 8.9 min after the last Job. That is about 76 min. At the harness estimate of GBP 1.56 per hour it costs about GBP 1.45 without the 20.1 min wait, or GBP 1.97 with it. With A05 it is about 135 min.
 
 ## 8a. Deployment assumptions
 
 - **E1. The retries do not use up the node's outbound ports, or do so without a false result.**
   - Each retry is a new TCP connection to one public address and port. At the measured gaps, 1024 connections take 53 to 70 s (by script).
-  - Read: Azure Load Balancer gives 1,024 default SNAT ports to each instance of a pool of 1 to 50, and a port cannot be reused for another active connection to the same address and port. "New outbound connections to a destination IP fail when port exhaustion occurs" (S2). The page does not say how long a port is held after a close. The AKS page states no number.
+  - Read: Azure Load Balancer gives 1,024 default SNAT ports to each instance of a pool of 1 to 50, and a port cannot be reused for another active connection to the same address and port. "New outbound connections to a destination IP fail when port exhaustion occurs" (S2). For AKS, "if a cluster has 50 or fewer nodes, 1024 ports are allocated to each node", and "The load balancer reclaims SNAT ports when a connection closes" (S3). That lowers the risk. It does not remove it: "if retries are too aggressive, connections may not have enough time to close and release SNAT ports for reuse" (S4). No page read gives a time for the release after a close.
   - Read: `infra/cluster/aks.tf` line 31 sets `outbound_type` `loadBalancer`, and no file under `infra/` sets a port count.
   - Not known: whether the ports run out, and whether such a connection times out or is refused.
   - If it is wrong: some retries time out, which librdkafka logs but does not raise. The send still ends with an error. The connection check, which runs last, could time out, which gives `untestable`. If it were refused, the judge would say `contradicted`, wrongly. Gate point 4 stops both.
@@ -272,9 +287,9 @@ Settled by the smoke, so no longer assumed: a public resolver answered (`cloudfl
 (b) **Stricter or broader than the authority.**
 - Broader: the a05-a06 plan said that a repeat over the limit is incomplete. For A06 it no longer is. D3 named that limit as a risk to be tested, and it failed.
 - Broader: errors after the 32nd have no time of their own (Q1).
-- Different: the a05-a06 plan ran a smoke before the batch. This one does not (Q2).
+- Different: the a05-a06 plan ran a smoke before the batch, and allowed no change between them. This one has no new smoke, and replaces the second rule by a reading of the diff (Q2).
 - Stricter: a contradiction inside the totals makes a repeat invalid, although its send may be complete.
-- The checks of 3.2 are in `ProbeV2ErrorTotals.cs`, which is not a mutation target. The point 7 correction in approval 8234385584 put the connection rule in a target, because that rule decides verdicts. These checks decide no verdict: a defect only removes a repeat. A target would need a new pinned measurement and a sizing run. The test map instead names one input for each condition.
+- The checks of 3.2 are in `ProbeV2ErrorTotals.cs`, which is not a mutation target. The point 7 correction in approval 8234385584 put the connection rule in a target, because that rule decides verdicts. These checks decide no verdict. A defect makes a repeat invalid, so the item gets no verdict, and T7 keeps the security finding. A target would need a new pinned measurement and a sizing run. The test map instead names one input for each condition.
 
 (c) **Tests that depend on something not on `main` or in the pull request.** The error texts and their ending come from the smoke's recorded output and from L3.
 
@@ -290,7 +305,10 @@ Settled by the smoke, so no longer assumed: a public resolver answered (`cloudfl
 | Judge limits | `SingleActionRepeatJudgement.cs` line 138 allows 32 rows, and its terminal order check accepts an `error` that is not among the rows. No change is needed |
 | Candidate check and chart | The candidate and the chart values do not change |
 | `scenario.yml` and `phase.py` | `charts/parchwell/scenario-registry.json` line 706 admits `A06`, and line 703 admits `batch` |
-| Dispatch budget gate | It counts a `Dispatch extra budget:` line in a confirmed approval on this issue (docs/operations/dispatch-budget-gate.md). `probe-batch-3` needs no rehearsal (`scenario-registry.json` line 657) |
+| Dispatch budget gate | It counts a `Dispatch extra budget:` line in a confirmed approval on this issue (docs/operations/dispatch-budget-gate.md). `probe-batch-3` needs no rehearsal (`scenario-registry.json` line 658). It counts by workflow, scenario and run kind, not by `items`, so with the unused budget of decision 8247050608 it would let two batch runs start. The control session enforces the cap |
+| Merge gates G2 to G6 in `dotnet-verification.yml` | A failing gate goes to Hari and passes with his approving review (`scripts/gate-route.py`). He reviews this pull request anyway |
+| The client's own `read` stage | `ProbeV2Inputs.cs` reads the `action` capture with the client's record type, which gains the key. The T4 lifecycle test runs an A06 `read` |
+| Judge reason names | No reader of the candidate holds a closed list of reasons: `git grep` finds the two newest reasons only in the judge and its documents and tests |
 | Mutation run on `main` | Section 8, run 1 |
 
 (e) **Where each check's inputs come from.**
@@ -309,11 +327,13 @@ Settled by the smoke, so no longer assumed: a public resolver answered (`cloudfl
 Read on 2026-12-31, the librdkafka files with `curl` and the Azure pages with the web-fetch agent.
 
 - **L1.** librdkafka v2.16.0, [`src/rdkafka_request.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_request.c) lines 3491 to 3543: an error answer to SaslAuthenticate keeps the broker's code and text, and is raised as "SASL authentication error: %s" at `LOG_ERR`, which goes to the application.
-- **L2.** Why the retries stay 50 ms apart. This is an inference from the source that fits the measured gaps. [`src/rdkafka_conf.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c) lines 4671 to 4675 set the sparse connection interval to half of `reconnect.backoff.ms`, which is 50 ms by default. [`src/rdkafka_broker.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c) lines 6197 to 6260 ask for a connection at that interval while no broker is up. Lines 3856 to 3858 then set the reconnect time to 0, so the growing backoff of lines 2307 to 2331 does not apply.
+- **L2.** Why the retries stay 50 ms apart. This is an inference from the source that fits the measured gaps. [`src/rdkafka_conf.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c) lines 4671 to 4675 set the sparse connection interval to half of `reconnect.backoff.ms`, which is 50 ms by default. [`src/rdkafka_broker.c`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c) lines 6197 to 6260 ask for a connection at that interval while no broker is up. Lines 3856 to 3858 then set the reconnect time to 0, so the growing backoff of lines 2307 to 2331 does not apply. Lines 633 to 636 hold back an identical error for 30 s. The smoke shows that this did not happen here, and this plan does not know why. The design also works with a lower count.
 - **L3.** `src/rdkafka_broker.c` lines 641 to 672: the ending "after %dms in state %s" and ", %d identical error(s) suppressed".
 - **L4.** [`CONFIGURATION.md`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md) lines 37 and 38 (`reconnect.backoff.ms` 100, `reconnect.backoff.max.ms` 10000) and line 192 (`message.timeout.ms` 300000).
 - **S1.** `infra/cluster/aks.tf` lines 26 to 33.
-- **S2.** Microsoft, [Outbound connections for Azure Load Balancer](https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-outbound-connections), "Default port allocation table", "Port reuse" and "Port exhaustion"; and [Standard load balancer in AKS](https://learn.microsoft.com/en-us/azure/aks/load-balancer-standard).
+- **S2.** Microsoft, [Outbound connections for Azure Load Balancer](https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-outbound-connections), "Default port allocation table", "Port reuse" and "Port exhaustion".
+- **S3.** Microsoft, [Configure a public standard load balancer in AKS](https://learn.microsoft.com/en-us/azure/aks/configure-load-balancer-standard), "Configure the allocated outbound ports" and "Configure the load balancer idle timeout".
+- **S4.** Microsoft, [Troubleshoot Azure Load Balancer outbound connectivity](https://learn.microsoft.com/en-us/troubleshoot/azure/load-balancer/troubleshoot-outbound-connection), "Modify the application to use less aggressive retry logic".
 - Repository files, issues and runs, as cited.
 
 ## 10. Answers to the status note
@@ -326,7 +346,12 @@ Read on 2026-12-31, the librdkafka files with `curl` and the Azure pages with th
 
 **Q1. Do you accept that the A06 result gives a time for each of the first 32 errors only, and for the rest a count, a first and a last time for each distinct text?** Recommended: yes. `expected.yaml` stays as approved, and the result says so. The line concerned is under `recorded_only`, so no verdict depends on it. Recording every error would need about 1.1 to 1.5 MB for each repeat (estimate, at the measured 253 bytes for each error), and five repeats would not fit the capture limit of 2 MB.
 
-**Q2. Do you approve one batch run of A06, about 76 minutes and GBP 1.45, without a new smoke?** Recommended: yes. The smoke already proved the alias, the lookup, the control and the judge. Only the counting is new, and tests cover it. A smoke would cost the same as the batch and could not be published. If the batch fails, we have lost what a failed smoke would have cost. The other choice is a smoke first: about 76 minutes and GBP 1.45 more, and a second budget line.
+**Q2. Do you approve one batch run of A06 without a new smoke, about 76 minutes and GBP 1.45 to 1.97, after the control session has read what changed since the smoke?** Recommended: yes.
+- **What this drops.** Your rule that nothing may change between the smoke and the batch. You dropped it once, for the old batch run only.
+- **What is new since the smoke.** This pull request, and 30 files under `infra` and `charts` (4496 lines added, 611 removed), with `scenario.yml`. They change how a run is admitted, rendered and driven. None of it had run live when this plan was written. The client, the judge and the scenario files had not changed.
+- **Why I still recommend it.** A smoke costs the same as the batch and cannot be published. If the new code fails, a batch loses what a smoke would have lost. If it works, the smoke has only delayed the result.
+- **The risk you take.** A harness defect that gives a wrong result instead of a failure. The reading of the diff and the gate after the run are the guards.
+- **The other choice** is a smoke first: about 76 minutes and GBP 1.45 to 1.97 more, and a second budget line.
 
 **Q3. Do you accept three risks by name until that run tests them: E1, that thousands of retries use up the node's outbound ports; E2, that a refused client does not end its send in time; and E3, that it reports more than 16 distinct texts?** Recommended: yes. E2 and E3 give an incomplete repeat. E1 is the only one that could give a wrong assessment, and gate point 4 stops it before a verdict plan starts.
 
@@ -358,6 +383,7 @@ section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Capture.cs lines 1-110
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Capture.cs lines 180-230
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Wire.cs lines 1-60
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Worker.cs lines 134-330
+section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Inputs.cs lines 1-129
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Options.cs lines 33-55
 section src/Parchwell.LoadGen/SingleActionV2/ProbeV2Stage.cs lines 1-57
 section src/Parchwell.LoadGen/SingleAction/SingleActionCapture.cs lines 44-70
@@ -367,6 +393,14 @@ section src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs lines 10
 section src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs lines 1-66
 section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionRepeatJudgement.cs lines 124-260
 section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs lines 161-172
+section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs lines 262-285
+section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs lines 355-375
+section .github/workflows/scenario.yml lines 1-120
+section .github/workflows/verifier-c5-mutation.yml lines 1-40
+section .github/workflows/dotnet-verification.yml lines 199-318
+section infra/scripts/phase/phase.py lines 1-80
+section infra/scripts/phase/registry.py lines 1-60
+section scripts/gate-route.py lines 1-30
 section src/Parchwell.Verifier/Common/SingleAction/SingleActionWire.cs lines 30-70
 section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2CaptureTests.cs lines 10-50
 section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2LifecycleTests.cs lines 18-40
