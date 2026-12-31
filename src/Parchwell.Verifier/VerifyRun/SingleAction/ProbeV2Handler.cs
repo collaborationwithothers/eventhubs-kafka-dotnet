@@ -111,6 +111,14 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
             access = await Local<ProbeV2AccessEnvelope>(Path.Combine(options.InputRoot,"access","access-check.json"),options.JudgeLimits.MaxRoleScopeBytes,accessProblems).ConfigureAwait(false);
         LoadedScenario scenario = await loader.LoadAsync(options.ScenarioId,cancellationToken).ConfigureAwait(false);
         if (scenario.Definition.ProbeV2 is null) throw new InvalidOperationException("v2_declaration_required");
+        byte[]? connection = null;
+        if (SingleActionConfigurationJudgement.V2NeedsConnection(options.ScenarioId))
+        {
+            string path = Path.Combine(options.InputRoot,ProbeV2Matrix.Job(options.RunId,options.ScenarioId,options.ConfigurationId,"action"),"connection.json");
+            // The judgement treats an unreadable or oversized record as missing.
+            try { connection = await Read(ct => inputs.ReadAsync(path,65536,ct),65536).ConfigureAwait(false); }
+            catch (Exception exception) when (Recoverable(exception,cancellationToken)) { connection = null; }
+        }
         var slots = new Dictionary<(string Configuration,string Stage),ProbeV2RepeatProjection[]>();
         foreach (var (key,value) in evidence)
         {
@@ -131,7 +139,8 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
                 if (repeat.Admission == "required" && repeat.ClientId is not null)
                 {
                     var resolved = resolver.Resolve(scenario,repeat.ClientId,key.Configuration,matrix.Role);
-                    settings = resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal);
+                    settings = SingleActionConfigurationJudgement.V2ExpectedSettings(matrix,
+                        resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal));
                     omissions = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key));
                 }
                 var projection = SingleActionRepeatJudgement.JudgeV2Slot(options,value,repeat,settings,omissions);
@@ -164,7 +173,7 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
                 catch (Exception exception) when (Recoverable(exception,cancellationToken)) { previousLimited |= exception is InputLimitExceededException; }
             }
         }
-        var result = SingleActionConfigurationJudgement.V2Candidate(options,evidence,slots,scope,previous,access);
+        var result = SingleActionConfigurationJudgement.V2Candidate(options,evidence,slots,scope,previous,access,connection);
         if (options.RunKind == "batch")
         {
             string[] inputProblems = scopeProblems.Concat(accessProblems).Distinct(StringComparer.Ordinal).ToArray();

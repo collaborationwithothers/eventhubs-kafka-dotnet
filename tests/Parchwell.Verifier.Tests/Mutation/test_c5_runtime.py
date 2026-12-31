@@ -9547,18 +9547,25 @@ class K03HRuleTests(unittest.TestCase):
 class C09RuleTests(unittest.TestCase):
     """Issue 1066 C09 rule (items/1066/plan-c09-run.md 3C.6): the 21 receipts of C09_S, their limit and the three pins."""
 
-    QUALIFICATION = ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
+    # Main at 6c63b8be (the merge of pull request 1141), a head that descends from C09_S and not from A05A06_S.
+    C09_HEAD = '6c63b8be89da7987c74ab6ca5b85405eede24c81'
     SHARD = 'consumer-c09'
+
+    def setUp(self):
+        self.enterContext(runner_at(self.C09_HEAD))
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.QUALIFICATION = Path(directory) / 'committed.json'
+        self.QUALIFICATION.write_bytes(runtime.blob(self.C09_HEAD, 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
 
     @classmethod
     def head(cls):
-        return runtime.git('rev-parse', 'HEAD').decode().strip()
+        return cls.C09_HEAD
 
     def check(self, ledger):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'qualification.json'
             path.write_text(json.dumps(ledger))
-            return runtime.check(PRE_PERTEST_HEAD, 'HEAD', path)
+            return runtime.check(PRE_PERTEST_HEAD, self.C09_HEAD, path)
 
     def ledger_with_shard(self, observed, estimated):
         ledger = json.loads(self.QUALIFICATION.read_text())
@@ -9579,7 +9586,7 @@ class C09RuleTests(unittest.TestCase):
         self.assertNotIn(runtime.C09_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
 
     def test_the_committed_qualification_is_qualified_with_the_c09_records(self):
-        result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
+        result = runtime.check(PRE_PERTEST_HEAD, self.C09_HEAD, self.QUALIFICATION)
         self.assertEqual('qualified', result['status'], result)
         ledger = json.loads(self.QUALIFICATION.read_text())
         self.assertEqual(set(runtime.C09_RECEIPTS), {s for s, e in ledger['timing_evidence'].items() if e['source_commit'] == runtime.C09_S})
@@ -9588,7 +9595,7 @@ class C09RuleTests(unittest.TestCase):
         for name in ('C09_S', 'C09_RECEIPTS', 'C09_SHARED_PINS'):
             with self.subTest(name), mock.patch.object(runtime, name, None):
                 self.assertFalse(runtime.c09_active(self.head()))
-                self.assertEqual('rejected', runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)['status'])
+                self.assertEqual('rejected', runtime.check(PRE_PERTEST_HEAD, self.C09_HEAD, self.QUALIFICATION)['status'])
 
     def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
         self.assertEqual('qualified', self.check(self.ledger_with_shard(4500.0, 4500))['status'])
@@ -9606,7 +9613,7 @@ class C09RuleTests(unittest.TestCase):
     def test_a_receipt_digest_outside_c09_receipts_is_not_admitted(self):
         altered = {**runtime.C09_RECEIPTS, self.SHARD: '0' * 64}
         with mock.patch.object(runtime, 'C09_RECEIPTS', altered):
-            result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
+            result = runtime.check(PRE_PERTEST_HEAD, self.C09_HEAD, self.QUALIFICATION)
         self.assertEqual('rejected', result['status'])
         self.assertIn('missing_measurement', result['reasons'])
 
@@ -9652,6 +9659,125 @@ class C09RuleTests(unittest.TestCase):
             with self.subTest(earlier=earlier):
                 ledger = json.loads(self.QUALIFICATION.read_text())
                 binding = next(k for k, v in ledger['timing_inputs'].items() if v['source_commit'] == runtime.C09_S)
+                ledger['timing_inputs'][binding]['source_commit'] = earlier
+                ledger['timing_evidence'][self.SHARD]['source_commit'] = earlier
+                result = self.check(ledger)
+                self.assertEqual('rejected', result['status'])
+                self.assertEqual(['missing_measurement'], sorted(result['reasons']))
+
+    def test_the_job_names_are_80(self):
+        self.assertEqual(80, len(runtime.workflow.SHARDS))
+
+
+class A05A06RuleTests(unittest.TestCase):
+    """Issue 1103 A05/A06 rule (items/1103/plan-a05-a06.md V6): the 25 receipts of A05A06_S, their limit and the three pins."""
+
+    QUALIFICATION = ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
+    SHARD = 'single-action-configuration-p1'
+
+    @classmethod
+    def head(cls):
+        return runtime.git('rev-parse', 'HEAD').decode().strip()
+
+    def check(self, ledger):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            path.write_text(json.dumps(ledger))
+            return runtime.check(PRE_PERTEST_HEAD, 'HEAD', path)
+
+    def ledger_with_shard(self, observed, estimated):
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        item = ledger['targets'][runtime.workflow.SHARDS[self.SHARD]]['shards'][self.SHARD]
+        item['setup_seconds'] += estimated - item['estimated_seconds']
+        item['estimated_seconds'] = estimated
+        ledger['timing_evidence'][self.SHARD]['observed_seconds'] = observed
+        return ledger
+
+    def test_the_rule_is_set_and_applies_to_a_head_that_descends_from_a05a06_s(self):
+        self.assertRegex(runtime.A05A06_S, r'^[0-9a-f]{40}$')
+        self.assertEqual(25, len(runtime.A05A06_RECEIPTS))
+        self.assertEqual({runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH}, set(runtime.A05A06_SHARED_PINS))
+        self.assertTrue(runtime.a05a06_active(self.head()))
+        self.assertFalse(runtime.a05a06_active(PRE_PERTEST_HEAD))
+        self.assertFalse(runtime.a05a06_active(''))
+        self.assertIn(runtime.A05A06_S, runtime.pertest_measurement_commits(self.head()))
+        self.assertNotIn(runtime.A05A06_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
+
+    def test_the_committed_qualification_is_qualified_with_the_a05a06_records(self):
+        result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
+        self.assertEqual('qualified', result['status'], result)
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        self.assertEqual(set(runtime.A05A06_RECEIPTS), {s for s, e in ledger['timing_evidence'].items() if e['source_commit'] == runtime.A05A06_S})
+
+    def test_the_rule_never_applies_while_a_constant_is_none(self):
+        for name in ('A05A06_S', 'A05A06_RECEIPTS', 'A05A06_SHARED_PINS'):
+            with self.subTest(name), mock.patch.object(runtime, name, None):
+                self.assertFalse(runtime.a05a06_active(self.head()))
+                self.assertEqual('rejected', runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)['status'])
+
+    def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
+        self.assertEqual('qualified', self.check(self.ledger_with_shard(4500.0, 4500))['status'])
+        over = self.check(self.ledger_with_shard(4500.001, 4500))
+        self.assertEqual('rejected', over['status'])
+        self.assertIn('invalid_estimate', over['reasons'])
+
+    def test_the_limit_is_the_rules_own_and_not_only_the_estimate(self):
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        with mock.patch.object(runtime, 'A05A06_LIMIT_SECONDS', 100):
+            result = self.check(ledger)
+        self.assertEqual('rejected', result['status'])
+        self.assertIn('invalid_estimate', result['reasons'])
+
+    def test_a_receipt_digest_outside_a05a06_receipts_is_not_admitted(self):
+        altered = {**runtime.A05A06_RECEIPTS, self.SHARD: '0' * 64}
+        with mock.patch.object(runtime, 'A05A06_RECEIPTS', altered):
+            result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
+        self.assertEqual('rejected', result['status'])
+        self.assertIn('missing_measurement', result['reasons'])
+
+    def test_observed_workers_must_be_one_or_two(self):
+        for workers, expected in ((1, 'rejected'), (2, 'qualified'), (3, 'rejected')):
+            with self.subTest(workers):
+                ledger = json.loads(self.QUALIFICATION.read_text())
+                ledger['timing_evidence'][self.SHARD]['observed_workers'] = workers
+                self.assertEqual(expected, self.check(ledger)['status'])
+
+    def test_a_head_that_differs_from_a_pin_by_one_byte_is_rejected(self):
+        head = self.head()
+        shared, targets = runtime.input_maps(head)
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        context = next(c for c in ledger['timing_inputs'].values() if c['source_commit'] in runtime.PERTEST_MEASUREMENT_COMMITS)
+        shard, owner = next((s, o) for s, o in runtime.workflow.SHARDS.items()
+                            if ledger['timing_inputs'][ledger['targets'][o]['shards'][s]['timing_inputs_sha256']] is context)
+        self.assertEqual(set(), runtime.provenance_errors(context, shared, targets, owner, shard, head))
+        for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH):
+            with self.subTest(path=path):
+                tampered_ctx = copy.deepcopy(context)
+                tampered_ctx['assessments']['shared_inputs'][path] = {'current_sha256': '0' * 64, 'basis': ['synthetic']}
+                self.assertIn('invalid_renewal', runtime.provenance_errors(tampered_ctx, {**shared, path: '0' * 64}, targets, owner, shard, head))
+        with self.subTest('the pin is what admits the runner'), mock.patch.object(
+                runtime, 'A05A06_SHARED_PINS', {**runtime.A05A06_SHARED_PINS, runtime.RUNNER: '0' * 64}):
+            self.assertIn('invalid_renewal', runtime.provenance_errors(context, shared, targets, owner, shard, head))
+
+    def test_the_earlier_rules_do_not_apply_at_a_head_under_the_a05a06_rule(self):
+        head = self.head()
+        self.assertTrue(runtime.a05a06_active(head))
+        self.assertFalse(runtime.k03p_active(head))
+        self.assertFalse(runtime.k03_active(head))
+        self.assertFalse(runtime.k02_active(head))
+        self.assertFalse(runtime.k04_active(head))
+        self.assertFalse(runtime.k03h_active(head))
+        self.assertFalse(runtime.c09_active(head))
+        self.assertTrue(runtime.c09_active(runtime.C09_S))
+        self.assertFalse(runtime.a05a06_active(runtime.C09_S))
+        for earlier in (runtime.K02_S, runtime.K03_S, runtime.K03P_S, runtime.K04_S, runtime.K03H_S, runtime.C09_S):
+            self.assertNotIn(earlier, runtime.pertest_measurement_commits(head))
+
+    def test_a_record_that_names_an_earlier_s_is_not_admitted_at_a_a05a06_head(self):
+        for earlier in (runtime.K02_S, runtime.K03_S, runtime.K03P_S, runtime.K04_S, runtime.K03H_S, runtime.C09_S):
+            with self.subTest(earlier=earlier):
+                ledger = json.loads(self.QUALIFICATION.read_text())
+                binding = next(k for k, v in ledger['timing_inputs'].items() if v['source_commit'] == runtime.A05A06_S)
                 ledger['timing_inputs'][binding]['source_commit'] = earlier
                 ledger['timing_evidence'][self.SHARD]['source_commit'] = earlier
                 result = self.check(ledger)

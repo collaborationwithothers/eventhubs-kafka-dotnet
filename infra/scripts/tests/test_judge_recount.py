@@ -542,11 +542,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('python3 infra/scripts/phase/judge_recount.py --out', job['steps'][4]['run'])
 
     def test_guard_and_session_steps_match_scenario_workflow(self):
-        def steps(path):
+        def steps(path, job_name=None):
             document = yaml.load((ROOT / path).read_text(), Loader=yaml.BaseLoader)
-            first = next(iter(document['jobs'].values()))
-            return {step['id']: step for step in first['steps'] if 'id' in step}
-        own, scenario = steps('.github/workflows/judge-recount.yml'), steps('.github/workflows/scenario.yml')
+            job = document['jobs'][job_name] if job_name else next(iter(document['jobs'].values()))
+            return {step['id']: step for step in job['steps'] if 'id' in step}
+        own, scenario = steps('.github/workflows/judge-recount.yml'), steps('.github/workflows/scenario.yml', 'probe')
         self.assertEqual(scenario['azure_session'], own['azure_session'])
         self.assertEqual(scenario['guard']['run'], own['guard']['run'])
 

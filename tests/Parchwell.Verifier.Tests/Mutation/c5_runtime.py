@@ -587,6 +587,40 @@ C09_RECEIPTS = {
 }
 C09_LIMIT_SECONDS = 4500
 C09_TARGET_PATHS = (*K03H_TARGET_PATHS, 'VerifyRun/Consumer/Judgement/C09Judgement.cs')
+# A05/A06 rule (issue 1103, items/1103/plan-a05-a06.md V6). It has the C09 rule's checks. At a head that descends from A05A06_S
+# the A05/A06 rule applies and no earlier rule of this form does, so a record that names C09_S is not admitted there.
+# The layout script tests/Parchwell.Verifier.Tests/Mutation/layout/1103_a05a06_pertest_qualification.py fills the three
+# constants from the 25 receipts of a sizing run (A05A06_SHARED_PINS is below, next to the runner constants).
+A05A06_S = 'fc18f55c0cd07944a4190ab1bb2daa7955a0c9db'
+A05A06_RECEIPTS = {
+    'consumer-c09': '0793e1a284d06bb621ad8746df186f6dd9b148a7a3cf50d6be9d57add16262b9',
+    'consumer-judgement': 'a62522e12fc795e2bad2dae528e3c3b169024128d1e4a13bc0132b3b42335b4c',
+    'consumer-k02': '6887c1354161cab3f11135bc8797c30fac42210f4c2bc2ba54e83267bad3b98b',
+    'consumer-k03': 'e3eb6db305fe123c8fee88adf06571f122ae2f313a0f1d72e8b39d3ed5330a52',
+    'consumer-k04': 'a37a16563a546fde3e99827ff792ccaf5ae8d25260a11db933c6fbf15febab85',
+    'consumer-phase-evidence-crossing': 'a051387667374470ffd619f4ed284361705afd47265eb07552f7bb58d47aa3f3',
+    'consumer-phase-evidence-p1-a': 'e8e39cf0c1b3c63e14020aa1998cf76be37eedd3872a51b5c45dff0b13ce9828',
+    'consumer-phase-evidence-p1-b': '8c25827a179dc30b121db4f447adadef1e415aa3b5827b185026791892c34a04',
+    'consumer-phase-evidence-p1-c': '5a7049064d12802886b7178a9dbf0a8d8dad0766f7459d36b54ad9a0a719eef6',
+    'consumer-phase-evidence-p2-a': '18b55ce4ad6a8b953f51edb515133d1fc5c1d19e473eeede770ede4b82cbddde',
+    'consumer-phase-evidence-p2-b': '514d2175bef16170a7544743a25e84639ace6e58110dc46683e82fc178fc3e82',
+    'consumer-phase-evidence-p2-c': 'dd76fdbff85ba7e41d3800168bff640976fa5c8c5327387e0ba085f14291c016',
+    'consumer-phase-evidence-p3-a': 'edfd9c2dd570cb76050b7d35f552f5f85f123d18724e64425d7686fd22615956',
+    'consumer-phase-evidence-p3-b': 'c1c607d91224cbeded37aaac6ce8cae5c3e0e5a9bfa578770d583d107e9865a3',
+    'consumer-phase-evidence-p4': 'de94a01fc2c0a5aaaf05bfa040d8cb28c8827bb9be7599fb35b7e1068f9c8872',
+    'consumer-phase-evidence-p5': '1ddee0cf72eb72a4ed8ae19a7337180860f7e0bb4249511ad7c74ccf1d384b64',
+    'consumer-phase-evidence-p6': '33af3a3821a72fefbaaf11b4a27fb2370f5ee74e3fc4897dda4564f24f906341',
+    'consumer-phase-evidence-p7': 'f466eea9dd9bce1e4224743c0a7aa94c9226cbfbcc4160107884cc15072e947a',
+    'consumer-phase-evidence-p8': '2c591b88f0f2b96f4859b75503f04bdc6268509c62401c390d26932e9c05b3e0',
+    'consumer-phase-evidence-p9': 'fa5ca9ac2f1adda8999645e81d55f64a2b72c018cff2ff7022c4968549406e7f',
+    'producer-subject': '3f01ee50dd86934c2ef57f938c8a611fd9ab3f6eff28c07f365b778687c5085c',
+    'single-action-configuration-crossing': '6291b79faad9c058872a1c2b6342c2e62948921517904cb24d7a239da411a538',
+    'single-action-configuration-p1': 'fde8f88e62b09efb09a95b4bf8fc73759d434e2d720fe2220404e35d8ec62dc5',
+    'single-action-configuration-p2': 'c4a1792f9a2fac47a3697b3053af4f5539e1a031badacc2704acd965038337a3',
+    'single-action-configuration-p3': 'b9fa618bc09c5f6e4d43b17c2e3e280872feb7642789fbd8e26a1bba169ac09b',
+}
+A05A06_LIMIT_SECONDS = 4500
+A05A06_TARGET_PATHS = (*C09_TARGET_PATHS, 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs')
 
 
 def git(*args):
@@ -622,50 +656,59 @@ def _descends_from_with(commit, head, run_git):
     return True
 
 
+def a05a06_active(head):
+    """True when the A05/A06 rule applies to `head`: its three constants are set and A05A06_S is an ancestor of `head` (or is it)."""
+    if not A05A06_S or not A05A06_RECEIPTS or not A05A06_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    return _descends_from(A05A06_S, head)
+
+
 def c09_active(head):
-    """True when the C09 rule applies to `head`: its three constants are set and C09_S is an ancestor of `head` (or is it)."""
+    """True when the C09 rule applies to `head`: its three constants are set, C09_S is an ancestor of `head` (or is it) and the A05/A06 rule does not apply."""
     if not C09_S or not C09_RECEIPTS or not C09_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(C09_S, head)
+    return _descends_from(C09_S, head) and not a05a06_active(head)
 
 
 def k03h_active(head):
-    """True when the K03H rule applies to `head`: its three constants are set, K03H_S is an ancestor of `head` (or is it) and the C09 rule does not apply."""
+    """True when the K03H rule applies to `head`: its three constants are set, K03H_S is an ancestor of `head` (or is it) and neither the C09 nor the A05/A06 rule applies."""
     if not K03H_S or not K03H_RECEIPTS or not K03H_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(K03H_S, head) and not c09_active(head)
+    return _descends_from(K03H_S, head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k04_active(head):
-    """True when the K04 rule applies to `head`: its three constants are set, K04_S is an ancestor of `head` (or is it) and neither the K03H nor the C09 rule applies."""
+    """True when the K04 rule applies to `head`: its three constants are set, K04_S is an ancestor of `head` (or is it) and none of the K03H, C09 and A05/A06 rules applies."""
     if not K04_S or not K04_RECEIPTS or not K04_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(K04_S, head) and not k03h_active(head) and not c09_active(head)
+    return _descends_from(K04_S, head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k03p_active(head):
-    """True when the K03P rule applies to `head`: its three constants are set, K03P_S is an ancestor of `head` (or is it) and none of the K04, K03H and C09 rules applies."""
+    """True when the K03P rule applies to `head`: its three constants are set, K03P_S is an ancestor of `head` (or is it) and none of the K04, K03H, C09 and A05/A06 rules applies."""
     if not K03P_S or not K03P_RECEIPTS or not K03P_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(K03P_S, head) and not k04_active(head) and not k03h_active(head) and not c09_active(head)
+    return _descends_from(K03P_S, head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k03_active(head):
-    """True when the K03 rule applies to `head`: its three constants are set, K03_S is an ancestor of `head` (or is it) and none of the K03P, K04, K03H and C09 rules applies."""
+    """True when the K03 rule applies to `head`: its three constants are set, K03_S is an ancestor of `head` (or is it) and none of the K03P, K04, K03H, C09 and A05/A06 rules applies."""
     if not K03_S or not K03_RECEIPTS or not K03_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(K03_S, head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head)
+    return _descends_from(K03_S, head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k02_active(head):
-    """True when the K02 rule applies to `head`: its three constants are set, K02_S is an ancestor of `head` (or is it) and none of the K03, K03P, K04, K03H and C09 rules applies."""
+    """True when the K02 rule applies to `head`: its three constants are set, K02_S is an ancestor of `head` (or is it) and none of the K03, K03P, K04, K03H, C09 and A05/A06 rules applies."""
     if not K02_S or not K02_RECEIPTS or not K02_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
-    return _descends_from(K02_S, head) and not k03_active(head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head)
+    return _descends_from(K02_S, head) and not k03_active(head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def active_rule(head):
     """(S, receipts, shared pins, limit seconds, target paths) of the one rule that applies to `head`, or None."""
+    if a05a06_active(head):
+        return A05A06_S, A05A06_RECEIPTS, A05A06_SHARED_PINS, A05A06_LIMIT_SECONDS, A05A06_TARGET_PATHS
     if c09_active(head):
         return C09_S, C09_RECEIPTS, C09_SHARED_PINS, C09_LIMIT_SECONDS, C09_TARGET_PATHS
     if k03h_active(head):
@@ -682,29 +725,30 @@ def active_rule(head):
 
 
 def pertest_measurement_commits(head=None):
-    """The commits whose hosted measurements the perTest rules admit: the two of issue 914, and the S of the K02, K03, K03P, K04, K03H or C09 rule that applies to `head` (C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S)."""
+    """The commits whose hosted measurements the perTest rules admit: the two of issue 914, and the S of the K02, K03, K03P, K04, K03H, C09 or A05/A06 rule that applies to `head` (A05A06_S, C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S)."""
     rule = active_rule(head)
     return PERTEST_MEASUREMENT_COMMITS | {rule[0]} if rule else PERTEST_MEASUREMENT_COMMITS
 
 
 def k02_runner_pinned(data):
-    """True when `data` is the runner that K02_SHARED_PINS, K03_SHARED_PINS, K03P_SHARED_PINS, K04_SHARED_PINS, K03H_SHARED_PINS or C09_SHARED_PINS names (the runner at K02_S, K03_S, K03P_S, K04_S, K03H_S or C09_S), whichever rules are set, at any head."""
+    """True when `data` is the runner that K02_SHARED_PINS, K03_SHARED_PINS, K03P_SHARED_PINS, K04_SHARED_PINS, K03H_SHARED_PINS, C09_SHARED_PINS or A05A06_SHARED_PINS names (the runner at K02_S, K03_S, K03P_S, K04_S, K03H_S, C09_S or A05A06_S), whichever rules are set, at any head."""
     runner = digest(execution_runner(data))
     return any(bool(commit and receipts and pins) and runner == pins.get(RUNNER)
                for commit, receipts, pins in ((K02_S, K02_RECEIPTS, K02_SHARED_PINS), (K03_S, K03_RECEIPTS, K03_SHARED_PINS),
                                              (K03P_S, K03P_RECEIPTS, K03P_SHARED_PINS), (K04_S, K04_RECEIPTS, K04_SHARED_PINS),
                                              (K03H_S, K03H_RECEIPTS, K03H_SHARED_PINS),
-                                             (C09_S, C09_RECEIPTS, C09_SHARED_PINS)))
+                                             (C09_S, C09_RECEIPTS, C09_SHARED_PINS),
+                                             (A05A06_S, A05A06_RECEIPTS, A05A06_SHARED_PINS)))
 
 
 def k02_shared_pin(head, path, current):
-    """True when `current` is the hash that the rule applying to `head` pins for the runner, the workflow or the configuration (at C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S)."""
+    """True when `current` is the hash that the rule applying to `head` pins for the runner, the workflow or the configuration (at A05A06_S, C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S)."""
     rule = active_rule(head)
     return bool(rule) and rule[2].get(path) is not None and rule[2][path] == current
 
 
 def k02_receipt_errors(shard, path, context, timing, item, head):
-    """The checks of the rule applying to `head` (M6 (2)) for a record measured at its S (C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S): its receipt digest, elapsed seconds and workers."""
+    """The checks of the rule applying to `head` (M6 (2)) for a record measured at its S (A05A06_S, C09_S, K03H_S, K04_S, K03P_S, K03_S or K02_S): its receipt digest, elapsed seconds and workers."""
     rule = active_rule(head)
     if not rule or context.get('source_commit') != rule[0]:
         return set()
@@ -721,7 +765,7 @@ def k02_receipt_errors(shard, path, context, timing, item, head):
 
 
 def k02_target_assessment_changes(head, config, targets):
-    """The (context binding, target) pairs of the targets of the rule applying to `head` (the seven C09 targets, the six K03H or K04 targets, the five K03P targets, the four K03 targets or the three K02 targets) whose assessment is missing or stale."""
+    """The (context binding, target) pairs of the targets of the rule applying to `head` (the eight A05/A06 targets, the seven C09 targets, the six K03H or K04 targets, the five K03P targets, the four K03 targets or the three K02 targets) whose assessment is missing or stale."""
     rule = active_rule(head)
     if not rule or targets is None:
         return []
@@ -1522,6 +1566,12 @@ K03H_SHARED_PINS = {
 }
 # C09 rule (see C09_S): the runner, workflow and configuration hashes at C09_S.
 C09_SHARED_PINS = {
+    RUNNER: 'a824b9e787e3d530064b9cbc66518990ff090aedfafc258c44269faa0a54a401',
+    WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
+    CONFIG_PATH: '60315d01008d31337092d03bbe36e03a5f34a4891f1224895dafc45b804b40bf',
+}
+# A05/A06 rule (see A05A06_S): the runner, workflow and configuration hashes at A05A06_S.
+A05A06_SHARED_PINS = {
     RUNNER: 'a824b9e787e3d530064b9cbc66518990ff090aedfafc258c44269faa0a54a401',
     WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
     CONFIG_PATH: '60315d01008d31337092d03bbe36e03a5f34a4891f1224895dafc45b804b40bf',
@@ -2640,7 +2690,7 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                     and current.get(path) == PERTEST_MIGRATION_SHARED_PINS[path]):
                 continue
             if pertest and key == 'shared_inputs' and active_rule(head) and path in active_rule(head)[2]:
-                # At a head under the K02, K03, K03P, K04, K03H or C09 rule the runner, the workflow and the configuration equal their pins at that rule's S, byte for byte (M6 (3)).
+                # At a head under the K02, K03, K03P, K04, K03H, C09 or A05/A06 rule the runner, the workflow and the configuration equal their pins at that rule's S, byte for byte (M6 (3)).
                 if current.get(path) != active_rule(head)[2][path]:
                     errors.add('invalid_renewal')
                 continue
