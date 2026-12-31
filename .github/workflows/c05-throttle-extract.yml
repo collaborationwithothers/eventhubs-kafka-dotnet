@@ -1,15 +1,49 @@
 name: C05 throttle extract
+run-name: "C05 throttle extract issue #${{ inputs.issue_number }}"
 on:
   workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Authorizing GitHub issue number
+        type: string
+        required: true
 permissions:
   contents: read
-  id-token: write
-  actions: read
 jobs:
+  authorize:
+    name: Authorize dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      authorized_attempt: ${{ steps.budget.outputs.authorized_attempt }}
+    steps:
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check dispatch authorization, rehearsal, and run budget
+        id: budget
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: python3 -I scripts/dispatch-budget-gate.py --workflow c05-throttle-extract.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
   extract:
+    needs: [authorize]
+    if: needs.authorize.outputs.authorized_attempt == github.run_attempt
     runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}
     environment: parchwell-scenarios
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
