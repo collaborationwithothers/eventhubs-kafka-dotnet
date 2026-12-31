@@ -1922,7 +1922,9 @@ class Phase:
         selector = f"app.kubernetes.io/instance={phase['run_id']}"
         if phase["scenario"] == LEDGER_MODE:
             selector = "app.kubernetes.io/instance in (" + ",".join(f"{phase['run_id']}-{item.lower()}" for item in LEDGER_ITEMS) + ")"
-        jobs = self.run(["kubectl", "delete", "jobs,configmaps" if phase["scenario"] in ("probe-batch", *V2_BATCHES) or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
+        # A lost runner can leave the network policy of A05 C1, so probe-batch-3 deletes the run's policies too.
+        workload = "jobs,configmaps,networkpolicies" if phase["scenario"] == "probe-batch-3" else "jobs,configmaps"
+        jobs = self.run(["kubectl", "delete", workload if phase["scenario"] in ("probe-batch", *V2_BATCHES) or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
                          selector, "--ignore-not-found", "--wait=false",
                          "--request-timeout=30s"], 60)
         return jobs or policies

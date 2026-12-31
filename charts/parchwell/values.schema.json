@@ -729,6 +729,10 @@
             "azure-imds-default"
           ]
         },
+        "public_bootstrap_ip": {
+          "type": "string",
+          "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$"
+        },
         "native_principal_id": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -1167,6 +1171,16 @@
             }
           }
         ]
+      }
+    },
+    {
+      "if": { "properties": { "runtime": { "required": ["public_bootstrap_ip"] } }, "required": ["runtime"] },
+      "then": {
+        "properties": {
+          "scenario_id": { "const": "A06" },
+          "configuration_id": { "const": "C1" },
+          "runtime": { "properties": { "mode": { "const": "single-action-v2" }, "stage": { "const": "action" } }, "required": ["mode", "stage"] }
+        }
       }
     },
     {
