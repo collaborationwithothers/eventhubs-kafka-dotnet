@@ -37,7 +37,6 @@ DELIVERED = {'outcome': 'delivered', 'code': None, 'origin': None}
 PRINCIPAL = 'synthetic-probe-principal'
 OWNER = {'service_account': 'probe', 'role_definition_name': 'Azure Event Hubs Data Owner', 'scope': NAMESPACE_ID,
          'principal_id': PRINCIPAL}
-D01_LABELS = [f'd01-c{n}-{when}' for n in range(6) for when in ('before', 'after')] + ['d01-end']
 SETUP = [('put', 'd01-partitions'), ('delete', 'd01-partitions')]
 
 
@@ -731,6 +730,11 @@ class NamespaceBatchTests(unittest.TestCase):
                 (lost, lost, DELIVERED, (False, True), 'disputed'),
                 (lost, won, DELIVERED, (False, True), 'disputed'),
                 (lost, lost, DELIVERED, (True, False), 'disputed'),
+                (won, won, DELIVERED, (False, False), 'not_needed'),
+                (won, ('other_error', -1), refused, (False, False), 'not_needed'),
+                (won, ('other_error', -1), DELIVERED, (True, False), 'disputed'),
+                # The same code with another answer: the call is not offered to loadgen, and the offer to probe is unknown.
+                (('not_supported', -185), ('no_answer', -185), DELIVERED, (False, False), 'changes_error'),
                 (('mixed', -1), won, DELIVERED, (False, True), 'mixed')):
             with self.subTest(loadgen=loadgen, probe=probe, control=control, disagrees=disagrees):
                 self.assertEqual(expected, batch.permission_of(entry(*loadgen, disagrees[0]),
@@ -747,6 +751,39 @@ class NamespaceBatchTests(unittest.TestCase):
             self.run_items(['D01'])
             self.assertEqual(['no_effect', 'unproven', 'decides'],
                              [value['answer'] for value in self.outcome('D01')['permissions']])
+
+    def test_permission_answer_covers_loadgen_and_complete_covers_all_six(self):
+        self.probe.offer.update({call: {'min_version': 0, 'max_version': 4} for call in CALLS})
+        self.probe.answers['C0'] = [error(-195, 'local')] * 5
+        self.probe.answers['C3'] = [error(29)] * 5
+        self.run_items(['D01'])
+        self.assertEqual('unclear', self.outcome('D01')['permission_answer'])
+        for name, arrange in (('a failed transfer', lambda: self.probe.failed_transfer.add('C3')),
+                              ('a Job that did not start', lambda: self.probe.not_started.add('C3'))):
+            with self.subTest(name):
+                self.fresh()
+                arrange()
+                self.assertEqual(1, self.run_items(['D01']))
+                self.assertFalse(self.outcome('D01')['complete'])
+        with self.subTest('a missing after listing of C5'):
+            self.fresh()
+            run = self.p.run
+
+            def fails_once(args, seconds, output=None, maximum=None):
+                if 'C5' in self.probe.ended and not (self.p.artifacts / 'namespace-state-d01-c5-after.json').exists():
+                    return 1
+                return run(args, seconds, output=output, maximum=maximum)
+
+            self.p.run = fails_once
+            self.assertEqual(1, self.run_items(['D01']))
+            d01 = self.outcome('D01')
+            self.assertEqual(('incomplete', False), (d01['configurations'][5]['after']['status'], d01['complete']))
+
+    def test_a_rejected_owner_job_has_no_control(self):
+        self.probe.failed_cleanup.add('C3')
+        self.run_items(['D01'])
+        fourth = self.outcome('D01')['configurations'][3]
+        self.assertEqual(('incomplete', None), (fourth['answer'], fourth['control']))
 
     def test_a_bad_first_end_listing_leaves_d01_incomplete(self):
         observe, run = self.subject.observe, self.p.run
