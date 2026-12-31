@@ -1810,8 +1810,8 @@ class ProbeV2Tests(unittest.TestCase):
             self.assertTrue((self.private / 'probe-v2' / f"{record['job']}-evidence{suffix}.json").is_file())
 
     def test_admin_record_is_required_ordered_and_closed(self):
-        def transfer(item, lines_for, configuration='C0'):
-            record = self.record(item=item, configuration=configuration)
+        def transfer(item, lines_for, configuration='C0', role=None):
+            record = self.record(item=item, configuration=configuration, role=role)
             log, reg, cap = self.evidence(record)
             identity = registration(item, record['configuration'], record['stage'], record['role'])
             log.write_bytes(b''.join(lines_for(v2.REGISTRATION_MARKER + reg + b'\n', v2.CAPTURE_MARKER + cap + b'\n', identity)))
@@ -1834,11 +1834,12 @@ class ProbeV2Tests(unittest.TestCase):
                 return r, admin_line(i, repeats=value), c
             return lines
 
-        for configuration in ('C0', 'C1', 'C2'):
+        for configuration, role in (('C0', 'loadgen'), ('C1', 'loadgen'), ('C2', 'loadgen'),
+                                    ('C3', 'probe'), ('C4', 'probe'), ('C5', 'probe')):
             with self.subTest(accepted=configuration):
-                ok, directory, record = transfer('D01', changed(), configuration)
+                ok, directory, record = transfer('D01', changed(), configuration, role)
                 self.assertTrue(ok)
-                expected = admin_record(registration('D01', configuration, 'action', 'loadgen'))
+                expected = admin_record(registration('D01', configuration, 'action', role))
                 self.assertEqual(expected, json.loads((directory / 'admin.json').read_text()))
                 admin, captured = self.subject.admin_evidence[record['job']]
                 self.assertEqual((expected, 5), (admin, len(captured['repeats'])))
@@ -1902,6 +1903,11 @@ class ProbeV2Tests(unittest.TestCase):
                 ('delivered with a code', sent('delivered', 0)),
                 ('delivered with an origin', sent('delivered', None, 'broker')),
                 ('no answer from the broker', sent('no_answer', 29, 'broker')),
+                ('refused with a local code', sent('refused', -192, 'broker')),
+                ('refused with code -2', sent('refused', -2, 'broker')),
+                ('refused with code 0', sent('refused', 0, 'broker')),
+                ('a local error with a broker code', sent('no_answer', 29, 'local')),
+                ('a local error with code -1', sent('no_answer', -1, 'local')),
                 ('a text code', sent('refused', '29', 'broker')),
                 ('a boolean code', sent('refused', True, 'broker')),
                 ('an unknown outcome', sent('guessed')),

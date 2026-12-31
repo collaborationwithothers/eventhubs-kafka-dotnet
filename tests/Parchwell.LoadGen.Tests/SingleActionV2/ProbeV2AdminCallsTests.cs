@@ -557,7 +557,9 @@ public sealed class ProbeV2AdminCallsTests
             return client;
         }, "synthetic", clock, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         clock.Elapse(29999);
-        Assert.False(send.IsCompleted);
+        // An early timeout finishes on another thread, after the client is closed. So give it time to do that.
+        await Assert.ThrowsAsync<TimeoutException>(() => send.WaitAsync(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+        Assert.False(closed);
         clock.Elapse(1);
         Assert.Equal(new ProbeV2Control("no_answer", null, null), await send.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.True(closed);

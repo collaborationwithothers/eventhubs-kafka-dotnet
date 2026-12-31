@@ -208,11 +208,11 @@ def control_shape(value, configuration):
     outcome, code, origin = value["outcome"], value["code"], value["origin"]
     if outcome == "delivered":
         return code is None and origin is None
-    # A client error code is negative for a local error, and -1 or more for a broker error.
+    # A client error code below -1 is a local error. A broker error is -1 or above 0.
     if outcome == "refused":
-        return type(code) is int and origin == "broker"
+        return type(code) is int and (code == -1 or code > 0) and origin == "broker"
     if outcome == "no_answer":
-        return code is None and origin is None or type(code) is int and origin == "local"
+        return code is None and origin is None or type(code) is int and code < -1 and origin == "local"
     return False
 
 

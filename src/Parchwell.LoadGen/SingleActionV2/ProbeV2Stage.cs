@@ -10,7 +10,7 @@ internal sealed record ProbeV2Stage(string Action, string Account, string Topic,
     internal KafkaClientRole Role => Action == "assign_consume" ? KafkaClientRole.VerifierConsumer : KafkaClientRole.LoadGenProducer;
     // An admin call sends no record, so it has no key, value, partition or delivery.
     internal bool IsAdminCall => ProbeV2AdminCalls.Actions.Contains(Action);
-    // The probe identity may send only under the temporary Data Owner grant, so one send shows that the grant is in force.
+    // In D01 the probe identity may send only under the temporary Data Owner grant, so one send shows that the grant is in force.
     internal bool NeedsControl => IsAdminCall && Account == "probe";
     internal static ProbeV2Stage For(string item, string configuration, string stage)
     {
