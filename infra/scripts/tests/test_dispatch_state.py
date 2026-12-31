@@ -202,12 +202,45 @@ class DispatchStateTests(unittest.TestCase):
                 replies[jobs_path(2)][0]["jobs"][3].update(change)
                 self.evaluate(replies, (True, False))
 
+        for run_id in (1, 2):
+            for index in range(8):
+                with self.subTest(future_end=(run_id, index)):
+                    replies = history()
+                    replies[jobs_path(run_id)][0]["jobs"][index]["completed_at"] = stamp(-1)
+                    _, logs = self.evaluate(replies, (True, False))
+                    self.assertIn("dispatch_end_unknown", logs)
+                    self.assertIn("invalid_timestamp", logs)
+
         replies = history()
-        replies[jobs_path(1)][0]["jobs"][3].update(completed_at=stamp(-1))
-        self.evaluate(replies, (True, False))
+        replies[jobs_path(2)][0]["jobs"][3]["conclusion"] = "success"
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("inconsistent_admission", logs)
+        for extra in (None, {"name": []}, {"name": "probe"}):
+            replies = history()
+            jobs = replies[jobs_path(1)][0]["jobs"]
+            jobs.append(None if extra is None else dict(jobs[3], id=999, conclusion="skipped", **extra))
+            replies[jobs_path(1)] = page("jobs", jobs)
+            _, logs = self.evaluate(replies, (True, False))
+            self.assertIn("job_shape", logs)
+
+        replies = history()
+        replies[runs_path("scenario.yml")] = page("workflow_runs", [])
+        replies[runs_path("cluster-smoke.yml")] = page("workflow_runs", [
+            dict(run(1), display_title="V2 legacy")])
+        replies[jobs_path(1)] = page("jobs", [{"id": 11, "completed_at": stamp(3600)}])
+        self.evaluate(replies, (True, True))
+
+        replies = history(retry=True)
+        second = replies[jobs_path(1, 2)][0]["jobs"]
+        for job in second[:3]:
+            job["conclusion"] = "success"
+        second[3].update(conclusion="cancelled", started_at=stamp(5), completed_at=stamp(2))
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn('"age_seconds": 2.0', logs)
         replies = history(retry=True)
         replies[jobs_path(1)] = 404
-        self.evaluate(replies, (True, False))
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("http_404", logs)
         replies = history(retry=True)
         replies[jobs_path(1, 2)] = page("jobs", replies[jobs_path(1, 2)][0]["jobs"][:-1])
         self.evaluate(replies, (True, False))
@@ -227,8 +260,10 @@ class DispatchStateTests(unittest.TestCase):
             replies[jobs_path(1, attempt)] = page("jobs", [
                 dict(job, id=attempt * 10000 + i, run_attempt=attempt)
                 for i, job in enumerate(replies[jobs_path(1, 2)][0]["jobs"])])
-        _, logs = self.evaluate(replies, (True, False))
+        http, logs = self.evaluate(replies, (True, False))
         self.assertIn("completed_run_cap", logs)
+        self.assertEqual([jobs_path(1, n) for n in range(21, 1, -1)],
+                         [path for path, _ in http.calls if "/attempts/" in path])
 
     def test_latest_completion_3599_seconds_defers_stop(self):
         http, logs = self.evaluate({

@@ -197,9 +197,11 @@ def v2_completion(workflow, run_id, attempt, jobs, seen_ids):
         log("dispatch_job", run_id=run_id, run_attempt=attempt,
             job_id=job["id"], completed_at=end.isoformat())
         # Skipped jobs can have reversed timestamps and never advance the clock.
+        if end > dt.datetime.now(dt.timezone.utc):
+            raise Unknown("invalid_timestamp")
         if results[name] == "skipped":
             continue
-        if start > end or end > dt.datetime.now(dt.timezone.utc):
+        if start > end:
             raise Unknown("invalid_timestamp")
         if name in azure:
             ends.append(end)
