@@ -14,13 +14,17 @@ through `scripts/repository-settings.py` and rehearsal-gated scenario names from
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime
+from functools import cache
 import http.client
+import importlib.util
 import json
 from pathlib import Path
 import re
 import runpy
 import sys
 import time
+from typing import NamedTuple
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -149,6 +153,7 @@ class Target:
     workflow: str
     scenario: str | None = None
     run_kind: str | None = None
+    target: str | None = None
 
     def key_text(self):
         parts = [self.workflow]
@@ -156,6 +161,8 @@ class Target:
             parts.append(self.scenario)
         if self.run_kind is not None:
             parts.append(self.run_kind)
+        if self.target is not None:
+            parts.append(self.target)
         return ":".join(parts)
 
 
@@ -169,6 +176,28 @@ class RuntimeEnv:
     run_attempt: int
     workflow_ref: str
     token: str
+    run_number: int | None = None
+
+
+@cache
+def combined():
+    # Load the checkout's verifier even under python -I, without extending sys.path.
+    path = Path(__file__).resolve().parents[1] / "infra/scripts/phase/combined.py"
+    spec = importlib.util.spec_from_file_location("parchwell_combined", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def pinned_registry():
+    try:
+        return combined().registry()
+    except ValueError:
+        raise GateError("invalid_registry") from None
+
+
+def smoke_keys():
+    return pinned_registry()["smokes"].keys()
 
 
 def is_exact_int(value):
@@ -176,7 +205,13 @@ def is_exact_int(value):
 
 
 def is_utc_timestamp(value):
-    return isinstance(value, str) and TIME_RE.fullmatch(value) is not None
+    if not isinstance(value, str) or not TIME_RE.fullmatch(value):
+        return False
+    try:
+        datetime.fromisoformat(value[:-1])
+    except ValueError:
+        return False
+    return True
 
 
 def sanitize_label(value):
@@ -197,7 +232,10 @@ def is_owner_login(value):
 def is_trusted_comment(comment):
     if not isinstance(comment, dict):
         raise GateError("invalid_api_response")
-    if comment.get("author_association") not in TRUSTED_ASSOCIATIONS:
+    association = comment.get("author_association")
+    if not isinstance(association, str):
+        raise GateError("invalid_api_response")
+    if association not in TRUSTED_ASSOCIATIONS:
         return False
     user = comment.get("user")
     login = user.get("login") if isinstance(user, dict) else None
@@ -254,7 +292,7 @@ def validate_cli(workflow, issue_number_str, scenario, run_kind):
     return target, issue_number
 
 
-def validate_runtime_env(env, workflow, offline):
+def validate_runtime_env(env, workflow, offline, stage=None):
     repository = env.get("GITHUB_REPOSITORY", "")
     if repository != REPOSITORY:
         raise GateError("invalid_environment")
@@ -273,6 +311,9 @@ def validate_runtime_env(env, workflow, offline):
     run_attempt_str = env.get("GITHUB_RUN_ATTEMPT", "")
     if not POSITIVE_INT_RE.fullmatch(run_attempt_str):
         raise GateError("invalid_environment")
+    run_number = env.get("GITHUB_RUN_NUMBER", "")
+    if stage and not POSITIVE_INT_RE.fullmatch(run_number):
+        raise GateError("invalid_environment")
     expected_workflow_ref = f"{REPOSITORY}/.github/workflows/{workflow}@refs/heads/main"
     workflow_ref = env.get("GITHUB_WORKFLOW_REF", "")
     if workflow_ref != expected_workflow_ref:
@@ -289,6 +330,7 @@ def validate_runtime_env(env, workflow, offline):
         run_attempt=int(run_attempt_str),
         workflow_ref=workflow_ref,
         token=token,
+        run_number=int(run_number) if stage else None,
     )
 
 
@@ -310,6 +352,12 @@ def parse_budget_value(raw_value, *, allow_none):
     if not WORKFLOW_RE.fullmatch(workflow):
         raise GateError("malformed_budget_line")
     idx = 1
+    smoke = None
+    if workflow == "scenario-smoke.yml" and tokens[idx].startswith("target="):
+        smoke = tokens[idx][len("target="):]
+        if smoke not in smoke_keys():
+            raise GateError("malformed_budget_line")
+        idx += 1
     scenario = None
     run_kind = None
     if workflow == "scenario.yml":
@@ -331,7 +379,7 @@ def parse_budget_value(raw_value, *, allow_none):
     runs_str = tokens[idx][len("runs="):]
     if not POSITIVE_INT_RE.fullmatch(runs_str):
         raise GateError("malformed_budget_line")
-    return Target(workflow=workflow, scenario=scenario, run_kind=run_kind), int(runs_str)
+    return Target(workflow=workflow, scenario=scenario, run_kind=run_kind, target=smoke), int(runs_str)
 
 
 def parse_budget_lines(body, prefix, *, allow_none):
@@ -403,7 +451,7 @@ def parse_parent_items(body, issue_number):
 def parse_issue_object(data, expected_number, *, is_parent=False):
     if not isinstance(data, dict):
         raise GateError("invalid_api_response")
-    if data.get("number") is not None and data.get("number") != expected_number:
+    if not is_exact_int(data.get("number")) or data["number"] != expected_number:
         raise GateError("invalid_api_response")
     if "pull_request" in data:
         raise GateError("parent_not_open" if is_parent else "issue_not_open")
@@ -464,7 +512,7 @@ class GitHubClient:
         if len(raw) > MAX_RESPONSE_BYTES:
             raise GateError("api_unavailable")
         try:
-            return json.loads(raw.decode("utf-8"))
+            return combined().loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError, RecursionError):
             raise GateError("invalid_api_response") from None
 
@@ -514,10 +562,12 @@ class GitHubClient:
             raise GateError("api_unavailable") from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
             raise GateError("api_unavailable") from None
+        self._check_deadline()
         return self._decode_json_bytes(raw)
 
-    def get_paginated(self, route_path, *, max_pages, items_key=None, extra_query=None):
+    def get_paginated(self, route_path, *, max_pages, items_key=None, extra_query=None, strict=False):
         items = []
+        expected = None
         for page in range(1, max_pages + 1):
             query = dict(extra_query or {})
             query["per_page"] = PAGE_SIZE
@@ -536,7 +586,16 @@ class GitHubClient:
                 total_count = data.get("total_count")
                 if total_count is not None and (not is_exact_int(total_count) or total_count < 0):
                     raise GateError("invalid_api_response")
+                if strict:
+                    if total_count is None:
+                        raise GateError("invalid_api_response")
+                    if expected is not None and total_count != expected:
+                        raise GateError("history_unknown")
+                    expected = total_count
             items.extend(page_items)
+            if strict and (len(page_items) > PAGE_SIZE or len(items) > expected
+                           or (len(page_items) < PAGE_SIZE and len(items) != expected)):
+                raise GateError("history_unknown")
             if len(page_items) < PAGE_SIZE:
                 return items
             if page == max_pages:
@@ -598,7 +657,7 @@ def active_approval_time(issue_data, events):
             continue
         created_at = event.get("created_at")
         event_id = event.get("id")
-        if not is_utc_timestamp(created_at) or not is_exact_int(event_id):
+        if not is_utc_timestamp(created_at) or not is_exact_int(event_id) or event_id <= 0:
             raise GateError("invalid_api_response")
         actor = event.get("actor")
         login = actor.get("login") if isinstance(actor, dict) else None
@@ -618,10 +677,19 @@ def active_approval_time(issue_data, events):
     return approved_at
 
 
-def extract_standard_budget(comments, approved_at, target):
-    """Return `(declared_for_target, runs, window)` from pre-approval item-plan comments."""
+class Grant(NamedTuple):
+    # Field order is the canonical wire order for grant_sha256.
+    issue: int
+    comment: int
+    updated_at: str
+    runs: int
+    window_start: str
+    effective_at: str
+
+
+def extract_standard_budget(issue, comments, approved_at, target):
     if approved_at is None:
-        return False, 0, None
+        return None
 
     candidates = []
     for comment in comments:
@@ -636,23 +704,24 @@ def extract_standard_budget(comments, approved_at, target):
             candidates.append((created_at, comment_id, updated_at, has_none, entries))
 
     if not candidates:
-        return False, 0, None
+        return None
 
     candidates.sort(key=lambda item: (item[0], item[1]))
-    _created_at, _comment_id, updated_at, has_none, entries = candidates[-1]
+    _created_at, comment_id, updated_at, has_none, entries = candidates[-1]
     if updated_at > approved_at:
         raise GateError("item_plan_edited_after_approval")
     if has_none:
-        return False, 0, None
+        return None
     mapping = collapse_entries(entries)
     if target not in mapping:
-        return False, 0, None
-    return True, mapping[target], approved_at
+        return None
+    return Grant(issue, comment_id, updated_at, mapping[target], approved_at, approved_at)
 
 
-def has_valid_confirmation(client, comment_id, updated_at, body):
+def first_confirmation(client, comment_id, updated_at, body):
     if not any(line.strip(" \t\r") == CONFIRMATION_MARKER for line in body.splitlines()):
-        return False
+        return None
+    earliest = None
     reactions = client.get_comment_reactions(comment_id)
     for reaction in reactions:
         if not isinstance(reaction, dict):
@@ -666,15 +735,12 @@ def has_valid_confirmation(client, comment_id, updated_at, body):
         created_at = reaction.get("created_at")
         if not is_utc_timestamp(created_at):
             raise GateError("invalid_api_response")
-        if created_at >= updated_at:
-            return True
-    return False
+        if created_at >= updated_at and (earliest is None or created_at < earliest):
+            earliest = created_at
+    return earliest
 
 
-def extract_extra_budget(client, comments, target):
-    """Return `(extra_runs, extra_window)` from confirmed decision/approval comments."""
-    extra_runs = 0
-    extra_window = None
+def extract_extra_budget(client, issue, comments, target):
     for comment in comments:
         if not is_trusted_comment(comment):
             continue
@@ -687,12 +753,9 @@ def extract_extra_budget(client, comments, target):
         mapping = collapse_entries(entries)
         if target not in mapping:
             continue
-        if not has_valid_confirmation(client, comment_id, updated_at, body):
-            continue
-        extra_runs += mapping[target]
-        if extra_window is None or created_at < extra_window:
-            extra_window = created_at
-    return extra_runs, extra_window
+        confirmed = first_confirmation(client, comment_id, updated_at, body)
+        if confirmed:
+            yield Grant(issue, comment_id, updated_at, mapping[target], created_at, confirmed)
 
 
 def resolve_rehearsal(client, target, sha):
@@ -806,7 +869,7 @@ def count_consumed_runs(client, target, env, t_window):
     return used
 
 
-def evaluate_gate(client, target, issue_number, env):
+def read_grants(client, target, issue_number):
     issue_data = client.get_issue(issue_number, is_parent=False)
     parent_ids = parse_parent_items(issue_data.get("body"), issue_number)
     issue_comments = client.get_issue_comments(issue_number)
@@ -822,40 +885,271 @@ def evaluate_gate(client, target, issue_number, env):
             if parent_approved_at is None:
                 raise GateError("parent_not_authorized")
             parent_comments = client.get_issue_comments(parent_id)
-            declared, runs, window = extract_standard_budget(parent_comments, parent_approved_at, target)
-            if declared:
-                matched_parents.append((runs, window))
+            grant = extract_standard_budget(parent_id, parent_comments, parent_approved_at, target)
+            if grant:
+                matched_parents.append(grant)
         if len(matched_parents) > 1:
             raise GateError("ambiguous_parent_budget")
-        if len(matched_parents) == 1:
-            standard_budget, standard_window = matched_parents[0]
-        else:
-            standard_budget, standard_window = 0, None
+        standard = next(iter(matched_parents), None)
     else:
         events = client.get_issue_events(issue_number)
         approved_at = active_approval_time(issue_data, events)
-        _declared, standard_budget, standard_window = extract_standard_budget(issue_comments, approved_at, target)
+        standard = extract_standard_budget(issue_number, issue_comments, approved_at, target)
 
-    extra_budget, extra_window = extract_extra_budget(client, issue_comments, target)
-    total_budget = standard_budget + extra_budget
-    if total_budget == 0:
+    extras = list(extract_extra_budget(client, issue_number, issue_comments, target))
+    grants = ([standard] if standard else []) + extras
+    if not grants:
         raise GateError("no_approved_budget")
+    if len({g.comment for g in grants}) != len(grants):
+        raise GateError("invalid_api_response")
+    return sorted(grants), {
+        "standard": standard.runs if standard else 0,
+        "extra": sum(g.runs for g in extras),
+        "total": sum(g.runs for g in grants),
+        "window": min(g.window_start for g in grants),
+    }
 
-    windows = [w for w in (standard_window, extra_window) if w is not None]
-    t_window = min(windows)
 
+def evaluate_gate(client, target, issue_number, env):
+    _, result = read_grants(client, target, issue_number)
+    t_window = result["window"]
+    total_budget = result["total"]
     rehearsal = resolve_rehearsal(client, target, env.sha)
     used = count_consumed_runs(client, target, env, t_window)
     if used + 1 > total_budget:
         raise GateError("budget_exhausted", allowed=total_budget, used=used)
 
-    return {
-        "standard": standard_budget,
-        "extra": extra_budget,
-        "total": total_budget,
-        "used": used,
-        "rehearsal": rehearsal,
-    }
+    return dict(result, used=used, rehearsal=rehearsal)
+
+
+DEDICATED_TITLES = {
+    "c14-fencing-smoke.yml": "C14 fencing smoke",
+    "k02-cpu-smoke.yml": "K02 CPU smoke",
+    "k03-memory-smoke.yml": "K03 memory smoke",
+    "k03-producer-smoke.yml": "K03 producer smoke",
+    "k03-heap-cluster-trial.yml": "K03 heap-limit cluster trial",
+}
+QUALIFY_JOB_NAME = "Qualify dispatch"
+RUN_IDENTITY = ("id", "run_number", "run_attempt", "path", "head_branch", "head_sha",
+                "event", "status", "created_at", "display_title")
+
+
+def check_record(record, numbers, strings, times=()):
+    if (not isinstance(record, dict)
+            or any(not is_exact_int(record.get(k)) or record[k] <= 0 for k in numbers)
+            or any(not isinstance(record.get(k), str) for k in strings)
+            or any(not is_utc_timestamp(record.get(k)) for k in times)):
+        raise GateError("invalid_api_response")
+
+
+def check_run(run, expected):
+    check_record(run, ("id", "run_number", "run_attempt"),
+                 ("path", "head_branch", "head_sha", "event", "status", "display_title"),
+                 ("created_at",))
+    if not SHA_RE.fullmatch(run["head_sha"]) or not run["head_branch"]:
+        raise GateError("invalid_api_response")
+    if any(run[k] != value for k, value in expected.items()):
+        raise GateError("history_unknown")
+
+
+def current_run(client, target, env, route):
+    inputs = route["inputs"]
+    if target.workflow == "scenario.yml":
+        title = f"Scenario {inputs['scenario']} ({inputs['run_kind']})"
+    elif target.workflow == "scenario-smoke.yml":
+        title = f"Scenario smoke ({inputs['target']})"
+    else:
+        title = DEDICATED_TITLES[target.workflow]
+    run = client.get_json(f"actions/runs/{env.run_id}")
+    check_run(run, {
+        "id": env.run_id, "run_attempt": env.run_attempt, "run_number": env.run_number,
+        "path": f".github/workflows/{target.workflow}", "event": "workflow_dispatch",
+        "head_branch": "main", "head_sha": env.sha, "status": "in_progress",
+        "display_title": f"V2 {title} issue #{route['issue']}",
+    })
+    return run
+
+
+def check_attempt(client, run, attempt):
+    # An attempt's creation time cannot substitute for the original dispatch time.
+    expected = {k: run[k] for k in RUN_IDENTITY if k != "created_at"}
+    expected["run_attempt"] = attempt
+    check_run(client.get_json(f"actions/runs/{run['id']}/attempts/{attempt}"), expected)
+
+
+def relevant_title(title, target, registry):
+    text = title.removeprefix("V2 ")
+    if target.workflow == "scenario.yml":
+        match = SCENARIO_TITLE_RE.fullmatch(text)
+        if text != title and match:
+            key, kind, _ = match.groups()
+            if key in registry["batches"]:
+                if kind not in registry["batches"][key]["allowed_run_kinds"]:
+                    return True
+            elif registry["scenarios"].get(key, {}).get("dispatch_mode") != "standard":
+                return True
+        return should_count_scenario_run(text, target)
+    if target.workflow == "scenario-smoke.yml":
+        match = re.fullmatch(r"Scenario smoke \(([a-z0-9-]+)\) issue #[1-9][0-9]*", text)
+        return not match or match[1] not in registry["smokes"] or match[1] == target.target
+    return True
+
+
+def history_window(client, current, workflow, t_window):
+    # Numbering spans branches. Establish continuity before filtering to main.
+    runs = client.get_paginated(f"actions/workflows/{workflow}/runs", max_pages=MAX_RUN_PAGES,
+                                items_key="workflow_runs", strict=True)
+    ids = set()
+    numbers = set()
+    for run in runs:
+        check_run(run, {"path": current["path"], "event": current["event"]})
+        if run["id"] in ids or run["run_number"] in numbers:
+            raise GateError("history_unknown")
+        ids.add(run["id"])
+        numbers.add(run["run_number"])
+        if run["id"] == current["id"]:
+            check_run(run, {k: current[k] for k in RUN_IDENTITY})
+    if current["id"] not in ids:
+        raise GateError("history_unknown")
+
+    runs.sort(key=lambda r: r["run_number"])
+    for lower, upper in zip(runs, runs[1:]):
+        if lower["created_at"] > upper["created_at"]:
+            raise GateError("history_unknown")
+        if upper["created_at"] >= t_window and upper["run_number"] != lower["run_number"] + 1:
+            raise GateError("history_unknown")
+    if runs[0]["run_number"] != 1 and runs[0]["created_at"] >= t_window:
+        raise GateError("history_unknown")
+
+    historical = []
+    for run in runs:
+        if run["head_branch"] != "main" or run["created_at"] < t_window or run["id"] == current["id"]:
+            continue
+        if run["status"] == "completed":
+            historical.append(run)
+        elif (run["run_number"] > current["run_number"] and run["status"] == "queued"
+              and run["run_attempt"] == 1):
+            check_run(client.get_json(f"actions/runs/{run['id']}"), {k: run[k] for k in RUN_IDENTITY})
+            check_attempt(client, run, 1)
+        else:
+            raise GateError("history_unknown")
+    return historical
+
+
+def attempt_debit(jobs, workflow, run, attempt, seen):
+    v2 = run["display_title"].startswith("V2 ")
+    results = {}
+    for job in jobs:
+        check_record(job, ("id", "run_id", "run_attempt"), ("name", "status", "conclusion"),
+                     ("started_at", "completed_at") if v2 else ())
+        if (job["id"] in seen or job["run_id"] != run["id"] or job["run_attempt"] != attempt
+                or job["status"] != "completed"
+                or job["conclusion"] not in ("success", "failure", "cancelled", "timed_out", "skipped")):
+            raise GateError("history_unknown")
+        seen.add(job["id"])
+        # GitHub can report an inverted interval for a skipped job.
+        if v2 and job["conclusion"] != "skipped" and job["completed_at"] < job["started_at"]:
+            raise GateError("history_unknown")
+        results[job["name"]] = job["conclusion"]
+
+    if not v2:
+        if QUALIFY_JOB_NAME in results:
+            raise GateError("history_unknown")
+        return int(not is_gate_rejected_attempt(jobs))
+
+    if workflow == "scenario.yml":
+        downstream = {"resolve", "probe", "full-C0", "full-C3", "batch", "batch-stop"}
+    elif workflow == "scenario-smoke.yml":
+        downstream = {"resolve", "smoke", "stop"}
+    else:
+        downstream = {"smoke", "stop"}
+    if len(results) != len(jobs) or results.keys() != downstream | {QUALIFY_JOB_NAME, AUTHORIZE_JOB_NAME}:
+        raise GateError("history_unknown")
+    admission = results[AUTHORIZE_JOB_NAME]
+    if admission != "skipped" and results[QUALIFY_JOB_NAME] != "success":
+        raise GateError("history_unknown")
+    if admission == "success":
+        return 1
+    if (admission not in ("failure", "cancelled", "skipped")
+            or any(results[name] != "skipped" for name in downstream)):
+        raise GateError("history_unknown")
+    return 0
+
+
+def staged_consumption(client, target, env, current, t_window):
+    check_attempt(client, current, env.run_attempt)
+    runs = history_window(client, current, target.workflow, t_window)
+    registry = pinned_registry()
+    seen = set()
+    used = 0
+    for run in runs:
+        if not relevant_title(run["display_title"], target, registry):
+            continue
+        path = f"actions/runs/{run['id']}"
+        for attempt in range(1, run["run_attempt"] + 1):
+            if client.job_checks >= MAX_JOB_CHECKS:
+                raise GateError("run_inspection_cap_exceeded")
+            client.job_checks += 1
+            if attempt == 1:
+                check_run(client.get_json(path), {k: run[k] for k in RUN_IDENTITY})
+            check_attempt(client, run, attempt)
+            jobs = client.get_paginated(f"{path}/attempts/{attempt}/jobs", max_pages=MAX_RUN_PAGES,
+                                        items_key="jobs", strict=True)
+            used += attempt_debit(jobs, target.workflow, run, attempt, seen)
+    return used
+
+
+def staged_gate(args, target, issue, env, env_map, audit):
+    verifier = combined()
+    try:
+        route = verifier.route(env_map, target.workflow, issue, args.scenario, args.run_kind, args.target)
+    except ValueError as error:
+        raise GateError("invalid_registry" if str(error) == "invalid_registry" else "invalid_target") from None
+
+    route_hash = verifier.digest(route)
+    rehearsal = route["rehearsal_scenario"]
+    audit.update(key=target.key_text(), route_sha256=route_hash, rehearsal_scenario=rehearsal)
+    if env.run_attempt != 1:
+        raise GateError("rerun_forbidden")
+
+    authorize = args.stage == "authorize"
+    if authorize:
+        try:
+            proof, outputs = verifier.verify(route, env_map, audit)
+        except ValueError as error:
+            code = "rehearsal_missing" if str(error) == "rehearsal_missing" else "rehearsal_invalid"
+            raise GateError(code) from None
+
+    client = GitHubClient(env.token, offline_dir=args.offline)
+    grants, result = read_grants(client, target, issue)
+    grant_hash = verifier.digest(grants)
+    audit.update(result, grant_sha256=grant_hash, comments=[g.comment for g in grants])
+    current = current_run(client, target, env, route)
+    # Eligibility uses the latest effective grant. Consumption starts at the
+    # earliest window, so a subsequent top-up cannot erase an earlier debit.
+    if current["created_at"] < max(result["window"], max(g.effective_at for g in grants)):
+        raise GateError("grant_after_dispatch")
+    if authorize and outputs.get("grant_sha256") != grant_hash:
+        raise GateError("grant_changed")
+    used = staged_consumption(client, target, env, current, result["window"])
+    audit.update(used=used, remaining=max(0, result["total"] - used))
+    if used >= result["total"]:
+        raise GateError("budget_exhausted", allowed=result["total"], used=used)
+
+    if authorize:
+        result.update(proof=proof, route_sha256=route_hash)
+    else:
+        result["preflight"] = {
+            "checked_attempt": env.run_attempt,
+            "required": "true" if rehearsal else "false",
+            "rehearsal_scenario": rehearsal or "",
+            "route_sha256": route_hash,
+            "grant_sha256": grant_hash,
+        }
+    result.update(used=used, rehearsal="not_applicable")
+    if rehearsal:
+        result["rehearsal"] = "pass" if authorize else "required"
+    return result
 
 
 def append_line(path, text):
@@ -863,16 +1157,19 @@ def append_line(path, text):
         stream.write(text)
 
 
-def write_pass_outputs(line, target, issue_number, env, result, github_output, step_summary):
+def write_pass_outputs(line, issue_number, env, result, github_output, step_summary):
     if github_output is not None:
-        output_text = (
-            "authorized=true\n"
-            f"authorized_attempt={env.run_attempt}\n"
-            f"budget_allowed={result['total']}\n"
-            f"budget_used={result['used'] + 1}\n"
-            f"issue_number={issue_number}\n"
-        )
-        append_line(github_output, output_text)
+        if "preflight" in result:
+            outputs = result["preflight"]
+        else:
+            outputs = {
+                "authorized": "true", "authorized_attempt": env.run_attempt,
+                "budget_allowed": result["total"], "budget_used": result["used"] + 1,
+                "issue_number": issue_number,
+            }
+            if "proof" in result:
+                outputs.update(proof=result["proof"], route_sha256=result["route_sha256"])
+        append_line(github_output, "".join(f"{key}={value}\n" for key, value in outputs.items()))
     if step_summary is not None:
         append_line(step_summary, line + "\n")
 
@@ -888,6 +1185,8 @@ def run_cli(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--workflow", required=True, metavar="FILE")
     parser.add_argument("--issue-number", required=True, metavar="N")
+    parser.add_argument("--stage", choices=("preflight", "authorize"))
+    parser.add_argument("--target")
     parser.add_argument("--scenario", metavar="S")
     parser.add_argument("--run-kind", metavar="KIND")
     parser.add_argument("--github-output", type=Path, metavar="PATH")
@@ -898,12 +1197,23 @@ def run_cli(argv=None, environ=None):
 
     safe_workflow = sanitize_label(args.workflow)
     safe_issue = sanitize_label(args.issue_number)
+    audit = {"stage": args.stage, "workflow": safe_workflow, "issue": safe_issue}
     try:
         target, issue_number = validate_cli(args.workflow, args.issue_number, args.scenario, args.run_kind)
-        env = validate_runtime_env(env_map, target.workflow, args.offline)
-        client = GitHubClient(env.token, offline_dir=args.offline)
-        result = evaluate_gate(client, target, issue_number, env)
+        env = validate_runtime_env(env_map, target.workflow, args.offline, args.stage)
+        if args.stage:
+            audit.update(run=env.run_id, attempt=env.run_attempt, commit=env.sha)
+            if args.target is not None:
+                target = Target(target.workflow, target.scenario, target.run_kind, args.target)
+            result = staged_gate(args, target, issue_number, env, env_map, audit)
+        else:
+            if args.target is not None:
+                raise GateError("invalid_target")
+            client = GitHubClient(env.token, offline_dir=args.offline)
+            result = evaluate_gate(client, target, issue_number, env)
     except GateError as error:
+        if args.stage:
+            print(json.dumps(dict(audit, outcome="fail", reason=error.code)), file=sys.stderr)
         parts = [
             f"dispatch_budget_gate=fail reason={error.code}",
             f"workflow={safe_workflow}",
@@ -918,13 +1228,15 @@ def run_cli(argv=None, environ=None):
         write_fail_outputs(line, args.step_summary)
         return 1
 
+    if args.stage:
+        print(json.dumps(dict(audit, outcome="pass")), file=sys.stderr)
     line = (
         f"dispatch_budget_gate=pass workflow={target.workflow} issue={issue_number} "
         f"target={target.key_text()} standard={result['standard']} extra={result['extra']} "
         f"used={result['used']} attempt={env.run_attempt} rehearsal={result['rehearsal']}"
     )
     print(line)
-    write_pass_outputs(line, target, issue_number, env, result, args.github_output, args.step_summary)
+    write_pass_outputs(line, issue_number, env, result, args.github_output, args.step_summary)
     return 0
 
 
