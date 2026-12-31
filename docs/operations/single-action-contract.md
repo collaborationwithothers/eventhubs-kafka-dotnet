@@ -90,6 +90,7 @@ A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and he
 | F06 C0-C5 | action, read, judge | even action loadgen; odd action probe; read probe |
 | F06 C6-C8 | seed, action, judge | seed C6 loadgen, C7/C8 enrichment-consumer; action probe |
 | F06 C9-C11 | action, judge | action enrichment-consumer |
+| D01 C0-C2 | action | loadgen |
 | A05 C0-C2, A06 C0/C1 | action, read, judge | action loadgen; read probe |
 
 All nonjudge stages have five ordinal slots. Action slots use fresh clients. Helpers construct a fresh client only for an admitted slot. Seed setup uses a separate Job and client under an already authorized Sender identity. For state and DLQ, that identity is enrichment-consumer, which also performs the later narrow Receiver observation; its existing Sender role does not establish Receiver permission.
@@ -124,6 +125,18 @@ The closed JSON is at most 65536 bytes. Its keys are `schema_version:1`, `mode:"
 Transfer of such a stage requires exactly one valid line that matches the frozen job record and the pod, and writes it to `<job>/connection.json` in the artifact directory. Otherwise it writes the transfer gap `v2_connection_record` and the transfer fails. No other item writes or needs the line.
 
 **Namespace state (D01 and D03).** `infra/scripts/phase/namespace_state.py` lists the event hubs of the run's namespace with `az eventhubs eventhub list` and writes `namespace-state-<label>.json` to the artifact directory. No caller runs it yet ([issue #1104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104) decides when). The label matches `^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`, and an existing record is never replaced. The closed JSON has `schema_version:1`, `mode:"namespace_state"`, `run_id`, `source_commit`, `label`, `observed_unix_ms`, `status` (`matched`, `mismatched` or `incomplete`), `reason`, `expected` (`event_hub_count`, `partition_count`), `event_hub_count`, `partition_count` and `event_hubs` (`name` and `partitions`, sorted by name). `reason` is null, `unexpected_state` for totals that differ, `list_failed` for a command that fails, times out after 60 s or exceeds 1048576 bytes, or `invalid_list`. An `incomplete` record has null totals and list. The record holds no namespace name, resource group or subscription ID.
+
+### D01 admin calls
+
+D01 asks what three Kafka admin calls do on Event Hubs. It has one `action` stage per configuration and no judge. Its capture repeats use the action names `create_topics` (C0), `create_partitions` (C1) and `describe_configs` (C2). Their `requested`, `delivery` and `metadata_partitions` are null.
+
+Each of the five repeats uses a fresh producer with the normal `loadgen` settings and an admin client on the same handle. It makes one call with a request timeout of 60000 ms, inside a window of 120000 ms. Repeat `r` of C0 asks for topic `d01-create-r<r>` with 1 partition and replication factor 1. Repeat `r` of C1 increases `d01-partitions` to `1 + r` partitions. C2 describes the topic `document-events`. Both changing calls send `ValidateOnly` false. `error` holds the error of the one topic or resource in the reply, and otherwise the call's own error. A reply without exactly one result gives the diagnostic `admin_result_count` and no terminal result.
+
+**Admin record.** The stage writes one stdout line prefixed `PARCHWELL_PROBE_V2_ADMIN `, after the registration line and before the capture line. A stopping process, or a record over 262144 bytes, writes no line. The closed JSON has `schema_version:1`, `mode:"probe_v2_admin"`, `synthetic:true`, the registration line's identity keys from `run_id` to `service_account`, `offer` and `repeats`.
+
+`repeats` has five entries, each with `repeat`, `call`, `target`, `requested_partitions` (1 for C0, `1 + r` for C1, null for C2), `replication_factor` (1 for C0, else null), `request_timeout_ms`, `attempted`, `config_entries` and `config_entries_truncated`. `config_entries` is null unless DescribeConfigs succeeded. It holds at most 64 entries in the broker's order, each with `name`, `value`, `is_default`, `is_read_only` and `is_sensitive`. The value of a sensitive entry is null. A name is cut at 128 characters and a value at 256. `config_entries_truncated` is true when an entry was left out or a name or value was cut. A sensitive value that is null does not set it.
+
+`offer` says which calls the broker offers. The client looks for a controller before it checks that, so a timeout alone cannot say whether a call exists. After the fifth repeat one more client starts with the same settings plus `debug=feature` and makes no call. It reads the librdkafka `ApiKey` log lines for Metadata (3), CreateTopics (19), CreatePartitions (37) and DescribeConfigs (32). `offer` has `status` (`observed` or `not_observed`) and `metadata`, `create_topics`, `create_partitions` and `describe_configs`, each null or `min_version` and `max_version`. `observed` needs the Metadata line within 20 s. The reader stops 1 s after the last line. The offer client changes no repeat, capture or exit code, and its log lines are never printed, because they hold the host name. The measured clients never get the `debug` setting.
 
 ### Actions, timing and statistics
 
