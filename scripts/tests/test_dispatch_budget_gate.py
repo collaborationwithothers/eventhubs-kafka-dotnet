@@ -160,7 +160,7 @@ class DispatchBudgetGateTests(unittest.TestCase):
 
     def check_smoke(self, plan, target="c18-stop-smoke", *, workflow="scenario-smoke.yml",
                     flags=(), reason=None, usage=False, parents=(), extra=None, confirmed=True,
-                    prior=None, rejected=False, attempt=1, standard=1, bonus=0, used=0):
+                    prior=None, rejected=False, attempt=1, standard=1, bonus=0, used=0, actions="false"):
         """Run the real CLI against synthetic issue, approval and workflow history."""
         approved = "2026-12-30T10:05:00Z"
         planned = "2026-12-30T10:00:00Z"
@@ -193,7 +193,7 @@ class DispatchBudgetGateTests(unittest.TestCase):
             if target is not None:
                 argv.extend(["--target", target])
             argv.extend(flags)
-            env = make_env(workflow, GITHUB_RUN_ATTEMPT=str(attempt))
+            env = make_env(workflow, GITHUB_RUN_ATTEMPT=str(attempt), GITHUB_ACTIONS=actions)
             client = FakeGitHubClient(routes)
             if usage:
                 with self.assertRaises(SystemExit) as error:
@@ -222,6 +222,10 @@ class DispatchBudgetGateTests(unittest.TestCase):
             if target is not None:
                 expected += f"authorized_target={target}\n"
             self.assertEqual(output.read_bytes(), expected.encode())
+
+    def test_actions_unmigrated_workflow_keeps_single_gate(self):
+        self.check_smoke("Dispatch budget: workflow=cluster-smoke.yml runs=1",
+                         target=None, workflow="cluster-smoke.yml", actions="true")
 
     def test_smoke_cli(self):
         plan = "Dispatch budget: workflow=scenario-smoke.yml target=c18-stop-smoke runs=1"
@@ -1335,7 +1339,7 @@ class StagedDispatchTests(unittest.TestCase):
                      "--step-summary", str(self.root / "summary")]
         event_inputs = {k: str(v).lower() if isinstance(v, bool) else v for k, v in inputs.items()}
         write_json(self.root / "event", {"inputs": event_inputs, "ref": "main"})
-        self.env = make_env(workflow, GITHUB_EVENT_PATH=str(self.root / "event"), DISPATCH_INPUTS=json.dumps(inputs),
+        self.env = make_env(workflow, GITHUB_ACTIONS="true", GITHUB_EVENT_PATH=str(self.root / "event"), DISPATCH_INPUTS=json.dumps(inputs),
                             GITHUB_RUN_ID=str(1000 + number), GITHUB_RUN_NUMBER=str(number), GITHUB_SHA=self.sha,
                             PROOF_DIR=str(self.proof))
         self.route = dict(repository=REPO, workflow=workflow, issue=100, inputs=inputs, scenario=scenario,
@@ -1454,9 +1458,21 @@ class StagedDispatchTests(unittest.TestCase):
         expected = self.preflight() if stage == "preflight" else dict(
             authorized="true", authorized_attempt="1", budget_allowed=str(total), budget_used=str(used + 1),
             issue_number="100", proof=self.encoded, route_sha256=fingerprint(self.route))
+        if stage == "authorize" and self.workflow == "scenario-smoke.yml":
+            expected["authorized_target"] = self.route["inputs"]["target"]
         self.assertCountEqual(out.read_text().splitlines(), [f"{k}={v}" for k, v in expected.items()])
         if stage == "preflight":
             self.qualification["outputs"].update(expected)
+
+    def test_actions_requires_stage_before_any_lookup(self):
+        for key, dedicated in [("H02", False), ("c18-stop-smoke", False), *((k, True) for k in DEDICATED)]:
+            with self.subTest(key=key):
+                self.dispatch(key, dedicated=dedicated)
+                env = dict(self.env, GITHUB_ACTIONS="true")
+                code, stdout, _ = DispatchBudgetGateTests.invoke_with_client(self, self.args, env, FakeGitHubClient({}))
+                self.assertEqual(code, 1)
+                self.assertEqual(stdout, f"dispatch_budget_gate=fail reason=invalid_environment workflow={self.workflow} issue=100\n")
+                self.assertFalse((self.root / "out").exists())
 
     def both(self, reason=None, **kwargs):
         for stage in ("preflight", "authorize"):

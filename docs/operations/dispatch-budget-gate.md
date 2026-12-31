@@ -1,6 +1,6 @@
 # Dispatch budget gate
 
-`scripts/dispatch-budget-gate.py` checks authorization, rehearsal prerequisites, and remaining run budget before a manual-dispatch workflow enters the `parchwell-scenarios` environment or acquires Azure OIDC credentials or secrets. It reads GitHub REST records with bounded pagination and fails closed on any missing, malformed, ambiguous, or out-of-budget input. It runs inside the pre-environment `authorize` job and writes nothing to GitHub.
+`scripts/dispatch-budget-gate.py` checks authorization, rehearsal prerequisites, and remaining run budget before a manual-dispatch workflow enters the `parchwell-scenarios` environment or acquires Azure OIDC credentials or secrets. It reads GitHub REST records with bounded pagination and fails closed on any missing, malformed, ambiguous, or out-of-budget input. The combined workflows run it twice, in `qualify` and `authorize`. Other callers run it once in `authorize`. Both jobs precede environment access.
 
 This document defines the gate contract introduced for issue #1134 and linked to [ADR-023](../adr/ADR-023.md).
 
@@ -25,7 +25,7 @@ An extra-run comment counts toward `extra` only when it contains `Confirmation: 
 Field constraints:
 
 - `<workflow>` matches `^[a-z0-9][a-z0-9._-]*\.yml$`.
-- `<T>` must match the entire ASCII pattern `[a-z0-9][a-z0-9-]*`. Only `scenario-smoke.yml` accepts `target`. Budget parsing checks spelling so a retired key leaves unrelated budgets usable.
+- `<T>` must match the entire ASCII pattern `[a-z0-9][a-z0-9-]*`. Only `scenario-smoke.yml` accepts `target`. The single-stage parser checks spelling only. Both combined stages also require each scoped smoke key in a budget declaration to exist in the pinned registry. A retired key can therefore block a mixed plan, including an inherited grant.
 - `<scenario>` matches `^[A-Za-z0-9][A-Za-z0-9-]*$`.
 - `<run_kind>` is `smoke` or `batch`. It is required when `<workflow>` is `scenario.yml` and `<scenario>` is a batch scenario, and forbidden otherwise on budget lines.
 - `<N>` matches `^[1-9][0-9]*$`.
@@ -35,6 +35,7 @@ Field constraints:
 
 ```text
 python3 -I scripts/dispatch-budget-gate.py \
+  [--stage <preflight|authorize>] \
   --workflow <file.yml> \
   --issue-number <N> \
   [--target <T>] \
@@ -47,7 +48,7 @@ python3 -I scripts/dispatch-budget-gate.py \
 
 Only `scenario-smoke.yml` requires and accepts `--target <T>`. Supply the exact key in the checked-out [registry](../../charts/parchwell/scenario-registry.json) under `smokes`, including its suffix. The gate performs no trimming or case conversion. Repeating `--target` or omitting its argument is a usage error.
 
-On success the [smoke workflow](../../.github/workflows/scenario-smoke.yml) receives `target=scenario-smoke.yml:<T>` in the pass line and `authorized_target=<T>` as the final output line. Before either environment can start, the resolver requires the authorized key to be nonempty and equal to the original input. It resolves only the authorized key.
+On successful authorization the [smoke workflow](../../.github/workflows/scenario-smoke.yml) receives `target=scenario-smoke.yml:<T>` in the pass line and `authorized_target=<T>` as the final output line. Before either environment can start, the resolver requires the authorized key to be nonempty and equal to the original input. It resolves only the authorized key.
 
 Required environment variables:
 
@@ -62,7 +63,7 @@ Required environment variables:
 
 Exit codes:
 
-- `0`: all checks passed. Prints `dispatch_budget_gate=pass ...`, writes `authorized=true`, `authorized_attempt`, `budget_allowed`, `budget_used`, and `issue_number` to `--github-output`, and appends the pass line to `--step-summary`.
+- `0`: the requested stage passed. The gate prints `dispatch_budget_gate=pass ...`, writes the stage outputs below to `--github-output` and appends the pass line to `--step-summary`.
 - `1`: check failed or could not complete. Prints `dispatch_budget_gate=fail reason=<code> workflow=<w> issue=<N>`, leaves `--github-output` untouched, and appends the fail line to `--step-summary`.
 - `2`: CLI usage error.
 
@@ -85,7 +86,13 @@ Exit codes:
 - `item_plan_edited_after_approval`: the newest trusted `Dispatch budget:` item-plan comment has `updated_at > T_approved`.
 - `no_approved_budget`: total approved budget (`standard + extra`) is zero.
 - `budget_exhausted`: consumed non-gate-rejected attempts plus this attempt exceed the total budget.
-- `rehearsal_missing`: a rehearsal-gated target lacks a passing `main` `scenario-rehearsal.yml` run for `GITHUB_SHA`.
+- `rehearsal_missing`: required qualification evidence is missing.
+- `rehearsal_invalid`: qualification, report or binding failed verification.
+- `invalid_registry`: staged registry validation failed. Failure to load the initial registry at import exits 2.
+- `rerun_forbidden`: the combined workflow requires a fresh dispatch.
+- `grant_after_dispatch`: the run predates a contributing grant.
+- `grant_changed`: the approval basis differs between stages.
+- `history_unknown`: inconsistent or incomplete run, attempt or job history prevents accounting.
 - `api_unavailable`: network failure, non-200 HTTP status, redirect, timeout, deadline breach, or response over 4 MiB.
 - `invalid_api_response`: invalid JSON or unexpected field types.
 - `pagination_limit_exceeded`: an endpoint still filled the final allowed page.
@@ -93,13 +100,16 @@ Exit codes:
 
 ## Rehearsal and counting rules
 
-`scripts/dispatch-budget-gate.py` loads `REHEARSAL_GATED` directly from `charts/parchwell/scenario-registry.json` (entries with `"rehearsal": true`) using standard-library JSON parsing and fails closed (exit 2) if the registry is missing or malformed. A unit test in `scripts/tests/test_dispatch_budget_gate.py` enforces exact parity with `REHEARSAL_GATED` in `infra/scripts/phase/phase.py`. Five smoke/trial workflows also map directly to rehearsal targets (`c14-fencing-smoke.yml`, `k02-cpu-smoke.yml`, `k03-memory-smoke.yml`, `k03-producer-smoke.yml`, and `k03-heap-cluster-trial.yml`).
+The [combined workflows](rehearsal.md#the-gate) require an explicit stage in Actions. Both stages compare the typed `DISPATCH_INPUTS` with the original `GITHUB_EVENT_PATH` inputs, applying declared defaults and normalizing boolean strings. They verify the CLI selection, positive decimal `GITHUB_RUN_NUMBER`, dispatch identity and [registry](../../charts/parchwell/scenario-registry.json) at the checked-out commit. Only attempt 1 can proceed. A smoke needs its confirmation and a registered target. A dedicated workflow uses its filename stem as the registry key and keeps its own workflow budget.
 
-Run counting covers all `main` workflow runs at or after `T_window` (the earliest of `T_approved` when `standard > 0` and confirmed extra comment creation times) with `id < current_run_id`, plus prior attempts of `current_run_id`. A `scenario.yml` run is skipped only when its `display_title` matches `^Scenario ([A-Za-z0-9-]+) \((smoke|batch)\) issue #([1-9][0-9]*)$` and provably targets a different scenario (or a different `run_kind` for batch scenarios). Any unparseable title at or after `T_window` counts.
+1. `--stage preflight` returns only `checked_attempt`, `required`, `rehearsal_scenario`, `route_sha256` and `grant_sha256`. No run is reserved. The route binds repository, workflow, issue, typed inputs, execution scenario, rehearsal prerequisite, commit, run ID and attempt.
+2. `--stage authorize` reconstructs that route and verifies `QUALIFICATION` (the JSON value of `needs.qualify`) and the files in `PROOF_DIR`. It reads the approvals and consumption again. Authorization returns `authorized=true`, `authorized_attempt`, `budget_allowed`, `budget_used` including this attempt, and `issue_number`. Combined workflows also receive `route_sha256` and `proof`, the base64 binding or `none` for direct execution. The generic smoke also receives `authorized_target`.
 
-For `scenario-smoke.yml`, the gate skips an otherwise eligible earlier run only if its entire title matches `Scenario smoke \(([a-z0-9][a-z0-9-]*)\) issue #([1-9][0-9]*)` and the captured key differs. Issues can share a parent budget, so a different issue number alone never excludes a run. Missing, non-string and malformed titles count conservatively. Titles never grant authority. The gate reports `rehearsal=not_applicable` for this workflow. The smoke job retains its registry-driven rehearsal check.
+Both stages check the open issue and parents, approval events, trusted comments and confirmations. Original run creation must be at or after every contributing approval and each extra's first valid confirmation after its last edit. The grant digest covers each positive contribution's issue, comment, edit time, allowance, window start and effective time in issue and comment order. A replacement grant of equal size changes the digest. Keep the earliest contributing standard approval or extra comment creation as the inclusive history cutoff. To reallocate an unused workflow-wide smoke balance, Hari must retire the old allocation and confirm a scoped extra in the same decision. Retain historical use. The gate grants no additional rehearsal attempts.
 
-An attempt is excluded as gate-rejected only when all its jobs pages are read, exactly one job named `Authorize dispatch` concluded `failure` or `cancelled`, and every other job concluded `skipped`.
+The combined gate reads all branches to check run-number continuity through the cutoff, then counts applicable `main` attempts across issues. It compares the listing with original run records, attempts and job inventories. A queued first attempt with a higher number can wait behind the current holder. Earlier unfinished runs, competing ownership and gaps block admission. Completed higher numbers count too.
+
+Only an exact title for a different scenario, batch kind or registered smoke key can exclude that target. Strip the `V2 ` prefix once for this comparison. Ambiguous titles cannot prove a different target. On a V2 attempt, a successful `Authorize dispatch` costs one Azure run, even if the workload never starts or cleanup fails. A failed, cancelled or skipped authorization costs zero when the complete inventory confirms all downstream jobs skipped and no contradictory execution. A later rejection cannot erase an earlier debit. For older titles, the gate excludes a rejected attempt only when the sole `Authorize dispatch` job failed or was cancelled and every other job skipped. Workflows outside this migration retain their original run-ID accounting.
 
 ## Pre-existing open issues
 
@@ -114,4 +124,6 @@ When `--offline <dir>` is passed, the script makes no network calls and reads JS
 - `<dir>/issues/<N>/comments/page-<P>.json` (or `<dir>/issues/<N>/comments.json` for page 1)
 - `<dir>/issues/comments/<comment_id>/reactions/page-<P>.json` (or `<dir>/issues/comments/<comment_id>/reactions.json` for page 1)
 - `<dir>/actions/workflows/<workflow>/runs/page-<P>.json` (or `<dir>/actions/workflows/<workflow>/runs.json` for page 1)
+- `<dir>/actions/runs/<run_id>.json`
+- `<dir>/actions/runs/<run_id>/attempts/<attempt>.json`
 - `<dir>/actions/runs/<run_id>/attempts/<attempt>/jobs/page-<P>.json` (or `<dir>/actions/runs/<run_id>/attempts/<attempt>/jobs.json` for page 1)
