@@ -155,7 +155,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         var capture = new ProbeV2Capture(options.Limits, clock, started, stage.WindowMs, diagnosticBudget,
             $"scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage} repeat={repeat} ",
             options.CaptureAuthenticationMetadata,
-            options.NativeAuthentication.Length != 0 ? value => ProbeV2NativeAuthentication.Redact(value, options) : null);
+            options.NativeAuthentication.Length != 0 ? value => ProbeV2NativeAuthentication.Redact(value, options) : null,
+            countErrors: options.ScenarioId == "A06" && options.Stage == "action");
         string clientId = $"{options.PodName}-r{repeat}";
         ProbeV2AuthenticationMetadataCollector? metadataCollector = null;
         if (options.CaptureAuthenticationMetadata)
