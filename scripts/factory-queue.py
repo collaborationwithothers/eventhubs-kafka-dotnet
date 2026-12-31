@@ -50,8 +50,10 @@ class API:
                      "X-GitHub-Api-Version": "2026-03-10"})
         # Job logs redirect to signed storage. Never forward authorization.
         request.add_unredirected_header("Authorization", "Bearer " + self.token)
+        status = "unknown"
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
+                status = response.status
                 if log:
                     return response.status, response.read().decode("utf-8-sig")
                 payload = None if response.status == 204 else json.load(response)
@@ -61,10 +63,10 @@ class API:
                     if len(rows) != 100:
                         raise Error("partial response")
                 return response.status, payload
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, Error) as exc:
             if path.startswith("compare/") and getattr(exc, "code", None) == 404:
                 return 404, None
-            print(f"factory-queue: {method} {path.split('?')[0]} status={getattr(exc, 'code', 'unknown')}",
+            print(f"factory-queue: {method} {path.split('?')[0]} status={getattr(exc, 'code', status)}",
                   file=sys.stderr)
             raise Error("API request failed") from exc
 
@@ -93,8 +95,9 @@ class API:
         raise Error("incomplete pagination")
 
     def graphql(self, query, variables):
-        _, response = self.request("POST", "graphql", {"query": query, "variables": variables})
+        status, response = self.request("POST", "graphql", {"query": query, "variables": variables})
         if response.get("errors") or not response.get("data"):
+            print(f"factory-queue: POST graphql status={status}", file=sys.stderr)
             raise Error("incomplete GraphQL response")
         return response["data"]
 
@@ -247,6 +250,8 @@ class Scan:
                 self.write("POST", self.issue + "/labels", {"labels": [LABEL]})
             else:
                 self.write("DELETE", self.issue + "/labels/" + LABEL)
+        # Silence can only be established by a read that began at or after the deadline.
+        read_started = self.clock()
         comments = self.api.pages(self.issue + "/comments")
         if len(comments) != pr["comments"]:
             raise Error("incomplete comments")
@@ -276,7 +281,7 @@ class Scan:
         if origin > now or completed and not origin <= completed <= now:
             raise Error("contradictory timestamps")
         deadline = origin + timedelta(hours=1)
-        if (completed is None and now >= deadline) or (completed and completed > deadline):
+        if (completed is None and read_started >= deadline) or (completed and completed > deadline):
             if self.active and not reserved:
                 self.write("POST", self.issue + "/comments", {"body": self.notice})
             return "timeout"
@@ -383,14 +388,15 @@ def queue_handoff(pr, comments):
     return item
 
 
-def authority_comment(api, comment, admitted):
+def authority_comment(api, comment, admitted_approval):
     row = {key: comment[key] for key in ("id", "created_at", "updated_at", "body", "author_association")}
     row.update(login=comment["user"]["login"], reactions=[])
     body = comment["body"]
     if (scope.is_trusted_non_codex(comment) and scope.is_recognized_author(comment)
             and scope.first_non_empty_line(body).startswith(("## Decision", "## Approval")) and (
                 scope.THUMBS_UP_LINE in map(str.strip, body.splitlines())
-                or admitted and scope.is_bot_author(comment) and scope.first_non_empty_line(body).startswith("## Approval"))):
+                or (comment["id"] == admitted_approval and scope.is_bot_author(comment)
+                    and scope.first_non_empty_line(body).startswith("## Approval")))):
         reactions = api.pages(f"issues/comments/{comment['id']}/reactions")
         approvals = [r for r in reactions if r["content"] == "+1" and r["user"]["login"] == "haripraghash"
                      and scope.is_hari_author(r)]
@@ -401,7 +407,7 @@ def authority_comment(api, comment, admitted):
     return row
 
 
-def issue_snapshot(api, number, admitted):
+def issue_snapshot(api, number, admitted_approval):
     path = f"issues/{number}"
     issue = api.get(path)
     comments = sorted(api.pages(path + "/comments"), key=lambda c: c["id"])
@@ -419,7 +425,7 @@ def issue_snapshot(api, number, admitted):
     row = {key: issue[key] for key in ("number", "updated_at", "body")}
     row.update(labels=sorted(label["name"] for label in issue["labels"]),
                events=sorted(events, key=lambda e: e["id"]),
-               comments=[authority_comment(api, c, admitted) for c in comments])
+               comments=[authority_comment(api, c, admitted_approval) for c in comments])
     ready = ("ready-for-agent" in row["labels"] and bool(events)
              and row["events"][-1]["event"] == "labeled" and row["events"][-1]["actor"] == "haripraghash"
              and scope.is_hari_author({"user": actors[row["events"][-1]["id"]]}))
@@ -456,7 +462,11 @@ def current_approval(api, item, plan_link, trusted, pr):
             return api.request("GET", path)
         return 200, api.get(path)
 
-    plan, error, _ = scope.verify_plan_comment_and_file(get, REPO, number, path, sha, ids, trusted)
+    # The plan skill also publishes plain titles. Adapt just the verified pointer
+    # for the gate's Markdown parser, leaving the signed-off snapshot untouched.
+    gate_comments = trusted.copy()
+    gate_comments[trusted.index(current[-1])] = dict(current[-1], body="## " + pointer_body.lstrip())
+    plan, error, _ = scope.verify_plan_comment_and_file(get, REPO, number, path, sha, ids, gate_comments)
     if error:
         return False
     paths, error = scope.parse_reading_list(plan)
@@ -479,8 +489,9 @@ def authority(api, pr, comments, admitted):
     plan_link, error = scope.extract_plan_link(pr["body"], REPO)
     if not item or error:
         return False
+    admitted_approval = item["approval"] if admitted else None
     child = item["issue"]
-    issue, trusted, ready = issue_snapshot(api, child, admitted)
+    issue, trusted, ready = issue_snapshot(api, child, admitted_approval)
     parent_lines = [line.strip() for line in issue["body"].splitlines()
                     if line.strip().startswith(scope.PARENT_ITEMS_PREFIX)]
     parents = sorted({int(n) for line in parent_lines for n in scope.POSITIVE_INT_RE.findall(line)})
@@ -489,7 +500,7 @@ def authority(api, pr, comments, admitted):
     rows = [issue]
     by_number = {child: trusted}
     for parent in parents:
-        row, parent_comments, active = issue_snapshot(api, parent, admitted)
+        row, parent_comments, active = issue_snapshot(api, parent, admitted_approval)
         if not active:
             return False
         rows.append(row)
@@ -504,7 +515,7 @@ def authority(api, pr, comments, admitted):
                 or not scope.is_recognized_author(comment)
                 or not scope.first_non_empty_line(comment["body"]).startswith(("## Decision", "## Approval", "## Control action"))):
             return False
-        row = authority_comment(api, comment, admitted)
+        row = authority_comment(api, comment, admitted_approval)
         if row is None:
             return False
         linked.append(row)

@@ -1,6 +1,7 @@
 """Synthetic pull requests, review evidence and workflow responses. No network writes."""
 from contextlib import redirect_stdout, redirect_stderr
-from io import StringIO
+from io import BytesIO, StringIO
+import base64
 import hashlib
 import importlib.util
 import json
@@ -73,6 +74,44 @@ class AuthorityRefresh(unittest.TestCase):
 
     def check(self, *comments):
         return q.authority(self, self.pr, list(comments), False)
+
+    def test_delegated_plain_pointer(self):
+        link, error = q.scope.extract_plan_link(self.pr["body"], q.REPO)
+        self.assertIsNone(error)
+        sha, path, _, _ = link
+        self.pr["labels"] = []
+        root = f"https://github.com/{q.REPO}/issues/43#issuecomment-"
+        text = "## Open questions for Hari\nNone\n\n## Reading list\n```reading-list\nbase " + H
+        text += "\nchange docs/operations/x.md\n```\n"
+        self.routes["commits/" + sha] = {"sha": sha}
+        self.routes[f"contents/{path}?ref={sha}"] = dict(type="file", encoding="base64",
+                                                        content=base64.b64encode(text.encode()).decode())
+        for title in ("work", "another work item", "## work"):
+            for standing in (True, False):
+                with self.subTest(title=title, standing=standing):
+                    original = self.routes["issues/43/comments"][0]
+                    pointer = dict(original, body=original["body"].replace("## work", title))
+                    body = f"## Plan check\n{root}51 {path} {sha}\nBlocking findings: none"
+                    check = dict(original, id=52, body=body + ("\nstanding approval" if standing else ""))
+                    comments = [pointer, check]
+                    if not standing:
+                        comments.append(dict(original, id=53, body="## Control action\n"
+                            f"Plan approval: decided by the control session\n{root}51 {root}52 {sha}"))
+                    item = dict(pointer=51, approval=comments[-1]["id"], plan=sha)
+                    with patch.object(self, "request", create=True, return_value=(200, {"status": "identical"})):
+                        self.assertTrue(q.current_approval(self, item, link, comments, self.pr))
+                        check["body"] = body.replace("none", "blocking")
+                        self.assertFalse(q.current_approval(self, item, link, comments, self.pr))
+
+    def test_reaction_applies_to_selected_approval(self):
+        comment = dict(self.routes["issues/43/comments"][1], body="## Approval\nApproved")
+        self.routes["issues/comments/52/reactions"] = []
+        self.assertIsNone(q.authority_comment(self, comment, 52))
+        self.assertEqual([], q.authority_comment(self, comment, 53)["reactions"])
+        self.assertEqual([], q.authority_comment(self, comment, None)["reactions"])
+        self.assertEqual([], q.authority_comment(self, dict(comment, body="## Decision"), 52)["reactions"])
+        hari = self.routes["issues/43"]["user"]
+        self.assertEqual([], q.authority_comment(self, dict(comment, user=hari), 52)["reactions"])
 
     def test_changes_on_same_head(self):
         self.assertTrue(self.check(self.handoff))
@@ -154,7 +193,13 @@ class ChecksAPI:
                 required_approving_review_count=0, dismiss_stale_reviews_on_push=True,
                 require_code_owner_review=True, required_review_thread_resolution=True,
                 required_reviewers=[dict(reviewer=dict(type="Team", id=i), minimum_approvals=1,
-                                         file_patterns=paths.copy()) for i, paths in q.REVIEWERS.items()])),
+                                         file_patterns=paths) for i, paths in (
+                    (20044389, ["/docs/", "!/docs/operations/", "!/docs/networking/", "/.*/", "/*.md",
+                                "!/CONTEXT.md", "/skills-lock.json", "/scripts/", "Directory.Build.props",
+                                "Directory.Build.targets", "Directory.Packages.props"]),
+                    (21369301, ["/results/", "expected.yaml", "/infra/persistent/", "/infra/ephemeral/identity*.tf",
+                                "/infra/ephemeral/network*.tf", "/src/Parchwell.Verifier*/"]),
+                )])),
             dict(type="required_status_checks", parameters=dict(strict_required_status_checks_policy=False,
                  required_status_checks=[dict(context=n, integration_id=15368) for n in required])),
         ]
@@ -521,6 +566,26 @@ class QueueRace(unittest.TestCase):
 
 
 class TimeoutBoundary(unittest.TestCase):
+    def test_scan_crossing_deadline(self):
+        for lead in (1, 2, 10, 30, 60, 120):
+            with self.subTest(seconds_before_deadline=lead):
+                a = Synthetic()
+                deadline = q.stamp("2026-12-31T11:00:00Z")
+                a.now = deadline - q.timedelta(seconds=lead)
+                a.review.comments = []
+                original = a.log
+
+                def read_log(job):
+                    a.now = deadline + q.timedelta(seconds=1)
+                    a.review.comments = [a.review.summary(updated="2026-12-31T11:00:00Z")]
+                    return original(job)
+
+                with patch.object(a, "log", read_log):
+                    self.assertEqual("hold", a.scan())
+                self.assertEqual([], a.writes)
+                self.assertEqual("pending", a.scan())
+                self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
     def test_silence_and_late_review(self):
         a = Synthetic()
         a.review.comments = []
@@ -593,6 +658,27 @@ class EligibilityMatrix(unittest.TestCase):
         self.assertEqual("pending", a.scan())
         self.assertEqual([RESERVE, PUT, PENDING], a.writes)
 
+    def test_admitted_bot_approval_without_confirmation_line(self):
+        for admitted in (True, False):
+            a = Synthetic()
+            a.routes["issues/43/comments"][1]["body"] = "## Approval"
+            a.routes["issues/comments/52/reactions"].clear()
+            with patch.object(q, "authority_comment", wraps=q.authority_comment) as observed:
+                self.assertFalse(q.authority(a, a.pr, a.comments, admitted))
+                self.assertEqual(52 if admitted else None, observed.call_args_list[1].args[2])
+
+    def test_admission_requires_switch(self):
+        a = Synthetic()
+        a.pr["labels"] = []
+        a.files[0]["filename"] = "CONTEXT.md"
+        a.commits = [commit("Claude")]
+        a.runs[0]["head_branch"] = a.pr["head"]["ref"] = "claude/43-work"
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+        a.env["FACTORY_QUEUE_ADMITTED"] = "true"
+        self.assertEqual("pending", a.scan())
+        self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
     def test_admission(self):
         for tool in ("Claude", "Antigravity", "Codex"):
             for path in ("docs/operations/x.md", "CONTEXT.md"):
@@ -607,6 +693,18 @@ class EligibilityMatrix(unittest.TestCase):
 
 
 class TrailerMatrix(unittest.TestCase):
+    def test_remove_signal(self):
+        hari = dict(id=32069184, type="User")
+        merge = dict(commit(sha=J), parents=[{}, {}])
+        untrailed = dict(commit(), author=hari, commit=dict(message="plain"))
+        for commits in ([commit("Antigravity")], [merge, untrailed]):
+            a = Synthetic()
+            a.commits = commits
+            a.review.pull["isInMergeQueue"] = True
+            self.assertEqual("hold", a.scan())
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([REMOVE], a.writes)
+
     def test_signal_and_replacement(self):
         hari = dict(id=32069184, type="User")
         self.assertFalse(q.same_vendor(dict(commit(), parents=[{}, {}])))
@@ -641,6 +739,53 @@ class TrailerMatrix(unittest.TestCase):
 
 
 class WorkflowBoundary(unittest.TestCase):
+    def test_adapter_diagnostics(self):
+        api = q.API("synthetic-secret")
+        for size in (0, 1, 20, 99):
+            for graphql in (True, False):
+                with self.subTest(graphql=graphql, size=size):
+                    body = {"errors": ["private"] * (size + 1), "data": {"ok": True}} if graphql else ["private"] * size
+                    response = BytesIO(json.dumps(body).encode())
+                    response.status = 200
+                    response.headers = {"Link": '<next>; rel="next"'}
+                    output = StringIO()
+                    with patch.object(q.urllib.request, "urlopen", return_value=response), redirect_stderr(output):
+                        with self.assertRaises(q.Error):
+                            if graphql:
+                                api.graphql("private", {})
+                            else:
+                                api.pages("pulls")
+                    op = "POST graphql" if graphql else "GET pulls"
+                    self.assertEqual(f"factory-queue: {op} status=200\n", output.getvalue())
+
+    def test_graphql_data_required(self):
+        api = q.API("synthetic")
+        with patch.object(api, "request", return_value=(200, {})), redirect_stderr(StringIO()) as output:
+            with self.assertRaises(q.Error):
+                api.graphql("query", {})
+            self.assertEqual("factory-queue: POST graphql status=200\n", output.getvalue())
+        with patch.object(api, "request", return_value=(200, {"data": {"ok": True}})):
+            self.assertEqual({"ok": True}, api.graphql("query", {}))
+
+    def test_scan_exit_codes(self):
+        for fail in (False, True):
+            a = Synthetic()
+            pages = a.pages
+
+            def list_or_page(path, key=None):
+                if path == "pulls?state=open&base=main":
+                    return [{"number": 42}]
+                return pages(path, key)
+
+            if fail:
+                a.response = q.Error("refused")
+            output = StringIO()
+            with patch.object(a, "pages", list_or_page), redirect_stdout(output), redirect_stderr(StringIO()):
+                self.assertEqual(int(fail), q.run(a, a.env, lambda: a.now))
+            result = "error" if fail else "pending"
+            self.assertEqual(f"factory-queue: pr=42 head={H} result={result}", output.getvalue().splitlines()[-1])
+            self.assertEqual([RESERVE, PUT] if fail else [RESERVE, PUT, PENDING], a.writes)
+
     def test_partial_and_repeated_pages(self):
         api = q.API("synthetic")
         page = [commit("Claude", f"{i:040x}") for i in range(100)]
