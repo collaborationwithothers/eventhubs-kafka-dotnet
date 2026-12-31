@@ -45,7 +45,7 @@ python3 -I scripts/dispatch-budget-gate.py \
   [--offline <dir>]
 ```
 
-Only `scenario-smoke.yml` requires and accepts `--target <T>`. Supply the exact key in the checked-out [registry](../../charts/parchwell/scenario-registry.json) under `smokes`, including its suffix. The gate performs no trimming or case conversion. A repeated flag or a flag without an argument is a usage error.
+Only `scenario-smoke.yml` requires and accepts `--target <T>`. Supply the exact key in the checked-out [registry](../../charts/parchwell/scenario-registry.json) under `smokes`, including its suffix. The gate performs no trimming or case conversion. Repeating `--target` or omitting its argument is a usage error.
 
 On success the [smoke workflow](../../.github/workflows/scenario-smoke.yml) receives `target=scenario-smoke.yml:<T>` in the pass line and `authorized_target=<T>` as the final output line. Before either environment can start, the resolver requires the authorized key to be nonempty and equal to the original input. It resolves only the authorized key.
 

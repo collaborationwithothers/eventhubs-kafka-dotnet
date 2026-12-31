@@ -98,6 +98,13 @@ class ToolsOfflineTests(unittest.TestCase):
             ('checkout skip', 'id: checkout', 'id: checkout\n        if: false'),
             ('resolve output', '${{ steps.dispatch.outputs.target }}', raw),
             ('stop dependency', 'needs: [authorize, resolve, smoke]', 'needs: [authorize, smoke]'),
+            ('implicit input', "if: needs.resolve.outputs.rehearsal_scenario != ''", "if: inputs.target != ''"),
+            ('second expression', 'Require a passing rehearsal of this commit',
+             '${{ needs.resolve.outputs.scenario }} inputs ${{ InPuTs.target }}'),
+            ('indexed input', 'Require a passing rehearsal of this commit',
+             "${{ github.event['inputs']['target'] }}"),
+            ('quoted braces', 'Require a passing rehearsal of this commit',
+             "${{ format('}} {0}', github.event.inputs.target) }}"),
             ('raw smoke input', '${{ needs.resolve.outputs.scenario }}', raw),
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -106,6 +113,17 @@ class ToolsOfflineTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text(original)
             CHECKER['check_workflows'](root)
+            step = 'Require a passing rehearsal of this commit'
+            self.assertIn(step, original)
+            for label in (
+                'Prepare inputs for ${{ needs.resolve.outputs.scenario }}',
+                '${{ needs.resolve.outputs.scenario }} inputs',
+                "Prepare ${{ format('inputs for {0}', needs.resolve.outputs.scenario) }}",
+                'Prepare ${{ needs.resolve.outputs.inputs_ready }}',
+            ):
+                with self.subTest(label=label):
+                    path.write_text(original.replace(step, label))
+                    CHECKER['check_workflows'](root)
             for name, before, after in mutations:
                 with self.subTest(case=name):
                     self.assertIn(before, original)
