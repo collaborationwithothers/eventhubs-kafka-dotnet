@@ -1,0 +1,697 @@
+"""Synthetic pull requests, review evidence and workflow responses. No network writes."""
+import hashlib
+import importlib.util
+import json
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("queue_job", ROOT / "scripts/factory-queue.py")
+q = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(q)
+
+def authorized_pr(pr, routes):
+    """Synthetic authority. Build the expected wire digest independently of the queue code."""
+    root = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
+    sha = "b" * 40
+    plan = f"{root}/blob/{sha}/items/43/plan-work.md"
+    pointer = f"{root}/issues/43#issuecomment-51"
+    pr["body"] = f"**Approved plan/specification:** [work]({plan}) [pointer]({pointer})"
+    bot = dict(id=303996504, type="User", login="haripraghash-bot")
+    hari = dict(id=32069184, type="User", login="haripraghash")
+    now = "2026-12-31T10:00:00Z"
+
+    def comment(cid, body):
+        return dict(id=cid, created_at=now, updated_at=now, author_association="MEMBER",
+                    body=body, user=bot)
+
+    def wire(c, reactions):
+        return dict(id=c["id"], body=c["body"], login="haripraghash-bot", author_association="MEMBER",
+                    created_at=now, updated_at=now, reactions=reactions)
+
+    comments = [
+        comment(51, f"## work contract-grade plan\n{plan}"),
+        comment(52, f"## Approval\n{pointer} at {sha}\nConfirmation: thumbs-up required\n"
+                    f"Adopt {root}/issues/45#issuecomment-61"),
+    ]
+    linked = comment(61, "## Decision\nUse synthetic data.")
+    routes["issues/comments/61"] = linked
+    routes["issues/comments/52/reactions"] = [dict(id=77, user=hari, created_at=now, content="+1")]
+    issues = []
+    for num, body in ((43, "Parent items: #44"), (44, "Synthetic parent")):
+        path = f"issues/{num}"
+        label = {"name": "ready-for-agent"}
+        routes[path] = dict(number=num, user=hari, author_association="MEMBER", updated_at=now, body=body,
+                            labels=[label], comments=len(comments) if num == 43 else 0)
+        routes[path + "/comments"] = comments if num == 43 else []
+        routes[path + "/events"] = [dict(id=num, event="labeled", label=label, created_at=now, actor=hari)]
+        issues.append(dict(number=num, updated_at=now, body=body, labels=["ready-for-agent"],
+                           comments=[wire(comments[0], []), wire(comments[1], [77])] if num == 43 else [],
+                           events=[dict(id=num, event="labeled", created_at=now, actor="haripraghash")]))
+    snapshot = json.dumps(dict(issues=issues, linked=[wire(linked, [])]), sort_keys=True, separators=(",", ":"))
+    item = dict(pr=42, head="a" * 40, issue=43, parents=[44], linked=[61], plan=sha, pointer=51,
+                approval=52, snapshot=hashlib.sha256(snapshot.encode()).hexdigest())
+    return comment(71, f"{root}/issues/43\nQueue authority v1 " + json.dumps(item, separators=(",", ":")))
+
+
+class AuthorityRefresh(unittest.TestCase):
+    def setUp(self):
+        self.pr = {"number": 42, "head": {"sha": "a" * 40}}
+        self.routes = {}
+        self.handoff = authorized_pr(self.pr, self.routes)
+
+    def get(self, path):
+        if path not in self.routes:
+            raise q.Error("missing API response")
+        return self.routes[path]
+
+    pages = get
+
+    def check(self, *comments):
+        return q.authority(self, self.pr, list(comments), False)
+
+    def test_changes_on_same_head(self):
+        self.assertTrue(self.check(self.handoff))
+        self.assertFalse(self.check())
+        for field, value in (("updated_at", "2026-12-31T10:00:01Z"), ("author_association", "NONE"),
+                             ("user", dict(login="other", id=1, type="User"))):
+            with self.subTest(field=field):
+                self.assertFalse(self.check(dict(self.handoff, **{field: value})))
+        self.routes["issues/44"]["body"] += " edited"
+        self.assertFalse(self.check(self.handoff))
+        self.routes["issues/44"]["body"] = "Synthetic parent"
+        self.routes["issues/43"]["labels"].clear()
+        self.assertFalse(self.check(self.handoff))
+        self.routes["issues/43"]["labels"] = [{"name": "ready-for-agent"}]
+        self.assertTrue(self.check(self.handoff))
+        self.routes["issues/comments/52/reactions"].clear()
+        self.assertFalse(self.check(self.handoff))
+
+    def test_approval_superseded_deleted_or_truncated(self):
+        comments = self.routes["issues/43/comments"]
+        comments.append(dict(comments[-1], id=53, body="## Decision\nWithdraw approval."))
+        self.routes["issues/43"]["comments"] = len(comments)
+        self.assertFalse(self.check(self.handoff))
+        comments.pop()
+        with self.assertRaises(q.Error):
+            self.check(self.handoff)
+        comments.pop()
+        self.routes["issues/43"]["comments"] = len(comments)
+        self.assertFalse(self.check(self.handoff))
+
+    def test_linked_decision_missing(self):
+        del self.routes["issues/comments/61"]
+        with self.assertRaises(q.Error):
+            self.check(self.handoff)
+
+    def test_newest_handoff_only(self):
+        body = self.handoff["body"]
+        for stale in (body.replace("a" * 40, "c" * 40), body.replace('"pr":42', '"pr":41,"pr":42'),
+                      body.replace('"parents":[44]', '"parents":[]'), body + "\nQueue authority v1 {}",
+                      body.replace("issues/43", "issues/44"), body.replace('"linked":[61]', '"linked":[]')):
+            with self.subTest(stale=stale):
+                bad = dict(self.handoff, id=72, body=stale)
+                self.assertFalse(self.check(bad, self.handoff))
+                self.assertTrue(self.check(dict(self.handoff, id=73), bad))
+        self.pr["head"]["sha"] = "c" * 40
+        self.assertFalse(self.check(self.handoff))
+
+
+
+class ChecksAPI:
+    """Synthetic attempt 2, with no write operations available."""
+
+    def __init__(self):
+        head = "a" * 40
+        branch = "codex/43-work"
+        self.pr = {"number": 42, "head": {"sha": head, "ref": branch}}
+        self.runs = [dict(id=15, head_branch=branch, event="pull_request", head_sha=head, run_attempt=2,
+                          repository={"full_name": q.REPO}, path=".github/workflows/dotnet-verification.yml",
+                          pull_requests=[dict(number=42, head=dict(sha=head), base=dict(ref="main"))],
+                          status="completed", conclusion="success", check_suite_id=7,
+                          created_at="2026-12-31T10:00:00Z")]
+        self.jobs, self.checks, self.logs, self.reviews = {}, [], {}, []
+        required = [".NET verification", "Lifecycle verification", "Codex review gate"]
+        for i, name in enumerate(required + ["Mutation runtime qualification", "Build-file gate"], 1):
+            self.jobs[name] = dict(name=name, id=i, run_id=15, run_attempt=2, head_sha=head,
+                                   status="completed", conclusion="success")
+            if name in required:
+                self.checks.append(dict(id=i, name=name, check_suite=dict(id=7), head_sha=head,
+                                        app=dict(id=15368), status="completed", conclusion="success"))
+        self.skip = dict(name="Report docs-only verification skip", status="completed", conclusion="skipped")
+        self.jobs[".NET verification"]["steps"] = [self.skip]
+        self.gates = {1: ["G3", "G2", "G5", "G6"], 4: ["G3"], 5: ["G4"]}
+        for i, gates in self.gates.items():
+            self.logs[i] = "".join(f"2026-12-31T10:01:00.0000000Z gate-route: {g} REPORT PASS\n" for g in gates)
+        self.rules = [
+            dict(type="deletion"), dict(type="non_fast_forward"),
+            dict(type="merge_queue", parameters=dict(merge_method="MERGE", max_entries_to_merge=1)),
+            dict(type="pull_request", parameters=dict(
+                required_approving_review_count=0, dismiss_stale_reviews_on_push=True,
+                require_code_owner_review=True, required_review_thread_resolution=True,
+                required_reviewers=[dict(reviewer=dict(type="Team", id=i), minimum_approvals=1,
+                                         file_patterns=paths.copy()) for i, paths in q.REVIEWERS.items()])),
+            dict(type="required_status_checks", parameters=dict(strict_required_status_checks_policy=False,
+                 required_status_checks=[dict(context=n, integration_id=15368) for n in required])),
+        ]
+
+    def pages(self, path, key=None):
+        return {
+            ("actions/workflows/dotnet-verification.yml/runs?event=pull_request&head_sha=" + "a" * 40,
+             "workflow_runs"): self.runs,
+            ("actions/runs/15/attempts/2/jobs", "jobs"): list(self.jobs.values()),
+            ("commits/" + "a" * 40 + "/check-runs?filter=latest", "check_runs"): self.checks,
+            ("rules/branches/main", None): self.rules,
+        }[path, key]
+
+    def get(self, path):
+        return {"pulls/42/reviews?per_page=100&page=1": self.reviews}[path]
+
+    def log(self, job):
+        return self.logs[job]
+
+    def clear(self, admitted=False):
+        return q.verification(self, self.pr, admitted)[1]
+
+
+class VerificationEvidence(unittest.TestCase):
+    def test_clock_and_current_checks(self):
+        api = ChecksAPI()
+        self.assertEqual(q.verification(api, api.pr, False), (q.stamp("2026-12-31T10:00:00Z"), True))
+        api.runs.append(dict(api.runs[0], id=16))
+        with self.assertRaises(q.Error):
+            api.clear()
+        for change in (lambda a: a.checks.pop(),
+                       lambda a: a.checks[0]["app"].update(id=1),
+                       lambda a: a.checks[1].update(id=100),
+                       lambda a: a.checks[0].update(conclusion="failure"),
+                       lambda a: a.checks[1].update(head_sha="b" * 40),
+                       lambda a: a.jobs["Mutation runtime qualification"].update(run_attempt=1),
+                       lambda a: a.jobs["Build-file gate"].update(conclusion="failure"),
+                       lambda a: a.rules[2]["parameters"].update(max_entries_to_merge=2),
+                       lambda a: a.rules[3]["parameters"]["required_reviewers"][0]["file_patterns"].pop(),
+                       lambda a: a.rules[4]["parameters"]["required_status_checks"].pop()):
+            with self.subTest(line=change.__code__.co_firstlineno):
+                api = ChecksAPI()
+                change(api)
+                self.assertFalse(api.clear())
+
+    def test_each_report_required_and_only_proven_skip_accepted(self):
+        for job, gates in ChecksAPI().gates.items():
+            for gate in gates:
+                with self.subTest(job=job, gate=gate):
+                    api = ChecksAPI()
+                    api.logs[job] = "\n".join(s for s in api.logs[job].splitlines() if gate not in s)
+                    self.assertFalse(api.clear())
+        api = ChecksAPI()
+        api.logs[1] += "gate-route: G5 REPORT PASS\n"
+        self.assertFalse(api.clear())
+        api = ChecksAPI()
+        del api.logs[5]
+        api.jobs["Build-file gate"]["conclusion"] = "skipped"
+        self.assertFalse(api.clear())
+        api.skip["conclusion"] = "success"
+        self.assertTrue(api.clear())
+
+    def test_only_current_approval_clears_routing_outside_admitted_paths(self):
+        for status in ("ROUTED-TO-HARI pr=42 head=" + "a" * 40 + " reason=not-approved",
+                       "APPROVED pr=42 head=" + "a" * 40 + " review=82"):
+            for gate in ("G5", "G6"):
+                with self.subTest(gate=gate, status=status):
+                    api = ChecksAPI()
+                    self.assertTrue(api.clear(admitted=True))
+                    api.logs[1] = api.logs[1].replace(gate + " REPORT PASS", gate + " REPORT " + status)
+                    self.assertFalse(api.clear())
+                    approval = dict(user=dict(id=32069184, type="User"), id=82, state="APPROVED", commit_id="a" * 40)
+                    api.reviews = [approval]
+                    self.assertTrue(api.clear())
+                    self.assertFalse(api.clear(admitted=True))
+                    for change in (dict(state="DISMISSED"), dict(state="CHANGES_REQUESTED"), dict(commit_id="b" * 40)):
+                        api.reviews = [approval, dict(approval, id=83, **change)]
+                        self.assertFalse(api.clear())
+
+
+class ReviewEvidence(unittest.TestCase):
+    """Synthetic Codex comments distinguish proof of timeliness from current gate clearance."""
+
+    head = "a" * 40
+    old = "b" * 40
+    early = "2026-12-31T10:59:00Z"
+    late = "2026-12-31T11:04:00Z"
+    codex = {"type": "Bot", "id": 199175422, "login": "chatgpt-codex-connector[bot]"}
+
+    def setUp(self):
+        self.pr = {"number": 42, "head": {"sha": self.head}, "commits": 1}
+        self.inline, self.reviews, self.threads = [], [], []
+        self.commits = [{"sha": self.head}]
+        self.edited = None
+        self.pull = dict(headRefOid=self.head, isInMergeQueue=False, autoMergeRequest=None)
+        self.comments = [self.summary()]
+
+    def summary(self, code="completed", security="completed", head=None, updated=None):
+        state = {"code_review": dict(status=code, commit_sha=head or self.head),
+                 "security_review": dict(status=security, commit_sha=self.head)}
+        return dict(id=1, node_id="summary", user=self.codex, updated_at=updated or self.early,
+                    body="<!-- codex-review-state:v1 " + q.json.dumps(state) + " -->")
+
+    def receipt(self, when, head=None):
+        return dict(id=2, node_id="receipt", user=self.codex, created_at=when,
+                    body="<!-- codex-review-receipt:v1 -->\n**Reviewed commit:** `" + (head or self.head) + "`")
+
+    def pages(self, path):
+        return {"pulls/42/reviews": self.reviews, "pulls/42/comments": self.inline,
+                "pulls/42/commits": self.commits}[path]
+
+    def graphql(self, query, variables):
+        end = dict(hasNextPage=False, endCursor=None)
+        if "userContentEdits" in query:
+            nodes = [{"editor": {"__typename": "User"}}] if self.edited == variables["id"] else []
+            return {"node": dict(lastEditedAt=None, userContentEdits=dict(nodes=nodes, pageInfo=end))}
+        self.assertIn("isInMergeQueue", query)
+        self.assertIn("autoMergeRequest", query)
+        self.assertEqual(42, variables["number"])
+        index = int(variables["cursor"] or 0)
+        page = dict(hasNextPage=True, endCursor=str(index + 1)) if len(self.threads) > index + 1 else end
+        threads = dict(totalCount=len(self.threads), pageInfo=page, nodes=self.threads[index:index + 1])
+        return {"repository": {"pullRequest": dict(self.pull, reviewThreads=threads)}}
+
+    def status(self):
+        self.pr.update(commits=len(self.commits), review_comments=len(self.inline))
+        return q.review_status(self, self.pr, self.comments)
+
+    def test_summary_and_receipt_clocks(self):
+        early = q.stamp(self.early)
+        self.assertEqual((early, True), self.status())
+        self.comments = [self.summary(security="pending")]
+        self.assertEqual((early, False), self.status())
+        for comments in ([], [self.summary(head=self.old)], [self.summary("pending", "pending")],
+                         [dict(user=self.codex, body="Review unavailable")]):
+            self.comments = comments
+            self.assertEqual((None, False), self.status())
+        self.comments = [self.receipt(self.early)]
+        self.assertEqual((early, False), self.status())
+        self.comments.append(self.summary(updated=self.late))
+        self.assertEqual((early, True), self.status())
+        self.comments[1] = self.summary(code="pending", updated=self.late)
+        self.assertEqual((early, False), self.status())
+        self.comments[1] = self.summary(code="pending")
+        self.assertEqual((early, False), self.status())
+        self.comments.append(dict(self.receipt(self.late), id=3, node_id="later"))
+        self.assertEqual((early, True), self.status())
+        self.edited = "receipt"
+        with self.assertRaises(q.Error):
+            self.status()
+
+    def test_untrusted_edit_and_ambiguous_prefix(self):
+        self.edited = "summary"
+        with self.assertRaises(q.Error):
+            self.status()
+        self.edited = None
+        self.comments = [self.summary(code="pending"), self.receipt(self.late, self.head[:7])]
+        self.commits.insert(0, {"sha": self.head[:7] + "b" * 33})
+        self.assertEqual((None, False), self.status())
+
+    def test_competing_merger_and_unresolved_second_page(self):
+        self.threads = [dict(isResolved=True, comments=dict(nodes=[dict(id=i)])) for i in ("one", "two")]
+        self.threads[1]["isResolved"] = False
+        self.assertFalse(self.status()[1])
+        self.threads[1]["isResolved"] = True
+        self.assertTrue(self.status()[1])
+        self.pull["autoMergeRequest"] = {"enabledAt": self.early}
+        self.assertFalse(self.status()[1])
+        self.pull.update(autoMergeRequest=None, isInMergeQueue=True)
+        self.assertFalse(self.status()[1])
+
+    def test_reply_and_resolution_required_even_for_nonblocking_priority(self):
+        self.inline = [dict(id=4, node_id="root", user=self.codex, original_commit_id=self.head,
+                            body="![P2 Badge] question", created_at=self.early)]
+        self.threads = [dict(isResolved=True, comments=dict(nodes=[dict(id="root")]))]
+        self.assertFalse(self.status()[1])
+        reply = dict(id=5, in_reply_to_id=4, user={"login": "haripraghash-bot"}, body="Done",
+                     author_association="MEMBER", created_at=self.late)
+        for change in (dict(body=" "), dict(in_reply_to_id=3), dict(user={"login": "someone"}),
+                       dict(author_association="NONE")):
+            self.inline[1:] = [dict(reply, **change)]
+            self.assertFalse(self.status()[1])
+        self.inline[1:] = [reply]
+        self.assertTrue(self.status()[1])
+        self.inline[0]["body"] = "![P1 Badge] question"
+        self.assertEqual((q.stamp(self.early), False), self.status())
+        self.inline[0]["body"] = "![P2 Badge] <!-- codex-security-review-finding:v1 -->"
+        self.assertFalse(self.status()[1])
+        self.inline[0]["original_commit_id"] = self.old
+        self.threads[0]["isResolved"] = False
+        self.assertFalse(self.status()[1])
+        self.threads[0]["isResolved"] = True
+        self.assertTrue(self.status()[1])
+
+
+H, J = "a" * 40, "b" * 40
+U = "630b9d5e-3f2a-4f7e-8b0c-2d5f9a8c1e42"
+PUT = ("PUT", "pulls/42/merge-async", {"sha": H, "merge_action": "merge_queue"})
+NOTICE = ("POST", "issues/42/comments", {"body": f"**Review unavailable:** pr=42 head={H}"})
+ADD = ("POST", "issues/42/labels", {"labels": ["same-vendor-review"]})
+REMOVE = ("DELETE", "issues/42/labels/same-vendor-review", None)
+
+
+def marker(state):
+    method, path = ("POST", "issues/42/comments") if state == "submitting" else ("PATCH", "issues/comments/88")
+    return method, path, {"body": f"<!-- factory-queue:v1 pr=42 head={H} state={state} -->"}
+
+
+RESERVE = marker("submitting")
+PENDING = marker("pending uuid=" + U)
+DONE = marker("enqueued")
+
+
+def commit(tool="Codex", sha=H):
+    return dict(sha=sha, author=None, parents=[{}],
+                commit=dict(message=f"Subject\n\nCo-Authored-By: {tool} X <x@example.org>"))
+
+
+class Synthetic(ChecksAPI):
+    def __init__(self):
+        super().__init__()
+        self.env = dict(GITHUB_REF="refs/heads/main", GITHUB_REPOSITORY=q.REPO, GITHUB_WORKFLOW_SHA=J,
+                        FACTORY_QUEUE_ENABLED="true", FACTORY_QUEUE_TRIAL_PR="42")
+        self.now = q.stamp("2026-12-31T11:05:00Z")
+        self.review = ReviewEvidence()
+        self.review.setUp()
+        self.graphql = self.review.graphql
+        self.pr.update(state="open", draft=False, base=dict(ref="main", sha=J, repo=dict(full_name=q.REPO)),
+                       user=dict(login="haripraghash-bot"), labels=[dict(name="same-vendor-review")])
+        self.pr["head"]["repo"] = dict(full_name=q.REPO)
+        self.files = [dict(filename="docs/operations/x.md", status="added")]
+        self.commits = [commit()]
+        self.routes = {}
+        self.comments = [authorized_pr(self.pr, self.routes)]
+        self.writes, self.reads = [], []
+        self.response = (202, dict(status="pending", details=dict(uuid=U, merge_action="merge_queue",
+                                                                expected_head_sha=H)))
+        self.poll = dict(status="pending")
+        self.after_reservation = lambda: None
+
+    def get(self, path):
+        if path == "pulls/42":
+            self.pr.update(comments=len(self.comments + self.review.comments), commits=len(self.commits),
+                           changed_files=len(self.files), review_comments=len(self.review.inline))
+            return deepcopy(self.pr)
+        if path == "branches/main":
+            return dict(commit=dict(sha=J))
+        if path == "pulls/42/merge-async/" + U:
+            self.reads.append(path)
+            return self.poll
+        return self.routes[path] if path in self.routes else super().get(path)
+
+    def pages(self, path, key=None):
+        if path == "issues/42/comments":
+            return self.comments + self.review.comments
+        if path == "pulls/42/commits":
+            return self.commits
+        if path == "pulls/42/files":
+            return self.files
+        if path in ("pulls/42/reviews", "pulls/42/comments"):
+            return self.review.pages(path)
+        return self.routes[path] if path in self.routes else super().pages(path, key)
+
+    def request(self, method, path, body):
+        self.writes.append((method, path, body))
+        if method == "PUT":
+            if isinstance(self.response, Exception):
+                raise self.response
+            return self.response
+        if path == "issues/42/comments":
+            comment = dict(id=88, user=dict(login="github-actions[bot]", type="Bot"), **body)
+            self.comments.append(comment)
+            self.after_reservation()
+            return 201, comment
+        if path == "issues/comments/88":
+            self.comments[-1].update(body)
+        elif path == "issues/42/labels":
+            self.pr["labels"].append(dict(name="same-vendor-review"))
+        elif method == "DELETE":
+            self.pr["labels"].clear()
+        else:
+            raise AssertionError(path)
+        return 200, {}
+
+    def scan(self):
+        return q.Scan(self, self.env, 42, self.pr["head"]["sha"], lambda: self.now).run(self.get("pulls/42"))
+
+
+class QueueRace(unittest.TestCase):
+    def test_malformed_and_conflicting_markers(self):
+        for bodies in (["<!-- factory-queue:v1 invalid -->"], [DONE[2]["body"], RESERVE[2]["body"]],
+                       [DONE[2]["body"], NOTICE[2]["body"]]):
+            a = Synthetic()
+            for i, body in enumerate(bodies):
+                a.comments.append(dict(id=i+90, user=dict(login="github-actions[bot]", type="Bot"), body=body))
+            with self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([], a.writes)
+
+    def test_repeated_deliveries(self):
+        a = Synthetic()
+        self.assertEqual("pending", a.scan())
+        self.assertEqual("pending", a.scan())
+        a.poll = dict(status="enqueued", details={})
+        self.assertEqual("enqueued", a.scan())
+        self.assertEqual("enqueued", a.scan())
+        self.assertEqual([RESERVE, PUT, PENDING, DONE], a.writes)
+        self.assertEqual(["pulls/42/merge-async/" + U] * 2, a.reads)
+
+    def test_already_queued_without_uuid(self):
+        a = Synthetic()
+        a.response = 200, {"status": "enqueued", "details": {"message": "Pull request is already in the merge queue."}}
+        self.assertEqual("enqueued", a.scan())
+        a.review.pull["isInMergeQueue"] = True
+        self.assertEqual("enqueued", a.scan())
+        self.assertEqual([RESERVE, PUT, DONE], a.writes)
+        self.assertEqual([], a.reads)
+
+    def test_failed_or_uncertain_never_retries(self):
+        for error in ("403", "lost response"):
+            a = Synthetic()
+            a.response = q.Error(error)
+            for _ in range(2):
+                with self.assertRaises(q.Error):
+                    a.scan()
+            self.assertEqual([RESERVE, PUT], a.writes)
+        a = Synthetic()
+        a.scan()
+        a.poll = dict(status="failed", details={})
+        self.assertEqual("failed", a.scan())
+        self.assertEqual("failed", a.scan())
+        self.assertEqual([RESERVE, PUT, PENDING, marker("failed")], a.writes)
+
+    def test_recheck(self):
+        for change in (lambda a: a.pr["head"].update(sha=J),
+                       lambda a: a.routes["issues/43/comments"][1].update(body="withdrawn"),
+                       lambda a: a.review.pull.update(isInMergeQueue=True),
+                       lambda a: a.pr["labels"].append(dict(name="hari-merge"))):
+            a = Synthetic()
+            a.after_reservation = lambda: change(a)
+            with self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([RESERVE], a.writes)
+
+    def test_no_reservation_for_missing_authority(self):
+        a = Synthetic()
+        handoff = a.comments.pop()
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+        a.comments.append(handoff)
+        a.scan()
+        self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
+
+class TimeoutBoundary(unittest.TestCase):
+    def test_silence_and_late_review(self):
+        a = Synthetic()
+        a.review.comments = []
+        a.now = q.stamp("2026-12-31T10:59:59Z")
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+        a.now = q.stamp("2026-12-31T11:00:00Z")
+        self.assertEqual("timeout", a.scan())
+        a.now = q.stamp("2026-12-31T11:05:00Z")
+        a.review.comments = [a.review.summary(updated=a.review.late)]
+        self.assertEqual("timeout", a.scan())
+        self.assertEqual([NOTICE], a.writes)
+        for second, expected in (("00", [RESERVE, PUT, PENDING]), ("01", [NOTICE])):
+            a = Synthetic()
+            a.review.comments = [a.review.summary(updated="2026-12-31T11:00:" + second + "Z")]
+            a.scan()
+            self.assertEqual(expected, a.writes)
+
+    def test_code_and_security_are_distinct(self):
+        for code, security, receipt, expected in (
+            ("completed", "pending", True, []), ("pending", "pending", False, [NOTICE]),
+            ("pending", "completed", True, []), ("completed", "completed", True, [RESERVE, PUT, PENDING]),
+        ):
+            a = Synthetic()
+            a.review.comments = [a.review.summary(code, security, updated=a.review.late)]
+            if receipt:
+                a.review.comments.append(a.review.receipt(a.review.early))
+            a.comments.append(dict(id=89, user=dict(login="other", type="User"), **NOTICE[2]))
+            a.scan()
+            self.assertEqual(expected, a.writes)
+        a = Synthetic()
+        a.review.comments = []
+        with patch.object(a, "graphql", side_effect=q.Error("unavailable")), self.assertRaises(q.Error):
+            a.scan()
+        self.assertEqual([], a.writes)
+
+
+class EligibilityMatrix(unittest.TestCase):
+    def test_holds(self):
+        for change in (lambda a: a.pr.update(draft=True), lambda a: a.pr.update(state="closed"),
+                       lambda a: a.pr["head"]["repo"].update(full_name="fork"),
+                       lambda a: a.pr["base"].update(ref="other"),
+                       lambda a: a.pr["labels"].append(dict(name="verdict")),
+                       lambda a: a.pr["labels"].append(dict(name="hari-merge")),
+                       lambda a: a.review.pull.update(isInMergeQueue=True),
+                       lambda a: a.review.pull.update(autoMergeRequest={}),
+                       lambda a: a.files[0].update(status="renamed", previous_filename="README.md")):
+            a = Synthetic()
+            change(a)
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+        for path in ("scripts/x.py", "infra/persistent/x.tf", "src/Parchwell.Verifier/x.csproj",
+                     "docs/x.md", "CONTEXT.md"):
+            a = Synthetic()
+            a.files[0]["filename"] = path
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+
+    def test_admission(self):
+        for tool in ("Claude", "Antigravity", "Codex"):
+            for path in ("docs/operations/x.md", "CONTEXT.md"):
+                a = Synthetic()
+                a.env.update(FACTORY_QUEUE_ADMITTED="true", FACTORY_QUEUE_ENABLED="false")
+                a.files[0]["filename"] = path
+                a.commits = [commit(tool)]
+                a.runs[0]["head_branch"] = a.pr["head"]["ref"] = tool.lower() + "/43-work"
+                expected = "hold" if tool == "Codex" and path == "CONTEXT.md" else "eligible"
+                self.assertEqual(expected, a.scan())
+                self.assertEqual([], a.writes)
+
+
+class TrailerMatrix(unittest.TestCase):
+    def test_signal_and_replacement(self):
+        hari = dict(id=32069184, type="User")
+        self.assertFalse(q.same_vendor(dict(commit(), parents=[{}, {}])))
+        self.assertFalse(q.same_vendor(dict(commit(), author=hari, commit=dict(message="plain"))))
+        self.assertTrue(q.same_vendor(dict(commit(), author=hari)))
+        self.assertTrue(q.same_vendor(dict(commit(), commit=dict(message="plain"))))
+        a = Synthetic()
+        a.pr["labels"] = []
+        a.pr["labels"].append(dict(name="hari-merge"))
+        a.commits = [commit("Claude", f"{i:040x}") for i in range(100)] + [commit()]
+        a.commits[-1]["commit"]["message"] = "Title\n\ncO-AuThorED-bY: Codex X\nCo-Authored-By: Claude X"
+        a.scan()
+        a.scan()
+        self.assertEqual([ADD], a.writes)
+        for present in (True, False):
+            a = Synthetic()
+            if not present:
+                a.pr["labels"] = []
+            a.review.pull["isInMergeQueue"] = True
+            initial = a.get("pulls/42")
+            a.pr["head"]["sha"] = J
+            if not present:
+                with self.assertRaises(q.Error):
+                    q.Scan(a, a.env, 42, H, lambda: a.now).run(initial)
+            a.commits = [commit("Claude", J)]
+            a.review.pull["headRefOid"] = J
+            with patch.object(q, "verification", return_value=(q.stamp("2026-12-31T10:00:00Z"), False)):
+                a.scan()
+                a.scan()
+            self.assertEqual([REMOVE] if present else [], a.writes)
+
+
+class WorkflowBoundary(unittest.TestCase):
+    def test_partial_and_repeated_pages(self):
+        api = q.API("synthetic")
+        page = [commit("Claude", f"{i:040x}") for i in range(100)]
+        with patch.object(api, "get", side_effect=[page, [commit()]]) as get:
+            self.assertTrue(any(map(q.same_vendor, api.pages("pulls/42/commits"))))
+            get.assert_called_with("pulls/42/commits?per_page=100&page=2")
+        with patch.object(api, "get", side_effect=[page, page]), self.assertRaises(q.Error):
+            api.pages("pulls/42/commits")
+        with patch.object(api, "get", return_value=dict(total_count=2, jobs=[dict(id=1)])), self.assertRaises(q.Error):
+            api.pages("jobs", "jobs")
+
+    def test_stale_workflow_and_incomplete_reads(self):
+        for change in (lambda a: a.env.update(GITHUB_WORKFLOW_SHA=H),
+                       lambda a: a.logs.update({1: None}),
+                       lambda a: a.review.pull.update(headRefOid=J)):
+            a = Synthetic()
+            change(a)
+            with self.assertRaises((q.Error, AttributeError)):
+                a.scan()
+            self.assertEqual([], a.writes)
+
+    def test_shadow_and_trial(self):
+        with patch.dict(q.os.environ, {}, clear=True):
+            self.assertEqual(2, q.main())
+        for env in (dict(FACTORY_QUEUE_ENABLED="false"), dict(FACTORY_QUEUE_TRIAL_PR="x"),
+                    dict(FACTORY_QUEUE_TRIAL_PR="43"), dict(GITHUB_REF="refs/heads/other")):
+            a = Synthetic()
+            a.env.update(env)
+            self.assertEqual("eligible", a.scan())
+            a.pr["labels"].append(dict(name="hari-merge"))
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+
+    def test_trusted_workflow(self):
+        text = (ROOT / ".github/workflows/factory-queue.yml").read_text()
+        self.assertEqual(text, EXPECTED_WORKFLOW)
+        self.assertNotIn("id-token", text)
+        self.assertNotIn("pull_request.head", text)
+        verification = (ROOT / ".github/workflows/dotnet-verification.yml").read_text()
+        self.assertIn("      - name: Test factory queue\n"
+                      "        run: python3 -I -m unittest discover -s scripts/tests -p test_factory_queue.py\n"
+                      "      - name: Check gate jobs on a reused run", verification)
+
+
+EXPECTED_WORKFLOW = """\
+name: Factory queue
+
+on:
+  workflow_run:
+    workflows: [.NET verification]
+    types: [requested, completed]
+  schedule:
+    - cron: '*/5 * * * *'
+
+concurrency:
+  group: factory-queue
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  checks: read
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  reconcile:
+    if: github.repository == 'collaborationwithothers/eventhubs-kafka-dotnet' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Reconcile open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_QUEUE_ENABLED: ${{ vars.FACTORY_QUEUE_ENABLED }}
+          FACTORY_QUEUE_TRIAL_PR: ${{ vars.FACTORY_QUEUE_TRIAL_PR }}
+          FACTORY_QUEUE_ADMITTED: ${{ vars.FACTORY_QUEUE_ADMITTED }}
+        run: python3 -I scripts/factory-queue.py
+"""
