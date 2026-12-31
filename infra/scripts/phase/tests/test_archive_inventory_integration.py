@@ -657,6 +657,50 @@ class InventoryIntegrationTests(unittest.TestCase):
                     root, root)
                 self.assertEqual((int(accepted), int(not accepted)), (len(collector.accepted), len(collector.unavailable)))
 
+    def test_batch_3_namespace_records_are_archived(self):
+        d01 = ['d01-outcome.json'] + [f'namespace-state-d01-{label}.json' for label in
+               ('c0-before', 'c0-after', 'c1-before', 'c1-after', 'c2-before', 'c2-after', 'end')]
+        d03 = ['d03-outcome.json'] + [f'namespace-state-d03-r1-{label}.json' for label in ('start', 'full', 'after', 'clean')]
+        jobs = [f'probe-42-1-d01-{c}-action' for c in ('c0', 'c1', 'c2')]
+        admin = [f'{job}/admin.json' for job in jobs]
+        self.assertEqual((11, 5), (len(d01 + admin), len(d03)))
+        for name, items, missing, extra in (('all files', 'D01,D03', None, None), ('one missing', 'D01,D03', 'namespace-state-d03-r1-full.json', None),
+                                            ('an extra file', 'D01,D03', None, 'namespace-state-other.json'), ('D03 alone', 'D03', None, None)):
+            with self.subTest(name):
+                h = self.harness('probe-batch-3', 'single-action', 'probe-42-1', 'smoke', items=items.split(','), probe_v2_selection=items)
+                expected = d03 if items == 'D03' else d01 + admin + d03
+                if items != 'D03':
+                    for configuration, job in zip(('C0', 'C1', 'C2'), jobs):
+                        pod = h.job('single-action-v2', job, 'D01', configuration, stage='action')
+                        h.status['modes'][-1]['role'] = 'loadgen'
+                        identity = {'schema_version': 2, 'mode': 'single-action-v2', 'synthetic': True, 'run_id': 'probe-42-1',
+                                    'scenario_id': 'D01', 'configuration_id': configuration, 'stage': 'action', 'source_commit': 'a'*40,
+                                    'job_name': job, 'pod_name': pod, 'pod_uid': 'uid', 'service_account': 'loadgen'}
+                        repeats = [{'repeat': n, 'admission': 'not_applicable_no_delivery', 'client_id': None, 'action': 'create_topics',
+                                    'terminal': True, 'elapsed_ms': 0, 'terminal_unix_ms': None, 'settings': {}, 'omitted_keys': [],
+                                    'metadata_partitions': None, 'requested': None, 'delivery': None,
+                                    'read_observation': {'records_seen': 0, 'eof_count': 0, 'record': None}, 'result': 'success',
+                                    'error': None, 'client_errors': [], 'statistics': [], 'diagnostics': []} for n in range(1, 6)]
+                        captured = {**identity, 'managed_version': '2.16.0', 'native_version': '2.16.0', 'repeats': repeats,
+                                    'handler_exit_code': 0, 'cleanup_completed': True, 'host_cleanup_completed': True}
+                        raw = h.private/'probe-v2'/'raw'/job
+                        raw.mkdir(parents=True)
+                        (raw/f'{pod}.containers.loadgen.log').write_bytes(b'PARCHWELL_PROBE_V2_REGISTRATION ' + encoded(identity)
+                            + b'\nPARCHWELL_PROBE_V2_CAPTURE ' + encoded(captured) + b'\n')
+                for file in expected:
+                    if file != missing:
+                        (h.artifacts/file).write_bytes(encoded({'synthetic': file}))
+                if extra:
+                    (h.artifacts/extra).write_bytes(encoded({'synthetic': extra}))
+                code, manifest, receipt = h.run()
+                archived = {entry['source']['name'] for entry in manifest['objects'] if entry['kind'] == 'namespace_batch'}
+                self.assertEqual(set(expected) - {missing}, archived)
+                self.assertEqual([] if missing is None else [('monitoring_incomplete', missing)],
+                                 [(gap['code'], gap['object_name']) for gap in manifest['gaps']])
+                self.assertEqual((int(missing is not None), missing is None), (code, receipt['archive_complete']))
+                self.assertEqual(0 if items == 'D03' else 3, len(manifest['expected_units']))
+                self.assertFalse(any(entry['kind'] == 'judge_completion' for entry in manifest['objects']))
+
     def test_probe_batch_3_archive_run_takes_the_v2_route(self):
         real = importlib.util.spec_from_file_location
         def with_rows(name, path):

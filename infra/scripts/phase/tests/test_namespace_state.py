@@ -109,6 +109,33 @@ class NamespaceStateTests(unittest.TestCase):
             with self.subTest(label):
                 self.assert_incomplete(label, 'invalid_list', output)
 
+    def test_observe_waits_for_the_expected_state(self):
+        clock = [1000.0]
+        matching = json.dumps(HUBS).encode()
+
+        def observe(label, listings, wait_seconds):
+            def run(args, seconds, output=None, maximum=None):
+                self.calls.append(clock[0])
+                output.write_bytes(listings[min(len(self.calls), len(listings)) - 1])
+                return 0
+            self.calls.clear()
+            with patch.object(self.p, 'run', side_effect=run), patch.object(self.p, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)), \
+                 patch.object(state.time, 'monotonic', side_effect=lambda: clock[0]):
+                return state.NamespaceState(self.p).observe(label, 3, 68, wait_seconds)
+
+        start = clock[0]
+        self.assertTrue(observe('third', [b'[]', b'[]', matching], 120))
+        self.assertEqual([0, 10, 20], [at - start for at in self.calls])
+        self.assertEqual(('matched', 3), (self.record('third')['status'], self.record('third')['event_hub_count']))
+        start = clock[0]
+        self.assertFalse(observe('never', [b'[]'], 120))
+        self.assertEqual(120, clock[0] - start)
+        self.assertEqual(('mismatched', 0), (self.record('never')['status'], self.record('never')['event_hub_count']))
+        self.assertEqual(['namespace-state-never.json', 'namespace-state-third.json'],
+                         sorted(path.name for path in self.artifacts.iterdir()))
+        self.assertFalse(observe('once', [b'[]'], 0))
+        self.assertEqual(1, len(self.calls))
+
     def test_existing_label_bad_label_and_malformed_resource_raise_without_a_command(self):
         self.observe('before', 0, 0)
         original = (self.artifacts / 'namespace-state-before.json').read_bytes()

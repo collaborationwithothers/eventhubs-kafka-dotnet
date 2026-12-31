@@ -79,7 +79,7 @@ The parent's 'Client-log bound' and Decision rule 10 govern bounded pod logs and
 
 ## Schema-two live probes
 
-Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). A05 and A06 run in [`probe-batch-3`](probe-v2-smoke-contract.md#dispatch-and-lifecycle), and also record their [connection and faults](#fault-records-and-client-report). It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
+Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06), two network faults (A05 and A06) and three Kafka admin calls (D01). A05, A06 and D01 run in [`probe-batch-3`](probe-v2-smoke-contract.md#dispatch-and-lifecycle). A05 and A06 also record their [connection and faults](#fault-records-and-client-report). D01 and D03 have [their own runner and records](#d01-and-d03-runner-records). It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
 
 A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and helpers use the LoadGen image; judges use the Verifier image and verifier service account. Roles choose Kafka configuration; service accounts choose the actual identity.
 
@@ -146,7 +146,7 @@ In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>
 
 The lasting public copy belongs in the item's result file. Each verdict pull request embeds these files there before the artifact expires.
 
-**Namespace state (D01 and D03).** `infra/scripts/phase/namespace_state.py` lists the event hubs of the run's namespace with `az eventhubs eventhub list` and writes `namespace-state-<label>.json` to the artifact directory. No caller runs it yet ([issue #1104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104) decides when). The label matches `^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`, and an existing record is never replaced. The closed JSON has `schema_version:1`, `mode:"namespace_state"`, `run_id`, `source_commit`, `label`, `observed_unix_ms`, `status` (`matched`, `mismatched` or `incomplete`), `reason`, `expected` (`event_hub_count`, `partition_count`), `event_hub_count`, `partition_count` and `event_hubs` (`name` and `partitions`, sorted by name). `reason` is null, `unexpected_state` for totals that differ, `list_failed` for a command that fails, times out after 60 s or exceeds 1048576 bytes, or `invalid_list`. An `incomplete` record has null totals and list. The record holds no namespace name, resource group or subscription ID.
+**Namespace state (D01 and D03).** `infra/scripts/phase/namespace_state.py` lists the event hubs of the run's namespace with `az eventhubs eventhub list` and writes `namespace-state-<label>.json` to the artifact directory. The [D01 and D03 runner](#d01-and-d03-runner-records) calls it. It can wait for an expected state: the listing then repeats every 10 s until both totals match or the wait is over, and one record is written, of the last listing. The label matches `^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`, and an existing record is never replaced. The closed JSON has `schema_version:1`, `mode:"namespace_state"`, `run_id`, `source_commit`, `label`, `observed_unix_ms`, `status` (`matched`, `mismatched` or `incomplete`), `reason`, `expected` (`event_hub_count`, `partition_count`), `event_hub_count`, `partition_count` and `event_hubs` (`name` and `partitions`, sorted by name). `reason` is null, `unexpected_state` for totals that differ, `list_failed` for a command that fails, times out after 60 s or exceeds 1048576 bytes, or `invalid_list`. An `incomplete` record has null totals and list. The record holds no namespace name, resource group or subscription ID.
 
 ### D01 admin calls
 
@@ -159,6 +159,40 @@ Each of the five repeats uses a fresh producer with the normal `loadgen` setting
 `repeats` has five entries, each with `repeat`, `call`, `target`, `requested_partitions` (1 for C0, `1 + r` for C1, null for C2), `replication_factor` (1 for C0, else null), `request_timeout_ms`, `attempted`, `config_entries` and `config_entries_truncated`. `config_entries` is null unless DescribeConfigs succeeded. It holds at most 64 entries in the broker's order, each with `name`, `value`, `is_default`, `is_read_only` and `is_sensitive`. The value of a sensitive entry is null. A name is cut at 128 characters and a value at 256. `config_entries_truncated` is true when an entry was left out or a name or value was cut. A sensitive value that is null does not set it.
 
 `offer` says which calls the broker offers. The client looks for a controller before it checks that, so a timeout alone cannot say whether a call exists. After the fifth repeat one more client starts with the same settings plus `debug=feature` and makes no call. It reads the librdkafka `ApiKey` log lines for Metadata (3), CreateTopics (19), CreatePartitions (37) and DescribeConfigs (32). `offer` has `status` (`observed` or `not_observed`) and `metadata`, `create_topics`, `create_partitions` and `describe_configs`, each null or `min_version` and `max_version`. `observed` needs the Metadata line within 20 s. The reader stops 1 s after the last line. The offer client changes no repeat, capture or exit code, and its log lines are never printed, because they hold the host name. The measured clients never get the `debug` setting.
+
+**Admin record transfer.** A D01 `action` stage requires exactly one valid admin line between the registration and capture lines, checked against the frozen job record and the pod. The transfer writes it to `<job>/admin.json`. Otherwise it writes the transfer gap `v2_admin_record` and fails.
+
+### D01 and D03 runner records
+
+`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is three client Jobs. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits.
+
+**State before each part.** A part starts only when the namespace state is `matched`, after a wait of at most 120 s. The totals are event hubs and partitions.
+
+| Record label | Expected |
+| --- | --- |
+| `d01-c0-before` | 3 and 68 |
+| `d01-c1-before` | 4 and 69, after the runner creates `d01-partitions` with 1 partition |
+| `d01-c2-before`, `d01-end`, `d03-r1-start`, `d03-r1-clean` | 3 and 68 |
+| `d03-r1-full` | 5 and 200 |
+| `d03-r1-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
+
+`d01-c<n>-after` is taken once, 60 s after the Job ended, with the totals of its `before` record. A `mismatched` record there is a finding. `d03-r1-after` is taken 60 s after the attempt.
+
+**D03 cycle.** A smoke runs one cycle. It creates `d03-r1-a` with 100 partitions and `d03-r1-b` with 32, checks `full`, tries once to create `d03-r1-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`.
+
+**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete.
+
+**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version:1`, `run_id`, `source_commit`, `complete` and `reasons`.
+
+D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `permission_answer`, `security_finding`, `setup`, `deletes` and `configurations`. Each configuration has `configuration_id`, `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
+
+**Answer of a repeat**, first match wins: `not_attempted` (the Job did not start), `incomplete` (no terminal result, a diagnostic or a failed transfer), `succeeded`, `not_supported` (local code -165 or broker code 35), `not_allowed` (broker code 29 or 31), `no_answer` (any other local code, a timeout included) and `other_error`.
+
+**Answer of a configuration**, first match wins: `not_attempted`; `incomplete`; `mixed` with reason `offer_disagrees` when the offer contradicts a repeat; `not_supported` when every repeat is, or when the call is not offered and every repeat is `not_supported` or `no_answer`; the common answer when all five have the same answer and code; `mixed`. `permission_answer` is `incomplete`, `matters` (a `not_allowed`), `unclear` or `not_needed`. `security_finding` is true when a create or increase call succeeded, or the listing changed. `listing_disagrees` is true when Azure's listing differs from what the answers say happened.
+
+**Attempt outcomes.** `accepted`, `refused` (the error text holds an HTTP reason phrase and a body in parentheses), `no_answer` (anything else, a time limit included) and `not_made`.
+
+**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected` and `attempt_unanswered`. D01 starts only with 4560 s of the batch time left, and a D03 cycle with 1140 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
 
 ### Actions, timing and statistics
 

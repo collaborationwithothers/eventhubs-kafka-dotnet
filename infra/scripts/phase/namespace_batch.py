@@ -1,0 +1,483 @@
+"""Run and judge the D01 and D03 parts of probe-batch-3 (issue 1104).
+
+D01 asks what three Kafka admin calls do on Event Hubs. A client Job makes the calls, and this script
+compares the client's answers with Azure's own listing. D03 asks whether one processing unit takes more
+than 200 partitions. This script asks Azure itself and no Kafka client runs. Both items use up the same
+namespace limits, so they run one after the other, and each part starts from a checked namespace state.
+"""
+from http import HTTPStatus
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+
+def sibling(name):
+    spec = importlib.util.spec_from_file_location("parchwell_namespace_batch_" + name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+v2 = sibling("probe_v2")
+state = sibling("namespace_state")
+command_spec = importlib.util.spec_from_file_location(
+    "parchwell_namespace_batch_command", Path(__file__).parents[1] / "lifecycle" / "command.py")
+command_module = importlib.util.module_from_spec(command_spec)
+command_spec.loader.exec_module(command_module)
+
+# The event hubs of infra/ephemeral/eventhubs.tf. This script never changes or deletes them.
+BASELINE = frozenset(("document-events", "document-state", "document-events-dlq"))
+# The only event hubs that this script, or a D01 call, may create, and so the only ones it may delete.
+TEST_HUB = re.compile(r"d01-create-r[1-5]|d01-partitions|d03-r1-[abc]")
+# Worst case seconds of the whole D01 part and of one D03 cycle, from the limits of its steps.
+D01_SECONDS = 4560
+D03_SECONDS = 1140
+D01_JOB_SECONDS = 900
+# The time an Azure listing gets to show a change before it is judged. No record shows the real delay.
+SETTLE_SECONDS = 60
+STATE_WAIT_SECONDS = 120
+AZ_SECONDS = 60
+PRIVATE_BYTES = 65536
+TEXT_BYTES = 1024
+API_VERSION = "2024-01-01"
+CALLS = ("create_topics", "create_partitions", "describe_configs")
+TARGETS = ("d01-create", "d01-partitions", "document-events")
+FILLS = (("d03-r1-a", 100), ("d03-r1-b", 32))
+ATTEMPT = ("d03-r1-c", 1)
+# Azure CLI prints a failed request as the HTTP reason phrase and the body in parentheses (azure-cli 2.94.1,
+# util.py send_raw_request). Only a real reason phrase counts, so a lost connection is not read as a refusal.
+PHRASES = sorted((status.phrase for status in HTTPStatus if status >= 400), key=len, reverse=True)
+REFUSAL = re.compile(r"(?:^|ERROR: )(" + "|".join(map(re.escape, PHRASES)) + r")\((.*)\)\s*\Z", re.MULTILINE | re.DOTALL)
+GUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+
+
+def refusal(text):
+    """(status_text, code, message) when the error text is Azure's refusal, otherwise None."""
+    match = REFUSAL.search(text)
+    if match is None:
+        return None
+    code = message = None
+    try:
+        error = v2.decode(match[2].encode(), PRIVATE_BYTES)["error"]
+        code = error.get("code") if isinstance(error.get("code"), str) else None
+        message = error.get("message") if isinstance(error.get("message"), str) else None
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        pass
+    return match[1], code, message
+
+
+def private_file(path):
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb")
+
+
+def attempt(name, partitions):
+    return {"name": name, "partitions": partitions, "outcome": "not_made", "status_text": None, "code": None, "message": None}
+
+
+def not_taken(label):
+    return {"label": label, "status": "not_taken"}
+
+
+def add(reasons, reason):
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def repeat_entry(number, answer, error=None):
+    error = error or {}
+    return {"repeat": number, "answer": answer, **{key: error.get(key) for key in ("code", "origin", "reason")}}
+
+
+def repeat_answer(slot):
+    """The answer of one repeat from its capture slot. First match wins."""
+    if not slot["terminal"] or slot["diagnostics"]:
+        return "incomplete"
+    if slot["result"] == "success":
+        return "succeeded"
+    error = slot["error"]
+    if error is None:
+        return "incomplete"
+    code, origin = error["code"], error["origin"]
+    if origin == "local":
+        return "not_supported" if code == -165 else "no_answer"
+    if code == 35:
+        return "not_supported"
+    return "not_allowed" if code in (29, 31) else "other_error"
+
+
+def configuration_answer(started, offered, repeats):
+    """(answer, offer_disagrees) of one configuration. First match wins."""
+    if not started:
+        return "not_attempted", False
+    answers = [repeat["answer"] for repeat in repeats]
+    if "incomplete" in answers:
+        return "incomplete", False
+    if (offered is False and set(answers) & {"succeeded", "not_allowed", "other_error"}
+            or offered is True and any(repeat["code"] == -165 for repeat in repeats)):
+        return "mixed", True
+    if set(answers) == {"not_supported"} or offered is False and set(answers) <= {"not_supported", "no_answer"}:
+        return "not_supported", False
+    if len({(repeat["answer"], repeat["code"]) for repeat in repeats}) == 1:
+        return answers[0], False
+    return "mixed", False
+
+
+def permission_answer(answers):
+    if set(answers) & {"not_attempted", "incomplete"}:
+        return "incomplete"
+    if "not_allowed" in answers:
+        return "matters"
+    if set(answers) & {"no_answer", "other_error", "mixed"}:
+        return "unclear"
+    return "not_needed"
+
+
+def listing_disagrees(index, repeats, hubs, changed):
+    """Whether Azure's listing after the calls differs from what the client's answers say happened."""
+    succeeded = {repeat["repeat"] for repeat in repeats if repeat["answer"] == "succeeded"}
+    partitions = {hub["name"]: hub["partitions"] for hub in hubs}
+    if index == 0:
+        return {number for number in range(1, 6) if f"d01-create-r{number}" in partitions} != succeeded
+    if index == 1:
+        return partitions.get("d01-partitions") != 1 + max(succeeded, default=0)
+    return changed
+
+
+class NamespaceBatch:
+    def __init__(self, probe):
+        self.probe = probe
+        self.p = probe.p
+        # Set once a part may no longer run, to the reason name that every later part gets.
+        self.stop = None
+        # True after a listing that holds a hub this script does not know, or lacks a baseline hub.
+        self.unexpected = False
+        self.hubs = None
+        self.private_names = ()
+        self.sent = 0
+
+    # Text, state and Azure commands.
+
+    def safe(self, value):
+        """The value with the namespace, resource group and every GUID replaced, cut at 1024 bytes."""
+        if value is None:
+            return None
+        for name, placeholder in self.private_names:
+            value = re.sub(re.escape(name), placeholder, value, flags=re.IGNORECASE)
+        return GUID.sub("<id>", value).encode("utf-8", errors="replace")[:TEXT_BYTES].decode("utf-8", errors="ignore")
+
+    def bind(self):
+        deployed = v2.unwrap(self.p.read("ephemeral-output.json")["probe_v2_role_scope"])
+        self.namespace_id = str(deployed["namespace_id"])
+        match = re.fullmatch(state.NAMESPACE_ID, self.namespace_id)
+        if match is None:
+            raise ValueError("namespace_batch_resource_id")
+        names = ((match["name"], "<namespace>"), (match["group"], "<resource-group>"))
+        self.private_names = tuple(sorted(names, key=lambda pair: -len(pair[0])))
+        return sorted({assignment["role_definition_name"] for assignment in deployed["assignments"].values()
+                       if assignment["service_account"] == "loadgen"})
+
+    def observe(self, label, event_hubs, partitions, wait_seconds=STATE_WAIT_SECONDS):
+        """Take one namespace state record. Returns {label, status} and keeps the listed hubs."""
+        state.NamespaceState(self.p).observe(label, event_hubs, partitions, wait_seconds)
+        _, record = v2.read(self.p.artifacts / f"namespace-state-{label}.json", 4194304)
+        self.hubs = record["event_hubs"]
+        if self.hubs is not None:
+            names = {hub["name"] for hub in self.hubs}
+            if not BASELINE <= names or any(not TEST_HUB.fullmatch(name) for name in names - BASELINE):
+                self.unexpected = True
+        return {"label": label, "status": record["status"]}
+
+    def send(self, method, name, body=None):
+        """Run one az rest request. Returns (exit code, stdout, error text). Nothing is printed.
+
+        The command line holds the subscription ID, so this does not go through Phase.run, which prints it.
+        """
+        url = f"https://management.azure.com{self.namespace_id}/eventhubs/{name}?api-version={API_VERSION}"
+        command = ["az", "rest", "--method", method, "--url", url]
+        if body is not None:
+            command += ["--body", body]
+        command += ["--output", "json", "--only-show-errors"]
+        seconds = AZ_SECONDS
+        if self.p.command_deadline is not None:
+            seconds = min(seconds, self.p.command_deadline - time.monotonic())
+        if seconds <= 0:
+            return None
+        directory = self.p.private / "namespace-batch"
+        directory.mkdir(mode=0o700, exist_ok=True)
+        self.sent += 1
+        output, errors = (directory / f"{self.sent}.{name}" for name in ("stdout", "stderr"))
+        try:
+            # Files and not pipes: a child that outlives the CLI wrapper cannot then hold this call open.
+            with private_file(output) as out, private_file(errors) as err:
+                process = subprocess.Popen(command, cwd=self.p.repo, start_new_session=True, stdout=out, stderr=err)
+                try:
+                    code = process.wait(timeout=seconds)
+                except subprocess.TimeoutExpired:
+                    # SIGTERM first, so that the wrapper can stop the CLI process it started.
+                    command_module.stop_group(process)
+                    code = 124
+                except BaseException:
+                    command_module.stop_group(process)
+                    raise
+        except OSError:
+            return 127, b"", ""
+        os.truncate(errors, min(errors.stat().st_size, PRIVATE_BYTES))
+        with output.open("rb") as stream:
+            answer = stream.read(PRIVATE_BYTES)
+        # The reply names the resource by its full ID, so it is not kept.
+        output.unlink()
+        return code, answer, errors.read_bytes().decode("utf-8", errors="replace")
+
+    def change(self, entry, method, body=None):
+        """Make one create or delete and fill its attempt record. True when Azure accepted it."""
+        result = self.send(method, entry["name"], body)
+        if result is None:
+            return False
+        code, output, errors = result
+        entry["outcome"] = "no_answer"
+        if code == 0:
+            if method == "delete":
+                entry["outcome"] = "accepted"
+            else:
+                try:
+                    answer = v2.decode(output, PRIVATE_BYTES)
+                    if (answer["name"] == entry["name"] and type(answer["properties"]["partitionCount"]) is int
+                            and answer["properties"]["partitionCount"] == entry["partitions"]):
+                        entry["outcome"] = "accepted"
+                except (ValueError, KeyError, TypeError, RecursionError):
+                    pass
+        elif code != 124:
+            found = refusal(errors)
+            if found is not None:
+                entry.update(outcome="refused", status_text=self.safe(found[0]), code=self.safe(found[1]),
+                             message=self.safe(found[2]))
+        return entry["outcome"] == "accepted"
+
+    def create(self, entry):
+        body = json.dumps({"properties": {"partitionCount": entry["partitions"], "messageRetentionInDays": 1}},
+                          separators=(",", ":"))
+        return self.change(entry, "put", body)
+
+    def delete(self, name, deletes):
+        entry = attempt(name, None)
+        deletes.append(entry)
+        self.change(entry, "delete")
+
+    def time_left(self, end, seconds):
+        return self.p.admission_allowed() and end - time.monotonic() >= seconds
+
+    # D01.
+
+    def d01_outcome(self, run, commit):
+        configurations = [{"configuration_id": f"C{index}", "call": call, "target": target, "offered": None,
+                           "answer": "not_attempted", "changed": None, "listing_disagrees": None,
+                           "before": not_taken(f"d01-c{index}-before"), "after": not_taken(f"d01-c{index}-after"),
+                           "repeats": [repeat_entry(number, "not_attempted") for number in range(1, 6)]}
+                          for index, (call, target) in enumerate(zip(CALLS, TARGETS))]
+        return {"schema_version": 1, "mode": "d01_admin_outcome", "run_id": run, "source_commit": commit,
+                "complete": False, "reasons": [], "identity": "loadgen", "roles": [], "permission_answer": "incomplete",
+                "security_finding": False, "setup": attempt("d01-partitions", 1), "deletes": [],
+                "configurations": configurations}
+
+    def stop_for(self, reason, reasons):
+        self.stop = self.stop or reason
+        add(reasons, reason)
+
+    def run_d01(self, outcome, end):
+        outcome["roles"] = self.bind()
+        reasons = outcome["reasons"]
+        if not self.time_left(end, D01_SECONDS):
+            add(reasons, "start_cap")
+            return
+        for index, entry in enumerate(outcome["configurations"]):
+            if self.stop:
+                add(reasons, self.stop)
+                return
+            self.run_configuration(outcome, index, entry, end)
+        if self.stop:
+            add(reasons, self.stop)
+            return
+        outcome["end_status"] = self.observe("d01-end", len(BASELINE), 68)["status"]
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        if outcome["end_status"] != "matched":
+            add(reasons, "not_clean")
+
+    def run_configuration(self, outcome, index, entry, end):
+        reasons = outcome["reasons"]
+        hubs, partitions = 3, 68
+        if index == 1:
+            if not self.create(outcome["setup"]):
+                self.stop_for("target_setup_failed", reasons)
+                return
+            hubs, partitions = 4, 69
+        entry["before"] = self.observe(f"d01-c{index}-before", hubs, partitions)
+        before = self.hubs
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        if entry["before"]["status"] != "matched":
+            self.stop_for("starting_state", reasons)
+        if self.stop:
+            return
+        deadline = min(end, time.monotonic() + D01_JOB_SECONDS + 120)
+        record = self.probe.run_stage("D01", entry["configuration_id"], "action", "loadgen", D01_JOB_SECONDS, deadline)
+        started = record["apply"] is not None
+        if started:
+            entry["answer"] = "incomplete"
+            entry["repeats"] = [repeat_entry(number, "incomplete") for number in range(1, 6)]
+            self.judge(entry, record, deadline)
+        if self.p.state().get("safety_stop"):
+            self.stop_for("safety_stop", reasons)
+        if started:
+            self.p.sleep(SETTLE_SECONDS)
+            entry["after"] = self.observe(f"d01-c{index}-after", hubs, partitions, 0)
+            after = self.hubs
+            if self.unexpected:
+                self.stop_for("unexpected_hub", reasons)
+            if before is not None and after is not None:
+                entry["changed"] = before != after
+                entry["listing_disagrees"] = listing_disagrees(index, entry["repeats"], after, entry["changed"])
+        entry["answer"], disagrees = configuration_answer(started, entry["offered"], entry["repeats"])
+        if disagrees:
+            add(reasons, "offer_disagrees")
+        if not self.stop:
+            for hub in [hub["name"] for hub in self.hubs or [] if hub["name"] not in BASELINE]:
+                self.delete(hub, outcome["deletes"])
+
+    def judge(self, entry, record, deadline):
+        """Fill the repeats and the offer of one configuration from its transferred records."""
+        if record["outcome"] == "not_attempted":
+            return
+        previous = self.p.command_deadline
+        self.p.command_deadline = deadline
+        try:
+            if not self.probe.transfer(record):
+                return
+        finally:
+            self.p.command_deadline = previous
+        admin, capture = self.probe.admin_evidence[record["job"]]
+        if admin["offer"]["status"] == "observed":
+            entry["offered"] = admin["offer"][entry["call"]] is not None
+        repeats = []
+        for slot in capture["repeats"]:
+            error = slot["error"]
+            if error is not None:
+                error = {**error, "reason": self.safe(error["reason"])}
+            repeats.append(repeat_entry(slot["repeat"], repeat_answer(slot), error))
+        entry["repeats"] = repeats
+
+    def finish_d01(self, outcome):
+        configurations = outcome["configurations"]
+        end_status = outcome.pop("end_status", None)
+        answers = [entry["answer"] for entry in configurations]
+        outcome["permission_answer"] = permission_answer(answers)
+        outcome["security_finding"] = (
+            any(entry["changed"] is True for entry in configurations)
+            or any(repeat["answer"] == "succeeded" for entry in configurations[:2] for repeat in entry["repeats"]))
+        outcome["complete"] = (not set(answers) & {"not_attempted", "incomplete"} and end_status == "matched"
+                               and all(entry["after"]["status"] in ("matched", "mismatched") for entry in configurations))
+
+    # D03.
+
+    def d03_outcome(self, run, commit):
+        cycle = {"cycle": 1, "status": "incomplete", "reasons": [], "fill": [attempt(*fill) for fill in FILLS],
+                 "attempt": attempt(*ATTEMPT), "deletes": [],
+                 **{key: not_taken(f"d03-r1-{key}") for key in ("start", "full", "after", "clean")}}
+        return {"schema_version": 1, "mode": "d03_partition_outcome", "run_id": run, "source_commit": commit,
+                "complete": False, "reasons": [], "cycles": [cycle]}
+
+    def run_d03(self, outcome, end):
+        cycle = outcome["cycles"][0]
+        reasons = cycle["reasons"]
+        if self.stop:
+            add(reasons, self.stop)
+            return
+        self.bind()
+        if not self.time_left(end, D03_SECONDS):
+            add(reasons, "start_cap")
+            return
+        cycle["start"] = self.observe("d03-r1-start", 3, 68)
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        if cycle["start"]["status"] != "matched":
+            self.stop_for("starting_state", reasons)
+        if self.stop:
+            return
+        first, second = cycle["fill"]
+        if not (self.create(first) and self.create(second)):
+            add(reasons, "fill_failed")
+        else:
+            cycle["full"] = self.observe("d03-r1-full", 5, 200)
+            if cycle["full"]["status"] != "matched":
+                add(reasons, "not_full")
+            elif not self.unexpected:
+                self.try_one_more(cycle)
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        else:
+            for entry in (cycle["attempt"], second, first):
+                if entry["outcome"] != "not_made":
+                    self.delete(entry["name"], cycle["deletes"])
+        cycle["clean"] = self.observe("d03-r1-clean", 3, 68)
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        if cycle["clean"]["status"] != "matched":
+            add(reasons, "not_clean")
+
+    def try_one_more(self, cycle):
+        """The one attempt above 200 partitions. It is never repeated."""
+        entry = cycle["attempt"]
+        self.create(entry)
+        if entry["outcome"] == "no_answer":
+            add(cycle["reasons"], "attempt_unanswered")
+        hubs, partitions = (6, 201) if entry["outcome"] == "accepted" else (5, 200)
+        self.p.sleep(SETTLE_SECONDS)
+        cycle["after"] = self.observe("d03-r1-after", hubs, partitions)
+        if cycle["after"]["status"] != "matched":
+            add(cycle["reasons"], "after_unexpected")
+
+    def finish_d03(self, outcome):
+        for cycle in outcome["cycles"]:
+            matched = all(cycle[key]["status"] == "matched" for key in ("start", "full", "after", "clean"))
+            if matched and cycle["attempt"]["outcome"] in ("accepted", "refused") and not cycle["reasons"]:
+                cycle["status"] = "complete"
+            for reason in cycle["reasons"]:
+                add(outcome["reasons"], reason)
+        outcome["complete"] = all(cycle["status"] == "complete" for cycle in outcome["cycles"])
+
+    # Both items.
+
+    def write(self, name, value):
+        for directory in (self.p.artifacts, self.p.candidates):
+            v2.private_json(directory / name, value)
+
+    def run(self, items, end):
+        """Run the selected items in order. 0 only when each outcome is complete and no call changed anything.
+
+        Each selected item's outcome file is written on every path, so that the candidate upload has a file.
+        """
+        phase = self.p.read("phase.json")
+        parts = {"D01": (self.d01_outcome, self.run_d01, self.finish_d01, "d01-outcome.json"),
+                 "D03": (self.d03_outcome, self.run_d03, self.finish_d03, "d03-outcome.json")}
+        selected = [(item, parts[item][0](phase["run_id"], phase["source_commit"])) for item in parts if item in items]
+        previous = self.p.command_deadline
+        self.p.command_deadline = end
+        passed = True
+        try:
+            for item, outcome in selected:
+                try:
+                    parts[item][1](outcome, end)
+                except Exception as exception:  # The text of an exception can hold a private name.
+                    print(f"namespace batch {item} failed: {type(exception).__name__}", flush=True)
+                    passed = False
+        finally:
+            self.p.command_deadline = previous
+            for item, outcome in selected:
+                parts[item][2](outcome)
+                self.write(parts[item][3], outcome)
+                passed = passed and outcome["complete"] and not outcome.get("security_finding", False)
+        return int(not passed)

@@ -940,8 +940,8 @@ esac
                 self.assertEqual(['stop_prepare', 'login', 'azure_session', 'stop'] if job_gate else [],
                                  [name for name, _, _ in invocations])
 
-        # D01 and D03 have no configuration yet. The stop job starts, and its first step refuses the selection
-        # before any Azure login. Issue 1104 moves those selections to the admitted list, as issue 1103 did for A05 and A06.
+        # D01 and D03 run as a smoke only. The stop job starts for their batch selections too, and its first step
+        # refuses them before any Azure login.
         for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
             for kind in ('smoke', 'batch'):
                 with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
@@ -953,7 +953,7 @@ esac
                                GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
                                PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
                     self.assertTrue(expression(self.all_jobs['batch-stop']['if'], inputs, {}))
-                    admitted = items.startswith('A0')
+                    admitted = items.startswith('A0') or kind == 'smoke'
                     for command in ('validate-batch', 'prepare-stop'):
                         run = subprocess.run(['python3', 'infra/scripts/phase/phase.py', command], cwd=REPO, env=env,
                                              text=True, capture_output=True)

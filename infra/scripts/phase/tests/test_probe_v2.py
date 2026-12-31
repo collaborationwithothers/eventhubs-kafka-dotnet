@@ -55,6 +55,25 @@ def capture(identity):
             'handler_exit_code': 0, 'cleanup_completed': True, 'host_cleanup_completed': True}
 
 
+def admin_record(identity):
+    """A valid D01 admin record for the identity's configuration."""
+    configuration = identity['configuration_id']
+    call = {'C0': 'create_topics', 'C1': 'create_partitions', 'C2': 'describe_configs'}[configuration]
+    repeats = [{'repeat': n, 'call': call,
+                'target': {'C0': f'd01-create-r{n}', 'C1': 'd01-partitions', 'C2': 'document-events'}[configuration],
+                'requested_partitions': {'C0': 1, 'C1': 1 + n, 'C2': None}[configuration],
+                'replication_factor': 1 if configuration == 'C0' else None, 'request_timeout_ms': 60000,
+                'attempted': True, 'config_entries': None, 'config_entries_truncated': False} for n in range(1, 6)]
+    versions = {'min_version': 0, 'max_version': 4}
+    return {**identity, 'schema_version': 1, 'mode': 'probe_v2_admin',
+            'offer': {'status': 'observed', 'metadata': versions, 'create_topics': None, 'create_partitions': None,
+                      'describe_configs': None}, 'repeats': repeats}
+
+
+def admin_line(identity, **changes):
+    return b'PARCHWELL_PROBE_V2_ADMIN ' + json.dumps({**admin_record(identity), **changes}).encode() + b'\n'
+
+
 def pod(record):
     worker = 'verifier' if record['stage'] == 'judge' else 'loadgen'
     return {'metadata': {'name': record['job'] + '-pod', 'uid': 'synthetic-pod-uid',
@@ -784,6 +803,19 @@ class ProbeV2Tests(unittest.TestCase):
                     self.assertEqual(accounts[account]['client_id'], env[prefix + 'WorkloadIdentityClientId']['value'])
                     rendered_count += 1
         self.assertEqual(49, rendered_count)
+        for configuration in ('C0', 'C1', 'C2'):
+            with self.subTest(item='D01', configuration=configuration):
+                saved = self.p.read('phase.json')
+                smoke = dict(saved, scenario='probe-batch-3', run_kind='smoke', items=['D01'], probe_v2_selection='D01')
+                self.write(self.private / 'phase.json', smoke)
+                path = self.private / 'v2-chart-values.json'
+                self.write(path, self.subject.values('D01', configuration, 'action', 'loadgen'))
+                self.write(self.private / 'phase.json', saved)
+                result = subprocess.run(['helm', 'template', 'parchwell', 'charts/parchwell', '--values', str(path)], cwd=REPO, capture_output=True, text=True, timeout=60)
+                self.assertEqual(0, result.returncode, result.stderr)
+                job = next(o for o in yaml.safe_load_all(result.stdout) if o['kind'] == 'Job')
+                self.assertEqual((v2.job_name(RUN, 'D01', configuration, 'action'), 900),
+                                 (job['metadata']['name'], job['spec']['activeDeadlineSeconds']))
         self.selected_controls()
         actors_with_flag = 0
         selected_rendered = 0
@@ -1406,7 +1438,11 @@ class ProbeV2Tests(unittest.TestCase):
             for item, stage, role in (('A05', 'read', 'probe'), ('D01', 'action', 'loadgen')):
                 with self.subTest(without_line=(item, stage)):
                     record = self.record(stage=stage, item=item, role=role)
-                    self.evidence(record)
+                    log, raw_registration, raw_capture = self.evidence(record)
+                    if item == 'D01':
+                        # A D01 action also needs its admin line.
+                        log.write_bytes(v2.REGISTRATION_MARKER + raw_registration + b'\n'
+                                        + admin_line(registration(item, 'C0', stage, role)) + v2.CAPTURE_MARKER + raw_capture + b'\n')
                     with patch.object(self.p, 'run', return_value=0):
                         self.assertTrue(self.subject.transfer(record))
                     self.assertFalse((self.artifacts / record['job'] / 'connection.json').exists())
@@ -1709,15 +1745,98 @@ class ProbeV2Tests(unittest.TestCase):
             suffix = f'-{part}' if part else ''
             self.assertTrue((self.private / 'probe-v2' / f"{record['job']}-evidence{suffix}.json").is_file())
 
+    def test_admin_record_is_required_ordered_and_closed(self):
+        def transfer(item, lines_for, configuration='C0'):
+            record = self.record(item=item, configuration=configuration)
+            log, reg, cap = self.evidence(record)
+            identity = registration(item, record['configuration'], record['stage'], record['role'])
+            log.write_bytes(b''.join(lines_for(v2.REGISTRATION_MARKER + reg + b'\n', v2.CAPTURE_MARKER + cap + b'\n', identity)))
+            for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
+                manifest.unlink()
+            directory = self.artifacts / record['job']
+            for name in ('admin.json', 'v2-transfer-gap.json'):
+                (directory / name).unlink(missing_ok=True)
+            self.subject.admin_evidence.clear()
+            with patch.object(self.p, 'run', return_value=0):
+                return self.subject.transfer(record), directory, record
+
+        def changed(**values):
+            return lambda r, c, i: (r, admin_line(i, **values), c)
+
+        def repeats(change):
+            def lines(r, c, i):
+                value = admin_record(i)['repeats']
+                change(value)
+                return r, admin_line(i, repeats=value), c
+            return lines
+
+        for configuration in ('C0', 'C1', 'C2'):
+            with self.subTest(accepted=configuration):
+                ok, directory, record = transfer('D01', changed(), configuration)
+                self.assertTrue(ok)
+                expected = admin_record(registration('D01', configuration, 'action', 'loadgen'))
+                self.assertEqual(expected, json.loads((directory / 'admin.json').read_text()))
+                admin, captured = self.subject.admin_evidence[record['job']]
+                self.assertEqual((expected, 5), (admin, len(captured['repeats'])))
+        sensitive = {'name': 'synthetic', 'value': 'synthetic', 'is_default': True, 'is_read_only': False, 'is_sensitive': True}
+        for name, lines_for in (
+                ('none', lambda r, c, i: (r, c)),
+                ('two', lambda r, c, i: (r, admin_line(i), admin_line(i), c)),
+                ('after the capture', lambda r, c, i: (r, c, admin_line(i))),
+                ('before the registration', lambda r, c, i: (admin_line(i), r, c)),
+                ('unknown key', changed(host='synthetic')),
+                ('wrong pod', changed(pod_uid='other-pod')),
+                ('four repeats', repeats(lambda value: value.pop())),
+                ('wrong call', repeats(lambda value: value[0].update(call='describe_configs'))),
+                ('wrong target', repeats(lambda value: value[1].update(target='d01-create-r1'))),
+                ('a value for a sensitive entry', repeats(lambda value: value[0].update(config_entries=[sensitive]))),
+                ('unknown offer status', changed(offer={'status': 'guessed', 'metadata': None, 'create_topics': None,
+                                                        'create_partitions': None, 'describe_configs': None})),
+                ('wrong schema version', changed(schema_version=2)),
+                ('not JSON', lambda r, c, i: (r, v2.ADMIN_MARKER + b'{\n', c)),
+                ('over the byte limit', lambda r, c, i: (r, admin_line(i)[:-1] + b' ' * 262144 + b'\n', c))):
+            with self.subTest(rejected=name):
+                ok, directory, record = transfer('D01', lines_for)
+                self.assertFalse(ok)
+                self.assertEqual('v2_admin_record', json.loads((directory / 'v2-transfer-gap.json').read_text())['reason'])
+                self.assertFalse((directory / 'admin.json').exists())
+                self.assertEqual({}, self.subject.admin_evidence)
+                self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+        ok, directory, _ = transfer('B08', lambda r, c, i: (r, c))
+        self.assertTrue(ok)
+        self.assertFalse((directory / 'admin.json').exists())
+
+    def test_d01_and_d03_run_through_the_namespace_runner(self):
+        self.network_phase(('D01', 'D03'))
+        calls = []
+
+        class Runner:
+            def __init__(self, probe):
+                calls.append(probe)
+
+            def run(self, items, end):
+                calls.append((items, end - time.monotonic()))
+                return 7
+
+        with patch.object(v2, 'sibling', return_value=SimpleNamespace(NamespaceBatch=Runner)), \
+             patch.object(self.subject, 'scope') as scope:
+            self.assertEqual(7, self.subject.run_batch())
+        scope.assert_not_called()
+        self.assertIs(self.subject, calls[0])
+        self.assertEqual(['D01', 'D03'], calls[1][0])
+        self.assertTrue(14300 < calls[1][1] <= 14400)
+        self.assertEqual(['A05', 'A06'], self.p.state()['not_selected'])
+
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
         with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'D01')):
             self.assertEqual(('smoke', (('A05', 'C0'), ('A05', 'C1'))), self.subject.selection(frozen))
             for change in ({'run_kind': 'unknown'}, {'capture_authentication_metadata': True}, {'test_handler_refresh_path': True},
                            {'test_native_authentication': True}, {'items': ['A05', 'D01'], 'probe_v2_selection': 'A05,D01'},
-                           {'items': ['D01']}, {'items': ['D03'], 'probe_v2_selection': 'D03'}):
+                           {'items': ['D01']}, {'run_kind': 'batch', 'items': ['D03'], 'probe_v2_selection': 'D03'}):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
                     self.subject.selection({**frozen, **change})
+            self.assertEqual(('smoke', ()), self.subject.selection({**frozen, 'items': ['D03'], 'probe_v2_selection': 'D03'}))
 
     def test_access_gap_or_mismatch_blocks_every_f06_client_but_keeps_judges(self):
         self.batch_phase(('F06',))
