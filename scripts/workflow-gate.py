@@ -1232,12 +1232,13 @@ def check_teardown_guard(document, jobs, azure_jobs):
         start_indices = [
             idx
             for idx, step in enumerate(steps)
-            if isinstance(step.get("run"), str) and "start-cluster" in step["run"]
+            if isinstance(step.get("run"), str)
+            and ("start-cluster" in step["run"] or "apply-cluster" in step["run"])
         ]
         if start_indices:
-            last_start = max(start_indices)
+            stop_after = max(start_indices + destroy_indices)
             same_job_stop = any(
-                idx > last_start
+                idx > stop_after
                 and is_valid_always_step(
                     step,
                     STOP_CLUSTER_COMMANDS,
@@ -1272,7 +1273,7 @@ def check_teardown_guard(document, jobs, azure_jobs):
                     break
             if not same_job_stop and not downstream_stop:
                 errors.append(
-                    f"job `{job_name}` invokes `start-cluster` without an unconditional `always()` `stop-cluster` step or downstream stop job"
+                    f"job `{job_name}` invokes `start-cluster` or `apply-cluster` without an unconditional `always()` `stop-cluster` step after teardown or downstream stop job"
                 )
     return errors
 

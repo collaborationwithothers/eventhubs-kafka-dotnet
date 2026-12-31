@@ -694,7 +694,7 @@ class WorkflowGateTests(unittest.TestCase):
                 "if: always() && (steps.start.outputs.attempted == 'true')",
                 "if: always() && (steps.stop_step.outputs.attempted == 'true')",
             )),
-            # is_valid_attempted_flag_group: step after stop-cluster with exact attempted-cluster run
+            # stop_after ordering: apply-cluster step placed after same-job stop-cluster
             ("attempted-flag-later-step", same_job_stop_base.replace(
                 "if: always() && (steps.start.outputs.attempted == 'true')",
                 "if: always() && (steps.start.outputs.attempted == 'true' || steps.later.outputs.attempted == 'true')",
@@ -765,8 +765,8 @@ class WorkflowGateTests(unittest.TestCase):
                 "      - name: Destroy\n        if: always()\n",
                 "      - name: Work\n        if: always()\n        shell: bash\n        run: bash infra/scripts/phase/phase.sh run\n      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n",
             )),
-            # pre_workload_step_ids: apply-cluster with if: always()
-            ("apply-cluster-with-always-if", no_start_base.replace(
+            # pre_workload_step_ids: apply-cluster with if: always() (uses base so downstream stop covers apply-cluster)
+            ("apply-cluster-with-always-if", base.replace(
                 "      - name: Guard\n",
                 "      - name: Guard\n        id: guard\n",
             ).replace(
@@ -1218,6 +1218,39 @@ class WorkflowGateTests(unittest.TestCase):
             ("forged-resolve-unbound-run-batch", valid_resolve_base.replace("      run_batch: ${{ steps.dispatch.outputs.run_batch }}\n", "      run_batch: 'true'\n")),
             ("forged-resolve-unbound-run-probe", valid_resolve_c3_probe.replace("      run_probe: ${{ steps.dispatch.outputs.run_probe }}\n", "      run_probe: 'true'\n")),
             ("forged-resolve-unbound-run-full-c0", valid_resolve_c3_c0.replace("      run_full_c0: ${{ steps.dispatch.outputs.run_full_c0 }}\n", "      run_full_c0: 'true'\n")),
+            # Codex P1 5111405421: apply-cluster without stop-cluster step or downstream stop job
+            ("apply-cluster-without-stop", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: ApplyCluster\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh apply-cluster\n      - name: Apply\n",
+            )),
+            # Codex P1 5111405426: same-job stop-cluster placed before destroy-ephemeral
+            ("same-job-stop-before-destroy", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Start\n"
+                "        id: start\n"
+                "        shell: bash\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n"
+                "          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n"
+                "      - name: EarlyStop\n"
+                "        if: always() && (steps.start.outputs.attempted == 'true')\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n"
+                "      - name: Apply\n",
+            )),
+            # Codex P1 5111405426: same-job stop-cluster placed after destroy-ephemeral but before late start-cluster
+            ("same-job-stop-before-late-start", no_start_base.replace(
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n",
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n"
+                "      - name: EarlyStop\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n"
+                "      - name: LateStart\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+            )),
         ])
         for label, mutated in extra_teardown_rejections:
             with self.subTest(extra_teardown=label):
@@ -1230,6 +1263,28 @@ class WorkflowGateTests(unittest.TestCase):
         code, _, err = self.check_single_workflow(bad_step_id)
         self.assertEqual(code, 1, err)
         self.assertIn("workflow-gate: unreadable-workflow: ", err)
+
+        # Direct unit assertion for is_valid_attempted_flag_group idx >= stop_index
+        self.assertFalse(
+            workflow_gate.is_valid_attempted_flag_group(
+                "(steps.start.outputs.attempted == 'true' || steps.later.outputs.attempted == 'true')",
+                [
+                    {
+                        "id": "start",
+                        "shell": "bash",
+                        "run": 'set -euo pipefail\nprintf \'attempted=true\\n\' >> "$GITHUB_OUTPUT"\nbash infra/scripts/lifecycle/lifecycle.sh start-cluster',
+                    },
+                    {"id": "stop_step", "shell": "bash", "run": "bash infra/scripts/lifecycle/lifecycle.sh stop-cluster"},
+                    {
+                        "id": "later",
+                        "shell": "bash",
+                        "run": 'set -euo pipefail\nprintf \'attempted=true\\n\' >> "$GITHUB_OUTPUT"\nbash infra/scripts/lifecycle/lifecycle.sh apply-cluster',
+                    },
+                ],
+                stop_index=1,
+                start_indices=(0,),
+            )
+        )
 
         # Direct unit assertion for job_id in azure_set when authorize itself is Azure-reaching
         self.assertFalse(
