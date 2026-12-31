@@ -29,5 +29,8 @@ Repeats: <at least 5 per configuration>
 Repeat timeline: <for each configuration, the timeline of one repeat from member start to verify, with each wait, kill, restart and load window in seconds, set against the verifier completion and counting rules it must meet, each cited by file and line>
 Harness changes needed: <none, or the capability to add>
 Enforced checks: <for a component that validates or rejects input, a numbered list of every check it enforces; "none" otherwise>
+Dispatch budget: <none, or one line per Azure workflow target in exact gate syntax: workflow=<file.yml> [scenario=<S>] [run_kind=<smoke|batch>] runs=<N>>
 Expected outcome file: scenarios/<ID>/expected.yaml (approved with this plan)
 ```
+
+`Dispatch budget:` is read by `scripts/dispatch-budget-gate.py` from the newest pre-approval item-plan comment (`updated_at <= T_approved`), outside Markdown fenced code blocks ([dispatch-budget-gate.md](../operations/dispatch-budget-gate.md)). Use `Dispatch budget: none` alone when the item dispatches no Azure workflow. Otherwise put one standalone line per target with single ASCII spaces in exact order: `Dispatch budget: workflow=<file.yml> runs=<N>` for non-`scenario.yml` workflows; `Dispatch budget: workflow=scenario.yml scenario=<S> runs=<N>` for non-batch `scenario.yml` targets; or `Dispatch budget: workflow=scenario.yml scenario=<S> run_kind=<smoke|batch> runs=<N>` for batch `scenario.yml` targets (`probe-batch`, `probe-batch-2`, `probe-batch-3`, `idle-observation`, `ledger-batch`), where `<N>` is a positive integer.
