@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -345,7 +346,7 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         self.jobs = []
         self.error = None
         self.step = 'setup'
-        self.enterContext(patch.object(phase.Phase, 'run', staticmethod(self.guarded(self.command))))
+        self.enterContext(patch('subprocess.call', self.guarded(self.lifecycle)))
         self.enterContext(patch.object(phase.Phase, 'boot_identity', return_value='01234567-89ab-4cde-8fab-0123456789ab'))
         self.now = 100.0
         self.enterContext(patch('time.monotonic', lambda: self.now))
@@ -386,9 +387,17 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         path.write_bytes(raw)
         return 0
 
-    def command(self, args, seconds, output=None, maximum=4 * phase.MIB):
+    def lifecycle(self, argv, cwd):
+        # Leave Phase.run in charge of enforcing the command deadline.
+        wrapper = fixture.REPO / 'infra/scripts/lifecycle/command.py'
+        self.require((cwd, *argv[:2]) == (fixture.REPO, sys.executable, str(wrapper)), 'unexpected process')
+        self.require(float(argv[2]) > 0, 'invalid command timeout')
+        boundary = argv.index('--')
+        options = dict(zip(argv[3:boundary:2], argv[4:boundary:2], strict=True))
+        return self.command(argv[boundary + 1:], options.get('--stdout-file'), options.get('--max-bytes'))
+
+    def command(self, args, output, maximum):
         self.require(self.step in ('single-action-seed', 'run-single-action-batch'), 'early command')
-        args = list(map(str, args))
         result = self.first(args) if self.batch == FIRST else self.later(args)
         if type(result) is int:
             self.require(result == 0, f'{args[0]} exit {result}')
@@ -396,11 +405,12 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         if output is None:
             self.require(result is None, f'unexpected output from {args[0]}')
             return 0
+        output = Path(output)
         self.require(result is not None, f'no response for {output.name}')
         if not isinstance(result, (bytes, str)):
             result = json.dumps(result)
         raw = result.encode() if isinstance(result, str) else result
-        self.require(len(raw) <= maximum, f'oversize {output.name}')
+        self.require(len(raw) <= int(maximum), f'oversize {output.name}')
         return self.write_output(output, raw)
 
     def invoke(self, step, *args, expected=0):
@@ -569,7 +579,7 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         self.batch = THIRD
         # Exercise the same stdout path as the phase commands, with identical bytes.
         def send():
-            return self.command(['synthetic'], 30, output=target)
+            return phase.Phase().run(['synthetic'], 30, output=target)
 
         self.later = lambda args: b'{}'
         self.assertEqual(1, send())
