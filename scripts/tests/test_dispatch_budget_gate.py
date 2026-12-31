@@ -1511,6 +1511,13 @@ class StagedDispatchTests(unittest.TestCase):
         self.check(script=script)
         registry.write_text('{"schema_version":1,' + registry.read_text()[1:])
         self.check("invalid_registry", script=script)
+        # A duplicate map can hide a valid target from the import-time reader.
+        # Both stages must diagnose the registry before consulting that map.
+        remaining = {"c18-stop-smoke": data["smokes"]["c18-stop-smoke"]}
+        registry.write_text(json.dumps(data)[:-1] + ', "smokes": ' + json.dumps(remaining) + '}')
+        for key in ("k02-cpu-smoke", "c14-fencing-smoke"):
+            self.dispatch(key)
+            self.both("invalid_registry", script=script)
         data["smokes"]["c14-fencing-smoke"]["rehearsal_scenario"] = "X99"
         write_json(registry, data)
         self.check("invalid_registry", script=script)

@@ -272,7 +272,7 @@ def non_fenced_lines(text):
         yield stripped
 
 
-def validate_cli(workflow, issue_number_str, scenario, run_kind, smoke=None):
+def validate_cli(workflow, issue_number_str, scenario, run_kind, smoke=None, *, stage=None):
     if not WORKFLOW_RE.fullmatch(workflow):
         raise GateError("invalid_target")
     if not POSITIVE_INT_RE.fullmatch(issue_number_str):
@@ -280,7 +280,10 @@ def validate_cli(workflow, issue_number_str, scenario, run_kind, smoke=None):
     issue_number = int(issue_number_str)
     if workflow == SMOKE_WORKFLOW:
         if (scenario is not None or run_kind is not None or smoke is None
-                or not SMOKE_KEY_RE.fullmatch(smoke) or smoke not in SMOKE_TARGETS):
+                or not SMOKE_KEY_RE.fullmatch(smoke)):
+            raise GateError("invalid_target")
+        # Staged routing checks membership after validating the full registry.
+        if stage is None and smoke not in SMOKE_TARGETS:
             raise GateError("invalid_target")
         return Target(workflow=workflow, smoke=smoke), issue_number
     if smoke is not None:
@@ -1226,7 +1229,7 @@ def run_cli(argv=None, environ=None):
     try:
         target, issue_number = validate_cli(
             args.workflow, args.issue_number, args.scenario, args.run_kind,
-            args.target[0] if args.target else None,
+            args.target[0] if args.target else None, stage=args.stage,
         )
         env = validate_runtime_env(env_map, target.workflow, args.offline, args.stage)
         if args.stage:
