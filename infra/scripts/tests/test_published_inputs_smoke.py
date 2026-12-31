@@ -231,10 +231,26 @@ class WorkflowTests(unittest.TestCase):
         def load(name):
             return yaml.load((ROOT / '.github/workflows' / name).read_text(), Loader=yaml.BaseLoader)
         document, pattern = load(WORKFLOW.name), load('c18-attribution-extract.yml')
-        self.assertEqual({'workflow_dispatch': ''}, document['on'])
-        self.assertEqual({'contents': 'read', 'id-token': 'write', 'actions': 'read'}, document['permissions'])
-        self.assertEqual(['smoke'], list(document['jobs']))
+        self.assertEqual('Published inputs smoke issue #${{ inputs.issue_number }}', document['run-name'])
+        self.assertEqual(
+            {'workflow_dispatch': {'inputs': {'issue_number': {
+                'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}}},
+            document['on'])
+        self.assertEqual({'contents': 'read'}, document['permissions'])
+        self.assertEqual(['authorize', 'smoke'], list(document['jobs']))
+        authorize = document['jobs']['authorize']
+        self.assertEqual('Authorize dispatch', authorize['name'])
+        self.assertEqual('ubuntu-24.04', authorize['runs-on'])
+        self.assertEqual('5', authorize['timeout-minutes'])
+        self.assertNotIn('environment', authorize)
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, authorize['permissions'])
+        self.assertEqual({'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}, authorize['outputs'])
+        self.assertEqual(['checkout', 'budget'], [step['id'] for step in authorize['steps']])
+        self.assertIn('--workflow published-inputs-smoke.yml', authorize['steps'][1]['run'])
         job, extract = document['jobs']['smoke'], pattern['jobs']['extract']
+        self.assertEqual(['authorize'], job['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', job['if'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write', 'actions': 'read'}, job['permissions'])
         self.assertEqual('parchwell-scenarios', job['environment'])
         self.assertEqual(['guard', 'checkout', 'login', 'azure_session', 'smoke', 'upload'], [step['id'] for step in job['steps']])
         self.assertEqual(extract['steps'][:4], job['steps'][:4])

@@ -114,9 +114,12 @@ class LagLogTest(unittest.TestCase):
     def test_workflow_matches_c05_extract(self):
         expected = yaml.load(C05_WORKFLOW.read_text(), Loader=yaml.BaseLoader)
         expected['name'] = 'H02 lag log'
-        expected['on']['workflow_dispatch'] = {'inputs': {'source_run_id': {
+        expected['run-name'] = 'H02 lag log issue #${{ inputs.issue_number }}'
+        expected['on']['workflow_dispatch']['inputs']['source_run_id'] = {
             'description': 'Run ID whose consumer lag rows to read, for example c09s-52369573744-1',
-            'type': 'string', 'required': 'true'}}}
+            'type': 'string', 'required': 'true'}
+        budget_step = next(step for step in expected['jobs']['authorize']['steps'] if step['id'] == 'budget')
+        budget_step['run'] = budget_step['run'].replace('c05-throttle-extract.yml', 'h02-lag-log.yml')
         job = expected['jobs']['extract']
         job['env']['SOURCE_RUN_ID'] = '${{ inputs.source_run_id }}'
         steps = {step['id']: step for step in job['steps']}

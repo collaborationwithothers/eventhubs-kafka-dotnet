@@ -120,6 +120,7 @@ class ExtractTest(unittest.TestCase):
         expected = C18_WORKFLOW.read_text()
         for old, new in (
                 ('C18 attribution extract', 'C05 throttle extract'),
+                ('c18-attribution-extract.yml', 'c05-throttle-extract.yml'),
                 ('Copy the attribution rows from the evidence archive',
                  'Copy the throttle counters from the evidence archive'),
                 ('c18_attribution_extract.py --out "$RUNNER_TEMP/c18-attribution"',

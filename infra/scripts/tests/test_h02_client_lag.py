@@ -119,9 +119,15 @@ class ExtractTest(unittest.TestCase):
     def test_workflow_is_the_c05_extract_with_the_listed_differences(self):
         expected = C05_WORKFLOW.read_text()
         for old, new in (
-                ('name: C05 throttle extract', 'name: H02 client lag'),
-                ('  workflow_dispatch:\n',
-                 '  workflow_dispatch:\n    inputs:\n      source_run_id:\n'
+                ('C05 throttle extract', 'H02 client lag'),
+                ('c05-throttle-extract.yml', 'h02-client-lag.yml'),
+                ('      issue_number:\n'
+                 '        description: Authorizing GitHub issue number\n'
+                 '        type: string\n        required: true\n',
+                 '      issue_number:\n'
+                 '        description: Authorizing GitHub issue number\n'
+                 '        type: string\n        required: true\n'
+                 '      source_run_id:\n'
                  '        description: Run ID whose client lag to read, for example h02-<run>-<attempt>\n'
                  '        type: string\n        required: true\n'),
                 ('      GH_TOKEN: ${{ github.token }}\n',
