@@ -753,13 +753,14 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
                 rc, lines, _ = self.run_gate(fake=fake)
                 self.assertFailCode(rc, lines, "issue-not-authorized")
 
-        # Unlabeled child with qualifying Hari-authored comment on authorized parent passes.
+        # Unlabeled child with qualifying Hari-authored Authorized child: line on authorized parent passes.
         valid_links = {
-            "shorthand link": f"Created child #{ISSUE}.",
-            "full issue url": f"Track https://github.com/{REPOSITORY}/issues/{ISSUE}",
+            "shorthand link": f"Authorized child: #{ISSUE}",
+            "full issue url": f"Authorized child: https://github.com/{REPOSITORY}/issues/{ISSUE}",
             "full issue url with fragment": (
-                f"See https://github.com/{REPOSITORY}/issues/{ISSUE}#issuecomment-99"
+                f"Authorized child: https://github.com/{REPOSITORY}/issues/{ISSUE}#issuecomment-99"
             ),
+            "multiple children on line": f"Authorized child: #1099, #{ISSUE}",
         }
         for name, body in valid_links.items():
             with self.subTest(name):
@@ -780,7 +781,7 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
             issue_events=[],
             extra_issues={
                 PARENT_A: auth_parent([]),
-                PARENT_B: auth_parent([make_parent_comment(f"Child #{ISSUE}")]),
+                PARENT_B: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}")]),
             },
         )
         rc, lines, _ = self.run_gate(fake=second_parent_links)
@@ -793,7 +794,7 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
             issue_labels=(),
             issue_events=[],
             extra_issues={
-                PARENT_A: auth_parent([make_parent_comment(f"Child #{ISSUE}")]),
+                PARENT_A: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}")]),
                 PARENT_B: {"labels": [], "events": []},
             },
         )
@@ -835,20 +836,30 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
                     issue_labels=(),
                     issue_events=[],
                     extra_issues={
-                        PARENT_A: auth_parent([make_parent_comment(f"Child #{ISSUE}", user=user, association=association)])
+                        PARENT_A: auth_parent([make_parent_comment(f"Authorized child: #{ISSUE}", user=user, association=association)])
                     },
                 )
                 rc, lines, _ = self.run_gate(fake=fake)
                 self.assertFailCode(rc, lines, "issue-not-authorized")
 
-        # Non-matching link forms in Hari comment fail closed.
+        # Non-matching, unprefixed, quoted, or commented link forms in Hari comment fail closed.
         bad_links = {
-            "prefix collision": f"See #{ISSUE}0.",
-            "comment id fragment": f"See https://github.com/{REPOSITORY}/issues/{PARENT_A}#issuecomment-{ISSUE}",
-            "other repo url": f"See https://github.com/other/repo/issues/{ISSUE}",
-            "other repo shorthand": f"See other/repo#{ISSUE}",
-            "pull request url": f"See https://github.com/{REPOSITORY}/pull/{ISSUE}",
-            "fenced code block": f"```\n#{ISSUE}\n```",
+            "unprefixed mention": f"Created child #{ISSUE}.",
+            "explicit denial": f"Do not authorize #{ISSUE}.",
+            "markdown blockquote": f"> Authorized child: #{ISSUE}",
+            "indented blockquote": f"  > Authorized child: #{ISSUE}",
+            "html comment single line": f"<!-- Authorized child: #{ISSUE} -->",
+            "html comment multiline": f"<!--\nAuthorized child: #{ISSUE}\n-->",
+            "html comment unclosed": f"<!--\nAuthorized child: #{ISSUE}",
+            "quoted multiline html comment": f"> <!--\n> --> Authorized child: #{ISSUE}",
+            "html comment hiding link": f"Authorized child: <!-- #{ISSUE} -->",
+            "html comment before blockquote": f"<!-- note --> > Authorized child: #{ISSUE}",
+            "prefix collision": f"Authorized child: #{ISSUE}0",
+            "comment id fragment": f"Authorized child: https://github.com/{REPOSITORY}/issues/{PARENT_A}#issuecomment-{ISSUE}",
+            "other repo url": f"Authorized child: https://github.com/other/repo/issues/{ISSUE}",
+            "other repo shorthand": f"Authorized child: other/repo#{ISSUE}",
+            "pull request url": f"Authorized child: https://github.com/{REPOSITORY}/pull/{ISSUE}",
+            "fenced code block": f"```\nAuthorized child: #{ISSUE}\n```",
         }
         for name, body in bad_links.items():
             with self.subTest(f"link:{name}"):
