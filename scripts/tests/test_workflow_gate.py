@@ -524,6 +524,15 @@ class WorkflowGateTests(unittest.TestCase):
             ("destroy-not-always", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: '!always()'\n")),
             ("destroy-always-eq-false", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() == false\n")),
             ("destroy-quoted-always", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: \"'always()' == 'never'\"\n")),
+            ("destroy-always-and-success", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && success()\n")),
+            ("destroy-always-and-failure", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && failure()\n")),
+            ("destroy-always-and-cancelled", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && cancelled()\n")),
+            ("destroy-always-and-workload-outcome", base.replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        id: apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.apply.outcome == 'success'\n")),
+            ("destroy-always-and-unknown-step-outcome", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.nope.outcome == 'success'\n")),
+            ("destroy-always-and-arbitrary-expr", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && env.SKIP != 'true'\n")),
             ("destroy-always-or-false", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() || false\n")),
             ("destroy-continue-on-error", base.replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always()\n        continue-on-error: true\n")),
             ("destroy-custom-shell", base.replace("      - name: Destroy\n        if: always()\n        shell: bash\n", "      - name: Destroy\n        if: always()\n        shell: sh\n")),
@@ -541,6 +550,10 @@ class WorkflowGateTests(unittest.TestCase):
             )),
             ("start-without-stop", base.split("  stop:\n")[0]),
             ("stop-job-false-if", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: always() && false && needs.authorize.result == 'success'")),
+            ("stop-job-always-and-success", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: always() && success() && needs.authorize.result == 'success'")),
+            ("stop-job-always-and-azure-needs-result", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: always() && needs.run.result == 'success' && needs.authorize.result == 'success'")),
+            ("stop-job-always-and-unknown-needs-result", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: always() && needs.nope.result == 'success' && needs.authorize.result == 'success'")),
+            ("stop-job-always-and-arbitrary-expr", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: always() && env.SKIP != 'true' && needs.authorize.result == 'success'")),
             ("stop-job-no-always", base.replace("    if: always() && needs.authorize.result == 'success'", "    if: needs.authorize.result == 'success'")),
             ("stop-job-no-stop-step", base.replace("bash infra/scripts/lifecycle/lifecycle.sh stop-cluster", "echo nope")),
             ("stop-job-custom-shell", base.replace("      - name: Stop cluster\n        if: always()\n        shell: bash\n", "      - name: Stop cluster\n        if: always()\n        shell: sh\n")),
@@ -571,6 +584,662 @@ class WorkflowGateTests(unittest.TestCase):
         )
         code, _, err = self.check_single_workflow(post_destroy_ok)
         self.assertEqual(code, 0, err)
+
+        # Additional unmasked teardown-predicate tests covering Round 5 P1 #1-#4:
+        no_start_base = valid_azure_workflow("sample-smoke.yml", extra_stop_job=False)
+        same_job_stop_base = no_start_base.replace(
+            "      - name: Apply\n",
+            "      - name: Start\n"
+            "        id: start\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n"
+            "          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n"
+            "      - name: Apply\n",
+        ).replace(
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n",
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n"
+            "      - name: Stop\n"
+            "        id: stop_step\n"
+            "        if: always() && (steps.start.outputs.attempted == 'true')\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n",
+        )
+        code, _, err = self.check_single_workflow(same_job_stop_base)
+        self.assertEqual(code, 0, err)
+
+        # Positive: sweeper stop job needing only authorize (unmasks job_id != "authorize")
+        sweeper_authorize_only = base.replace(
+            "      - name: Start cluster\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+            "",
+        ).replace("  stop:\n    needs: [authorize, run]\n", "  stop:\n    needs: [authorize]\n")
+        code, _, err = self.check_single_workflow(sweeper_authorize_only)
+        self.assertEqual(code, 0, err)
+
+        # Downstream non-sweeper stop job (exercises check_teardown_guard downstream path directly)
+        downstream_non_sweeper_base = base.replace("    environment: parchwell-sweeper\n", "").replace(
+            "      - name: Stop cluster\n",
+            "      - name: Destroy stop job\n"
+            "        if: always()\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n"
+            "      - name: Stop cluster\n",
+        )
+        code, _, err = self.check_single_workflow(downstream_non_sweeper_base)
+        self.assertEqual(code, 0, err)
+
+        extra_teardown_rejections = [
+            # pre_workload_step_ids: apply-ephemeral alone (no start-cluster)
+            ("apply-only-workload-outcome", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        id: apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.apply.outcome == 'success'\n")),
+            # pre_workload_step_ids: start-cluster alone (before apply-ephemeral)
+            ("start-cluster-outcome-on-destroy", base.replace(
+                "      - name: Start cluster\n",
+                "      - name: Start cluster\n        id: start\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.start.outcome == 'success'\n")),
+            # pre_workload_step_ids: duplicate step id shadowed after apply-ephemeral
+            ("duplicate-step-id-shadow", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: dup\n",
+            ).replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: Work\n        id: dup\n        run: exit 1\n      - name: Destroy\n        if: always() && steps.dup.outcome == 'success'\n",
+            )),
+            # pre_workload_step_ids: pre-workload step with continue-on-error: true
+            ("pre-step-continue-on-error", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        continue-on-error: true\n        run: exit 1\n      - name: Apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # pre_workload_step_ids: pre-workload step with mismatched if
+            ("pre-step-mismatched-if", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: false\n        run: echo skip\n      - name: Apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # pre_workload_step_ids: apply-ephemeral with if: always()
+            ("apply-with-always-if", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        if: always()\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n")),
+            # allow_attempted_flags=False on destroy-ephemeral
+            ("attempted-flag-on-destroy", same_job_stop_base.replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: Destroy\n        if: always() && (steps.start.outputs.attempted == 'true')\n",
+            )),
+            # allow_attempted_flags=False on parchwell-sweeper stop job
+            ("attempted-flag-on-sweeper-stop", base.replace(
+                "      - name: Stop cluster\n        if: always()\n",
+                "      - name: Stop cluster\n        id: stop_s\n        if: always() && (steps.stop_s.outputs.attempted == 'true')\n",
+            )),
+            # is_valid_attempted_flag_group: empty parens
+            ("attempted-flag-empty-parens", same_job_stop_base.replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && ()",
+            )),
+            # is_valid_attempted_flag_group: non-outputting guard step
+            ("attempted-flag-non-outputting-step", same_job_stop_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.guard.outputs.attempted == 'true')",
+            )),
+            # is_valid_attempted_flag_group: self-referencing stop step
+            ("attempted-flag-self-step", same_job_stop_base.replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.stop_step.outputs.attempted == 'true')",
+            )),
+            # is_valid_attempted_flag_group: step after stop-cluster with exact attempted-cluster run
+            ("attempted-flag-later-step", same_job_stop_base.replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.start.outputs.attempted == 'true' || steps.later.outputs.attempted == 'true')",
+            ) + (
+                "      - name: Later\n"
+                "        id: later\n"
+                "        shell: bash\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n"
+                "          bash infra/scripts/lifecycle/lifecycle.sh apply-cluster\n"
+            )),
+            # step_writes_attempted_before_lifecycle: bash if false control flow
+            ("attempted-flag-if-false-control-flow", same_job_stop_base.replace(
+                "          set -euo pipefail\n          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                "          set -euo pipefail\n          if false; then\n            printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n          fi\n          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+            )),
+            # step_writes_attempted_before_lifecycle: GITHUB_OUTPUT=/dev/null in run
+            ("attempted-flag-github-output-devnull-run", same_job_stop_base.replace(
+                "          set -euo pipefail\n",
+                "          set -euo pipefail\n          GITHUB_OUTPUT=/dev/null\n",
+            )),
+            # check_teardown_guard: GITHUB_OUTPUT in env
+            ("attempted-flag-github-output-env", same_job_stop_base.replace(
+                "      - name: Start\n",
+                "      - name: Start\n        env:\n          GITHUB_OUTPUT: /dev/null\n",
+            )),
+            # step_writes_attempted_before_lifecycle: mid-line CR in run
+            ("attempted-flag-cr-run", same_job_stop_base.replace(
+                "        run: |\n          set -euo pipefail\n          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                '        run: "set -euo pipefail\\nprintf \'attempted=true\\\\n\' >> \\"$GITHUB_OUTPUT\\"\\r\\nbash infra/scripts/lifecycle/lifecycle.sh start-cluster\\n"\n',
+            )),
+            # step_writes_attempted_before_lifecycle: trailing CR at end of run (unmasks strip(" \t\n"))
+            ("attempted-flag-trailing-cr-run", same_job_stop_base.replace(
+                "        run: |\n          set -euo pipefail\n          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                '        run: "set -euo pipefail\\nprintf \'attempted=true\\\\n\' >> \\"$GITHUB_OUTPUT\\"\\nbash infra/scripts/lifecycle/lifecycle.sh start-cluster\\r"\n',
+            )),
+            # check_teardown_guard: job-level GITHUB_OUTPUT in env
+            ("job-level-github-output-env", same_job_stop_base.replace(
+                "    environment: parchwell-scenarios\n",
+                "    environment: parchwell-scenarios\n    env:\n      GITHUB_OUTPUT: /dev/null\n",
+            )),
+            # pre_workload_step_ids: apply-ephemeral with failure() / cancelled() in if
+            ("apply-with-failure-if", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        if: failure()\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n")),
+            ("apply-with-cancelled-if", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        if: cancelled()\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n")),
+            # pre_workload_step_ids: workload phase.sh before dummy apply-ephemeral
+            ("phase-run-before-dummy-apply", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Work\n        id: work\n        shell: bash\n        run: bash infra/scripts/phase/phase.sh run\n      - name: Apply\n        if: false\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.work.outcome == 'success'\n")),
+            # pre_workload_step_ids: workload phase.sh with if: always() after apply-ephemeral
+            ("phase-run-always-after-apply", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: Work\n        if: always()\n        shell: bash\n        run: bash infra/scripts/phase/phase.sh run\n      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n",
+            )),
+            # pre_workload_step_ids: apply-cluster with if: always()
+            ("apply-cluster-with-always-if", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: ApplyCluster\n        if: always()\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh apply-cluster\n      - name: Apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n")),
+            # job_has_matching_output_gate: forged helper trying run_batch_stop / run_full_c3 alias without resolve-dispatch
+            ("forged-helper-batch-stop-alias", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      run_batch: 'true'\n      run_batch_stop: 'false'\n    steps:\n      - run: echo forged\n"
+                "  run:\n    needs: [authorize, helper]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.helper.outputs.run_batch == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, helper, run]\n    if: always() && needs.helper.outputs.run_batch_stop == 'true' && needs.authorize.result == 'success'",
+            )),
+            ("forged-helper-full-c3-alias", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      run_probe: 'true'\n      run_full_c3: 'false'\n    steps:\n      - run: echo forged\n"
+                "  run:\n    needs: [authorize, helper]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.helper.outputs.run_probe == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, helper, run]\n    if: always() && needs.helper.outputs.run_full_c3 == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_unskippable_non_azure_prereq: empty azure_needed_by_stop with helper.result == 'success'
+            ("stop-job-empty-azure-needed-helper-result", base.replace(
+                "      - name: Start cluster\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                "",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n"
+                "  stop:\n    needs: [authorize, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: jid != "authorize" in output branch (unmasks jid != "authorize")
+            ("stop-job-authorize-literal-output-gate", sweeper_authorize_only.replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && needs.authorize.outputs.authorized_attempt == '1' && needs.authorize.result == 'success'",
+            )),
+            # STATUS_OVERRIDE_FUNC_RE: !success() on apply-ephemeral and on covered Azure job
+            ("apply-with-not-success-if", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Apply\n        if: '!success()'\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.guard.outcome == 'success'\n")),
+            ("stop-job-run-not-success-if", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: exit 1\n"
+                "  run:\n    needs: [authorize, helper]\n    if: (!success() || true) && needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # pre_workload_step_ids: unconditional phase.sh run alongside conditional pre + apply-ephemeral
+            ("unconditional-phase-run-with-conditional-apply", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: steps.guard.outputs.go == 'true'\n        run: echo pre\n"
+                "      - name: Apply\n        if: steps.guard.outputs.go == 'true'\n",
+            ).replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: UncondWork\n        shell: bash\n        run: bash infra/scripts/phase/phase.sh run\n"
+                "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n",
+            )),
+            # resolve_dispatch_step_id: forged 3-step resolve with hardcoded outputs or if: false
+            ("forged-resolve-hardcoded-outputs", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      run_batch: 'true'\n      run_batch_stop: 'false'\n    steps:\n      - run: echo guard\n"
+                f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n"
+                "      - id: dispatch\n        shell: bash\n        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output \"$GITHUB_OUTPUT\"\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_batch == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.run_batch_stop == 'true' && needs.authorize.result == 'success'",
+            )),
+            ("forged-resolve-step-if-false", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      run_batch: ${{ steps.dispatch.outputs.run_batch }}\n      run_batch_stop: ${{ steps.dispatch.outputs.run_batch_stop }}\n    steps:\n      - run: echo guard\n"
+                f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n"
+                "      - id: dispatch\n        if: false\n        shell: bash\n        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output \"$GITHUB_OUTPUT\"\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_batch == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.run_batch_stop == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_unskippable_non_azure_prereq: authorize itself is Azure-reaching (unmasks job_id in azure_set)
+            ("stop-job-azure-authorize-job", sweeper_authorize_only.replace(
+                "  authorize:\n    runs-on: ubuntu-24.04\n",
+                "  authorize:\n    runs-on: ubuntu-24.04\n    environment: parchwell-scenarios\n",
+            )),
+            # step_writes_attempted_before_lifecycle: custom shell on start step
+            ("attempted-flag-custom-shell", same_job_stop_base.replace(
+                "      - name: Start\n        id: start\n        shell: bash\n",
+                "      - name: Start\n        id: start\n        shell: sh\n",
+            )),
+            # step_writes_attempted_before_lifecycle: non-run checkout step referenced
+            ("attempted-flag-non-run-step", same_job_stop_base.replace(
+                "      - name: Checkout\n",
+                "      - name: Checkout\n        id: co\n",
+            ).replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.start.outputs.attempted == 'true' || steps.co.outputs.attempted == 'true')",
+            )),
+            # pre_workload_step_ids: workload phase.sh without apply-ephemeral/start-cluster
+            ("workload-phase-no-apply-outcome", no_start_base.replace(
+                "      - name: Apply\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh apply-ephemeral\n",
+                "      - name: Workload\n        id: workload\n        shell: bash\n        run: bash infra/scripts/phase/phase.sh run\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.workload.outcome == 'success'\n")),
+            # pre_workload_step_ids: self-referencing step gate (gate_idx == idx boundary)
+            ("pre-step-self-gate-boundary", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: steps.pre.outputs.go == 'true'\n        run: echo pre\n"
+                "      - name: Apply\n        if: steps.pre.outputs.go == 'true'\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # pre_workload_step_ids: unknown gate step id (gate_idx is None)
+            ("pre-step-unknown-gate-id", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: steps.missing.outputs.go == 'true'\n        run: echo pre\n"
+                "      - name: Apply\n        if: steps.missing.outputs.go == 'true'\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # is_unskippable_non_azure_prereq: covered Azure job has always() in if
+            ("stop-job-run-always-helper-fail", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: exit 1\n"
+                "  run:\n    needs: [authorize, helper]\n    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: mismatched output key between run and stop
+            ("stop-job-mismatched-output-key", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n    runs-on: ubuntu-24.04\n    outputs:\n      run_ok: 'true'\n      never_stop: 'false'\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_ok == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.never_stop == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: inverted output value between run and stop
+            ("stop-job-inverted-output-val", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n    runs-on: ubuntu-24.04\n    outputs:\n      run_ok: 'true'\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_ok == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.run_ok == 'false' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: stop job with empty azure_needed_by_stop gating on helper output
+            ("stop-job-empty-azure-needed-helper", base.replace(
+                "      - name: Start cluster\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                "",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'false'\n    steps:\n      - run: echo hi\n"
+                "  stop:\n    needs: [authorize, helper]\n    if: always() && needs.helper.outputs.ok == 'true' && needs.authorize.result == 'success'",
+            )),
+            # job_has_matching_output_gate: run gated on another prereq's same-named output (unmasks match.group(1) == prereq_id)
+            ("stop-job-other-prereq-same-output-key", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  p1:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'true'\n    steps:\n      - run: echo p1\n"
+                "  p2:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'false'\n    steps:\n      - run: echo p2\n"
+                "  run:\n    needs: [authorize, p1, p2]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.p1.outputs.ok == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, p1, p2]\n    if: always() && needs.p2.outputs.ok == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_unskippable_non_azure_prereq: unknown job in stop.needs (unmasks job_id not in jobs)
+            ("stop-job-unknown-needed-job", base.replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, ghost]\n    if: always() && needs.ghost.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_attempted_flag_group: commented-out attempted write
+            ("attempted-flag-commented", same_job_stop_base.replace(
+                "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n",
+                "          # printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n",
+            )),
+            # is_valid_attempted_flag_group: echo without redirect
+            ("attempted-flag-echo-no-redirect", same_job_stop_base.replace(
+                "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n",
+                "          echo 'attempted=true' \"$GITHUB_OUTPUT\"\n",
+            )),
+            # is_valid_attempted_flag_group: self-referencing stop step (unmasked: start covered too)
+            ("attempted-flag-self-unmasked", same_job_stop_base.replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.start.outputs.attempted == 'true' || steps.stop_step.outputs.attempted == 'true')",
+            )),
+            # is_valid_attempted_flag_group: non-lifecycle step after start covered
+            ("attempted-flag-non-lifecycle-step", same_job_stop_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.start.outputs.attempted == 'true' || steps.guard.outputs.attempted == 'true')",
+            )),
+            # is_valid_attempted_flag_group: unknown step id while start covered
+            ("attempted-flag-unknown-id", same_job_stop_base.replace(
+                "if: always() && (steps.start.outputs.attempted == 'true')",
+                "if: always() && (steps.start.outputs.attempted == 'true' || steps.ghost.outputs.attempted == 'true')",
+            )),
+            # pre_workload_step_ids: matching env.X if mutated between pre and apply
+            ("pre-step-matching-env-if", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: env.X == '1'\n        run: echo pre\n"
+                "      - name: Mutate\n        run: echo X=1 >> \"$GITHUB_ENV\"\n"
+                "      - name: Apply\n        if: env.X == '1'\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # pre_workload_step_ids: matching if referencing step between pre and apply
+            ("pre-step-matching-mid-step-output", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: steps.mid.outputs.go == 'true'\n        run: echo pre\n"
+                "      - name: Mid\n        id: mid\n        run: echo go=true >> \"$GITHUB_OUTPUT\"\n"
+                "      - name: Apply\n        if: steps.mid.outputs.go == 'true'\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # is_valid_stop_job_if: unrelated helper job not needed by run
+            ("stop-job-unrelated-helper-result", base.replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'true'\n    steps:\n      - run: exit 1\n"
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: helper job needed by run but not gating run via outputs
+            ("stop-job-helper-output-not-gating-run", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'true'\n    steps:\n      - run: echo ok\n"
+                "  run:\n    needs: [authorize, helper]\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.outputs.ok == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: transitively skipped helper (depends on outer with if: false)
+            ("stop-job-transitively-skipped-helper", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  outer:\n    if: false\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo no\n"
+                "  helper:\n    needs: [outer]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n"
+                "  run:\n    needs: [authorize, helper]\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: Azure job declares outputs but is still ineligible
+            ("stop-job-azure-declared-output", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  run:\n    needs: [authorize]\n    outputs:\n      x: 'true'\n",
+            ).replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && needs.run.outputs.x == 'true' && needs.authorize.result == 'success'",
+            )),
+            # sweeper stop job without start-cluster in run (unmasks L1075 sweeper is_valid_stop_job_if)
+            ("sweeper-only-bad-if-no-start-cluster", base.replace(
+                "      - name: Start cluster\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                "",
+            ).replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && success() && needs.authorize.result == 'success'",
+            )),
+            # is_unskippable_non_azure_prereq: helper with OR in if (conjuncts is None)
+            ("stop-job-helper-or-if", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  helper:\n    if: true || false\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, helper]\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # pre_workload_step_ids: pre-workload step with output if not matching apply's if (unmasks infra_ifs == {step_if})
+            ("pre-step-output-if-not-on-apply", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Apply\n",
+                "      - name: Pre\n        id: pre\n        if: steps.guard.outputs.ok == 'true'\n        run: echo pre\n      - name: Apply\n",
+            ).replace("      - name: Destroy\n        if: always()\n", "      - name: Destroy\n        if: always() && steps.pre.outcome == 'success'\n")),
+            # is_unskippable_non_azure_prereq: skippable helper needed by both run and stop (unmasks normalized == [...])
+            ("stop-job-skippable-needed-by-run", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  helper:\n    if: false\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, helper]\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: ineligible helper with declared output referenced by both run and stop (unmasks jid in eligible_prereqs)
+            ("stop-job-ineligible-helper-output-gated", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    if: false\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'true'\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, helper]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.helper.outputs.ok == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.outputs.ok == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: eligible resolve job gating run on undeclared output (unmasks out_key in outputs)
+            ("stop-job-eligible-undeclared-output", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n    runs-on: ubuntu-24.04\n    outputs:\n      run_ok: 'true'\n    steps:\n      - run: echo hi\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.undeclared == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.undeclared == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_attempted_flag_group: missing start-cluster coverage
+            ("attempted-flag-missing-start-coverage", same_job_stop_base.replace(
+                "      - name: Apply\n",
+                "      - name: Start2\n        id: start2\n        shell: bash\n        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n      - name: Apply\n",
+            )),
+            # is_valid_attempted_flag_group: attempted written AFTER lifecycle.sh
+            ("attempted-flag-written-after-lifecycle", same_job_stop_base.replace(
+                "          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n",
+                "          bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n          printf 'attempted=true\\n' >> \"$GITHUB_OUTPUT\"\n",
+            )),
+            # is_valid_stop_job_if: non-Azure job that depends on Azure job `run`
+            ("stop-job-transitive-azure-dep", base.replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  after_run:\n    needs: [run]\n    runs-on: ubuntu-24.04\n    outputs:\n      ok: 'true'\n    steps:\n      - run: echo ok\n"
+                "  stop:\n    needs: [authorize, run, after_run]\n    if: always() && needs.after_run.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: undeclared output on authorize
+            ("stop-job-undeclared-output", base.replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && needs.authorize.outputs.never_set == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: un-needed non-Azure job
+            ("stop-job-unneeded-job", base.replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  helper:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n"
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: skippable non-Azure job with if: false
+            ("stop-job-skippable-non-azure", base.replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  helper:\n    if: false\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n"
+                "  stop:\n    needs: [authorize, run, helper]\n    if: always() && needs.helper.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: Azure job output referenced
+            ("stop-job-azure-output", base.replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && needs.run.outputs.x == 'true' && needs.authorize.result == 'success'",
+            )),
+            # Downstream non-sweeper stop job with workload-success if
+            ("downstream-non-sweeper-bad-if", downstream_non_sweeper_base.replace(
+                "    if: always() && needs.authorize.result == 'success'",
+                "    if: always() && needs.run.result == 'success' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_always_step: pre-workload outcome without always()
+            ("destroy-pre-outcome-no-always", no_start_base.replace(
+                "      - name: Guard\n",
+                "      - name: Guard\n        id: guard\n",
+            ).replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: Destroy\n        if: steps.guard.outcome == 'success'\n",
+            )),
+            # job_has_matching_output_gate: run job has OR if (conjuncts is None)
+            ("stop-job-run-or-if-with-output-gate", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  resolve:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n      run_ok: 'true'\n    steps:\n      - run: echo ok\n"
+                "  run:\n    needs: [authorize, resolve]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt || needs.resolve.outputs.run_ok == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.run_ok == 'true' && needs.authorize.result == 'success'",
+            )),
+            # is_valid_stop_job_if: eligible prereq omits outputs entirely (outputs is None)
+            ("stop-job-no-outputs", base.replace(
+                "  run:\n    needs: [authorize]\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n"
+                "  run:\n    needs: [authorize, helper]\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, helper, run]\n    if: always() && needs.helper.outputs.ok == 'true' && needs.authorize.result == 'success'",
+            )),
+        ]
+        # Exact 3-step resolve-dispatch baseline and single-predicate mutations
+        valid_resolve_base = base.replace(
+            "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+            "  resolve:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n"
+            "      run_batch: ${{ steps.dispatch.outputs.run_batch }}\n"
+            "      run_batch_stop: ${{ steps.dispatch.outputs.run_batch_stop }}\n"
+            "      run_probe: ${{ steps.dispatch.outputs.run_probe }}\n"
+            "      run_full_c0: ${{ steps.dispatch.outputs.run_full_c0 }}\n"
+            "      run_full_c3: ${{ steps.dispatch.outputs.run_full_c3 }}\n"
+            "    steps:\n"
+            "      - id: guard\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            "          test \"$GITHUB_REF\" = refs/heads/main\n"
+            f"      - uses: {CHECKOUT_SHA}\n"
+            "        with:\n"
+            "          ref: ${{ github.sha }}\n"
+            "      - id: dispatch\n"
+            "        shell: bash\n"
+            "        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output \"$GITHUB_OUTPUT\"\n"
+            "  run:\n    needs: [authorize, resolve]\n"
+            "    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.outputs.run_batch == 'true'\n",
+        ).replace(
+            "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+            "  stop:\n    needs: [authorize, resolve, run]\n    if: always() && needs.resolve.outputs.run_batch_stop == 'true' && needs.authorize.result == 'success'",
+        )
+        code, _, err = self.check_single_workflow(valid_resolve_base)
+        self.assertEqual(code, 0, err)
+        valid_resolve_c3_probe = valid_resolve_base.replace(
+            "needs.resolve.outputs.run_batch == 'true'", "needs.resolve.outputs.run_probe == 'true'"
+        ).replace(
+            "needs.resolve.outputs.run_batch_stop == 'true'", "needs.resolve.outputs.run_full_c3 == 'true'"
+        )
+        valid_resolve_c3_c0 = valid_resolve_base.replace(
+            "needs.resolve.outputs.run_batch == 'true'", "needs.resolve.outputs.run_full_c0 == 'true'"
+        ).replace(
+            "needs.resolve.outputs.run_batch_stop == 'true'", "needs.resolve.outputs.run_full_c3 == 'true'"
+        )
+        extra_teardown_rejections.extend([
+            ("forged-resolve-extra-step", valid_resolve_base.replace("      - id: guard\n", "      - run: echo extra\n      - id: guard\n")),
+            ("forged-resolve-step0-uses", valid_resolve_base.replace("      - id: guard\n        shell: bash\n", f"      - id: guard\n        uses: {CHECKOUT_SHA}\n        shell: bash\n")),
+            ("forged-resolve-step0-custom-shell", valid_resolve_base.replace("      - id: guard\n        shell: bash\n", "      - id: guard\n        shell: sh\n")),
+            ("forged-resolve-step0-no-run", valid_resolve_base.replace("      - id: guard\n        shell: bash\n        run: |\n          set -euo pipefail\n          test \"$GITHUB_REF\" = refs/heads/main\n", "      - id: guard\n        shell: bash\n")),
+            ("forged-resolve-step0-github-path", valid_resolve_base.replace("          test \"$GITHUB_REF\" = refs/heads/main\n", "          echo /tmp/fake >> \"$GITHUB_PATH\"\n", 1)),
+            ("forged-resolve-step1-with-run", valid_resolve_base.replace(f"      - uses: {CHECKOUT_SHA}\n", f"      - uses: {CHECKOUT_SHA}\n        run: echo forged\n")),
+            ("forged-resolve-dup-step-id", valid_resolve_base.replace("      - id: guard\n", "      - id: dispatch\n")),
+            ("forged-resolve-container", valid_resolve_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    container: ubuntu:24.04\n")),
+            ("forged-resolve-defaults-shell", valid_resolve_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    defaults:\n      run:\n        shell: sh\n")),
+            ("forged-resolve-job-env", valid_resolve_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    env:\n      GITHUB_OUTPUT: /dev/null\n")),
+            ("forged-resolve-step-if-false-unmasked", valid_resolve_base.replace("      - id: dispatch\n", "      - id: dispatch\n        if: false\n")),
+            ("forged-resolve-step-continue-on-error", valid_resolve_base.replace("      - id: dispatch\n", "      - id: dispatch\n        continue-on-error: true\n")),
+            ("forged-resolve-step-env", valid_resolve_base.replace("      - id: dispatch\n", "      - id: dispatch\n        env:\n          GITHUB_OUTPUT: /dev/null\n")),
+            ("forged-resolve-step1-no-uses", valid_resolve_base.replace(f"      - uses: {CHECKOUT_SHA}\n", "      - name: no-uses\n", 1)),
+            ("forged-helper-steps-none-outputs", base.replace(
+                "  run:\n    needs: [authorize]\n    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n",
+                "  helper:\n    needs: [authorize]\n    runs-on: ubuntu-24.04\n    outputs:\n"
+                "      run_batch: ${{ steps.None.outputs.run_batch }}\n"
+                "      run_batch_stop: ${{ steps.None.outputs.run_batch_stop }}\n"
+                "    steps:\n      - run: echo forged\n"
+                "  run:\n    needs: [authorize, helper]\n"
+                "    if: needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.helper.outputs.run_batch == 'true'\n",
+            ).replace(
+                "  stop:\n    needs: [authorize, run]\n    if: always() && needs.authorize.result == 'success'",
+                "  stop:\n    needs: [authorize, helper, run]\n    if: always() && needs.helper.outputs.run_batch_stop == 'true' && needs.authorize.result == 'success'",
+            )),
+            ("forged-resolve-step1-wrong-action", valid_resolve_base.replace(f"      - uses: {CHECKOUT_SHA}\n", f"      - uses: other/action@{'a' * 40}\n")),
+            ("forged-resolve-step1-no-with", valid_resolve_base.replace("        with:\n          ref: ${{ github.sha }}\n", "")),
+            ("forged-resolve-step1-wrong-ref", valid_resolve_base.replace("          ref: ${{ github.sha }}\n", "          ref: main\n")),
+            ("forged-resolve-step1-path", valid_resolve_base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          path: sub\n")),
+            ("forged-resolve-step1-repository", valid_resolve_base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          repository: other/repo\n")),
+            ("forged-resolve-step2-no-id", valid_resolve_base.replace("      - id: dispatch\n", "      - name: dispatch\n")),
+            ("forged-resolve-step2-blank-id", valid_resolve_base.replace("      - id: dispatch\n", "      - id: '   '\n").replace("steps.dispatch.outputs.", "steps..outputs.")),
+            ("forged-resolve-step2-custom-shell", valid_resolve_base.replace("      - id: dispatch\n        shell: bash\n", "      - id: dispatch\n        shell: sh\n")),
+            ("forged-resolve-step2-no-run", valid_resolve_base.replace('        shell: bash\n        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"\n', f"        uses: {CHECKOUT_SHA}\n")),
+            ("forged-resolve-step2-wrong-run", valid_resolve_base.replace('        run: python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"\n', "        run: echo forged\n")),
+            ("forged-resolve-missing-run-batch-output", valid_resolve_base.replace("      run_batch: ${{ steps.dispatch.outputs.run_batch }}\n", "")),
+            ("forged-resolve-unbound-out-key", valid_resolve_base.replace("      run_batch_stop: ${{ steps.dispatch.outputs.run_batch_stop }}\n", "      run_batch_stop: 'true'\n")),
+            ("forged-resolve-unbound-run-batch", valid_resolve_base.replace("      run_batch: ${{ steps.dispatch.outputs.run_batch }}\n", "      run_batch: 'true'\n")),
+            ("forged-resolve-unbound-run-probe", valid_resolve_c3_probe.replace("      run_probe: ${{ steps.dispatch.outputs.run_probe }}\n", "      run_probe: 'true'\n")),
+            ("forged-resolve-unbound-run-full-c0", valid_resolve_c3_c0.replace("      run_full_c0: ${{ steps.dispatch.outputs.run_full_c0 }}\n", "      run_full_c0: 'true'\n")),
+        ])
+        for label, mutated in extra_teardown_rejections:
+            with self.subTest(extra_teardown=label):
+                code, _, err = self.check_single_workflow(mutated)
+                self.assertEqual(code, 1, f"{label} unexpectedly passed")
+                self.assertIn("workflow-gate: missing-teardown-guard: ", err, f"{label}: {err}")
+
+        # Non-string step.id must fail cleanly as unreadable-workflow (never TypeError)
+        bad_step_id = no_start_base.replace("      - name: Guard\n", "      - name: Guard\n        id: [a, b]\n")
+        code, _, err = self.check_single_workflow(bad_step_id)
+        self.assertEqual(code, 1, err)
+        self.assertIn("workflow-gate: unreadable-workflow: ", err)
+
+        # Direct unit assertion for job_id in azure_set when authorize itself is Azure-reaching
+        self.assertFalse(
+            workflow_gate.is_unskippable_non_azure_prereq(
+                "authorize",
+                {"authorize": {"runs-on": "ubuntu-24.04", "steps": []}},
+                frozenset(("authorize",)),
+                frozenset(),
+            )
+        )
 
     # T10
     def test_committed_tree_non_gate_workflows(self):

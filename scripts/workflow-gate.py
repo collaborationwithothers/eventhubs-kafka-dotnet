@@ -88,7 +88,27 @@ PLAIN_LITERAL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 PHASE_SH_RE = re.compile(r"\bphase\.sh\s+([A-Za-z0-9._-]+)")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ALWAYS_CALL_RE = re.compile(r"\balways\s*\(", re.IGNORECASE)
+STATUS_OVERRIDE_FUNC_RE = re.compile(r"\b(always|failure|cancelled|success)\s*\(", re.IGNORECASE)
 STANDALONE_ALWAYS_RE = re.compile(r"^always\s*\(\s*\)$", re.IGNORECASE)
+PRE_WORKLOAD_OUTCOME_RE = re.compile(r"^steps\.([A-Za-z0-9_-]+)\.outcome\s*==\s*'success'$")
+PRE_STEP_GATE_OUTPUT_RE = re.compile(
+    r"^steps\.([A-Za-z0-9_-]+)\.outputs\.[A-Za-z0-9_-]+\s*==\s*'[A-Za-z0-9._-]+'$"
+)
+ATTEMPTED_OUTPUT_RE = re.compile(r"^steps\.([A-Za-z0-9_-]+)\.outputs\.attempted\s*==\s*'true'$")
+ATTEMPTED_CLUSTER_RUNS = frozenset(
+    (
+        'set -euo pipefail\nprintf \'attempted=true\\n\' >> "$GITHUB_OUTPUT"\nbash infra/scripts/lifecycle/lifecycle.sh start-cluster',
+        'set -euo pipefail\nprintf \'attempted=true\\n\' >> "$GITHUB_OUTPUT"\nbash infra/scripts/lifecycle/lifecycle.sh apply-cluster',
+    )
+)
+STOP_JOB_NEEDS_RESULT_RE = re.compile(r"^needs\.([A-Za-z0-9_-]+)\.result\s*==\s*'success'$")
+STOP_JOB_NEEDS_OUTPUT_RE = re.compile(
+    r"^needs\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*==\s*('[A-Za-z0-9._-]+')$"
+)
+SETUP_PHASE_SUBCOMMANDS = frozenset(("allow-final", "use-images"))
+ALWAYS_OK_PHASE_SUBCOMMANDS = frozenset(("judge", "candidate", "archive", "delete-workload"))
+RESOLVE_GUARD_RUN = 'set -euo pipefail\ntest "$GITHUB_REF" = refs/heads/main'
+RESOLVE_DISPATCH_RUN = 'python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"'
 NON_LF_LINE_SEPARATORS = ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
 
 AUTHORIZE_STEP_ENV_KEYS = frozenset(
@@ -98,7 +118,7 @@ AUTHORIZE_OPTIONAL_FLAGS = frozenset(
     ("--issue-number", "--target", "--scenario", "--run-kind")
 )
 SHELL_METACHAR_TOKENS = (";", "&", "|", "<", ">", "`", "$(", "#")
-BASE_ENV_HIJACK_KEYS = frozenset(("PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS"))
+BASE_ENV_HIJACK_KEYS = frozenset(("PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "GITHUB_OUTPUT"))
 POST_DESTROY_PHASE_SUBCOMMANDS = frozenset(
     ("report", "disable-dns-logging", "delete-policies")
 )
@@ -390,6 +410,8 @@ def validate_document(document):
                 raise UnreadableWorkflow(f"`steps` of job `{job_name}` is not a list of mappings")
             for idx, step in enumerate(steps):
                 where = f"step {idx} of job `{job_name}`"
+                if "id" in step and not isinstance(step["id"], str):
+                    raise UnreadableWorkflow(f"`id` of {where} is not a string")
                 if "uses" in step and not isinstance(step["uses"], str):
                     raise UnreadableWorkflow(f"`uses` of {where} is not a string")
                 if "with" in step and not isinstance(step["with"], dict):
@@ -642,10 +664,6 @@ def strip_balanced_outer_parens(text):
     return value
 
 
-def has_literal_false_conjunct(conjuncts):
-    return any(strip_balanced_outer_parens(c).lower() == "false" for c in conjuncts)
-
-
 def contains_always_call(conjuncts):
     return any(ALWAYS_CALL_RE.search(c) is not None for c in conjuncts)
 
@@ -845,9 +863,138 @@ def check_main_ref_guard(document, jobs, azure_jobs):
     return errors
 
 
-def is_valid_always_step(step, expected_runs):
+def unique_step_id_indices(steps):
+    """Return {step_id: index} for step IDs that appear exactly once in `steps`."""
+    counts = {}
+    indices = {}
+    for idx, step in enumerate(steps):
+        sid = step.get("id")
+        if sid:
+            counts[sid] = counts.get(sid, 0) + 1
+            indices[sid] = idx
+    return {sid: indices[sid] for sid, count in counts.items() if count == 1}
+
+
+def non_setup_phase_subcommands(step):
+    run_text = step.get("run")
+    if not isinstance(run_text, str):
+        return ()
+    return tuple(
+        match.group(1)
+        for match in PHASE_SH_RE.finditer(run_text)
+        if not match.group(1).startswith("prepare")
+        and match.group(1) not in SETUP_PHASE_SUBCOMMANDS
+        and match.group(1) not in POST_DESTROY_PHASE_SUBCOMMANDS
+        and not match.group(1).startswith("cleanup-")
+    )
+
+
+def pre_workload_step_ids(steps, limit_index):
+    """Return unique, unskippable step IDs strictly before the earliest infra/workload step."""
+    id_to_index = unique_step_id_indices(steps)
+    primary_infra = [
+        idx
+        for idx, step in enumerate(steps[:limit_index])
+        if isinstance(step.get("run"), str)
+        and (
+            "apply-ephemeral" in step["run"]
+            or "start-cluster" in step["run"]
+            or "apply-cluster" in step["run"]
+        )
+    ]
+    workload_cutoffs = [
+        idx for idx, step in enumerate(steps[:limit_index]) if non_setup_phase_subcommands(step)
+    ]
+    all_cutoffs = sorted(set(primary_infra) | set(workload_cutoffs))
+    status_checked = sorted(
+        set(primary_infra)
+        | {
+            idx
+            for idx in workload_cutoffs
+            if any(
+                sub not in ALWAYS_OK_PHASE_SUBCOMMANDS and not sub.startswith("collect-")
+                for sub in non_setup_phase_subcommands(steps[idx])
+            )
+        }
+    )
+    for idx in status_checked:
+        infra_if = steps[idx].get("if")
+        if isinstance(infra_if, str) and STATUS_OVERRIDE_FUNC_RE.search(infra_if) is not None:
+            return frozenset()
+    cutoff = all_cutoffs[0] if all_cutoffs else limit_index
+    infra_ifs = {steps[idx].get("if") for idx in status_checked}
+    allowed = set()
+    for idx, step in enumerate(steps[:cutoff]):
+        sid = step.get("id")
+        if sid not in id_to_index:
+            continue
+        if not is_continue_on_error_safe(step):
+            continue
+        if "if" not in step:
+            allowed.add(sid)
+            continue
+        step_if = step["if"]
+        if infra_ifs == {step_if}:
+            gate_match = PRE_STEP_GATE_OUTPUT_RE.fullmatch(step_if.strip())
+            if gate_match is not None:
+                gate_idx = id_to_index.get(gate_match.group(1))
+                if gate_idx is not None and gate_idx < idx:
+                    allowed.add(sid)
+    return frozenset(allowed)
+
+
+def step_writes_attempted_before_lifecycle(step):
+    if not step_shell_and_wd_ok(step):
+        return False
+    run_text = step.get("run")
+    if not isinstance(run_text, str):
+        return False
+    return run_text.strip(" \t\n") in ATTEMPTED_CLUSTER_RUNS
+
+
+def is_valid_attempted_flag_group(conjunct, steps, stop_index, start_indices):
+    inner = strip_balanced_outer_parens(conjunct)
+    id_to_index = unique_step_id_indices(steps)
+    ref_ids = set()
+    for part in inner.split("||"):
+        match = ATTEMPTED_OUTPUT_RE.fullmatch(part.strip())
+        if match is None:
+            return False
+        sid = match.group(1)
+        idx = id_to_index.get(sid)
+        if idx is None or idx >= stop_index:
+            return False
+        if not step_writes_attempted_before_lifecycle(steps[idx]):
+            return False
+        ref_ids.add(sid)
+    for start_idx in start_indices:
+        if steps[start_idx].get("id") not in ref_ids:
+            return False
+    return True
+
+
+def is_valid_always_step(
+    step,
+    expected_runs,
+    *,
+    pre_workload_ids=frozenset(),
+    steps=(),
+    step_index=0,
+    start_indices=(),
+    allow_attempted_flags=False,
+):
     conjuncts = split_top_level_and_conjuncts(step.get("if"))
-    if conjuncts is None or not has_standalone_always_conjunct(conjuncts) or has_literal_false_conjunct(conjuncts):
+    if conjuncts is None or not has_standalone_always_conjunct(conjuncts):
+        return False
+    for conjunct in conjuncts:
+        stripped = conjunct.strip()
+        if STANDALONE_ALWAYS_RE.fullmatch(stripped) is not None:
+            continue
+        outcome_match = PRE_WORKLOAD_OUTCOME_RE.fullmatch(stripped)
+        if outcome_match is not None and outcome_match.group(1) in pre_workload_ids:
+            continue
+        if allow_attempted_flags and is_valid_attempted_flag_group(stripped, steps, step_index, start_indices):
+            continue
         return False
     if not is_continue_on_error_safe(step):
         return False
@@ -857,6 +1004,141 @@ def is_valid_always_step(step, expected_runs):
     if not isinstance(run_text, str):
         return False
     return run_text.strip() in expected_runs
+
+
+def resolve_dispatch_step_id(job):
+    """Return the dispatch step ID if `job` is the exact 3-step resolve-dispatch job, else None."""
+    if "container" in job or not defaults_shell_and_wd_ok(job):
+        return None
+    if env_has_forbidden_key(job.get("env"), block_github_ref=True) is not None:
+        return None
+    steps = job.get("steps", [])
+    if len(steps) != 3:
+        return None
+    for step in steps:
+        if "if" in step or not is_continue_on_error_safe(step):
+            return None
+        if env_has_forbidden_key(step.get("env"), block_github_ref=True) is not None:
+            return None
+    step0, step1, step2 = steps
+    if (
+        "uses" in step0
+        or not step_shell_and_wd_ok(step0)
+        or not isinstance(step0.get("run"), str)
+        or step0["run"].strip() != RESOLVE_GUARD_RUN
+    ):
+        return None
+    uses1 = step1.get("uses")
+    with1 = step1.get("with")
+    if (
+        "run" in step1
+        or not isinstance(uses1, str)
+        or not uses1.startswith("actions/checkout@")
+        or not isinstance(with1, dict)
+        or with1.get("ref") != "${{ github.sha }}"
+        or "path" in with1
+        or "repository" in with1
+    ):
+        return None
+    rid = step2.get("id")
+    if (
+        not isinstance(rid, str)
+        or not rid.strip()
+        or rid not in unique_step_id_indices(steps)
+        or not step_shell_and_wd_ok(step2)
+        or not isinstance(step2.get("run"), str)
+        or step2["run"].strip() != RESOLVE_DISPATCH_RUN
+    ):
+        return None
+    return rid.strip()
+
+
+def resolve_output_bound(prereq_job, rid, key):
+    val = prereq_job["outputs"].get(key)
+    return isinstance(val, str) and val.strip() == f"${{{{ steps.{rid}.outputs.{key} }}}}"
+
+
+def job_has_matching_output_gate(job, prereq_id, prereq_job, out_key, out_val):
+    conjuncts = split_top_level_and_conjuncts(job.get("if"))
+    if conjuncts is None:
+        return False
+    accepted_pairs = {(out_key, out_val)}
+    rid = resolve_dispatch_step_id(prereq_job)
+    if rid is not None and resolve_output_bound(prereq_job, rid, out_key):
+        if (out_key, out_val) == ("run_batch_stop", "'true'") and resolve_output_bound(prereq_job, rid, "run_batch"):
+            accepted_pairs.add(("run_batch", "'true'"))
+        elif (out_key, out_val) == ("run_full_c3", "'true'"):
+            if resolve_output_bound(prereq_job, rid, "run_probe"):
+                accepted_pairs.add(("run_probe", "'true'"))
+            if resolve_output_bound(prereq_job, rid, "run_full_c0"):
+                accepted_pairs.add(("run_full_c0", "'true'"))
+    for conjunct in conjuncts:
+        match = STOP_JOB_NEEDS_OUTPUT_RE.fullmatch(normalize_eq_conjunct(conjunct))
+        if match is not None and match.group(1) == prereq_id and (match.group(2), match.group(3)) in accepted_pairs:
+            return True
+    return False
+
+
+def is_unskippable_non_azure_prereq(job_id, jobs, azure_set, azure_needed_by_stop):
+    if job_id not in jobs or job_id in azure_set:
+        return False
+    job = jobs[job_id]
+    if not (set(normalized_needs(job)) <= {"authorize"}):
+        return False
+    if job_id != "authorize":
+        if not azure_needed_by_stop:
+            return False
+        if not all(job_id in normalized_needs(jobs[aj]) for aj in azure_needed_by_stop):
+            return False
+        if any(STATUS_OVERRIDE_FUNC_RE.search(jobs[aj].get("if") or "") is not None for aj in azure_needed_by_stop):
+            return False
+    if "if" not in job:
+        return True
+    conjuncts = split_top_level_and_conjuncts(job["if"])
+    if conjuncts is None:
+        return False
+    normalized = [normalize_eq_conjunct(c) for c in conjuncts]
+    return normalized == ["needs.authorize.outputs.authorized_attempt == github.run_attempt"]
+
+
+def is_valid_stop_job_if(stop_job, jobs, azure_jobs):
+    conjuncts = split_top_level_and_conjuncts(stop_job.get("if"))
+    if conjuncts is None or not has_standalone_always_conjunct(conjuncts):
+        return False
+    azure_set = frozenset(azure_jobs)
+    stop_needs = frozenset(normalized_needs(stop_job))
+    azure_needed_by_stop = stop_needs & azure_set
+    eligible_prereqs = frozenset(
+        jid
+        for jid in stop_needs
+        if is_unskippable_non_azure_prereq(jid, jobs, azure_set, azure_needed_by_stop)
+    )
+    for conjunct in conjuncts:
+        normalized = normalize_eq_conjunct(conjunct)
+        if STANDALONE_ALWAYS_RE.fullmatch(normalized) is not None:
+            continue
+        if normalized == "needs.authorize.outputs.authorized_attempt == github.run_attempt":
+            continue
+        result_match = STOP_JOB_NEEDS_RESULT_RE.fullmatch(normalized)
+        if result_match is not None and result_match.group(1) in eligible_prereqs:
+            continue
+        output_match = STOP_JOB_NEEDS_OUTPUT_RE.fullmatch(normalized)
+        if output_match is not None:
+            jid, out_key, out_val = output_match.group(1), output_match.group(2), output_match.group(3)
+            if jid in eligible_prereqs and jid != "authorize":
+                prereq_job = jobs[jid]
+                outputs = prereq_job.get("outputs")
+                if (
+                    isinstance(outputs, dict)
+                    and out_key in outputs
+                    and all(
+                        job_has_matching_output_gate(jobs[aj], jid, prereq_job, out_key, out_val)
+                        for aj in azure_needed_by_stop
+                    )
+                ):
+                    continue
+        return False
+    return True
 
 
 def job_env_and_defaults_ok_for_teardown(job):
@@ -911,17 +1193,31 @@ def check_teardown_guard(document, jobs, azure_jobs):
         if is_stop_job:
             if any(isinstance(s.get("run"), str) and "apply-ephemeral" in s["run"] for s in steps):
                 errors.append(f"stop job `{job_name}` must not invoke `apply-ephemeral`")
-            job_conjuncts = split_top_level_and_conjuncts(job.get("if"))
-            if job_conjuncts is None or not has_standalone_always_conjunct(job_conjuncts) or has_literal_false_conjunct(job_conjuncts):
-                errors.append(f"stop job `{job_name}` `if` must include `always()` with no `false` or `||`")
-            if not any(is_valid_always_step(step, STOP_CLUSTER_COMMANDS) for step in steps):
+            if not is_valid_stop_job_if(job, jobs, azure_jobs):
+                errors.append(
+                    f"stop job `{job_name}` `if` must include `always()` with only allowed cleanup prerequisites and no `false` or `||`"
+                )
+            if not any(
+                is_valid_always_step(
+                    step,
+                    STOP_CLUSTER_COMMANDS,
+                    pre_workload_ids=pre_workload_step_ids(steps, idx),
+                )
+                for idx, step in enumerate(steps)
+            ):
                 errors.append(f"stop job `{job_name}` must have an unconditional `always()` `stop-cluster` step")
             continue
 
         destroy_indices = [
             idx
             for idx, step in enumerate(steps)
-            if is_valid_always_step(step, frozenset((DESTROY_EPHEMERAL_COMMAND,)))
+            if is_valid_always_step(
+                step,
+                frozenset((DESTROY_EPHEMERAL_COMMAND,)),
+                pre_workload_ids=pre_workload_step_ids(steps, idx),
+                steps=steps,
+                step_index=idx,
+            )
         ]
         if not destroy_indices:
             errors.append(f"job `{job_name}` must have an unconditional `always()` `destroy-ephemeral` step")
@@ -941,7 +1237,16 @@ def check_teardown_guard(document, jobs, azure_jobs):
         if start_indices:
             last_start = max(start_indices)
             same_job_stop = any(
-                idx > last_start and is_valid_always_step(step, STOP_CLUSTER_COMMANDS)
+                idx > last_start
+                and is_valid_always_step(
+                    step,
+                    STOP_CLUSTER_COMMANDS,
+                    pre_workload_ids=pre_workload_step_ids(steps, idx),
+                    steps=steps,
+                    step_index=idx,
+                    start_indices=start_indices,
+                    allow_attempted_flags=True,
+                )
                 for idx, step in enumerate(steps)
             )
             downstream_stop = False
@@ -952,10 +1257,17 @@ def check_teardown_guard(document, jobs, azure_jobs):
                     continue
                 if not job_env_and_defaults_ok_for_teardown(other_job):
                     continue
-                other_conjuncts = split_top_level_and_conjuncts(other_job.get("if"))
-                if other_conjuncts is None or not has_standalone_always_conjunct(other_conjuncts) or has_literal_false_conjunct(other_conjuncts):
+                if not is_valid_stop_job_if(other_job, jobs, azure_jobs):
                     continue
-                if any(is_valid_always_step(step, STOP_CLUSTER_COMMANDS) for step in other_job.get("steps", [])):
+                other_steps = other_job.get("steps", [])
+                if any(
+                    is_valid_always_step(
+                        step,
+                        STOP_CLUSTER_COMMANDS,
+                        pre_workload_ids=pre_workload_step_ids(other_steps, oidx),
+                    )
+                    for oidx, step in enumerate(other_steps)
+                ):
                     downstream_stop = True
                     break
             if not same_job_stop and not downstream_stop:
