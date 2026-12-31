@@ -215,6 +215,23 @@ class DispatchStateTests(unittest.TestCase):
         replies[jobs_path(2)][0]["jobs"][3]["conclusion"] = "success"
         _, logs = self.evaluate(replies, (True, False))
         self.assertIn("inconsistent_admission", logs)
+        for workflow in ("scenario.yml", "scenario-smoke.yml"):
+            for result in ("failure", "timed_out", "skipped", "cancelled"):
+                for worker in inventories[workflow][1:]:
+                    with self.subTest(workflow=workflow, resolve=result, worker=worker):
+                        replies = history(workflow)
+                        jobs = replies[jobs_path(1)][0]["jobs"]
+                        jobs[2]["conclusion"] = result
+                        for job in jobs[3:]:
+                            job["conclusion"] = "success" if job["name"] == worker else "skipped"
+                        _, logs = self.evaluate(replies, (True, False))
+                        self.assertIn("inconsistent_resolution", logs)
+
+        replies = history()
+        jobs = replies[jobs_path(1)][0]["jobs"]
+        replies[jobs_path(1)] = page("jobs", jobs + [dict(jobs[-1], id=999, name="extra")])
+        _, logs = self.evaluate(replies, (True, False))
+        self.assertIn("job_inventory", logs)
         for extra in (None, {"name": []}, {"name": "probe"}):
             replies = history()
             jobs = replies[jobs_path(1)][0]["jobs"]
@@ -264,6 +281,16 @@ class DispatchStateTests(unittest.TestCase):
         self.assertIn("completed_run_cap", logs)
         self.assertEqual([jobs_path(1, n) for n in range(21, 1, -1)],
                          [path for path, _ in http.calls if "/attempts/" in path])
+
+        replies[runs_path("scenario.yml")][0]["workflow_runs"][0]["run_attempt"] = 20
+        replies[jobs_path(1)] = page("jobs", [
+            dict(job, id=10000 + i, run_attempt=1)
+            for i, job in enumerate(replies[jobs_path(1, 2)][0]["jobs"])])
+        replies[runs_path("cluster-smoke.yml")] = page("workflow_runs", [run(2, created=30000)])
+        replies[jobs_path(2)] = page("jobs", [{"id": 99, "completed_at": stamp(3600)}])
+        http, logs = self.evaluate(replies, (True, False))
+        self.assertIn("completed_run_cap", logs)
+        self.assertNotIn((jobs_path(2), 60), http.calls)
 
     def test_latest_completion_3599_seconds_defers_stop(self):
         http, logs = self.evaluate({

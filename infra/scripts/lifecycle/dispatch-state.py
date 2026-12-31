@@ -212,6 +212,8 @@ def v2_completion(workflow, run_id, attempt, jobs, seen_ids):
         raise Unknown("inconsistent_qualification")
     if results[AUTHORIZE] != "success" and (ends or results.get("resolve", "skipped") != "skipped"):
         raise Unknown("inconsistent_admission")
+    if ends and results.get("resolve", "success") != "success":
+        raise Unknown("inconsistent_resolution")
     return max(ends, default=None)
 
 
