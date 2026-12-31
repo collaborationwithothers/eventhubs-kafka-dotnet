@@ -175,7 +175,8 @@ internal static class SingleActionConfigurationJudgement
     // Null when the record is missing, not the closed shape, from another run or pod, on another port, or unusable.
     private static ProbeV2Connection? V2Connection(ProbeV2Options options, ProbeV2Pod? pod, byte[]? raw)
     {
-        if (raw is null || raw.Length > V2ConnectionBytes || pod is null) return null;
+        if (raw is null || pod is null) return null;
+        // The reader rejects a record over V2ConnectionBytes.
         ProbeV2Connection record;
         try { record = ProbeV2Wire.Read<ProbeV2Connection>(raw,V2ConnectionBytes); }
         catch (Exception exception) when (exception is FormatException or Common.Serialization.InputLimitExceededException) { return null; }

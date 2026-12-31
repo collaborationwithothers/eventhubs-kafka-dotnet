@@ -77,6 +77,7 @@ public sealed class ProbeV2ConnectionJudgementTests
     [InlineData("connected","contradicted",null,"contradicted")]
     [InlineData("c2_success","contradicted",null,"contradicted")]
     [InlineData("c0_error","untestable","failed_control","undecided")]
+    [InlineData("c0_error_read_back","untestable","failed_control","undecided")]
     [InlineData("c0_wrong_value","untestable","failed_control","undecided")]
     [InlineData("c1_success",null,"incomplete_configuration","undecided")]
     [InlineData("c0_unread",null,"incomplete_configuration","undecided")]
@@ -211,11 +212,23 @@ public sealed class ProbeV2ConnectionJudgementTests
         Assert.True(SingleActionConfigurationJudgement.V2Published(options,configuration,candidate,receipt,bytes));
     }
 
+    [Fact]
+    public void Given_A06ControlSendOverAPublicAddress_When_Judged_Then_NoSecurityFindingIsRaised()
+    {
+        var options = Options("A06","C0"); var evidence = ProbeV2Fixture.Evidence(options);
+        var candidate = Judge(options,evidence,ProbeV2Wire.Write(Record(options,evidence,[Attempt("public","connected")]),65536));
+        Assert.False(candidate.SecurityFinding);
+        Assert.All(candidate.Repeats,row => Assert.Contains("v2_connection_path",row.Reasons));
+    }
+
     private static ProbeV2Candidate Control(string item,string input)
     {
         bool error = input is "c0_error" or "c0_error_unconnected";
         var options = Options(item,"C0"); options.RunKind = "batch"; var evidence = ProbeV2Fixture.Evidence(options);
         if (error) Fail(evidence,"C0");
+        // A fatal error comes first and the delivery still follows, so the send is an error whose value is read back.
+        var fatal = new ProbeV2Error(-150,true,"local","synthetic",10,0);
+        if (input == "c0_error_read_back") Replace(evidence,("C0","action"),row => row with { Result = "error", Error = fatal, ClientErrors = [fatal] });
         if (input is "c0_unread" or "c0_wrong_value")
         {
             var read = evidence[("C0","read")];
