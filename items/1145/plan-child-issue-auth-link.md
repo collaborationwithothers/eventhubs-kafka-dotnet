@@ -2,7 +2,7 @@
 
 Tightens child-issue authorization in Gate G6 (`scripts/plan-scope-gate.py`) so that `Parent items:` in an editable child issue body cannot delegate Hari's `ready-for-agent` authorization unless Hari also authenticated the child link. Updates unit tests in `scripts/tests/test_plan_scope_gate.py` and the G6 contract row in `docs/agents/factory-merge-autonomy.md`.
 
-- **Revision:** rev 1
+- **Revision:** rev 2
 - **Base commit (`main`):** `921a852bcabc43a3ccff4009a57412e11592bfa3`
 - **Issue:** [#1145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1145)
 - **PR name:** `child-issue-auth-link`
@@ -111,9 +111,9 @@ No other row, heading, or section in `docs/agents/factory-merge-autonomy.md` cha
 
 ## 4. Requirements
 
-- **R1 (Non-child issue unchanged):** WHEN `plan_issue` has no stripped body line starting with `Parent items:`, THEN `verify_issue_authorization` verifies `plan_issue` via `is_issue_authorized(get, repo, plan_issue, issue=issue)` (reusing the already-fetched issue object) and returns `None` if authorized or the failure detail (emitted as `issue-not-authorized`) if not.
+- **R1 (Non-child issue unchanged):** WHEN `plan_issue` has no stripped body line starting with `Parent items:`, THEN `verify_issue_authorization` verifies `plan_issue` carries Hari's active `ready-for-agent` authorization via `is_issue_authorized` and returns `None` if authorized or the failure detail (emitted as `issue-not-authorized`) if not.
 - **R2 (Every listed parent must be authorized):** WHEN `plan_issue` has one or more stripped body lines starting with `Parent items:`, THEN `verify_issue_authorization` extracts deduplicated positive integer parent numbers in order (rejecting an empty list or `len(parents) > MAX_PARENTS` with `issue-not-authorized`) and calls `is_issue_authorized(get, repo, parent)` for every listed parent. WHEN any listed parent is not authorized (missing label, non-Hari actor, unlabeled by Hari, or pull request), THEN `verify_issue_authorization` immediately returns `f"parent {detail}"` (emitted as `issue-not-authorized`) without reading parent comments, even if `plan_issue` itself carries Hari's `ready-for-agent` label or another parent links `plan_issue`.
-- **R3 (Branch (a): child issue itself carries Hari's active `ready-for-agent` authorization):** WHEN `Parent items:` is present and every listed parent passes `is_issue_authorized`, THEN `verify_issue_authorization` checks `is_issue_authorized(get, repo, plan_issue, issue=issue)`. WHEN that check passes, THEN `verify_issue_authorization` returns `None` (authorized) without reading any parent issue's comments.
+- **R3 (Branch (a): child issue itself carries Hari's active `ready-for-agent` authorization):** WHEN `Parent items:` is present and every listed parent passes `is_issue_authorized`, THEN `verify_issue_authorization` checks whether `plan_issue` itself passes `is_issue_authorized`. WHEN that check passes, THEN `verify_issue_authorization` returns `None` (authorized) without reading any parent issue's comments.
 - **R4 (Branch (b): immutable Hari-authored comment on a listed authorized parent links the child):** WHEN `Parent items:` is present, every listed parent passes `is_issue_authorized`, and branch (a) fails (for example, child lacks the `ready-for-agent` label, or the label was applied by a bot or later removed by Hari), THEN `verify_issue_authorization` iterates through `parents` in order, fetches `/repos/{repo}/issues/{parent}/comments` with `read_list_all`, and checks whether any comment satisfies the child-link matching contract in Section 3 (`is_hari_author(comment)` and shorthand or full same-repo URL match outside fenced code blocks). WHEN a listed parent has such a comment, THEN `verify_issue_authorization` immediately returns `None` (authorized) and stops fetching comments for remaining parents.
 - **R5 (Fail-closed when unauthenticated or on API failure):** WHEN `Parent items:` is present, every listed parent passes `is_issue_authorized`, branch (a) fails, and no listed parent has a qualifying Hari-authored comment linking `plan_issue`, THEN `verify_issue_authorization` returns a non-empty detail string naming `plan_issue`, which `run()` emits as `FAIL issue-not-authorized` (exit 1). WHEN any parent comment read fails (non-200 HTTP status, non-list/non-dict JSON, or hitting the `MAX_PAGES = 50` full-page cap), THEN `read_list_all` raises `ApiError` and `run()` emits `FAIL api-error` (exit 1).
 - **R6 (Pointer and contract alignment):** WHEN `issue-not-authorized` is emitted, THEN `RULE_POINTERS["issue-not-authorized"]` matches Section 3, and the `G6` row in `docs/agents/factory-merge-autonomy.md` matches Section 3.
@@ -182,7 +182,7 @@ None. This change uses only GitHub REST endpoints already called by `scripts/pla
   2. `scripts/tests/test_gate_route.py` lines 363-425 (`RulePointerTests`): accepts the change because `RULE_POINTERS` keys equal `set(FAILURE_NAMES) | {"usage", "error"}`, `docs/agents/factory-merge-autonomy.md` keeps `## Merge autonomy`, and `RULE_POINTERS["issue-not-authorized"]` stays single-line ASCII.
   3. `docs/engineering/startup-budgets.md` lines 8-536: does not list `docs/agents/factory-merge-autonomy.md` in any cell's `reads`, so `scripts/startup-bytes.py` accepts the change unchanged.
   4. `.github/workflows/docs-advisory.yml` lines 1-23 (`npm run test:docs && npm run check:docs`): accepts the change because the `G6` row edit uses ASCII punctuation only and valid markdown table syntax.
-  5. `docs/agents/factory-implementation.md` "Ruleset" lines 34-46 (`main-protection` required reviewers): `/scripts/` and `/docs/agents/` are Hari-only paths, so the ruleset requires Hari's approval to merge; this is expected.
+  5. `docs/agents/factory-implementation.md` "Ruleset" lines 24-45 (line 33 `Required reviewers`): `/scripts/` and `/docs/agents/` are Hari-only paths, so the ruleset requires Hari's approval to merge; this is expected.
 - **(e) Inputs of checks defined by this plan:**
   - Check: `verify_issue_authorization` child-link check in `scripts/plan-scope-gate.py`.
   - Fixed independent inputs: `HARI_ID = 32069184`, `HARI_TYPE = "User"`, `MAX_PARENTS = 20`, `MAX_PAGES = 50`, `PAGE_SIZE = 100`, `PARENT_ITEMS_PREFIX = "Parent items:"` (module constants); `repo` (`GITHUB_REPOSITORY` env var); `plan_issue` (integer parsed from the PR's linked plan path, verified against GitHub issue records).
@@ -193,14 +193,14 @@ None. This change uses only GitHub REST endpoints already called by `scripts/pla
 ## 10. Sources
 
 - [Issue #1145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1145) (and comment [#8245928203](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1145#issuecomment-8245928203))
-- `scripts/plan-scope-gate.py` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `RULE_POINTERS` (lines 81-134), `is_hari_author` (lines 424-426), `iter_top_level_lines` (lines 466-481), `is_issue_authorized` (lines 575-603), `verify_issue_authorization` (lines 606-632)
-- `scripts/tests/test_plan_scope_gate.py` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `FakeGitHub.get` (lines 304-370), `test_issue_authorization_and_child_parents` (lines 629-691)
+- `scripts/plan-scope-gate.py` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `RULE_POINTERS` (lines 81-134), `is_hari_author` (lines 393-395), `iter_top_level_lines` (lines 443-459), `is_issue_authorized` (lines 575-603), `verify_issue_authorization` (lines 606-633)
+- `scripts/tests/test_plan_scope_gate.py` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `FakeGitHub.get` (lines 311-376), `test_issue_authorization_and_child_parents` (lines 638-700)
 - `docs/agents/factory-merge-autonomy.md` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `## Merge autonomy` (`G6` row, line 22)
 - `.github/workflows/dotnet-verification.yml` at `921a852bcabc43a3ccff4009a57412e11592bfa3` (lines 282-366)
 - `scripts/tests/test_gate_route.py` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `RulePointerTests` (lines 360-425)
 - `docs/engineering/startup-budgets.md` at `921a852bcabc43a3ccff4009a57412e11592bfa3` (lines 8-536)
 - `.github/workflows/docs-advisory.yml` at `921a852bcabc43a3ccff4009a57412e11592bfa3` (lines 1-23)
-- `docs/agents/factory-implementation.md` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `## Ruleset` (lines 34-46)
+- `docs/agents/factory-implementation.md` at `921a852bcabc43a3ccff4009a57412e11592bfa3`: `## Ruleset` (lines 24-45; `Required reviewers` at line 33)
 
 ## 11. Reading list
 
@@ -215,13 +215,18 @@ section scripts/plan-scope-gate.py symbol iter_top_level_lines
 section scripts/plan-scope-gate.py symbol is_issue_authorized
 section scripts/plan-scope-gate.py symbol verify_issue_authorization
 section scripts/tests/test_plan_scope_gate.py symbol FakeGitHub
-section scripts/tests/test_plan_scope_gate.py lines 629-691
+section scripts/tests/test_plan_scope_gate.py lines 638-700
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section .github/workflows/dotnet-verification.yml lines 282-366
 section scripts/tests/test_gate_route.py symbol RulePointerTests
 section docs/engineering/startup-budgets.md lines 1-20
 section .github/workflows/docs-advisory.yml lines 1-23
 section docs/agents/factory-implementation.md heading Ruleset
+section scripts/decision-log.py lines 1-20
+section scripts/startup-bytes.py lines 29-38
+section scripts/gate-route.py lines 80-115
+section docs/agents/session-rules.md heading Rules
+section scripts/mac-checks.sh lines 73-87
 ```
 
 ## 12. Open questions for Hari
