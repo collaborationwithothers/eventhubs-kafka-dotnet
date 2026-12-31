@@ -991,7 +991,8 @@ class B10AbruptWorkflowTests(unittest.TestCase):
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'df9b80f8b37cab295b15f073d09b39b11ca9f317ec8b9623e1e5b5144f66f3c9',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        '.github/workflows/dotnet-verification.yml': '9481d999e5dd8f6a6bab3f6ee90a02c90ad990f2f0054dff13d4113a0a19c55e',
+        # Issue #1132 adds the factory queue tests to verification.
+        '.github/workflows/dotnet-verification.yml': '96b7a6fcf0c397ffb21a9be1e8bdb1d7101da462769b7212a09144b0f1d65977',
         '.github/workflows/scenario.yml': '773bbefab8a78e42e531bec49d95b46bb37ec970601cc0304a7a5f603038c87a',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
