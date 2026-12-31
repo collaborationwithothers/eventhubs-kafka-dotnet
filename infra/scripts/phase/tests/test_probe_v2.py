@@ -59,14 +59,16 @@ def capture(identity):
 def admin_record(identity):
     """A valid D01 admin record for the identity's configuration."""
     configuration = identity['configuration_id']
-    call = {'C0': 'create_topics', 'C1': 'create_partitions', 'C2': 'describe_configs'}[configuration]
+    number = int(configuration[1:])
+    call = ('create_topics', 'create_partitions', 'describe_configs')[number % 3]
     repeats = [{'repeat': n, 'call': call,
-                'target': {'C0': f'd01-create-r{n}', 'C1': 'd01-partitions', 'C2': 'document-events'}[configuration],
-                'requested_partitions': {'C0': 1, 'C1': 1 + n, 'C2': None}[configuration],
-                'replication_factor': 1 if configuration == 'C0' else None, 'request_timeout_ms': 60000,
+                'target': (f'd01-create-r{n}', 'd01-partitions', 'document-events')[number % 3],
+                'requested_partitions': (1, 1 + n, None)[number % 3],
+                'replication_factor': 1 if number % 3 == 0 else None, 'request_timeout_ms': 60000,
                 'attempted': True, 'config_entries': None, 'config_entries_truncated': False} for n in range(1, 6)]
     versions = {'min_version': 0, 'max_version': 4}
-    return {**identity, 'schema_version': 1, 'mode': 'probe_v2_admin',
+    control = None if number < 3 else {'outcome': 'delivered', 'code': None, 'origin': None}
+    return {**identity, 'schema_version': 2, 'mode': 'probe_v2_admin', 'control': control,
             'offer': {'status': 'observed', 'metadata': versions, 'create_topics': None, 'create_partitions': None,
                       'describe_configs': None}, 'repeats': repeats}
 
@@ -1816,7 +1818,8 @@ class ProbeV2Tests(unittest.TestCase):
                 ('version key missing', changed(offer=dict(offer, create_topics={'min_version': 0}))),
                 ('unknown offer status', changed(offer={'status': 'guessed', 'metadata': None, 'create_topics': None,
                                                         'create_partitions': None, 'describe_configs': None})),
-                ('wrong schema version', changed(schema_version=2)),
+                ('wrong schema version', changed(schema_version=1)),
+                ('a control for C0', changed(control={'outcome': 'delivered', 'code': None, 'origin': None})),
                 ('not JSON', lambda r, c, i: (r, v2.ADMIN_MARKER + b'{\n', c)),
                 ('over the byte limit', lambda r, c, i: (r, admin_line(i)[:-1] + b' ' * 262144 + b'\n', c))):
             with self.subTest(rejected=name):
@@ -1826,6 +1829,30 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertFalse((directory / 'admin.json').exists())
                 self.assertEqual({}, self.subject.admin_evidence)
                 self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+        def sent(outcome, code=None, origin=None):
+            return changed(control={'outcome': outcome, 'code': code, 'origin': origin})
+
+        for name, lines_for in (('delivered', sent('delivered')), ('refused', sent('refused', 29, 'broker')),
+                                ('refused with -1', sent('refused', -1, 'broker')), ('a local error', sent('no_answer', -192, 'local')),
+                                ('no report', sent('no_answer'))):
+            with self.subTest(accepted_control=name):
+                self.assertTrue(transfer('D01', lines_for, 'C3')[0])
+        for name, lines_for in (
+                ('no control', changed(control=None)),
+                ('refused without a code', sent('refused', None, 'broker')),
+                ('refused as local', sent('refused', 29, 'local')),
+                ('delivered with a code', sent('delivered', 0)),
+                ('delivered with an origin', sent('delivered', None, 'broker')),
+                ('no answer from the broker', sent('no_answer', 29, 'broker')),
+                ('a text code', sent('refused', '29', 'broker')),
+                ('a boolean code', sent('refused', True, 'broker')),
+                ('an unknown outcome', sent('guessed')),
+                ('an extra key', changed(control={'outcome': 'delivered', 'code': None, 'origin': None, 'host': 'synthetic'})),
+                ('version 1', changed(schema_version=1))):
+            with self.subTest(rejected_control=name):
+                ok, directory, _ = transfer('D01', lines_for, 'C3')
+                self.assertFalse(ok)
+                self.assertEqual('v2_admin_record', json.loads((directory / 'v2-transfer-gap.json').read_text())['reason'])
         # A failed handler or cleanup still transfers, and marks the record so that the runner does not judge it.
         for key, value in (('handler_exit_code', 1), ('cleanup_completed', False), ('host_cleanup_completed', False), (None, None)):
             with self.subTest(failed=key):

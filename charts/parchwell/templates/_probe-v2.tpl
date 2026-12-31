@@ -38,8 +38,8 @@
 {{- else if eq $item "A06" -}}
 {{- if not (has $configuration (list "C0" "C1")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
 {{- else if eq $item "D01" -}}
-{{- if not (has $configuration (list "C0" "C1" "C2")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
-{{- $roles = dict "action" "loadgen" -}}
+{{- if not (has $configuration (list "C0" "C1" "C2" "C3" "C4" "C5")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
+{{- $roles = dict "action" (ternary "probe" "loadgen" (has $configuration (list "C3" "C4" "C5"))) -}}
 {{- $own = list "action" -}}
 {{- else -}}{{ fail "probe-v2 item mismatch" }}{{- end -}}
 {{- $role := get $roles $stage -}}

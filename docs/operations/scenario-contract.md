@@ -128,7 +128,7 @@ A05 and A06 declare their fault in `network_path`, because `fault.live` knows on
 
 ## D01 definition
 
-D01 uses the same `probe_v2.configurations` declaration with three rows, C0 to C2: `create_topics` on `d01-create`, `create_partitions` on `d01-partitions` and `describe_configs` on `document-events`. Each row has role LoadGenProducer, account loadgen, partition_mode none, partition null, value_kind none, window_ms 120000, key_rule none and read_rule azure_listing. It declares one role, LoadGenProducer, and one single_action.outcome/client_errors measure for it, because it has no consumer. It uses five repeats, no fault, no gate and no Kafka delta. Only the LoadGen image packages it. The loader reads it as port 9093 on the `private` path. The [admin call rules](single-action-contract.md#d01-admin-calls) own what each row does.
+D01 uses the same `probe_v2.configurations` declaration with six rows. C0 to C2 are `create_topics` on `d01-create`, `create_partitions` on `d01-partitions` and `describe_configs` on `document-events`, under account loadgen. C3 to C5 are the same three rows in the same order under account probe. Each row has role LoadGenProducer, partition_mode none, partition null, value_kind none, window_ms 120000, key_rule none and read_rule azure_listing. It declares one role, LoadGenProducer, and one single_action.outcome/client_errors measure for it, because it has no consumer. It uses five repeats, no fault, no gate and no Kafka delta. Only the LoadGen image packages it. The loader reads it as port 9093 on the `private` path. The [admin call rules](single-action-contract.md#d01-admin-calls) own what each row does.
 
 ## Idle observation declarations
 
