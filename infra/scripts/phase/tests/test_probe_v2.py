@@ -1681,7 +1681,10 @@ class ProbeV2Tests(unittest.TestCase):
                 ('code text', [{**entry, 'code': '29'}], False), ('is_fatal number', [{**entry, 'is_fatal': 0}], False),
                 ('origin empty', [{**entry, 'origin': ''}], False), ('text number', [{**entry, 'text': 1}], False),
                 ('first negative', [{**entry, 'first_elapsed_ms': -1}], False),
-                ('last fraction', [{**entry, 'last_elapsed_ms': 1.5}], False), ('not a list', entry, False)):
+                ('last fraction', [{**entry, 'last_elapsed_ms': 1.5}], False), ('not a list', {}, False),
+                ('15 entries', many(15), True), ('1023 bytes', [{**entry, 'text': 'x' * 1023}], True),
+                ('count 2147483646', [{**entry, 'count': 2147483646}], True),
+                ('times at 0', [{**entry, 'first_elapsed_ms': 0, 'last_elapsed_ms': 0}], True)):
             with self.subTest(name):
                 self.assertIs(expected, accepted('A06', 'action', totals))
         for item, stage in (('A05', 'action'), ('A06', 'read'), ('B08', 'action')):

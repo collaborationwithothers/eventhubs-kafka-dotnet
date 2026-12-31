@@ -106,6 +106,28 @@ public sealed class ProbeV2ErrorTotalsTests
         Assert.False(Defective((rows,[Entry(-195,"local","x",1,10,10),new(code,fatal,origin,"x",1,20,20)])));
     }
 
+    // Each limit just below and just above it, on the side that no other case covers.
+    [Theory]
+    [InlineData("fifteen_entries")][InlineData("bytes_1023")][InlineData("code_above_zero")][InlineData("code_below_zero")]
+    [InlineData("first_above_zero")][InlineData("late_first_just_after")][InlineData("late_last_just_after")][InlineData("thirty_three_rows")]
+    public void Given_TotalsBesideALimit_When_Judged_Then_NoDefect(string limit)
+    {
+        var (rows,totals) = Long();
+        var value = limit switch
+        {
+            "fifteen_entries" => (rows,[.. totals,.. Others(totals[2],12)]),
+            "bytes_1023" => (rows,With(totals,2,x => x with { Text = new string('x',1023) })),
+            "code_above_zero" => (rows,With(totals,2,x => x with { Code = 1 })),
+            "code_below_zero" => (rows,With(totals,2,x => x with { Code = -1 })),
+            "first_above_zero" => ([Error(29,"broker",Refused,1)],[Entry(29,"broker",Refused,1,1,1)]),
+            "late_first_just_after" => (rows,With(totals,2,x => x with { FirstElapsedMs = 1941 })),
+            "late_last_just_after" => (rows,With(totals,0,x => x with { Count = 32,LastElapsedMs = 1941 })),
+            "thirty_three_rows" => ((ProbeV2Error[])[.. rows,Error(29,"broker",Refused,1990)],With(totals,0,x => x with { Count = 32,LastElapsedMs = 1990 })),
+            _ => throw new ArgumentOutOfRangeException(nameof(limit))
+        };
+        Assert.False(Defective(value));
+    }
+
     [Fact]
     public void Given_ErrorAtTimeZero_When_Judged_Then_NoDefect() =>
         Assert.False(Defective(([Error(29,"broker",Refused,0)],[Entry(29,"broker",Refused,1,0,0)])));

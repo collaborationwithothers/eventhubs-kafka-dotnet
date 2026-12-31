@@ -130,6 +130,7 @@ public sealed class ProbeV2CaptureTests
     }
 
     [Theory]
+    [InlineData(15, false)]
     [InlineData(16, false)]
     [InlineData(17, true)]
     public void Given_DistinctTexts_When_Counted_Then_TheSeventeenthStops(int texts, bool rejected)
@@ -138,8 +139,8 @@ public sealed class ProbeV2CaptureTests
         for (int index = 0; index < texts; index++) Raise(capture, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
         ProbeV2Repeat result = CountedSnapshot(capture);
         Assert.Equal(rejected, capture.Limit);
-        Assert.Equal(16, result.ClientErrorTotals!.Count);
-        Assert.Equal(16, result.ClientErrors.Count);
+        Assert.Equal(Math.Min(texts, 16), result.ClientErrorTotals!.Count);
+        Assert.Equal(Math.Min(texts, 16), result.ClientErrors.Count);
         string[] expected = rejected ? ["capture_limit", "capture_rejected:MaxClientErrorTotals:observed=17:allowed=16"] : [];
         Assert.Equal(expected, result.Diagnostics);
     }
