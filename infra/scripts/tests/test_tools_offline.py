@@ -163,11 +163,101 @@ class ToolsOfflineTests(unittest.TestCase):
         self.assert_scenario_environment_trigger_fails(
             {'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]}, {'name': 'parchwell-scenarios'})
 
+    def valid_scenario_environment_workflow(self, on=None, include_stop=False):
+        if on is None:
+            on = {'workflow_dispatch': {'inputs': {
+                'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}}}
+        jobs = {
+            'authorize': {
+                'name': 'Authorize dispatch',
+                'runs-on': 'ubuntu-24.04',
+                'timeout-minutes': '5',
+                'permissions': {'actions': 'read', 'contents': 'read', 'issues': 'read'},
+                'outputs': {'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'},
+                'steps': [
+                    {
+                        'id': 'checkout',
+                        'uses': 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+                        'with': {'ref': '${{ github.sha }}', 'persist-credentials': 'false'},
+                    },
+                    {
+                        'id': 'budget',
+                        'shell': 'bash',
+                        'env': {'GITHUB_TOKEN': '${{ github.token }}', 'ISSUE_NUMBER': '${{ inputs.issue_number }}'},
+                        'run': 'python3 -I scripts/dispatch-budget-gate.py --workflow synthetic.yml '
+                               '--issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" '
+                               '--step-summary "$GITHUB_STEP_SUMMARY"',
+                    },
+                ],
+            },
+            'run': {
+                'needs': ['authorize'],
+                'if': 'needs.authorize.outputs.authorized_attempt == github.run_attempt',
+                'runs-on': 'ubuntu-24.04',
+                'environment': 'parchwell-scenarios',
+                'permissions': {'contents': 'read', 'id-token': 'write'},
+                'steps': [{'run': 'true'}],
+            },
+        }
+        if include_stop:
+            jobs['stop'] = {
+                'needs': ['authorize', 'run'],
+                'if': "always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt",
+                'runs-on': 'ubuntu-24.04',
+                'environment': 'parchwell-sweeper',
+                'permissions': {'contents': 'read', 'id-token': 'write'},
+                'steps': [{'run': 'true'}],
+            }
+        return {
+            'name': 'Synthetic',
+            'run-name': 'Synthetic issue #${{ inputs.issue_number }}',
+            'on': on,
+            'permissions': {'contents': 'read'},
+            'jobs': jobs,
+        }
+
+    def check_synthetic_workflow_document(self, document):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))
+            CHECKER['check_workflows'](root)
+
     def test_dispatch_only_scenario_environment_job_passes_check_workflows(self):
-        self.synthetic_environment_workflow({'workflow_dispatch': ''})
+        self.check_synthetic_workflow_document(self.valid_scenario_environment_workflow())
 
     def test_scenario_environment_job_on_list_dispatch_passes_check_workflows(self):
-        self.synthetic_environment_workflow(['workflow_dispatch'])
+        document = self.valid_scenario_environment_workflow(on=['workflow_dispatch'])
+        with self.assertRaises(ValueError) as raised:
+            self.check_synthetic_workflow_document(document)
+        message = str(raised.exception)
+        self.assertTrue(message.startswith('synthetic.yml: '), message)
+        self.assertIn('issue_number', message)
+        self.assertNotEqual(message, 'synthetic.yml: scenario environment job on a trigger other than workflow_dispatch')
+
+    def test_check_scenario_dispatch_gate_rejects_every_bypass(self):
+        self.check_synthetic_workflow_document(self.valid_scenario_environment_workflow(include_stop=True))
+        mutations = (
+            ('missing issue_number', lambda d: d['on']['workflow_dispatch']['inputs'].pop('issue_number'), 'issue_number'),
+            ('missing run-name', lambda d: d.pop('run-name'), 'run-name'),
+            ('workflow-level id-token write', lambda d: d['permissions'].update({'id-token': 'write'}), 'top-level permissions'),
+            ('authorize missing', lambda d: d['jobs'].pop('authorize'), 'missing pre-environment authorize job'),
+            ('authorize with environment', lambda d: d['jobs']['authorize'].update(environment='parchwell-scenarios'), 'must not declare an environment'),
+            ('authorize with id-token write', lambda d: d['jobs']['authorize']['permissions'].update({'id-token': 'write'}), 'authorize job permissions'),
+            ('authorize referencing secrets', lambda d: d['jobs']['authorize']['steps'][1]['env'].update(LEAK='${{ secrets.AZURE_CLIENT_ID }}'), 'must not reference secrets'),
+            ('wrong --workflow flag', lambda d: d['jobs']['authorize']['steps'][1].update(
+                run=d['jobs']['authorize']['steps'][1]['run'].replace('synthetic.yml', 'other.yml')), 'dispatch-budget-gate.py for synthetic.yml'),
+            ('Azure job missing needs authorize', lambda d: d['jobs']['run'].update(needs=[]), 'must need authorize'),
+            ('Azure job missing authorized_attempt', lambda d: d['jobs']['run'].update({'if': 'true'}), 'authorized_attempt == github.run_attempt'),
+            ('always stop job missing authorize result success', lambda d: d['jobs']['stop'].update(
+                {'if': 'always() && needs.authorize.outputs.authorized_attempt == github.run_attempt'}), "needs.authorize.result == 'success'"),
+        )
+        for name, mutate, expected in mutations:
+            with self.subTest(case=name):
+                document = self.valid_scenario_environment_workflow(include_stop=True)
+                mutate(document)
+                with self.assertRaisesRegex(ValueError, re.escape(expected)):
+                    self.check_synthetic_workflow_document(document)
 
     def test_sweeper_environment_job_on_schedule_passes_check_workflows(self):
         self.synthetic_environment_workflow(

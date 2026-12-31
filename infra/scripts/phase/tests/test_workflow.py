@@ -1264,6 +1264,7 @@ class ScenarioSmokeWorkflowTests(unittest.TestCase):
         cls.path = REPO / '.github/workflows/scenario-smoke.yml'
         cls.text = cls.path.read_text()
         cls.workflow = yaml.load(cls.text, Loader=UniqueLoader)
+        cls.authorize = cls.workflow['jobs']['authorize']
         cls.resolve = cls.workflow['jobs']['resolve']
         cls.smoke = cls.workflow['jobs']['smoke']
         cls.stop = cls.workflow['jobs']['stop']
@@ -1274,15 +1275,18 @@ class ScenarioSmokeWorkflowTests(unittest.TestCase):
 
     def test_trigger_concurrency_and_pinned_actions(self):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
+        self.assertEqual('Scenario smoke (${{ inputs.target }}) issue #${{ inputs.issue_number }}', self.workflow['run-name'])
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
-        self.assertEqual(['target', 'confirm_smoke'], list(inputs))
+        self.assertEqual(['issue_number', 'target', 'confirm_smoke'], list(inputs))
+        self.assertEqual({'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+                         inputs['issue_number'])
         self.assertEqual('string', inputs['target']['type'])
         self.assertNotIn('options', inputs['target'])
         self.assertEqual('boolean', inputs['confirm_smoke']['type'])
         self.assertEqual('false', inputs['confirm_smoke']['default'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'},
                          self.workflow['concurrency'])
-        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         expected_pins = {
             'actions/checkout': '3d3c42e5aac5ba805825da76410c181273ba90b1',
             'hashicorp/setup-terraform': 'dfe3c3f87815947d99a8997f908cb6525fc44e9e',
@@ -1297,15 +1301,23 @@ class ScenarioSmokeWorkflowTests(unittest.TestCase):
                     self.assertEqual(expected_pins[action], revision)
 
     def test_resolve_smoke_and_stop_contracts(self):
-        self.assertEqual(['resolve', 'smoke', 'stop'], list(self.workflow['jobs']))
+        self.assertEqual(['authorize', 'resolve', 'smoke', 'stop'], list(self.workflow['jobs']))
+        self.assertEqual('Authorize dispatch', self.authorize['name'])
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, self.authorize['permissions'])
+        self.assertNotIn('environment', self.authorize)
+        self.assertNotIn('secrets.', json.dumps(self.authorize))
         self.assertEqual({'contents': 'read'}, self.resolve['permissions'])
+        self.assertEqual(['authorize'], self.resolve['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.resolve['if'])
         self.assertNotIn('environment', self.resolve)
         self.assertNotIn('secrets.', json.dumps(self.resolve))
         self.assertEqual(18, len(self.resolve['outputs']))
         self.assertIn('test "$GITHUB_REF" = refs/heads/main', self.resolve['steps'][0]['run'])
         self.assertIn('test "$PARCHWELL_CONFIRM_SMOKE" = true', self.resolve['steps'][0]['run'])
 
-        self.assertEqual(['resolve'], self.smoke['needs'])
+        self.assertEqual(['authorize', 'resolve'], self.smoke['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', self.smoke['if'])
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.smoke['permissions'])
         self.assertEqual('parchwell-scenarios', self.smoke['environment'])
         smoke_ids = [step['id'] for step in self.smoke['steps'] if 'id' in step]
         self.assertLess(smoke_ids.index('delete_policies'), smoke_ids.index('delete_workload'))
@@ -1316,8 +1328,9 @@ class ScenarioSmokeWorkflowTests(unittest.TestCase):
         self.assertEqual("always() && steps.prepare.outcome == 'success' && steps.azure_session.outcome == 'success'",
                          smoke_steps['destroy']['if'])
 
-        self.assertEqual(['resolve', 'smoke'], self.stop['needs'])
-        self.assertEqual("always() && needs.resolve.result == 'success'", self.stop['if'])
+        self.assertEqual(['authorize', 'resolve', 'smoke'], self.stop['needs'])
+        self.assertEqual("always() && needs.authorize.result == 'success' && needs.authorize.outputs.authorized_attempt == github.run_attempt && needs.resolve.result == 'success'", self.stop['if'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.stop['permissions'])
         self.assertEqual('parchwell-sweeper', self.stop['environment'])
         stop_ids = [step['id'] for step in self.stop['steps'] if 'id' in step]
         self.assertEqual(['tools', 'credentials', 'delete_policies', 'stop'], stop_ids[stop_ids.index('tools'):stop_ids.index('stop') + 1])

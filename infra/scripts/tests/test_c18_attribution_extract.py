@@ -109,11 +109,26 @@ class Fixture:
 class WorkflowTests(unittest.TestCase):
     def test_workflow_trigger_and_steps(self):
         document = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual('C18 attribution extract issue #${{ inputs.issue_number }}', document['run-name'])
         self.assertEqual(['workflow_dispatch'], list(document['on']))
-        self.assertIn(document['on']['workflow_dispatch'], ('', None))
-        self.assertEqual({'contents': 'read', 'id-token': 'write', 'actions': 'read'}, document['permissions'])
-        self.assertEqual(['extract'], list(document['jobs']))
+        self.assertEqual(
+            {'inputs': {'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'}}},
+            document['on']['workflow_dispatch'])
+        self.assertEqual({'contents': 'read'}, document['permissions'])
+        self.assertEqual(['authorize', 'extract'], list(document['jobs']))
+        authorize = document['jobs']['authorize']
+        self.assertEqual('Authorize dispatch', authorize['name'])
+        self.assertEqual('ubuntu-24.04', authorize['runs-on'])
+        self.assertEqual('5', authorize['timeout-minutes'])
+        self.assertNotIn('environment', authorize)
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'issues': 'read'}, authorize['permissions'])
+        self.assertEqual({'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}, authorize['outputs'])
+        self.assertEqual(['checkout', 'budget'], [step['id'] for step in authorize['steps']])
+        self.assertIn('--workflow c18-attribution-extract.yml', authorize['steps'][1]['run'])
         job = document['jobs']['extract']
+        self.assertEqual(['authorize'], job['needs'])
+        self.assertEqual('needs.authorize.outputs.authorized_attempt == github.run_attempt', job['if'])
+        self.assertEqual({'contents': 'read', 'id-token': 'write', 'actions': 'read'}, job['permissions'])
         self.assertEqual('${{ vars.PARCHWELL_RUNNER_LABEL }}', job['runs-on'])
         self.assertEqual('parchwell-scenarios', job['environment'])
         self.assertEqual('30', job['timeout-minutes'])
@@ -128,7 +143,7 @@ class WorkflowTests(unittest.TestCase):
             document = yaml.load((ROOT / path).read_text(), Loader=yaml.BaseLoader)
             job = document['jobs'][job_name] if job_name else next(iter(document['jobs'].values()))
             return {step['id']: step for step in job['steps'] if 'id' in step}
-        own, scenario = steps('.github/workflows/c18-attribution-extract.yml'), steps('.github/workflows/scenario.yml', 'probe')
+        own, scenario = steps('.github/workflows/c18-attribution-extract.yml', 'extract'), steps('.github/workflows/scenario.yml', 'probe')
         self.assertEqual(scenario['azure_session'], own['azure_session'])
         self.assertEqual(scenario['guard']['run'], own['guard']['run'])
 
