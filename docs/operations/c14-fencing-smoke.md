@@ -56,13 +56,11 @@ That a fatal consumer-error row means "fenced" is inference, not a measurement. 
 
 ## Workflow
 
-`.github/workflows/c14-fencing-smoke.yml` is the C06 static smoke workflow with the changes of plan c14-fencing-smoke section 3C.1. It triggers only on `workflow_dispatch`, with one input, `confirm_fencing_smoke`, a boolean that must be true. Its `smoke` job runs in the `parchwell-scenarios` environment, which admits only `main`.
+`.github/workflows/c14-fencing-smoke.yml` is the C06 static smoke workflow with the changes of plan c14-fencing-smoke section 3C.1. It triggers only on `workflow_dispatch`, with the authorizing `issue_number` and `confirm_fencing_smoke`, a boolean that must be true. Its `smoke` job runs in the `parchwell-scenarios` environment, which admits only `main`.
 
 - Step `guard` fails before any Azure login unless the ref is `refs/heads/main`, `confirm_fencing_smoke` is true and the three Azure identifiers are UUIDs.
-- Step `rehearsal` follows `checkout` and precedes every step that installs a tool, logs in or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `PARCHWELL_SCENARIO` set to `C14`, so it passes only when a `scenario-rehearsal.yml` run titled `Rehearsal C14` concluded `success` on the dispatched commit ([rehearsal](rehearsal.md), "The gate"). When it fails, no step that reaches Azure runs, and the `stop` job still stops the cluster, as after any other failure of `smoke`.
+- Job `qualify` rehearses the C14 scenario at the dispatch commit. Job `authorize` verifies the [report](rehearsal.md#the-gate). If either job fails, both `smoke` and `stop` are skipped.
 - Steps `prepare`, `smoke_run` and `collect` run `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`, and the artifact `c14-fencing-smoke-<run id>-<attempt>` holds the `c14-fencing-smoke` directory.
 - The workflow shares the concurrency group `parchwell-ephemeral` with the other workflows that apply the ephemeral environment, and `dispatch-state.py` lists it in `WORKFLOWS`, so the sweeper counts a running smoke as an active dispatch.
 
-What an operator must do: after the last pull request of the plan has merged, dispatch `scenario-rehearsal.yml` with `C14` on `main` and wait for `success`. Then dispatch this workflow on the same commit. Only a merged workflow on `main` is dispatched, and the smoke dispatch needs its own `## Decision` with Hari's thumbs-up ([approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533), question 3).
-
-From pull request 5 of plan c14-run, `Rehearsal C14` rehearses the C14 scenario, not this smoke, and this workflow's gate step passes on such a rehearsal. The smoke ran once (run 48487255371) and is not dispatched again without a decision.
+Dispatch this workflow once on `main` under [ADR-023](../adr/ADR-023.md#rehearsal-gate). The [original approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533) required a separate decision for the smoke. After [the original run](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/48487255371), another smoke requires a new decision with Hari's thumbs-up.

@@ -174,6 +174,8 @@ Fact: Confluent.Kafka 2.16.0 was released 2026-10-07, targets net8.0 and net10.0
 
 ### Scenario runner
 
+Follow [ADR-023](adr/ADR-023.md#rehearsal-gate) for required rehearsals. The dispatch pins both phases to its commit, so merges can continue.
+
 The scenario workflow owns infrastructure commands and runs the worker and judge Jobs described in ADR-020. It uses the existing private-network runner and GitHub OIDC identity. AGENTS.md hard safety rules 8 and 9 own trigger and dispatch restrictions. The approved candidate is proposed for publication through a verdict pull request; the workflow does not directly authorize a result.
 
 ### Observability
