@@ -79,7 +79,7 @@ The parent's 'Client-log bound' and Decision rule 10 govern bounded pod logs and
 
 ## Schema-two live probes
 
-Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). For A05 and A06 only the actor, the helper and the [connection record](#connection-record-and-namespace-state) exist so far: no judge or run route admits them. It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
+Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). For A05 and A06 the actor, the helper, the [connection record](#connection-record-and-namespace-state) and the judge exist so far: no run route admits them. It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
 
 A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and helpers use the LoadGen image; judges use the Verifier image and verifier service account. Roles choose Kafka configuration; service accounts choose the actual identity.
 

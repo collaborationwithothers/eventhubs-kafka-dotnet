@@ -50,6 +50,22 @@ public sealed class ProbeV2ConnectionJudgementTests
     }
 
     [Theory]
+    [InlineData("ordinal")][InlineData("address_family")][InlineData("address_class")][InlineData("outcome")][InlineData("elapsed_ms")]
+    public void Given_RecordWhoseSecondAttemptIsMalformed_When_Judged_Then_ItIsUnusable(string field)
+    {
+        var options = Options("A06","C1"); var evidence = ProbeV2Fixture.Evidence(options);
+        var first = Attempt("public","connected"); var second = Attempt("public","connected",2);
+        var changed = field switch
+        {
+            "ordinal" => second with { Ordinal = 3 }, "address_family" => second with { AddressFamily = "ipv5" },
+            "address_class" => second with { AddressClass = "secret" }, "outcome" => second with { Outcome = "open" },
+            _ => second with { ElapsedMs = -1 }
+        };
+        var candidate = Judge(options,evidence,ProbeV2Wire.Write(Record(options,evidence,[first,changed]),65536));
+        Assert.All(candidate.Repeats,row => Assert.Contains("v2_connection",row.Reasons));
+    }
+
+    [Theory]
     [InlineData("zero_elapsed",null)][InlineData("four_of_five",null)][InlineData("at_limit",null)][InlineData("ipv6",null)]
     public void Given_RecordAtABoundary_When_Judged_Then_ItIsUsable(string boundary,string? reason)
     {
@@ -194,6 +210,16 @@ public sealed class ProbeV2ConnectionJudgementTests
     {
         if (declared) Assert.Equal("produce_one",ProbeV2Matrix.For(item,configuration,"action").Action);
         else Assert.Equal("v2_configuration",Assert.Throws<InvalidOperationException>(() => ProbeV2Matrix.For(item,configuration,"action")).Message);
+    }
+
+    [Theory]
+    [InlineData("A05","C0",9093,"private")][InlineData("A05","C1",9093,"blocked")][InlineData("A05","C2",9092,"private")]
+    [InlineData("A06","C0",9093,"private")][InlineData("A06","C1",9093,"public_address")]
+    public void Given_NetworkRow_When_MatrixIsRead_Then_ItHoldsTheApprovedValues(string item,string configuration,int port,string path)
+    {
+        var row = ProbeV2Matrix.For(item,configuration,"action");
+        Assert.Equal(("produce_one","loadgen","document-events","explicit",(int?)0,"marker","item_unique",330000,port,path),
+            (row.Action,row.Account,row.Topic,row.PartitionMode,row.Partition,row.ValueKind,row.KeyRule,row.WindowMs,row.BootstrapPort,row.NetworkPath));
     }
 
     [Theory]
