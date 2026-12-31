@@ -79,7 +79,7 @@ The parent's 'Client-log bound' and Decision rule 10 govern bounded pod logs and
 
 ## Schema-two live probes
 
-Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). For A05 and A06 the actor, the helper, the [connection record](#connection-record-and-namespace-state) and the judge exist so far: no run route admits them. It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
+Schema two is an isolated evidence path for partition selection (B08), null-value transport (E01), permission scope (F06) and two network faults (A05 and A06). A05 and A06 run in [`probe-batch-3`](probe-v2-smoke-contract.md#dispatch-and-lifecycle), and also record their [connection and faults](#fault-records-and-client-report). It preserves the schema-one contract above. [Smoke admission and acceptance](probe-v2-smoke-contract.md) remain separate from [scientific assessment](#scientific-assessment-and-permission-evidence). The approved implementation adds batch assessment without authorizing a dispatch or result publication.
 
 A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and helpers use the LoadGen image; judges use the Verifier image and verifier service account. Roles choose Kafka configuration; service accounts choose the actual identity.
 
@@ -122,6 +122,28 @@ Two observation tools serve the items of the third probe batch. The connection r
 The closed JSON is at most 65536 bytes. Its keys are `schema_version:1`, `mode:"probe_v2_connection"`, `synthetic:true`, the registration line's identity keys from `run_id` to `service_account`, `port` (from the client's `bootstrap.servers`), `resolution` (`resolved` or `failed`), `address_count` (distinct addresses; 0 when `failed`) and `attempts`. Each attempt has exactly `ordinal` (from 1), `address_family` (`ipv4` or `ipv6`), `address_class`, `outcome` (`connected`, `refused`, `timed_out`, `unreachable` or `failed`) and `elapsed_ms`. The record holds no address and no host name. `address_class` is `private` for 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7, `other` for loopback, link-local and unspecified addresses, and `public` otherwise. An IPv4-mapped IPv6 address is classed as its IPv4 address.
 
 Transfer of such a stage requires exactly one valid line that matches the frozen job record and the pod, and writes it to `<job>/connection.json` in the artifact directory. Otherwise it writes the transfer gap `v2_connection_record` and the transfer fails. No other item writes or needs the line.
+
+The stage's first evidence ConfigMap carries the same bytes under the key `connection.json`. The chart projects it at `/run/probe-inputs/<job>/connection.json`, for A05 and A06 only.
+
+### Fault records and client report
+
+The run script writes three more closed records for these two items. All of them are in the artifact directory.
+
+**Network policy (`<job>/network-policy.json`, A05 C1 action).** `schema_version:1`, `mode:"probe_v2_network_policy"`, `run_id`, `source_commit`, `job_name`, `name`, `applied_unix_ms`, `confirmed`, `deleted_unix_ms`, `delete_confirmed`. A time is null when its step did not succeed. `confirmed` means that the read-back had the same name and `spec`. It does not show that the policy was in force.
+
+**Public address (`<job>/public-address.json`, A06 C1 action).** `schema_version:1`, `mode:"probe_v2_public_address"`, `run_id`, `source_commit`, `job_name`, `status` (`resolved` or `failed`), `resolver` (`cloudflare-https`, `google-https`, `cloudflare-tcp`, `google-tcp` or null), `answer_count` and `observed_unix_ms`. `answer_count` counts the answer records of the used response, and is 0 when none was usable. The record holds no address. The pod's `hostAliases` in `pods.json` does. A response is usable when it is at most 65535 bytes, matches the query's ID and question, is a complete response with code 0, and holds a global unicast A record. The first such record is used.
+
+**Client report (`<job>/client-report.json`, every action stage).** `schema_version:1`, `mode:"probe_v2_client_report"`, `synthetic:true`, `run_id`, `scenario_id`, `configuration_id`, `source_commit`, `job_name` and five `repeats`. Each repeat has `repeat`, `result`, `elapsed_ms`, `error`, `client_errors`, `first_error_ms`, `log_lines`, `log_capped` and `brokers`. An error has `code`, `is_fatal`, `origin`, `reason` and `observed_elapsed_ms`. `first_error_ms` is the smallest such time in the repeat, or null. A log line is the text after `probe_v2_client_log` and its context fields, in log order. `brokers` lists each `configured` or `learned` broker of the statistics report with `source`, `state`, `connects`, `disconnects`, `tx`, `rx` and `rxbytes`, and is null without a readable report.
+
+In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>`, `<public-address>` or `<other-address>`, by the classes above. A log line with a recognised credential or body assignment becomes `[withheld]`. A report that cannot be written fails the batch, and the evidence still goes to the judge.
+
+| Evidence | Pods artifact, 90 days | Private archive |
+| --- | --- | --- |
+| Connection record | `<job>/connection.json` | the stdout projection keeps the line as text; the file is not copied |
+| Client errors and log lines | `<job>/client-report.json` | the same projection holds the capture and the lines |
+| Policy, public address and host alias | the two records and `pods.json` | only what the archive keeps of each pod |
+
+The lasting public copy belongs in the item's result file. Each verdict pull request embeds these files there before the artifact expires.
 
 **Namespace state (D01 and D03).** `infra/scripts/phase/namespace_state.py` lists the event hubs of the run's namespace with `az eventhubs eventhub list` and writes `namespace-state-<label>.json` to the artifact directory. No caller runs it yet ([issue #1104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104) decides when). The label matches `^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`, and an existing record is never replaced. The closed JSON has `schema_version:1`, `mode:"namespace_state"`, `run_id`, `source_commit`, `label`, `observed_unix_ms`, `status` (`matched`, `mismatched` or `incomplete`), `reason`, `expected` (`event_hub_count`, `partition_count`), `event_hub_count`, `partition_count` and `event_hubs` (`name` and `partitions`, sorted by name). `reason` is null, `unexpected_state` for totals that differ, `list_failed` for a command that fails, times out after 60 s or exceeds 1048576 bytes, or `invalid_list`. An `incomplete` record has null totals and list. The record holds no namespace name, resource group or subscription ID.
 
