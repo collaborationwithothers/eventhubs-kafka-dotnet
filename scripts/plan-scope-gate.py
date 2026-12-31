@@ -10,7 +10,7 @@ to H4 and H-unmatched first-match precedence), this gate verifies:
   2. merge-group commit binding (on merge_group),
   3. every GitHub API read succeeds within page caps,
   4. an unambiguous **Approved plan/specification:** link in the PR body,
-  5. Hari's active ready-for-agent authorization on the plan issue (or child parents),
+  5. Hari's active ready-for-agent authorization on the plan issue (and for a child issue with Parent items:, on every listed parent plus either the child issue itself or an immutable Hari-authored comment on a listed parent linking the child),
   6. the linked contract-grade plan comment is current and its file is readable at plan_sha,
   7. a valid ```reading-list block with a base commit and at least one change path,
   8. recognized plan approval (Route A hari, Route B control-session, or Route C standing),
@@ -92,7 +92,8 @@ RULE_POINTERS = {
         "and its plan comment on the same issue",
     ),
     "issue-not-authorized": _G6 + (
-        "ask Hari to apply the ready-for-agent label on the plan issue (or every Parent items parent), "
+        "ask Hari to apply the ready-for-agent label on the plan issue "
+        "(and every Parent items parent, or link the child issue from a Hari-authored comment on an authorized parent), "
         "or to approve this head commit",
     ),
     "plan-not-current": _G6 + (
@@ -572,9 +573,27 @@ def extract_plan_link(pr_body, repo):
     return (plan_sha, plan_path, plan_issue, comment_ids), None
 
 
-def is_issue_authorized(get, repo, issue_number):
+def comment_links_child_issue(comment, repo, plan_issue):
+    """True when comment is immutably authored by Hari and links plan_issue outside fenced code blocks."""
+    if not is_hari_author(comment):
+        return False
+    body = comment.get("body")
+    if not isinstance(body, str):
+        return False
+    short_re = re.compile(rf"(?<![A-Za-z0-9_/#-])#{plan_issue}(?![0-9])")
+    url_re = re.compile(
+        rf"(?<![A-Za-z0-9._/-])https://github\.com/{re.escape(repo)}/issues/{plan_issue}(?![0-9A-Za-z_/-])"
+    )
+    for line in iter_top_level_lines(body):
+        if short_re.search(line) or url_re.search(line):
+            return True
+    return False
+
+
+def is_issue_authorized(get, repo, issue_number, issue=None):
     """Verify a single issue carries Hari's active ready-for-agent label authorization."""
-    issue = read_object(get, f"/repos/{repo}/issues/{issue_number}")
+    if issue is None:
+        issue = read_object(get, f"/repos/{repo}/issues/{issue_number}")
     if "pull_request" in issue:
         return False, f"#{issue_number} is a pull request, not an issue"
     labels = issue.get("labels")
@@ -604,7 +623,7 @@ def is_issue_authorized(get, repo, issue_number):
 
 
 def verify_issue_authorization(get, repo, plan_issue):
-    """Verify plan_issue (or every Parent items: parent of a child issue)."""
+    """Verify plan_issue, requiring every Parent items: parent and an authenticated child link."""
     issue = read_object(get, f"/repos/{repo}/issues/{plan_issue}")
     if "pull_request" in issue:
         return f"#{plan_issue} is a pull request, not an issue"
@@ -628,8 +647,18 @@ def verify_issue_authorization(get, repo, plan_issue):
             ok, detail = is_issue_authorized(get, repo, parent)
             if not ok:
                 return f"parent {detail}"
-        return None
-    ok, detail = is_issue_authorized(get, repo, plan_issue)
+        child_ok, _ = is_issue_authorized(get, repo, plan_issue, issue)
+        if child_ok:
+            return None
+        for parent in parents:
+            parent_comments = read_list_all(get, f"/repos/{repo}/issues/{parent}/comments")
+            if any(comment_links_child_issue(comment, repo, plan_issue) for comment in parent_comments):
+                return None
+        return (
+            f"child issue #{plan_issue} lacks Hari's active ready-for-agent label and no listed "
+            f"authorized parent has a Hari-authored comment linking #{plan_issue}"
+        )
+    ok, detail = is_issue_authorized(get, repo, plan_issue, issue)
     return None if ok else detail
 
 
