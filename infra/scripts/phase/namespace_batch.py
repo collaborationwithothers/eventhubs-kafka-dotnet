@@ -182,14 +182,16 @@ class NamespaceBatch:
 
     def observe(self, label, event_hubs, partitions, wait_seconds=STATE_WAIT_SECONDS):
         """Take one namespace state record. Returns {label, status} and keeps the listed hubs."""
-        state.NamespaceState(self.p).observe(label, event_hubs, partitions, wait_seconds)
+        state.NamespaceState(self.p, self.check_hubs).observe(label, event_hubs, partitions, wait_seconds)
         _, record = v2.read(self.p.artifacts / f"namespace-state-{label}.json", 4194304)
         self.hubs = record["event_hubs"]
-        if self.hubs is not None:
-            names = {hub["name"] for hub in self.hubs}
-            if not BASELINE <= names or any(not TEST_HUB.fullmatch(name) for name in names - BASELINE):
-                self.unexpected = True
         return {"label": label, "status": record["status"]}
+
+    def check_hubs(self, hubs):
+        """Latch a listing with an unknown hub or without a baseline hub. A later listing does not clear it."""
+        names = {hub["name"] for hub in hubs}
+        if not BASELINE <= names or any(not TEST_HUB.fullmatch(name) for name in names - BASELINE):
+            self.unexpected = True
 
     def send(self, method, name, body=None):
         """Run one az rest request. Returns (exit code, stdout, error text). Nothing is printed.

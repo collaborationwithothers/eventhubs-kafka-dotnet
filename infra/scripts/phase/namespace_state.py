@@ -27,8 +27,10 @@ v2 = _probe_v2()
 
 
 class NamespaceState:
-    def __init__(self, phase):
+    def __init__(self, phase, on_listing=None):
         self.p = phase
+        # Called with the hubs of every listing that could be read, also of those that a wait replaces.
+        self.on_listing = on_listing
 
     def observe(self, label, expected_event_hubs, expected_partitions, wait_seconds=0):
         """Write namespace-state-<label>.json and return True only when both totals are as expected.
@@ -65,6 +67,8 @@ class NamespaceState:
                         hubs = self.event_hubs(v2.decode(raw, MAXIMUM))
             except (OSError, ValueError, RecursionError):
                 pass
+            if hubs is not None and self.on_listing is not None:
+                self.on_listing(hubs)
             record = {"schema_version": 1, "mode": "namespace_state", "run_id": frozen["run_id"],
                       "source_commit": frozen["source_commit"], "label": label, "observed_unix_ms": observed,
                       "status": "incomplete", "reason": reason,

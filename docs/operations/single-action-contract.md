@@ -180,7 +180,7 @@ Each of the five repeats uses a fresh producer with the normal `loadgen` setting
 
 **D03 cycle.** A smoke runs one cycle. It creates `d03-r1-a` with 100 partitions and `d03-r1-b` with 32, checks `full`, tries once to create `d03-r1-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`.
 
-**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete.
+**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
 
 **Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version:1`, `run_id`, `source_commit`, `complete` and `reasons`.
 

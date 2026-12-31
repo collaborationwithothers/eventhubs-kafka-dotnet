@@ -543,6 +543,24 @@ class NamespaceBatchTests(unittest.TestCase):
                 reasons = outcome['reasons'] if item == 'D01' else outcome['cycles'][0]['reasons']
                 self.assertIn('unexpected_hub', reasons)
 
+    def test_an_unexpected_hub_in_an_earlier_listing_of_a_wait_still_stops(self):
+        for name, first in (('an unknown hub', {**BASELINE, 'other': 1}),
+                            ('a baseline hub missing', {'document-events': 32, 'document-state': 32})):
+            with self.subTest(name):
+                self.fresh()
+                listings = [first]
+
+                def run(args, seconds, output=None, maximum=None):
+                    hubs = listings.pop() if listings else self.azure.hubs
+                    output.write_bytes(json.dumps([{'name': n, 'partitions': p} for n, p in hubs.items()]).encode())
+                    return 0
+
+                self.p.run = run
+                self.assertEqual(1, self.run_items(['D03']))
+                self.assertEqual('matched', self.record('d03-r1-start')['status'])
+                self.assertEqual([], self.azure.commands)
+                self.assertEqual(['unexpected_hub'], self.outcome('D03')['cycles'][0]['reasons'])
+
     def test_a_create_is_accepted_only_with_its_name_and_count(self):
         for name, body, expected in (
                 ('exact', b'{"name":"d03-r1-c","properties":{"partitionCount":1}}', 'accepted'),
