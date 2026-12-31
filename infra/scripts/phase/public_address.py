@@ -8,6 +8,7 @@ import ipaddress
 import secrets
 import socket
 import struct
+import threading
 import time
 import urllib.request
 
@@ -131,13 +132,38 @@ def tcp_exchange(address, message, deadline):
         return exactly(stream, struct.unpack("!H", exactly(stream, 2))[0])
 
 
+def bounded(exchange, target, message):
+    """One exchange within ATTEMPT_SECONDS in total.
+
+    A socket timeout starts again for each address of a name and for each read, and name resolution
+    has none. So the exchange runs in its own thread, which is left behind when the time is up.
+    """
+    deadline, outcome = time.monotonic() + ATTEMPT_SECONDS, []
+
+    def attempt():
+        try:
+            outcome.append((True, exchange(target, message, deadline)))
+        except Exception as exception:  # raised again by the caller
+            outcome.append((False, exception))
+
+    thread = threading.Thread(target=attempt, daemon=True)
+    thread.start()
+    thread.join(ATTEMPT_SECONDS)
+    if not outcome:
+        raise TimeoutError("attempt")
+    answered, value = outcome[0]
+    if not answered:
+        raise value
+    return value
+
+
 def lookup(host):
     """{address, resolver, answer_count}. No answer gives no address, no resolver and a count of 0."""
     exchanges = {"https": https_exchange, "tcp": tcp_exchange}
     for resolver, transport, target in RESOLVERS:
         identifier = secrets.randbits(16)
         try:
-            answer = exchanges[transport](target, query(identifier, host), time.monotonic() + ATTEMPT_SECONDS)
+            answer = bounded(exchanges[transport], target, query(identifier, host))
             address, count = parse(answer, identifier, host)
         except (OSError, ValueError, http.client.HTTPException):
             continue

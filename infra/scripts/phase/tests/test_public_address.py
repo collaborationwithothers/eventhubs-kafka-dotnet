@@ -1,7 +1,11 @@
 """The DNS messages here are built by the test, in the RFC 1035 format that the plan assumes (issue 1103)."""
 import importlib.util
+import socket
 import struct
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -87,6 +91,71 @@ class LookupTests(unittest.TestCase):
         found, asked = self.lookup([OSError()] * 4)
         self.assertEqual({'address': None, 'resolver': None, 'answer_count': 0}, found)
         self.assertEqual(['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query', '1.1.1.1', '8.8.8.8'], asked)
+
+
+class TransportTests(unittest.TestCase):
+    def serve(self, target):
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        return thread
+
+    def test_https_posts_the_message_and_bounds_the_answer(self):
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                body = handler.rfile.read(int(handler.headers['Content-Length']))
+                seen.append((handler.command, handler.headers['Content-Type'], handler.headers['Accept'], body))
+                handler.send_response(200)
+                handler.end_headers()
+                handler.wfile.write(b'x' * 70000)
+
+            def log_message(handler, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        self.serve(server.handle_request)
+        with patch.dict('os.environ', {'no_proxy': '127.0.0.1'}):
+            answer = dns.https_exchange(f'http://127.0.0.1:{server.server_port}/dns-query', b'question', time.monotonic() + 5)
+        self.assertEqual(65536, len(answer))
+        self.assertEqual([('POST', 'application/dns-message', 'application/dns-message', b'question')], seen)
+
+    def test_tcp_frames_the_message_with_its_length_on_port_53(self):
+        listener = socket.create_server(('127.0.0.1', 0))
+        self.addCleanup(listener.close)
+        received, asked = [], []
+
+        def answer():
+            connection = listener.accept()[0]
+            with connection:
+                received.append(connection.recv(100))
+                connection.sendall(b'\x00\x06ans')
+                connection.sendall(b'wer')
+
+        server = self.serve(answer)
+        connect = socket.create_connection
+
+        def local(address, timeout):
+            asked.append(address)
+            return connect(listener.getsockname(), timeout)
+
+        with patch.object(dns.socket, 'create_connection', local):
+            self.assertEqual(b'answer', dns.tcp_exchange('1.1.1.1', b'question', time.monotonic() + 5))
+        server.join(5)
+        self.assertEqual(([('1.1.1.1', 53)], [b'\x00\x08question']), (asked, received))
+
+    def test_an_attempt_ends_at_its_limit(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        with patch.object(dns, 'ATTEMPT_SECONDS', 0.2):
+            started = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                dns.bounded(lambda *_: release.wait(30), 'target', b'')
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertEqual(b'a', dns.bounded(lambda *_: b'a', 'target', b''))
+            with self.assertRaises(OSError):
+                dns.bounded(lambda *_: (_ for _ in ()).throw(OSError()), 'target', b'')
 
 
 if __name__ == '__main__':

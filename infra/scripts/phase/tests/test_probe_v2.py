@@ -662,6 +662,22 @@ class ProbeV2Tests(unittest.TestCase):
         value['configuration_id'] = 'C0'
         self.assertFalse(self.subject.candidate_shape(value, 'batch'))
 
+    def test_network_items_carry_their_four_labels_on_the_final_configuration(self):
+        for item, final, labels in (('A05', 'C2', ('H_blocked_path', 'H_port_9092')), ('A06', 'C1', ('H_tcp_open', 'H_kafka_refused'))):
+            with self.subTest(item=item):
+                value = candidate(item, final)
+                value['item_assessment'] = {'verdict': 'confirmed', 'hypotheses': dict.fromkeys(labels, 'holds'), 'reason': None}
+                self.assertTrue(v2.ProbeV2.assessment_shape(value, 'batch'))
+                for label in labels:
+                    value['item_assessment']['hypotheses'] = {label: 'holds'}
+                    self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
+                value['item_assessment']['hypotheses'] = dict.fromkeys(labels, 'holds')
+                value['configuration_id'] = 'C0'
+                self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
+        value = candidate('D01', 'C2')
+        value['item_assessment'] = {'verdict': None, 'hypotheses': {}, 'reason': None}
+        self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
+
     def test_submission_freshness_is_checked_after_real_render_and_consumed_once(self):
         self.batch_phase(('F06',))
         for elapsed, permitted in [(59.999, True), (60, True), (60.001, False), (-0.001, False)]:
@@ -1409,7 +1425,8 @@ class ProbeV2Tests(unittest.TestCase):
         saved.update(scenario='probe-batch-3', run_kind=kind, items=list(items), probe_v2_selection=','.join(items))
         self.write(self.private / 'phase.json', saved)
 
-    def cluster(self, *, apply=0, spec=None, job_apply=0, collect_error=False, remaining=False, events=None):
+    def cluster(self, *, apply=0, spec=None, job_apply=0, remaining=False, read_code=0, observed_name=None, delete_read_code=0,
+                events=None):
         """A faked kubectl and helm. It records the order of the calls that touch the policy and the Job."""
         events = [] if events is None else events
         applied = {}
@@ -1436,16 +1453,20 @@ class ProbeV2Tests(unittest.TestCase):
                 if verb == 'delete':
                     events.append(('policy_delete',))
                     applied['deleted'] = True
+                    applied['delete_deadline'] = self.p.command_deadline
                     return 0
                 events.append(('policy_read',))
                 if applied.get('deleted'):
                     output.write_text(json.dumps(applied['policy']) if remaining else '')
+                    return delete_read_code
                 else:
                     observed = json.loads(json.dumps(applied['policy']))
                     if spec is not None:
                         observed['spec'] = spec
+                    if observed_name is not None:
+                        observed['metadata']['name'] = observed_name
                     output.write_text(json.dumps(observed))
-                return 0
+                return read_code
             return 0
 
         return run, applied, events
@@ -1494,14 +1515,21 @@ class ProbeV2Tests(unittest.TestCase):
         for name, options, applied_job, deleted in (
                 ('policy apply fails', {'apply': 1}, False, True), ('another spec', {'spec': {}}, False, True),
                 ('job apply fails', {'job_apply': 1}, True, True), ('collection raises', {'collect_error': True}, True, True),
-                ('policy remains', {'remaining': True}, True, False)):
+                ('policy remains', {'remaining': True}, True, False), ('read-back fails', {'read_code': 1}, False, True),
+                ('another name', {'observed_name': 'other'}, False, True), ('last read fails', {'delete_read_code': 1}, True, False)):
             with self.subTest(name=name):
                 self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
                 fake = self.faked(**{k: v for k, v in options.items() if k != 'collect_error'})
                 record = self.stage(run=fake, collect=options.get('collect_error'))
                 self.assertIs(applied_job, ('job_apply',) in fake.events)
                 self.assertIn(('policy_delete',), fake.events)
-                self.assertIs(deleted, self.policy_record(record)['delete_confirmed'])
+                saved = self.policy_record(record)
+                self.assertIs(deleted, saved['delete_confirmed'])
+                self.assertIs(deleted, saved['deleted_unix_ms'] is not None)
+                self.assertIs(name != 'policy apply fails', saved['applied_unix_ms'] is not None)
+                self.assertIs(applied_job, saved['confirmed'])
+                # The removal runs outside the deadline of the configuration.
+                self.assertIsNone(fake.applied['delete_deadline'])
                 self.assertEqual(not deleted, record.get('network_policy_deleted') is False)
                 if not applied_job:
                     self.assertEqual(('not_attempted', 'network_policy_unconfirmed'), (record['outcome'], record['reason']))
@@ -1628,6 +1656,14 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertEqual((False, True, None, None, []), (first['log_capped'], second['log_capped'], second['first_error_ms'],
                                                          second['brokers'], second['client_errors']))
         self.assertNotIn('10.1.2.3', json.dumps(report))
+        terminal_only = self.client_slots()['repeats']
+        learned = {'brokers': {'a': {'source': 'learned', 'state': 'UP', 'connects': 1, 'disconnects': 0, 'tx': 2, 'rx': 3, 'rxbytes': 4}}}
+        terminal_only[0].update(client_errors=[], statistics=[{'raw_base64': base64.b64encode(json.dumps(learned).encode()).decode()}])
+        terminal_only[1].update(statistics=[{'raw_base64': base64.b64encode(b'{').decode()}])
+        again = v2.client_report(record, identity, terminal_only, [])['repeats']
+        self.assertEqual(300950, again[0]['first_error_ms'])
+        self.assertEqual(['learned'], [broker['source'] for broker in again[0]['brokers']])
+        self.assertIsNone(again[1]['brokers'])
         for address, expected in (('10.0.0.1', 'private'), ('172.15.0.1', 'public'), ('172.16.0.1', 'private'),
                                   ('172.31.255.255', 'private'), ('172.32.0.1', 'public'), ('192.168.0.1', 'private'),
                                   ('127.0.0.1', 'other'), ('0.0.0.0', 'other'), ('169.254.1.1', 'other')):
