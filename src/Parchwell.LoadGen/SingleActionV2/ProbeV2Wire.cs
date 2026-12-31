@@ -11,6 +11,8 @@ internal sealed record ProbeV2CaptureFile(int SchemaVersion, string Mode, bool S
     string PodName, string PodUid, string ServiceAccount, string ManagedVersion, string NativeVersion,
     IReadOnlyList<ProbeV2Repeat> Repeats, int HandlerExitCode, bool CleanupCompleted, bool HostCleanupCompleted);
 internal sealed record ProbeV2Error(int Code, bool IsFatal, string Origin, string Reason, long ObservedElapsedMs, long Sequence);
+// All client errors with one code, fatality, origin and text (docs/operations/single-action-contract.md).
+internal sealed record ProbeV2ErrorTotal(int Code, bool IsFatal, string Origin, string Text, int Count, long FirstElapsedMs, long LastElapsedMs);
 internal sealed record ProbeV2Requested(string Topic, string PartitionMode, int? Partition, long? Offset, string KeyBase64, string? ValueBase64);
 internal sealed record ProbeV2Delivery(string Topic, int Partition, long Offset, string PersistenceStatus,
     ProbeV2Error? Error, long ObservedElapsedMs, long Sequence);
@@ -22,7 +24,9 @@ internal sealed record ProbeV2Repeat(int Repeat, string Admission, string? Clien
     long ElapsedMs, long? TerminalUnixMs, IReadOnlyDictionary<string, string> Settings, IReadOnlyList<string> OmittedKeys,
     int[]? MetadataPartitions, ProbeV2Requested? Requested, ProbeV2Delivery? Delivery,
     ProbeV2ReadObservation ReadObservation, string? Result, ProbeV2Error? Error,
-    IReadOnlyList<ProbeV2Error> ClientErrors, IReadOnlyList<ProbeV2Statistics> Statistics, IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<ProbeV2Error> ClientErrors, IReadOnlyList<ProbeV2Statistics> Statistics, IReadOnlyList<string> Diagnostics,
+    // Only an attempted repeat of the A06 action stage has this key.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProbeV2ErrorTotal>? ClientErrorTotals = null);
 internal sealed record ProbeV2Pod(int SchemaVersion, string JobName, string PodName, string PodUid, string ServiceAccount,
     string OwnerKind, string OwnerName, string ImageDigest);
 

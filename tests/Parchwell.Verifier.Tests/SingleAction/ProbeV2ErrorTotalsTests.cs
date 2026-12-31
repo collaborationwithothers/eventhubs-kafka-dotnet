@@ -1,0 +1,90 @@
+using Parchwell.Verifier.VerifyRun.SingleAction;
+using Xunit;
+
+#pragma warning disable CA1707
+namespace Parchwell.Verifier.Tests.SingleAction;
+
+public sealed class ProbeV2ErrorTotalsTests
+{
+    private const string Refused = "refused.";
+    private const string Down = "1/1 brokers are down";
+
+    private static ProbeV2Error Error(int code,string origin,string reason,long at) => new(code,false,origin,reason,at,1);
+    private static ProbeV2ErrorTotal Entry(int code,string origin,string text,int count,long first,long last) => new(code,false,origin,text,count,first,last);
+
+    // 32 rows, two entries that the rows back, and one entry for errors after the 32nd.
+    internal static (ProbeV2Error[] Rows,ProbeV2ErrorTotal[] Totals) Long() => (
+        [Error(29,"broker",Refused,440),Error(-187,"local",Down,440),.. Enumerable.Range(0,30).Select(index => Error(29,"broker",Refused,490 + 50 * index))],
+        [Entry(29,"broker",Refused,31,440,1940),Entry(-187,"local",Down,1,440,440),Entry(-195,"local","late",2,2000,2100)]);
+    private static (ProbeV2Error[] Rows,ProbeV2ErrorTotal[] Totals) Short() => (
+        [Error(29,"broker",Refused,440),Error(29,"broker",Refused,490),Error(-187,"local",Down,440)],
+        [Entry(29,"broker",Refused,2,440,490),Entry(-187,"local",Down,1,440,440)]);
+
+    private static bool Defective((ProbeV2Error[] Rows,ProbeV2ErrorTotal[]? Totals) value) => ProbeV2ErrorTotals.Defective("A06","action",
+        new(1,"required","pod-r1","produce_one",true,10,1000,new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,new(0,0,null),
+            "success",null,value.Rows,[],[],value.Totals));
+
+    private static ProbeV2ErrorTotal[] With(ProbeV2ErrorTotal[] totals,int index,Func<ProbeV2ErrorTotal,ProbeV2ErrorTotal> change) =>
+        totals.Select((entry,at) => at == index ? change(entry) : entry).ToArray();
+    private static IEnumerable<ProbeV2ErrorTotal> Others(ProbeV2ErrorTotal like,int number) =>
+        Enumerable.Range(0,number).Select(index => like with { Text = "other " + index });
+
+    [Theory]
+    [InlineData("no_totals")]
+    [InlineData("seventeen")][InlineData("duplicate")]
+    [InlineData("code")][InlineData("origin")][InlineData("bytes")][InlineData("ending")][InlineData("count")][InlineData("first")][InlineData("last")]
+    [InlineData("no_entry")][InlineData("count_low")][InlineData("first_time")][InlineData("equal_count_last")][InlineData("last_time")]
+    [InlineData("sum")]
+    [InlineData("short_without_row")][InlineData("early_without_row")]
+    public void Given_Totals_When_Judged_Then_EachDefectIsInvalid(string defect)
+    {
+        var (rows,totals) = defect is "sum" or "short_without_row" ? Short() : Long();
+        var third = defect is "sum" or "short_without_row" ? Long().Totals[2] : totals[2];
+        ProbeV2ErrorTotal[]? changed = defect switch
+        {
+            "no_totals" => null,
+            "seventeen" => [.. totals,.. Others(third,14)],
+            "duplicate" => [.. totals,third],
+            "code" => With(totals,2,x => x with { Code = 0 }),
+            "origin" => With(totals,2,x => x with { Origin = "construction" }),
+            "bytes" => With(totals,2,x => x with { Text = new string('x',1025) }),
+            "ending" => With(totals,2,x => x with { Text = "late (after 1ms in state CONNECT)" }),
+            "count" => With(totals,2,x => x with { Count = 0 }),
+            "first" => With(totals,2,x => x with { FirstElapsedMs = -1 }),
+            "last" => With(totals,2,x => x with { LastElapsedMs = 1999 }),
+            "no_entry" => [totals[0],totals[2]],
+            "count_low" => With(totals,0,x => x with { Count = 30 }),
+            "first_time" => With(totals,0,x => x with { FirstElapsedMs = 441 }),
+            "equal_count_last" => With(totals,0,x => x with { LastElapsedMs = 1950 }),
+            "last_time" => With(totals,0,x => x with { Count = 32,LastElapsedMs = 1939 }),
+            "sum" => With(totals,0,x => x with { Count = 3 }),
+            "short_without_row" => [.. totals,third],
+            "early_without_row" => With(totals,2,x => x with { FirstElapsedMs = 1939 }),
+            _ => throw new ArgumentOutOfRangeException(nameof(defect))
+        };
+        Assert.True(Defective((rows,changed)));
+    }
+
+    [Fact]
+    public void Given_ConsistentTotals_When_Judged_Then_NoDefect()
+    {
+        var (rows,totals) = Long();
+        Assert.False(Defective((rows,totals)));
+        Assert.False(Defective(Short()));
+        Assert.False(Defective(([],[])));
+        Assert.False(Defective((rows,[.. totals,.. Others(totals[2],12),totals[2] with { Text = new string('x',1024) }])));
+        ProbeV2Error[] mixed = [Error(29,"broker","x",10),Error(-195,"local","x",20),Error(29,"broker","x",30),new(29,true,"broker","x",40,1)];
+        Assert.False(Defective((mixed,[Entry(29,"broker","x",2,10,30),Entry(-195,"local","x",1,20,20),new(29,true,"broker","x",1,40,40)])));
+    }
+
+    // The same cases as the client's test of its own copy of the rule.
+    [Theory]
+    [InlineData("x (after 0ms in state AUTH_REQ)","x")]
+    [InlineData("x (after 30038ms in state CONNECT, 3 identical error(s) suppressed)","x")]
+    [InlineData("x (after 1ms in state AUTH_REQ) y","x (after 1ms in state AUTH_REQ) y")]
+    [InlineData("x (after ms in state A)","x (after ms in state A)")]
+    [InlineData("x (after 1ms in state AUTH_REQ)\n","x (after 1ms in state AUTH_REQ)\n")]
+    [InlineData("x","x")]
+    public void Given_ErrorText_When_Compared_Then_OnlyTheEndingIsRemoved(string reason,string text) =>
+        Assert.Equal(text,ProbeV2ErrorTotals.WithoutEnding(reason));
+}
