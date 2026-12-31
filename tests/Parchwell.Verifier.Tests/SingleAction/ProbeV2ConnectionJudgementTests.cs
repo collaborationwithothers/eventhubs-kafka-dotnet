@@ -13,7 +13,7 @@ public sealed class ProbeV2ConnectionJudgementTests
     [InlineData("C0","valid",null)]
     [InlineData("C0","missing","v2_connection")][InlineData("C0","oversized","v2_connection")][InlineData("C0","extra_key","v2_connection")]
     [InlineData("C0","pod_uid","v2_connection")][InlineData("C0","port","v2_connection")][InlineData("C0","resolution_failed","v2_connection")]
-    [InlineData("C0","no_address","v2_connection")][InlineData("C0","attempt_failed","v2_connection")]
+    [InlineData("C0","no_address","v2_connection")][InlineData("C0","unresolved_with_address","v2_connection")][InlineData("C0","attempt_failed","v2_connection")]
     [InlineData("C0","public","v2_connection_path")][InlineData("C0","timed_out","v2_connection_path")]
     [InlineData("C1","timed_out",null)][InlineData("C1","one_of_two_connected","v2_connection_path")]
     [InlineData("C1","one_delivered","v2_connection_path")][InlineData("C1","five_delivered","v2_connection_path")]
@@ -130,6 +130,87 @@ public sealed class ProbeV2ConnectionJudgementTests
         if (input == "success_private") Assert.All(result.Repeats,row => Assert.Contains("v2_connection_path",row.Reasons));
     }
 
+    [Theory]
+    [InlineData("A05","C1","delivered_after_error")][InlineData("A05","C1","success_without_delivery")][InlineData("A05","C1","read_only")]
+    [InlineData("A06","C1","delivered_after_error")][InlineData("A06","C1","success_without_delivery")][InlineData("A06","C1","read_only")]
+    [InlineData("A05","C1","two_of_five")][InlineData("A06","C1","two_of_five")]
+    public void Given_OneSignThatASendGotThrough_When_Judged_Then_ItCounts(string item,string configuration,string sign)
+    {
+        var options = Options(item,configuration); var evidence = ProbeV2Fixture.Evidence(options);
+        var originals = evidence[(configuration,"action")].Capture!.Repeats;
+        var sent = originals[0]; var received = evidence[(configuration,"read")].Capture!.Repeats[0];
+        Fail(evidence,configuration);
+        // Each sign is set on every repeat, with that repeat's own delivery so that no other check fails.
+        if (sign == "delivered_after_error") Replace(evidence,(configuration,"action"),row => row with { Delivery = originals[row.Repeat - 1].Delivery });
+        if (sign == "success_without_delivery") Replace(evidence,(configuration,"action"),row => row with { Result = "success", Error = null });
+        if (sign == "read_only") Replace(evidence,(configuration,"read"),row => received with { Repeat = row.Repeat });
+        if (sign == "two_of_five") Replace(evidence,(configuration,"action"),row => row.Repeat is 2 or 4 ? originals[row.Repeat - 1] : row);
+        var attempt = Attempt(item == "A06" ? "public" : "private",item == "A06" ? "connected" : "timed_out");
+        var candidate = Judge(options,evidence,ProbeV2Wire.Write(Record(options,evidence,[attempt]),65536));
+        Assert.Equal(item == "A06",candidate.SecurityFinding);
+        Assert.All(candidate.Repeats,row => Assert.Equal(item == "A05",row.Reasons.Contains("v2_connection_path",StringComparer.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("v2_identity")][InlineData("v2_configuration")][InlineData("v2_wire")]
+    public void Given_A06SendWithoutFaithfulEvidence_When_Judged_Then_NoSecurityFindingIsRaised(string reason)
+    {
+        var options = Options("A06","C1"); var evidence = ProbeV2Fixture.Evidence(options);
+        var action = evidence[("C1","action")];
+        if (reason == "v2_identity") evidence[("C1","action")] = action with { Registration = action.Registration! with { SourceCommit = new string('2',40) } };
+        if (reason == "v2_configuration") Replace(evidence,("C1","action"),row => row with { Requested = row.Requested! with { Topic = "document-state" } });
+        if (reason == "v2_wire") Replace(evidence,("C1","action"),row => row with { Requested = row.Requested! with { Partition = -1 } });
+        var candidate = Judge(options,evidence,ProbeV2Wire.Write(Record(options,evidence,[Attempt("public","connected")]),65536));
+        Assert.All(candidate.Repeats,row => Assert.Contains(reason,row.Reasons));
+        Assert.False(candidate.SecurityFinding);
+    }
+
+    [Theory]
+    [InlineData("A05","same",true)][InlineData("A05","delivered_partition",false)][InlineData("A05","consumed_partition",false)]
+    [InlineData("A05","value_kind",false)][InlineData("A05","value_match",false)]
+    [InlineData("A06","same",true)][InlineData("A06","delivered_partition",false)][InlineData("A06","consumed_partition",false)]
+    [InlineData("A06","value_kind",false)][InlineData("A06","value_match",false)]
+    public void Given_TwoSuccessfulNetworkRepeats_When_Compared_Then_EveryObservedFieldMustMatch(string item,string field,bool equal)
+    {
+        var options = Options(item,"C0"); var evidence = ProbeV2Fixture.Evidence(options);
+        var first = Judge(options,evidence,null).Repeats[0];
+        var semantic = field switch
+        {
+            "delivered_partition" => first.SemanticOutcome with { DeliveredPartition = 1 },
+            "consumed_partition" => first.SemanticOutcome with { ConsumedPartition = 1 },
+            "value_kind" => first.SemanticOutcome with { ValueKind = "empty" },
+            "value_match" => first.SemanticOutcome with { ValueMatch = false },
+            _ => first.SemanticOutcome
+        };
+        Assert.Equal(equal,SingleActionConfigurationJudgement.V2Equal(item,"C0",first,first with { SemanticOutcome = semantic }));
+    }
+
+    [Theory]
+    [InlineData("A05","C0",true)][InlineData("A05","C2",true)][InlineData("A05","C3",false)]
+    [InlineData("A06","C0",true)][InlineData("A06","C1",true)][InlineData("A06","C2",false)]
+    public void Given_ConfigurationNumber_When_MatrixIsRead_Then_OnlyTheDeclaredRowsExist(string item,string configuration,bool declared)
+    {
+        if (declared) Assert.Equal("produce_one",ProbeV2Matrix.For(item,configuration,"action").Action);
+        else Assert.Equal("v2_configuration",Assert.Throws<InvalidOperationException>(() => ProbeV2Matrix.For(item,configuration,"action")).Message);
+    }
+
+    [Theory]
+    [InlineData("A05","C2","connected")][InlineData("A05","C2","timed_out")]
+    [InlineData("A06","C1","refused")][InlineData("A06","C1","timed_out")]
+    public void Given_FinalNetworkAssessment_When_Published_Then_ItsShapeIsAccepted(string item,string configuration,string outcome)
+    {
+        var previous = new Dictionary<string,ProbeV2Candidate>(StringComparer.Ordinal) { ["C0"] = Control(item,outcome) };
+        if (item == "A05") previous["C1"] = Batch("A05","C1",false,[Attempt("private","timed_out")]);
+        var candidate = Batch(item,configuration,false,[Attempt(item == "A06" ? "public" : "private",outcome)],previous);
+        Assert.NotNull(candidate.ItemAssessment!.Verdict);
+        var options = Options(item,configuration); options.RunKind = "batch";
+        byte[] bytes = ProbeV2Wire.Write(candidate,16777216);
+        string prefix = ProbeV2Matrix.Prefix(options.RunId,item,configuration), job = ProbeV2Matrix.Job(options.RunId,item,configuration,"judge");
+        var receipt = new ProbeV2JudgeReceipt(2,"single-action-v2-judge",options.RunId,item,configuration,options.SourceCommit,job,job + "-abc","uid",
+            prefix + "candidate.json",Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)),0,true);
+        Assert.True(SingleActionConfigurationJudgement.V2Published(options,configuration,candidate,receipt,bytes));
+    }
+
     private static ProbeV2Candidate Control(string item,string input)
     {
         bool error = input is "c0_error" or "c0_error_unconnected";
@@ -175,6 +256,7 @@ public sealed class ProbeV2ConnectionJudgementTests
             "port" => record with { Port = 9092 },
             "resolution_failed" => record with { Resolution = "failed", AddressCount = 0, Attempts = [] },
             "no_address" => record with { AddressCount = 0, Attempts = [] },
+            "unresolved_with_address" => record with { Resolution = "failed" },
             "attempt_failed" => record with { Attempts = [Attempt(address,"failed")] },
             "public" => record with { Attempts = [Attempt("public","connected")] },
             "other" => record with { Attempts = [Attempt("other","connected")] },

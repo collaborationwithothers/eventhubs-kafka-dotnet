@@ -645,35 +645,35 @@ def c09_active(head):
 
 
 def k03h_active(head):
-    """True when the K03H rule applies to `head`: its three constants are set, K03H_S is an ancestor of `head` (or is it) and the C09 rule does not apply."""
+    """True when the K03H rule applies to `head`: its three constants are set, K03H_S is an ancestor of `head` (or is it) and neither the C09 nor the A05/A06 rule applies."""
     if not K03H_S or not K03H_RECEIPTS or not K03H_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
     return _descends_from(K03H_S, head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k04_active(head):
-    """True when the K04 rule applies to `head`: its three constants are set, K04_S is an ancestor of `head` (or is it) and neither the K03H nor the C09 rule applies."""
+    """True when the K04 rule applies to `head`: its three constants are set, K04_S is an ancestor of `head` (or is it) and none of the K03H, C09 and A05/A06 rules applies."""
     if not K04_S or not K04_RECEIPTS or not K04_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
     return _descends_from(K04_S, head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k03p_active(head):
-    """True when the K03P rule applies to `head`: its three constants are set, K03P_S is an ancestor of `head` (or is it) and none of the K04, K03H and C09 rules applies."""
+    """True when the K03P rule applies to `head`: its three constants are set, K03P_S is an ancestor of `head` (or is it) and none of the K04, K03H, C09 and A05/A06 rules applies."""
     if not K03P_S or not K03P_RECEIPTS or not K03P_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
     return _descends_from(K03P_S, head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k03_active(head):
-    """True when the K03 rule applies to `head`: its three constants are set, K03_S is an ancestor of `head` (or is it) and none of the K03P, K04, K03H and C09 rules applies."""
+    """True when the K03 rule applies to `head`: its three constants are set, K03_S is an ancestor of `head` (or is it) and none of the K03P, K04, K03H, C09 and A05/A06 rules applies."""
     if not K03_S or not K03_RECEIPTS or not K03_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
     return _descends_from(K03_S, head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)
 
 
 def k02_active(head):
-    """True when the K02 rule applies to `head`: its three constants are set, K02_S is an ancestor of `head` (or is it) and none of the K03, K03P, K04, K03H and C09 rules applies."""
+    """True when the K02 rule applies to `head`: its three constants are set, K02_S is an ancestor of `head` (or is it) and none of the K03, K03P, K04, K03H, C09 and A05/A06 rules applies."""
     if not K02_S or not K02_RECEIPTS or not K02_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
         return False
     return _descends_from(K02_S, head) and not k03_active(head) and not k03p_active(head) and not k04_active(head) and not k03h_active(head) and not c09_active(head) and not a05a06_active(head)

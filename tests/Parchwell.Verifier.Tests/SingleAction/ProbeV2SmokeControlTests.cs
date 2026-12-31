@@ -117,13 +117,28 @@ public sealed class ProbeV2SmokeControlTests
         var pod = evidence[(configuration,"action")].Pod!;
         var record = new ProbeV2Connection(1,"probe_v2_connection",true,options.RunId,item,configuration,"action",options.SourceCommit,pod.JobName,pod.PodName,pod.PodUid,
             pod.ServiceAccount,ProbeV2Matrix.For(item,configuration,"action").BootstrapPort,"resolved",1,[new(1,"ipv4",item == "A06" ? "public" : "private",outcome,5)]);
+        var priors = new Dictionary<string,ProbeV2Candidate>(StringComparer.Ordinal);
+        if (ProbeV2Matrix.Configurations(item).Last() == configuration)
+            foreach (string prior in ProbeV2Matrix.Configurations(item).TakeWhile(x => x != configuration)) priors.Add(prior,AcceptedPrior(item,prior));
+        var candidate = SingleActionConfigurationJudgement.V2Candidate(options,evidence,ProbeV2Fixture.Check(options,evidence),ProbeV2Fixture.Scope(options),
+            priors,connection: ProbeV2Wire.Write(record,65536));
+        Assert.Equal(configuration == "C0",candidate.Diagnostics.Contains("smoke_controls_failed",StringComparer.Ordinal));
+        Assert.All(candidate.Repeats,row => Assert.Equal(configuration == "C1" && item == "A05" && outcome == "connected",row.Reasons.Contains("v2_connection_path",StringComparer.Ordinal)));
+        Assert.Equal(accepted,SingleActionConfigurationJudgement.V2SmokeAccepted(candidate));
+    }
+
+    // A control that connected, or a blocked path that timed out and failed.
+    private static ProbeV2Candidate AcceptedPrior(string item,string configuration)
+    {
+        var options = ProbeV2Fixture.Options(item,configuration); var evidence = ProbeV2Fixture.Evidence(options);
+        if (configuration != "C0") ProbeV2ConnectionJudgementTests.Fail(evidence,configuration);
+        var pod = evidence[(configuration,"action")].Pod!;
+        var record = new ProbeV2Connection(1,"probe_v2_connection",true,options.RunId,item,configuration,"action",options.SourceCommit,pod.JobName,pod.PodName,pod.PodUid,
+            pod.ServiceAccount,9093,"resolved",1,[new(1,"ipv4","private",configuration == "C0" ? "connected" : "timed_out",5)]);
         var candidate = SingleActionConfigurationJudgement.V2Candidate(options,evidence,ProbeV2Fixture.Check(options,evidence),ProbeV2Fixture.Scope(options),
             new Dictionary<string,ProbeV2Candidate>(StringComparer.Ordinal),connection: ProbeV2Wire.Write(record,65536));
-        Assert.Equal(configuration == "C0",candidate.Diagnostics.Contains("smoke_controls_failed",StringComparer.Ordinal));
-        // A final configuration lacks accepted priors here, so only its own repeats are asserted.
-        Assert.All(candidate.Repeats,row => Assert.Equal(configuration == "C1" && item == "A05" && outcome == "connected",row.Reasons.Contains("v2_connection_path",StringComparer.Ordinal)));
-        if (configuration == ProbeV2Matrix.Configurations(item).Last()) Assert.Contains("v2_controls",candidate.Diagnostics);
-        else Assert.Equal(accepted,SingleActionConfigurationJudgement.V2SmokeAccepted(candidate));
+        Assert.True(SingleActionConfigurationJudgement.V2SmokeAccepted(candidate));
+        return candidate;
     }
 
     private static void Change(Dictionary<(string Configuration,string Stage),ProbeV2Evidence> evidence,(string Configuration,string Stage) key,Func<ProbeV2Repeat,ProbeV2Repeat> change)
