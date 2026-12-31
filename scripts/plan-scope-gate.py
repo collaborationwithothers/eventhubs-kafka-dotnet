@@ -42,10 +42,11 @@ import urllib.request
 PREFIX = "plan-scope-gate: "
 HARI_ID = 32069184
 HARI_TYPE = "User"
+BOT_ID = 303996504
+BOT_TYPE = "User"
 CODEX_ID = 199175422
 CODEX_TYPE = "Bot"
 TRUSTED_ASSOCIATIONS = frozenset(("OWNER", "MEMBER", "COLLABORATOR"))
-RECOGNIZED_LOGINS = frozenset(("haripraghash", "haripraghash-bot"))
 QUALIFIED_PLAN_BRANCH_PREFIXES = ("claude/",)
 PAGE_SIZE = 100
 MAX_PAGES = 50
@@ -99,9 +100,10 @@ RULE_POINTERS = {
         "blob commit SHA matches the readable plan file",
     ),
     "plan-not-approved": _G6 + (
-        "obtain recognized approval for this plan commit (Hari ## Approval with any required thumbs-up, "
-        "eligible control-session ## Control action, or eligible Standing Approval check), or ask Hari to "
-        "approve this head commit",
+        "obtain recognized approval for this plan commit (direct Hari ## Approval with any required thumbs-up, "
+        "bot-authored ## Approval with Hari's +1 reaction, eligible control-session ## Control action, or "
+        "eligible Standing Approval check authored by Hari or haripraghash-bot), or ask Hari to approve this "
+        "head commit",
     ),
     "plan-reading-list-invalid": _G6 + (
         "ensure the approved plan commit has exactly one valid reading-list block with a 40-hex base commit "
@@ -388,9 +390,18 @@ def is_plan_comment(comment):
     return is_trusted_non_codex(comment) and PLAN_HEADING_RE.match(first_non_empty_line(comment.get("body"))) is not None
 
 
-def is_recognized_author(comment):
+def is_hari_author(comment):
     user = comment.get("user")
-    return isinstance(user, dict) and user.get("login") in RECOGNIZED_LOGINS
+    return isinstance(user, dict) and user.get("id") == HARI_ID and user.get("type") == HARI_TYPE
+
+
+def is_bot_author(comment):
+    user = comment.get("user")
+    return isinstance(user, dict) and user.get("id") == BOT_ID and user.get("type") == BOT_TYPE
+
+
+def is_recognized_author(comment):
+    return is_hari_author(comment) or is_bot_author(comment)
 
 
 def comment_sort_key(comment):
@@ -749,7 +760,7 @@ def has_hari_thumbs_up(get, repo, comment):
 
 def verify_plan_approval(get, repo, plan_issue, plan_comment_id, plan_path, plan_sha, plan_text, allowed_paths, pr_labels, trusted_comments):
     """Return (approval_route_or_None, error_detail_or_None)."""
-    # Route A: Hari ## Approval
+    # Route A: Hari ## Approval (bot-authored approvals always require Hari's +1 reaction).
     for comment in trusted_comments:
         if not is_recognized_author(comment):
             continue
@@ -758,7 +769,7 @@ def verify_plan_approval(get, repo, plan_issue, plan_comment_id, plan_path, plan
             continue
         if not (has_comment_ref(body, plan_comment_id) and has_sha_ref(body, plan_sha)):
             continue
-        needs_thumbs = any(line.strip() == THUMBS_UP_LINE for line in body.splitlines())
+        needs_thumbs = is_bot_author(comment) or any(line.strip() == THUMBS_UP_LINE for line in body.splitlines())
         if not needs_thumbs or has_hari_thumbs_up(get, repo, comment):
             return "hari", None
 
@@ -774,6 +785,8 @@ def verify_plan_approval(get, repo, plan_issue, plan_comment_id, plan_path, plan
     newest_check = plan_checks[-1]
     if not is_passing_plan_check(newest_check, plan_comment_id, plan_path, plan_sha):
         return None, f"newest ## Plan check comment {newest_check['id']} does not pass for {plan_path} at {plan_sha}"
+    if not is_recognized_author(newest_check):
+        return None, f"newest ## Plan check comment {newest_check['id']} is not authored by an approved Hari or bot account"
 
     non_reserved = (
         not any(classify_path(p) in RESERVED_CLASSES or p.startswith("scenarios/") for p in allowed_paths)

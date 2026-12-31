@@ -146,7 +146,7 @@ def make_approval_comment(
     return {
         "id": comment_id,
         "author_association": association,
-        "user": dict(BOT if user is None else user),
+        "user": dict(HARI if user is None else user),
         "created_at": created_at,
         "updated_at": updated,
         "body": (
@@ -801,6 +801,11 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
             "non-hari +1": [{
                 "content": "+1", "user": dict(BOT), "created_at": "2026-12-30T10:15:00Z"
             }],
+            "hari id wrong type": [{
+                "content": "+1",
+                "user": {"login": "haripraghash", "id": 32069184, "type": "Bot"},
+                "created_at": "2026-12-30T10:15:00Z",
+            }],
             "hari heart": [{
                 "content": "heart", "user": dict(HARI), "created_at": "2026-12-30T10:15:00Z"
             }],
@@ -812,6 +817,44 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
                     reactions={APPROVAL_COMMENT_ID: react_list},
                 ))
                 self.assertFailCode(rc, lines, "plan-not-approved")
+
+        # Codex security finding 5103761121: bot-authored ## Approval requires Hari's +1 reaction
+        # even when the Confirmation line is omitted; spoofed login is rejected.
+        bot_no_confirm = make_approval_comment(user=BOT, thumbs_required=False, updated_at="2026-12-30T10:15:00Z")
+        rc, lines, _ = self.run_gate(fake=FakeGitHub(issue_comments=[make_plan_comment(), bot_no_confirm]))
+        self.assertFailCode(rc, lines, "plan-not-approved")
+
+        rc, lines, _ = self.run_gate(fake=FakeGitHub(
+            issue_comments=[make_plan_comment(), bot_no_confirm],
+            reactions={APPROVAL_COMMENT_ID: [{
+                "content": "+1", "user": dict(HARI), "created_at": "2026-12-30T10:15:00Z"
+            }]},
+        ))
+        self.assertEqual(rc, 0, lines)
+        self.assertIn("approval=hari", lines[-1])
+
+        spoofed_hari = make_approval_comment(
+            user={"login": "haripraghash", "id": 999999, "type": "User"},
+            thumbs_required=False,
+        )
+        rc, lines, _ = self.run_gate(fake=FakeGitHub(issue_comments=[make_plan_comment(), spoofed_hari]))
+        self.assertFailCode(rc, lines, "plan-not-approved")
+
+        hari_wrong_type = make_approval_comment(
+            user={"login": "haripraghash", "id": 32069184, "type": "Bot"},
+            thumbs_required=False,
+        )
+        rc, lines, _ = self.run_gate(fake=FakeGitHub(issue_comments=[make_plan_comment(), hari_wrong_type]))
+        self.assertFailCode(rc, lines, "plan-not-approved")
+
+        bot_wrong_type = make_approval_comment(user={"login": "haripraghash-bot", "id": 303996504, "type": "Bot"})
+        rc, lines, _ = self.run_gate(fake=FakeGitHub(
+            issue_comments=[make_plan_comment(), bot_wrong_type],
+            reactions={APPROVAL_COMMENT_ID: [{
+                "content": "+1", "user": dict(HARI), "created_at": "2026-12-30T10:15:00Z"
+            }]},
+        ))
+        self.assertFailCode(rc, lines, "plan-not-approved")
 
         valid_react = {APPROVAL_COMMENT_ID: [{
             "content": "+1", "user": dict(HARI), "created_at": "2026-12-30T10:15:00Z"
@@ -1013,6 +1056,41 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
                 issue_comments=[make_plan_comment(), make_check_comment(
                     plan_sha=OLD_PLAN_SHA, standing=True
                 )],
+            ),
+            # Codex security finding 5103835617: collaborator or spoofed-login checks cannot authorize standing/control.
+            "collaborator standing check": FakeGitHub(
+                issue_comments=[make_plan_comment(), make_check_comment(
+                    user={"login": "collab", "id": 777777, "type": "User"},
+                    association="COLLABORATOR",
+                    standing=True,
+                )],
+            ),
+            "collaborator control check": FakeGitHub(
+                issue_comments=[
+                    make_plan_comment(),
+                    make_check_comment(
+                        user={"login": "collab", "id": 777777, "type": "User"},
+                        association="COLLABORATOR",
+                    ),
+                    make_control_action_comment(),
+                ],
+            ),
+            "spoofed bot login standing check": FakeGitHub(
+                issue_comments=[make_plan_comment(), make_check_comment(
+                    user={"login": "haripraghash-bot", "id": 777777, "type": "User"},
+                    association="MEMBER",
+                    standing=True,
+                )],
+            ),
+            "spoofed bot login control action": FakeGitHub(
+                issue_comments=[
+                    make_plan_comment(),
+                    make_check_comment(),
+                    {
+                        **make_control_action_comment(),
+                        "user": {"login": "haripraghash-bot", "id": 777777, "type": "User"},
+                    },
+                ],
             ),
         }
         for name, fake in bad_standing.items():
