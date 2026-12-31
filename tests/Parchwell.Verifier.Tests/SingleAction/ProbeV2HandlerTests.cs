@@ -227,7 +227,10 @@ public sealed class ProbeV2HandlerTests
     public async Task Given_CountedErrors_When_Judged_Then_TheRepeatIsComplete()
     {
         var fixture = await A06Async();
-        var (rows,totals) = ProbeV2ErrorTotalsTests.Long();
+        // The rows keep librdkafka's ending, and each total counts thousands more errors than there are rows.
+        var rows = ProbeV2ErrorTotalsTests.Long().Rows
+            .Select(row => row.Code == 29 ? row with { Reason = "refused. (after 1ms in state AUTH_REQ)" } : row).ToArray();
+        ProbeV2ErrorTotal[] totals = [new(29,false,"broker","refused.",5799,440,290340),new(-187,false,"local","1/1 brokers are down",1,440,440)];
         Change(fixture,"action",row =>
         {
             var statistic = ProbeV2Fixture.Statistic(row.ClientId!,row.Action,301,300101) with { Sequence = 50 };

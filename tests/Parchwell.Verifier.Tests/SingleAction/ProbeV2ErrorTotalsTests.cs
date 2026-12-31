@@ -77,6 +77,29 @@ public sealed class ProbeV2ErrorTotalsTests
         Assert.False(Defective((mixed,[Entry(29,"broker","x",2,10,30),Entry(-195,"local","x",1,20,20),new(29,true,"broker","x",1,40,40)])));
     }
 
+    [Theory]
+    [InlineData(1940)][InlineData(2000)]
+    public void Given_ErrorsAfterTheLastRow_When_Judged_Then_NoDefect(long first)
+    {
+        var (rows,totals) = Long();
+        // An entry that has rows may count more errors than them, and may end with its last row.
+        Assert.False(Defective((rows,With(totals,0,x => x with { Count = 32,LastElapsedMs = 1940 }))));
+        // A new text may first appear in the same millisecond as the last row.
+        Assert.False(Defective((rows,With(totals,2,x => x with { FirstElapsedMs = first }))));
+    }
+
+    [Fact]
+    public void Given_ErrorAtTimeZero_When_Judged_Then_NoDefect() =>
+        Assert.False(Defective(([Error(29,"broker",Refused,0)],[Entry(29,"broker",Refused,1,0,0)])));
+
+    [Fact]
+    public void Given_OneRowBelowTheLimit_When_TotalsCountMore_Then_ItIsADefect()
+    {
+        var rows = Long().Rows.Take(31).ToArray();
+        Assert.True(Defective((rows,[Entry(29,"broker",Refused,32,440,1890),Entry(-187,"local",Down,1,440,440)])));
+        Assert.False(Defective((rows,[Entry(29,"broker",Refused,30,440,1890),Entry(-187,"local",Down,1,440,440)])));
+    }
+
     // The same cases as the client's test of its own copy of the rule.
     [Theory]
     [InlineData("x (after 0ms in state AUTH_REQ)","x")]
