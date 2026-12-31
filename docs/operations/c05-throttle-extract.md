@@ -4,7 +4,7 @@ The C05 throttle extract copies throttle and fetch counters of one finished run,
 
 ## What runs
 
-The workflow [C05 throttle extract](../../.github/workflows/c05-throttle-extract.yml) has one trigger, `workflow_dispatch`, with no inputs. It is dispatched only on `main` (AGENTS.md hard safety rules 8 and 9). The control session of issue 1061 dispatches it and records the dispatch in a `## Control action` comment. [Approval 8148359518](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1064#issuecomment-8148359518) names the run.
+The workflow [C05 throttle extract](../../.github/workflows/c05-throttle-extract.yml) has one trigger, `workflow_dispatch`. Its only required input is `issue_number`, the number of the GitHub issue that authorizes the run. It is dispatched only on `main` (AGENTS.md hard safety rules 8 and 9). The control session of issue 1061 dispatches it and records the dispatch in a `## Control action` comment. [Approval 8148359518](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1064#issuecomment-8148359518) names the run.
 
 The job is the same as the [C18 attribution extract](c18-attribution-extract.md) job, apart from the script it calls and the artifact it uploads. The script reads from Azure with `az storage blob download` and nothing else. The job creates, changes and deletes nothing in Azure.
 
