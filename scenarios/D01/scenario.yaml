@@ -8,6 +8,9 @@ configurations:
   C0: {}
   C1: {}
   C2: {}
+  C3: {}
+  C4: {}
+  C5: {}
 fault:
   live:
     kind: none
@@ -49,6 +52,39 @@ probe_v2:
       action: describe_configs
       role: LoadGenProducer
       service_account: loadgen
+      topic: document-events
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
+    C3:
+      action: create_topics
+      role: LoadGenProducer
+      service_account: probe
+      topic: d01-create
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
+    C4:
+      action: create_partitions
+      role: LoadGenProducer
+      service_account: probe
+      topic: d01-partitions
+      partition_mode: none
+      partition: null
+      value_kind: none
+      window_ms: 120000
+      key_rule: none
+      read_rule: azure_listing
+    C5:
+      action: describe_configs
+      role: LoadGenProducer
+      service_account: probe
       topic: document-events
       partition_mode: none
       partition: null

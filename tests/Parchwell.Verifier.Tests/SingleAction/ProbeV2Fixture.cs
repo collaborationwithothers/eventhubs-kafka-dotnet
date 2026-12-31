@@ -49,6 +49,7 @@ internal static class ProbeV2Fixture
             matrix.Action == "produce_one" ? new(matrix.Topic,partition,offset,"Persisted",null,10,1) : null,
             new(matrix.Action == "assign_consume" ? 1 : 0,0,matrix.Action == "assign_consume" ? new(matrix.Topic,partition,offset,requested.KeyBase64,requested.ValueBase64,10,1) : null),
             "success",null,[],[Statistic(client,matrix.Action,1)],[]);
+        if (options.ScenarioId == "A06" && stage == "action") row = row with { ClientErrorTotals = [] };
         if (options.ScenarioId == "F06" && configuration is "C2" or "C4")
         {
             if (stage == "read") return new(ordinal,"not_applicable_no_delivery",null,matrix.Action,false,0,null,new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,new(0,0,null),null,null,[],[],[]);

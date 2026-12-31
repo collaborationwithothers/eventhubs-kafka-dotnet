@@ -395,6 +395,8 @@ jobs:
         run: |
           echo 'Docs-only change: aggregate and tool verification skipped.'
           echo '### Docs-only change: aggregate and tool verification skipped.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Test factory queue
+        run: python3 -I -m unittest discover -s scripts/tests -p test_factory_queue.py
       - name: Check gate jobs on a reused run
         if: ${{ !cancelled() && needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' && needs.scope-gate.outputs.reused_run_id != '' }}
         env:

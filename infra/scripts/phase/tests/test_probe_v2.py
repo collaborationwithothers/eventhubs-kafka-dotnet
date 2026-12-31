@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import stat
 import subprocess
 
 import yaml
@@ -58,14 +59,16 @@ def capture(identity):
 def admin_record(identity):
     """A valid D01 admin record for the identity's configuration."""
     configuration = identity['configuration_id']
-    call = {'C0': 'create_topics', 'C1': 'create_partitions', 'C2': 'describe_configs'}[configuration]
+    number = int(configuration[1:])
+    call = ('create_topics', 'create_partitions', 'describe_configs')[number % 3]
     repeats = [{'repeat': n, 'call': call,
-                'target': {'C0': f'd01-create-r{n}', 'C1': 'd01-partitions', 'C2': 'document-events'}[configuration],
-                'requested_partitions': {'C0': 1, 'C1': 1 + n, 'C2': None}[configuration],
-                'replication_factor': 1 if configuration == 'C0' else None, 'request_timeout_ms': 60000,
+                'target': (f'd01-create-r{n}', 'd01-partitions', 'document-events')[number % 3],
+                'requested_partitions': (1, 1 + n, None)[number % 3],
+                'replication_factor': 1 if number % 3 == 0 else None, 'request_timeout_ms': 60000,
                 'attempted': True, 'config_entries': None, 'config_entries_truncated': False} for n in range(1, 6)]
     versions = {'min_version': 0, 'max_version': 4}
-    return {**identity, 'schema_version': 1, 'mode': 'probe_v2_admin',
+    control = None if number < 3 else {'outcome': 'delivered', 'code': None, 'origin': None}
+    return {**identity, 'schema_version': 2, 'mode': 'probe_v2_admin', 'control': control,
             'offer': {'status': 'observed', 'metadata': versions, 'create_topics': None, 'create_partitions': None,
                       'describe_configs': None}, 'repeats': repeats}
 
@@ -109,7 +112,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.private, self.artifacts, self.candidates = (root / p for p in ('private', 'artifacts', 'candidates'))
-        for path in (self.private, self.artifacts, self.candidates, self.private / 'probe-v2'):
+        for path in (self.private, self.artifacts, self.candidates):
             path.mkdir()
         self.environment = patch.dict(os.environ, {'PARCHWELL_PRIVATE_DIRECTORY': str(self.private), 'PARCHWELL_ARTIFACT_DIRECTORY': str(self.artifacts),
             'PARCHWELL_CANDIDATE_DIRECTORY': str(self.candidates), 'PARCHWELL_REPOSITORY': str(REPO), 'PARCHWELL_SCENARIO': 'probe-batch-2',
@@ -874,6 +877,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertNotIn('ProbeV2__CaptureAuthenticationMetadata', {e['name'] for e in container['env']})
 
     def test_scope_is_private_bound_and_created_immutably_once(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         confirmation = {'schema_version': 2, 'namespace_id': NS,
             'accounts': {a: {'principal_id': ACCOUNTS[a]['principal_id'], 'no_additional_data_access': True} for a in ('loadgen', 'enrichment-consumer')}}
         raw = json.dumps(confirmation, indent=2).encode()
@@ -906,6 +910,7 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertIsNone(snapshot['effective_scope_sha256'])
 
     def test_superseded_or_commit_bound_confirmation_stays_a_gap(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         accounts = {a: {'principal_id': ACCOUNTS[a]['principal_id'], 'no_additional_data_access': True} for a in ('loadgen', 'enrichment-consumer')}
         for invalid in ({'schema_version': 1, 'source_commit': SHA, 'namespace_id': NS, 'accounts': accounts},
                         {'schema_version': 2, 'source_commit': SHA, 'namespace_id': NS, 'accounts': accounts},
@@ -967,6 +972,7 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertEqual(4, len(self.calls))
 
     def test_collection_log_limit_is_inclusive_and_truncation_reports_safe_bound_details(self):
+        (self.private / 'probe-v2').mkdir(mode=0o700)
         maximum_log = self.subject.limits['execution']['max_container_log_bytes']
         for offset in (-1, 0, 1):
             with self.subTest(offset=offset):
@@ -1650,6 +1656,64 @@ class ProbeV2Tests(unittest.TestCase):
                 saved = json.loads((self.artifacts / record['job'] / 'public-address.json').read_text())
                 self.assertEqual((status, found['resolver']), (saved['status'], saved['resolver']))
 
+    def test_error_totals_belong_to_a06_actions(self):
+        entry = {'code': 29, 'is_fatal': False, 'origin': 'broker', 'text': 'refused.', 'count': 1,
+                 'first_elapsed_ms': 1, 'last_elapsed_ms': 2}
+
+        def accepted(item, stage, totals):
+            document = capture(registration(item, 'C0', stage))
+            for slot in document['repeats']:
+                slot['admission'] = 'required'
+                if item == 'A06' and stage == 'action':
+                    slot['client_error_totals'] = [entry]
+            if totals is Ellipsis:
+                document['repeats'][2].pop('client_error_totals', None)
+            else:
+                document['repeats'][2]['client_error_totals'] = totals
+            return self.subject.capture_shape(document, item)
+
+        def many(number):
+            return [{**entry, 'text': str(index)} for index in range(number)]
+
+        for name, totals, expected in (
+                ('valid', [entry], True), ('empty', [], True), ('16 entries', many(16), True),
+                ('1024 bytes', [{**entry, 'text': 'x' * 1024}], True), ('no key', ..., False), ('null', None, False),
+                ('extra key', [{**entry, 'extra': 1}], False), ('17 entries', many(17), False),
+                ('count 0', [{**entry, 'count': 0}], False), ('count true', [{**entry, 'count': True}], False),
+                ('count over Int32', [{**entry, 'count': 2147483648}], False),
+                ('1025 bytes', [{**entry, 'text': 'x' * 1025}], False),
+                ('1026 bytes in 513 characters', [{**entry, 'text': '\u00e9' * 513}], False),
+                ('count 2147483647', [{**entry, 'count': 2147483647}], True),
+                ('code text', [{**entry, 'code': '29'}], False), ('is_fatal number', [{**entry, 'is_fatal': 0}], False),
+                ('origin empty', [{**entry, 'origin': ''}], False), ('text number', [{**entry, 'text': 1}], False),
+                ('first negative', [{**entry, 'first_elapsed_ms': -1}], False),
+                ('last fraction', [{**entry, 'last_elapsed_ms': 1.5}], False), ('not a list', {}, False),
+                ('15 entries', many(15), True), ('1023 bytes', [{**entry, 'text': 'x' * 1023}], True),
+                ('count 2147483646', [{**entry, 'count': 2147483646}], True),
+                ('times at 0', [{**entry, 'first_elapsed_ms': 0, 'last_elapsed_ms': 0}], True)):
+            with self.subTest(name):
+                self.assertIs(expected, accepted('A06', 'action', totals))
+        for item, stage in (('A05', 'action'), ('A06', 'read'), ('B08', 'action')):
+            with self.subTest(item=item, stage=stage):
+                self.assertTrue(accepted(item, stage, ...))
+                self.assertFalse(accepted(item, stage, [entry]))
+
+    def test_client_report_has_totals_for_a06_only(self):
+        document = self.client_slots()
+        entry = {'code': -195, 'is_fatal': False, 'origin': 'local', 'text': 'connect to 20.0.0.1:9093 failed',
+                 'count': 40, 'first_elapsed_ms': 1, 'last_elapsed_ms': 2}
+        document['repeats'][0]['client_error_totals'] = [entry]
+        document['repeats'][4]['admission'] = 'not_attempted_cleanup'
+        report = v2.client_report(self.record(item='A06', configuration='C1'), registration('A06', 'C1'), document['repeats'], [])
+        self.assertEqual([{**entry, 'text': 'connect to <public-address>:9093 failed'}],
+                         report['repeats'][0]['client_error_totals'])
+        self.assertIsNone(report['repeats'][4]['client_error_totals'])
+        self.assertNotIn('20.0.0.1', json.dumps(report))
+        other = v2.client_report(self.record(item='A05', configuration='C1'), registration('A05', 'C1'),
+                                 self.client_slots()['repeats'], [])
+        for repeat in other['repeats']:
+            self.assertNotIn('client_error_totals', repeat)
+
     def client_slots(self):
         document = capture(registration('A05', 'C1'))
         def error(at, reason):
@@ -1746,8 +1810,8 @@ class ProbeV2Tests(unittest.TestCase):
             self.assertTrue((self.private / 'probe-v2' / f"{record['job']}-evidence{suffix}.json").is_file())
 
     def test_admin_record_is_required_ordered_and_closed(self):
-        def transfer(item, lines_for, configuration='C0'):
-            record = self.record(item=item, configuration=configuration)
+        def transfer(item, lines_for, configuration='C0', role=None):
+            record = self.record(item=item, configuration=configuration, role=role)
             log, reg, cap = self.evidence(record)
             identity = registration(item, record['configuration'], record['stage'], record['role'])
             log.write_bytes(b''.join(lines_for(v2.REGISTRATION_MARKER + reg + b'\n', v2.CAPTURE_MARKER + cap + b'\n', identity)))
@@ -1770,11 +1834,12 @@ class ProbeV2Tests(unittest.TestCase):
                 return r, admin_line(i, repeats=value), c
             return lines
 
-        for configuration in ('C0', 'C1', 'C2'):
+        for configuration, role in (('C0', 'loadgen'), ('C1', 'loadgen'), ('C2', 'loadgen'),
+                                    ('C3', 'probe'), ('C4', 'probe'), ('C5', 'probe')):
             with self.subTest(accepted=configuration):
-                ok, directory, record = transfer('D01', changed(), configuration)
+                ok, directory, record = transfer('D01', changed(), configuration, role)
                 self.assertTrue(ok)
-                expected = admin_record(registration('D01', configuration, 'action', 'loadgen'))
+                expected = admin_record(registration('D01', configuration, 'action', role))
                 self.assertEqual(expected, json.loads((directory / 'admin.json').read_text()))
                 admin, captured = self.subject.admin_evidence[record['job']]
                 self.assertEqual((expected, 5), (admin, len(captured['repeats'])))
@@ -1812,7 +1877,8 @@ class ProbeV2Tests(unittest.TestCase):
                 ('version key missing', changed(offer=dict(offer, create_topics={'min_version': 0}))),
                 ('unknown offer status', changed(offer={'status': 'guessed', 'metadata': None, 'create_topics': None,
                                                         'create_partitions': None, 'describe_configs': None})),
-                ('wrong schema version', changed(schema_version=2)),
+                ('wrong schema version', changed(schema_version=1)),
+                ('a control for C0', changed(control={'outcome': 'delivered', 'code': None, 'origin': None})),
                 ('not JSON', lambda r, c, i: (r, v2.ADMIN_MARKER + b'{\n', c)),
                 ('over the byte limit', lambda r, c, i: (r, admin_line(i)[:-1] + b' ' * 262144 + b'\n', c))):
             with self.subTest(rejected=name):
@@ -1822,6 +1888,38 @@ class ProbeV2Tests(unittest.TestCase):
                 self.assertFalse((directory / 'admin.json').exists())
                 self.assertEqual({}, self.subject.admin_evidence)
                 self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+        def sent(outcome, code=None, origin=None):
+            return changed(control={'outcome': outcome, 'code': code, 'origin': origin})
+
+        for name, lines_for in (('delivered', sent('delivered')), ('refused', sent('refused', 29, 'broker')),
+                                ('refused with -1', sent('refused', -1, 'broker')), ('a local error', sent('no_answer', -192, 'local')),
+                                ('no report', sent('no_answer'))):
+            with self.subTest(accepted_control=name):
+                self.assertTrue(transfer('D01', lines_for, 'C3')[0])
+        for name, lines_for in (
+                ('no control', changed(control=None)),
+                ('refused without a code', sent('refused', None, 'broker')),
+                ('refused as local', sent('refused', 29, 'local')),
+                ('delivered with a code', sent('delivered', 0)),
+                ('delivered with an origin', sent('delivered', None, 'broker')),
+                ('no answer from the broker', sent('no_answer', 29, 'broker')),
+                ('a local code from the broker', sent('no_answer', -192, 'broker')),
+                ('a local origin without a code', sent('no_answer', None, 'local')),
+                ('a local code without an origin', sent('no_answer', -192)),
+                ('refused with a local code', sent('refused', -192, 'broker')),
+                ('refused with code -2', sent('refused', -2, 'broker')),
+                ('refused with code 0', sent('refused', 0, 'broker')),
+                ('a local error with a broker code', sent('no_answer', 29, 'local')),
+                ('a local error with code -1', sent('no_answer', -1, 'local')),
+                ('a text code', sent('refused', '29', 'broker')),
+                ('a boolean code', sent('refused', True, 'broker')),
+                ('an unknown outcome', sent('guessed')),
+                ('an extra key', changed(control={'outcome': 'delivered', 'code': None, 'origin': None, 'host': 'synthetic'})),
+                ('version 1', changed(schema_version=1))):
+            with self.subTest(rejected_control=name):
+                ok, directory, _ = transfer('D01', lines_for, 'C3')
+                self.assertFalse(ok)
+                self.assertEqual('v2_admin_record', json.loads((directory / 'v2-transfer-gap.json').read_text())['reason'])
         # A failed handler or cleanup still transfers, and marks the record so that the runner does not judge it.
         for key, value in (('handler_exit_code', 1), ('cleanup_completed', False), ('host_cleanup_completed', False), (None, None)):
             with self.subTest(failed=key):
@@ -1855,6 +1953,84 @@ class ProbeV2Tests(unittest.TestCase):
         self.assertEqual(['D01', 'D03'], calls[1][0])
         self.assertTrue(14300 < calls[1][1] <= 14400)
         self.assertEqual(['A05', 'A06'], self.p.state()['not_selected'])
+
+    def test_d01_and_d03_complete_on_a_run_that_made_no_folder_before(self):
+        """The real run_batch, NamespaceBatch and run_stage in one run. Only the commands are faked."""
+        self.network_phase(('D01', 'D03'))
+        ephemeral = self.p.read('ephemeral-output.json')
+        ephemeral['probe_v2_role_scope']['value']['namespace_id'] = (
+            '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/synthetic/providers'
+            '/Microsoft.EventHub/namespaces/synthetic')
+        self.write(self.private / 'ephemeral-output.json', ephemeral)
+        self.assertFalse((self.private / 'probe-v2').exists())
+        batch = module('namespace_batch_route', REPO / 'infra/scripts/phase/namespace_batch.py')
+        hubs = {'document-events': 32, 'document-state': 32, 'document-events-dlq': 4}
+        applied, unwritable, modes = [], [], []
+
+        def command(args, _seconds, output=None, maximum=None):
+            if output is not None and not output.parent.is_dir():
+                unwritable.append(output.name)
+                return 1
+            job = applied[-1] if applied else None
+            if args[0] == 'az':
+                self.write(output, [{'name': name, 'partitions': count} for name, count in hubs.items()])
+            elif args[0] == 'helm':
+                values = json.loads(Path(args[-1]).read_text())
+                name = v2.job_name(RUN, 'D01', values['configuration_id'], 'action')
+                output.write_text(f'kind: Job\n  name: "{name}"\n  activeDeadlineSeconds: 900\n')
+            elif args[1] == 'apply':
+                modes.append(stat.S_IMODE((self.private / 'probe-v2').stat().st_mode) if (self.private / 'probe-v2').is_dir() else None)
+                applied.append(('C0', 'C1', 'C2')[len(applied)])
+            elif args[1:3] == ['get', 'job']:
+                self.write(output, {'status': {'conditions': [{'type': 'Complete', 'status': 'True'}]}})
+            elif args[1:3] == ['get', 'pods']:
+                self.write(output, {'items': [pod(self.record(item='D01', configuration=job))]})
+            elif args[1] == 'logs':
+                identity = registration('D01', job)
+                document = capture(identity)
+                for slot in document['repeats']:
+                    slot.update(terminal=True, result='error', error={
+                        'code': -165, 'is_fatal': False, 'origin': 'local', 'reason': 'synthetic', 'observed_elapsed_ms': 1, 'sequence': 1})
+                output.write_bytes(v2.REGISTRATION_MARKER + json.dumps(identity).encode() + b'\n' + admin_line(identity)
+                                   + v2.CAPTURE_MARKER + json.dumps(document).encode() + b'\n')
+            return 0
+
+        def send(_self, method, name, body=None):
+            if method == 'delete':
+                hubs.pop(name, None)
+                return 0, b'', ''
+            count = json.loads(body)['properties']['partitionCount']
+            if sum(hubs.values()) + count > 200:
+                return 1, b'', 'ERROR: Forbidden({"error":{"code":"X","message":"m"}})'
+            hubs[name] = count
+            return 0, json.dumps({'name': name, 'properties': {'partitionCount': count}}).encode(), ''
+
+        with patch.object(v2, 'sibling', return_value=batch), patch.object(batch.NamespaceBatch, 'send', send), \
+             patch.object(self.p, 'run', side_effect=command), patch.object(self.p, 'sleep'):
+            code = self.subject.run_batch()
+        self.assertEqual([], unwritable)
+        self.assertEqual(['C0', 'C1', 'C2'], applied)
+        self.assertEqual([0o700] * 3, modes)
+        self.assertEqual([('complete', 0, 0, True)] * 3,
+                         [tuple(record[k] for k in ('outcome', 'wait', 'collect', 'capture_complete')) for record in self.p.state()['modes']])
+        for name in ('d01-outcome.json', 'd03-outcome.json'):
+            outcome = json.loads((self.artifacts / name).read_text())
+            self.assertEqual((True, []), (outcome['complete'], outcome['reasons']))
+        self.assertEqual(0, code)
+        self.assertEqual({f'{RUN}-d01-{c}-action-pods.json' for c in ('c0', 'c1', 'c2')},
+                         {path.name for path in (self.private / 'probe-v2').glob('*-pods.json')})
+
+    def test_no_job_starts_when_the_private_folder_cannot_be_made(self):
+        (self.private / 'probe-v2').write_text('a file in the place of the folder')
+        with patch.object(self.p, 'run', side_effect=self.fake):
+            result = self.subject.run_stage('B08', 'C0', 'action', 'loadgen', 1980, time.monotonic() + 2100)
+        self.assertEqual(('unknown', None), (result['outcome'], result['apply']))
+        self.assertEqual([], self.calls)
+        self.assertFalse(self.p.state()['safety_stop'])
+        with patch.object(self.p, 'run', side_effect=self.fake):
+            later = self.subject.run_stage('B08', 'C0', 'action', 'loadgen', 1980, time.monotonic() + 2100, 'start_cap')
+        self.assertEqual(('not_attempted', 'start_cap'), (later['outcome'], later['reason']))
+        self.assertEqual([], self.calls)
 
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}

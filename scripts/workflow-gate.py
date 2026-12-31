@@ -43,6 +43,7 @@ RESERVED_WORKFLOWS = frozenset(
         "cleanup-wip-branches.yml",
         "docs-advisory.yml",
         "dotnet-verification.yml",
+        "factory-queue.yml",
         "sweeper.yml",
         "verifier-c5-mutation-scoped.yml",
         "verifier-c5-mutation.yml",
