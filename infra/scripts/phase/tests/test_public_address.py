@@ -87,6 +87,23 @@ class LookupTests(unittest.TestCase):
                 self.assertEqual({'address': '20.0.0.1', 'resolver': 'google-https', 'answer_count': 3}, found)
                 self.assertEqual(['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query'], asked)
 
+    def test_a_hanging_resolver_is_left_at_its_limit(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def answered(_target, sent, _deadline):
+            return message(identifier=struct.unpack('!H', sent[:2])[0])
+
+        def exchange(target, sent, deadline):
+            if 'cloudflare' in target:
+                release.wait(30)
+            return answered(target, sent, deadline)
+
+        with patch.object(dns, 'ATTEMPT_SECONDS', 0.2), patch.object(dns, 'https_exchange', exchange):
+            started = time.monotonic()
+            self.assertEqual('google-https', dns.lookup(HOST)['resolver'])
+            self.assertLess(time.monotonic() - started, 5)
+
     def test_all_four_failing_gives_no_address(self):
         found, asked = self.lookup([OSError()] * 4)
         self.assertEqual({'address': None, 'resolver': None, 'answer_count': 0}, found)
