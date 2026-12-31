@@ -38,7 +38,7 @@ public sealed class WorkflowBudgetContractTests
         Assert.Contains("B10_ORCHESTRATION_SECONDS = 18000", phase, StringComparison.Ordinal);
         string workflowPath = Path.Combine(RepositoryRoot, ".github/workflows/scenario.yml");
         string[] workflow = File.ReadAllLines(workflowPath);
-        Assert.Equal(5, workflow.Count(line => line.Trim() == "timeout-minutes: 360"));
+        Assert.Equal(6, workflow.Count(line => line.Trim() == "timeout-minutes: 360"));
         Assert.Equal(4, workflow.Count(line => line.Trim() == "run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral"));
     }
 }

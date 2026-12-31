@@ -14,7 +14,7 @@ The published inputs smoke checks the private container `published-inputs` befor
 
 ## What runs
 
-The workflow [Published inputs smoke](../../.github/workflows/published-inputs-smoke.yml) has one trigger, `workflow_dispatch`, with no inputs. It runs on `main` only, in the environment `parchwell-scenarios`, with the login steps of the C18 extract. It starts no cluster and applies no Terraform.
+The workflow [Published inputs smoke](../../.github/workflows/published-inputs-smoke.yml) has one trigger, `workflow_dispatch`. Its only required input is `issue_number`, the number of the GitHub issue that authorizes the run. It runs on `main` only, in the environment `parchwell-scenarios`, with the login steps of the C18 extract. It starts no cluster and applies no Terraform.
 
 [`infra/scripts/rejudge/smoke.py`](../../infra/scripts/rejudge/smoke.py) runs these checks:
 

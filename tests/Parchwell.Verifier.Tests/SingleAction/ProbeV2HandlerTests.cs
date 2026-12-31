@@ -199,6 +199,93 @@ public sealed class ProbeV2HandlerTests
         if (delta is 1 or -2) Assert.Contains("v2_controls",candidate.Diagnostics);
     }
 
+    private const string A06Action = "/run/probe-inputs/run1-a06-c1-action/";
+
+    private static async Task<Fixture> A06Async(string runKind = "smoke")
+    {
+        var fixture = await Fixture.CreateAsync("C1",runKind,"A06");
+        fixture.Options.Limits.MaxClientErrors = 32;
+        var pod = ProbeV2Wire.Read<ProbeV2Pod>(fixture.Inputs.Files[A06Action + "pod.json"],65536);
+        var record = new ProbeV2Connection(1,"probe_v2_connection",true,"run1","A06","C1","action",ProbeV2Fixture.Source,pod.JobName,pod.PodName,pod.PodUid,
+            pod.ServiceAccount,9093,"resolved",1,[new(1,"ipv4","public","connected",5)]);
+        fixture.Inputs.Files[A06Action + "connection.json"] = ProbeV2Wire.Write(record,65536);
+        return fixture;
+    }
+    private static void Change(Fixture fixture,string stage,Func<ProbeV2Repeat,ProbeV2Repeat> change)
+    {
+        string path = $"/run/probe-inputs/run1-{fixture.Options.ScenarioId.ToLowerInvariant()}-c1-{stage}/capture.json";
+        var capture = ProbeV2Wire.Read<ProbeV2CaptureFile>(fixture.Inputs.Files[path],2097152);
+        fixture.Inputs.Files[path] = ProbeV2Wire.Write(capture with { Repeats = capture.Repeats.Select(change).ToArray() },2097152);
+    }
+    private static async Task<ProbeV2Candidate> JudgeAsync(Fixture fixture)
+    {
+        Assert.Equal(0,await ProbeV2Host.RunAsync(() => fixture.Host));
+        return ProbeV2Wire.Read<ProbeV2Candidate>(fixture.Store.Files[fixture.Prefix + "candidate.json"],16777216);
+    }
+
+    [Fact]
+    public async Task Given_CountedErrors_When_Judged_Then_TheRepeatIsComplete()
+    {
+        var fixture = await A06Async();
+        // The rows keep librdkafka's ending, and the first total counts thousands more errors than it has rows.
+        var rows = ProbeV2ErrorTotalsTests.Long().Rows
+            .Select(row => row.Code == 29 ? row with { Reason = "refused. (after 1ms in state AUTH_REQ)" } : row).ToArray();
+        ProbeV2ErrorTotal[] totals = [new(29,false,"broker","refused.",5799,440,290340),new(-187,false,"local","1/1 brokers are down",1,440,440)];
+        Change(fixture,"action",row =>
+        {
+            var statistic = ProbeV2Fixture.Statistic(row.ClientId!,row.Action,301,300101) with { Sequence = 50 };
+            return row with
+            {
+                Result = "error",Delivery = null,Error = new(-192,false,"local","timed out",300100,40),ElapsedMs = 300100,TerminalUnixMs = 300100,
+                ClientErrors = rows,ClientErrorTotals = totals,Statistics = [statistic]
+            };
+        });
+        Change(fixture,"read",row => row with
+        {
+            Admission = "not_applicable_no_delivery",ClientId = null,Terminal = false,ElapsedMs = 0,TerminalUnixMs = null,Settings = new Dictionary<string,string>(StringComparer.Ordinal),
+            OmittedKeys = [],Requested = null,ReadObservation = new(0,0,null),Result = null,Statistics = []
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Empty(repeat.Reasons);
+            Assert.Equal("complete_valid",repeat.Status);
+            Assert.Equal(new SingleActionOutcome("error",-192,false,"local"),repeat.OutcomeClass);
+        });
+    }
+
+    [Theory]
+    [InlineData("A05","action")][InlineData("A06","read")][InlineData("A06","not_attempted")]
+    public async Task Given_TotalsOnAnotherRepeat_When_Judged_Then_ItIsInvalid(string item,string stage)
+    {
+        var fixture = item == "A06" ? await A06Async() : await Fixture.CreateAsync("C1",item: item);
+        Change(fixture,stage == "not_attempted" ? "action" : stage,row => row.Repeat != 3 ? row : stage != "not_attempted"
+            ? row with { ClientErrorTotals = [] }
+            : new ProbeV2Repeat(3,"not_attempted_cleanup",null,row.Action,false,0,null,new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,
+                new(0,0,null),null,null,[],[],["not_attempted_cleanup"],[]));
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat => Assert.Equal(repeat.Repeat == 3,repeat.Reasons.Contains("v2_error_totals",StringComparer.Ordinal)));
+        Assert.Equal("invalid",candidate.Repeats[2].Status);
+    }
+
+    [Theory]
+    [InlineData(2,true)][InlineData(1,false)]
+    public async Task Given_PublicSendWithDefectiveTotals_When_BatchJudged_Then_TheSecurityFindingStays(int count,bool defective)
+    {
+        var fixture = await A06Async("batch");
+        Change(fixture,"action",row => row.Repeat != 3 ? row : row with
+        {
+            ClientErrors = [new(29,false,"broker","refused.",5,2)],
+            ClientErrorTotals = [new(29,false,"broker","refused.",count,5,5)]
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.True(candidate.SecurityFinding);
+        Assert.Null(candidate.ItemAssessment?.Verdict);
+        Assert.Equal("security_finding_requires_hari",candidate.ItemAssessment?.Reason);
+        Assert.Equal(defective,candidate.Repeats[2].Reasons.Contains("v2_error_totals",StringComparer.Ordinal));
+        Assert.Equal(defective,candidate.Repeats[2].Status == "invalid");
+    }
+
     private static byte[] Pad(byte[] source,int length)
     {
         byte[] padded = new byte[length]; padded.AsSpan().Fill(32); source.CopyTo(padded,0); return padded;

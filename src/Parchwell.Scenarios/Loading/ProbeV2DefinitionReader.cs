@@ -123,9 +123,11 @@ internal static class ProbeV2DefinitionReader
         {
             (string Action, string Topic)[] calls =
                 [("create_topics", "d01-create"), ("create_partitions", "d01-partitions"), ("describe_configs", "document-events")];
-            for (int i = 0; i < calls.Length; i++)
-                rows["C" + i.ToString(CultureInfo.InvariantCulture)] = new(calls[i].Action, KafkaClientRole.LoadGenProducer,
-                    "loadgen", calls[i].Topic, "none", null, "none", 120000, "none", "azure_listing", PrivateEndpointPort, PrivatePath);
+            // C3 to C5 repeat the three calls under the probe identity, for a run that grants it Data Owner.
+            for (int i = 0; i < calls.Length * 2; i++)
+                rows["C" + i.ToString(CultureInfo.InvariantCulture)] = new(calls[i % calls.Length].Action, KafkaClientRole.LoadGenProducer,
+                    i < calls.Length ? "loadgen" : "probe", calls[i % calls.Length].Topic, "none", null, "none", 120000, "none",
+                    "azure_listing", PrivateEndpointPort, PrivatePath);
         }
         else if (item == "F06")
         {

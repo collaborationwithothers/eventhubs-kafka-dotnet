@@ -4,7 +4,7 @@ This file holds Claude-specific bindings that only some roles or end-of-session 
 
 ## Merging
 
-Claude Code enables auto-merge with the GitHub MCP server's `enable_pr_auto_merge` tool (`mergeMethod`: `MERGE`) and disables it with `disable_pr_auto_merge` (AGENTS.md GOVERNANCE "Merge rule"). A Codex session has no known route to auto-merge, so a Codex-implemented pull request waits for Hari to merge it. Basis and tool-metadata records: [docs/agents/history.md](history.md#claudemd-amendment-and-tool-metadata-history).
+Claude Code enables auto-merge with the GitHub MCP server's `enable_pr_auto_merge` tool (`mergeMethod`: `MERGE`) and disables it with `disable_pr_auto_merge` (AGENTS.md GOVERNANCE "Merge rule"). For manual handling under the [queue procedure](merge-procedure.md#queue-handoff), a Codex session has no known route to auto-merge, so a Codex-implemented pull request waits for Hari to merge it. Basis and tool-metadata records: [docs/agents/history.md](history.md#claudemd-amendment-and-tool-metadata-history).
 
 ## Before opening a pull request
 

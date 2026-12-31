@@ -1,5 +1,5 @@
 name: C14 fencing smoke
-run-name: "C14 fencing smoke issue #${{ inputs.issue_number }}"
+run-name: "V2 C14 fencing smoke issue #${{ inputs.issue_number }}"
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +19,92 @@ concurrency:
   queue: max
   cancel-in-progress: false
 jobs:
+  qualify:
+    name: Qualify dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      checked_attempt: ${{ steps.preflight.outputs.checked_attempt }}
+      required: ${{ steps.preflight.outputs.required }}
+      rehearsal_scenario: ${{ steps.preflight.outputs.rehearsal_scenario }}
+      route_sha256: ${{ steps.preflight.outputs.route_sha256 }}
+      grant_sha256: ${{ steps.preflight.outputs.grant_sha256 }}
+      binding_sha256: ${{ steps.seal.outputs.binding_sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the dispatch source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check the dispatch route and available budget
+        id: preflight
+        shell: bash
+        env:
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: python3 -I scripts/dispatch-budget-gate.py --stage preflight --workflow c14-fencing-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
+      - name: Install and verify pinned tools
+        if: steps.preflight.outputs.required == 'true'
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-rehearsal-tools" ci
+          printf '%s\n' "$RUNNER_TEMP/parchwell-rehearsal-tools" >> "$GITHUB_PATH"
+      - name: Set up pinned SDK
+        if: steps.preflight.outputs.required == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Build the solution
+        if: steps.preflight.outputs.required == 'true'
+        id: build
+        shell: bash
+        run: dotnet build Parchwell.slnx -c Release
+      - name: Rehearse the scenario
+        if: steps.preflight.outputs.required == 'true'
+        id: rehearse
+        env:
+          PARCHWELL_SCENARIO: ${{ steps.preflight.outputs.rehearsal_scenario }}
+          PARCHWELL_REHEARSAL_BUILD: Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          PARCHWELL_REHEARSAL_ROOT="$RUNNER_TEMP/rehearsal" "$RUNNER_TEMP/parchwell-rehearsal-tools/venv/bin/python" infra/scripts/phase/phase.py rehearse
+      - name: Bind the rehearsal report to this dispatch
+        id: seal
+        if: steps.preflight.outputs.required == 'true' && steps.rehearse.outcome == 'success'
+        shell: bash
+        env:
+          ROUTE_SHA256: ${{ steps.preflight.outputs.route_sha256 }}
+        run: python3 -I infra/scripts/phase/combined.py seal
+      - name: Upload the rehearsal evidence
+        id: upload
+        if: always() && steps.preflight.outputs.required == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qualify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rehearsal/rehearsal-report.json
+            ${{ runner.temp }}/rehearsal/binding.json
+          if-no-files-found: error
   authorize:
+    needs: [qualify]
+    if: success() && needs.qualify.result == 'success' && needs.qualify.outputs.checked_attempt == github.run_attempt
     name: Authorize dispatch
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -28,6 +113,8 @@ jobs:
       contents: read
       issues: read
     outputs:
+      proof: ${{ steps.budget.outputs.proof }}
+      route_sha256: ${{ steps.budget.outputs.route_sha256 }}
       authorized_attempt: ${{ steps.budget.outputs.authorized_attempt }}
     steps:
       - name: Check out the main head this run started from
@@ -36,13 +123,49 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify the dispatch source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check the rehearsal evidence before download
+        id: evidence
+        if: needs.qualify.outputs.required == 'true'
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.qualify.outputs.artifact_id }}
+          BINDING_SHA256: ${{ needs.qualify.outputs.binding_sha256 }}
+          ROUTE_SHA256: ${{ needs.qualify.outputs.route_sha256 }}
+          GRANT_SHA256: ${{ needs.qualify.outputs.grant_sha256 }}
+          REHEARSAL_SCENARIO: ${{ needs.qualify.outputs.rehearsal_scenario }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$BINDING_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$ROUTE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$GRANT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test -n "$REHEARSAL_SCENARIO"
+          mkdir "$RUNNER_TEMP/qualification"
+      - name: Download this dispatch's rehearsal evidence
+        id: download
+        if: needs.qualify.outputs.required == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/qualification
       - name: Check dispatch authorization, rehearsal, and run budget
         id: budget
         shell: bash
         env:
+          QUALIFICATION: ${{ toJSON(needs.qualify) }}
+          PROOF_DIR: ${{ runner.temp }}/qualification
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
-        run: python3 -I scripts/dispatch-budget-gate.py --workflow c14-fencing-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
+        run: python3 -I scripts/dispatch-budget-gate.py --stage authorize --workflow c14-fencing-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
   smoke:
     needs: [authorize]
     if: needs.authorize.outputs.authorized_attempt == github.run_attempt
@@ -89,9 +212,11 @@ jobs:
         id: rehearsal
         shell: bash
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          QUALIFIED_PROOF: ${{ needs.authorize.outputs.proof }}
+          QUALIFIED_ROUTE: ${{ needs.authorize.outputs.route_sha256 }}
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
           PARCHWELL_SCENARIO: C14
-        run: python3 infra/scripts/phase/phase.py require-rehearsal
+        run: python3 infra/scripts/phase/phase.py require-combined
       - name: Install the pinned Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:

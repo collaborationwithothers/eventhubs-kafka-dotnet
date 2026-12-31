@@ -624,6 +624,34 @@ public sealed class ProbeV2LifecycleTests
         Assert.Equal(await OtherSettingsAsync("C0"), await OtherSettingsAsync("C2"));
     }
 
+    [Theory]
+    [InlineData("A06", "C0", "action", true)]
+    [InlineData("A06", "C1", "action", true)]
+    [InlineData("A06", "C1", "read", false)]
+    [InlineData("A05", "C1", "action", false)]
+    [InlineData("B08", "C0", "action", false)]
+    public async Task Given_Stage_When_Captured_Then_OnlyA06ActionHasTotals(string item, string configuration, string stage, bool counted)
+    {
+        using var inputs = new TemporaryInputDirectory();
+        if (stage == "read")
+        {
+            using var source = new Fixture(item: item, configuration: configuration, inputRoot: inputs.Path);
+            Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => source.Host, output: source.Output, logs: source.Logs));
+            WriteDependencyFiles(source, inputs.Path);
+        }
+        using var fixture = new Fixture(item: item, configuration: configuration, stage: stage, inputRoot: inputs.Path);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        string line = fixture.Output.ToString().Split('\n').Single(value => value.StartsWith("PARCHWELL_PROBE_V2_CAPTURE ", StringComparison.Ordinal));
+        using JsonDocument document = JsonDocument.Parse(line["PARCHWELL_PROBE_V2_CAPTURE ".Length..]);
+        string[] expected = counted ? [.. ScientificRepeatFields, "client_error_totals"] : ScientificRepeatFields;
+        foreach (JsonElement repeat in document.RootElement.GetProperty("repeats").EnumerateArray())
+        {
+            Assert.Equal("required", repeat.GetProperty("admission").GetString());
+            Assert.Equal(expected.Order(StringComparer.Ordinal), repeat.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+            if (counted) Assert.Equal(0, repeat.GetProperty("client_error_totals").GetArrayLength());
+        }
+    }
+
     // Lets the connection check tests run the whole worker over this class's fake sessions.
     internal static async Task<string> RunForOutputAsync(string item, string configuration, ProbeV2ConnectionCheck check)
     {

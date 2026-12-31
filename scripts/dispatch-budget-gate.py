@@ -99,13 +99,6 @@ REHEARSAL_GATED, SMOKE_TARGETS = load_registry()
 SMOKE_WORKFLOW = "scenario-smoke.yml"
 SMOKE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 SMOKE_TITLE_RE = re.compile(rf"Scenario smoke \(({SMOKE_KEY_RE.pattern})\) issue #[1-9][0-9]*")
-REHEARSAL_WORKFLOW_SCENARIOS = {
-    "c14-fencing-smoke.yml": "C14",
-    "k02-cpu-smoke.yml": "K02",
-    "k03-memory-smoke.yml": "K03",
-    "k03-producer-smoke.yml": "K03-producer",
-    "k03-heap-cluster-trial.yml": "K03-heap-limit",
-}
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 AUTHORIZE_JOB_NAME = "Authorize dispatch"
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
@@ -781,8 +774,8 @@ def resolve_rehearsal(client, target, sha):
     """Verify passing `scenario-rehearsal.yml` run when the target is rehearsal-gated."""
     if target.workflow == "scenario.yml" and target.scenario in REHEARSAL_GATED:
         rehearsal_target = target.scenario
-    elif target.workflow in REHEARSAL_WORKFLOW_SCENARIOS:
-        rehearsal_target = REHEARSAL_WORKFLOW_SCENARIOS[target.workflow]
+    elif target.workflow in combined().DEDICATED:
+        rehearsal_target = pinned_registry()["smokes"][Path(target.workflow).stem]["rehearsal_scenario"]
     else:
         return "not_applicable"
 
@@ -1193,7 +1186,7 @@ def write_pass_outputs(line, target, issue_number, env, result, github_output, s
             }
             if "proof" in result:
                 outputs.update(proof=result["proof"], route_sha256=result["route_sha256"])
-            elif target.smoke is not None:
+            if target.smoke is not None:
                 outputs["authorized_target"] = target.smoke
         append_line(github_output, "".join(f"{key}={value}\n" for key, value in outputs.items()))
     if step_summary is not None:
@@ -1232,6 +1225,10 @@ def run_cli(argv=None, environ=None):
             args.target[0] if args.target else None, stage=args.stage,
         )
         env = validate_runtime_env(env_map, target.workflow, args.offline, args.stage)
+        # The historical lookup remains available to diagnostic fixtures only.
+        if (not args.stage and env_map.get("GITHUB_ACTIONS") == "true"
+                and (target.workflow in ("scenario.yml", SMOKE_WORKFLOW) or target.workflow in combined().DEDICATED)):
+            raise GateError("invalid_environment")
         if args.stage:
             audit.update(run=env.run_id, attempt=env.run_attempt, commit=env.sha)
             result = staged_gate(args, target, issue_number, env, env_map, audit)

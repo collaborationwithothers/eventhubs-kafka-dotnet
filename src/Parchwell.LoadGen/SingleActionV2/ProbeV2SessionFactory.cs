@@ -12,6 +12,7 @@ internal sealed class ProbeV2SessionFactory
     private readonly Func<IClient, string, TimeSpan, int[]> metadata;
     private readonly Func<IClient, IAdminClient> admin;
     private readonly Func<IReadOnlyDictionary<string, string>, Action<LogMessage>, CancellationToken, IDisposable> offerClient;
+    private readonly Func<IReadOnlyDictionary<string, string>, CancellationToken, IProducer<byte[], byte[]>> controlClient;
     private readonly Func<Func<ProjectedTokenFileObservation>> createProjectedFileSampler;
     private readonly bool testHandlerRefreshPath;
     internal ProbeV2SessionFactory(KafkaAuthenticationFactory authentication, ProbeV2Options options, NativeMonitoringHost? monitoring = null,
@@ -84,15 +85,17 @@ internal sealed class ProbeV2SessionFactory
         };
         createProjectedFileSampler = () => authentication.CreateProjectedTokenFileObserver().Observe;
         admin = BuildAdmin;
-        // The offer client is not measured: it has no capture, no statistics and no monitoring lifetime.
-        // Its handlers print nothing, because client log and error text holds the namespace host name.
-        offerClient = (settings, log, cancellation) =>
+        // The offer and control clients are not measured: they have no capture, no statistics and no monitoring lifetime.
+        // Their handlers print nothing, because client log and error text holds the namespace host name.
+        IProducer<byte[], byte[]> Unmeasured(IReadOnlyDictionary<string, string> settings, Action<LogMessage> log, CancellationToken cancellation)
         {
             var session = authentication.CreateSession(
                 new KafkaAuthenticationIdentity(options.ScenarioId, options.RunId, stage.Role, settings["client.id"]), cancellation);
             return buildProducer(authentication.CreateProducerBuilder<byte[], byte[]>(new ProducerConfig(settings.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)), session)
                 .SetLogHandler((_, value) => log(value)).SetErrorHandler((_, _) => { }));
-        };
+        }
+        offerClient = Unmeasured;
+        controlClient = (settings, cancellation) => Unmeasured(settings, _ => { }, cancellation);
     }
     internal ProbeV2SessionFactory(
         Func<IReadOnlyDictionary<string, string>, ProbeV2Capture, CancellationToken, IProducer<byte[], byte[]>> producer,
@@ -101,11 +104,13 @@ internal sealed class ProbeV2SessionFactory
         Func<Func<ProjectedTokenFileObservation>>? projectedFileSampler = null,
         bool testHandlerRefreshPath = false,
         Func<IClient, IAdminClient>? admin = null,
-        Func<IReadOnlyDictionary<string, string>, Action<LogMessage>, CancellationToken, IDisposable>? offerClient = null)
+        Func<IReadOnlyDictionary<string, string>, Action<LogMessage>, CancellationToken, IDisposable>? offerClient = null,
+        Func<IReadOnlyDictionary<string, string>, CancellationToken, IProducer<byte[], byte[]>>? controlClient = null)
     {
         this.producer = producer; this.consumer = consumer; this.metadata = metadata;
         this.admin = admin ?? BuildAdmin;
         this.offerClient = offerClient ?? ((_, _, _) => throw new InvalidOperationException("v2_offer_client_unavailable"));
+        this.controlClient = controlClient ?? ((_, _) => throw new InvalidOperationException("v2_control_client_unavailable"));
         createProjectedFileSampler = projectedFileSampler ?? (() => throw new InvalidOperationException("v2_projected_sampler_unavailable"));
         this.testHandlerRefreshPath = testHandlerRefreshPath;
     }
@@ -114,6 +119,7 @@ internal sealed class ProbeV2SessionFactory
     internal int[] Metadata(IClient client, string topic, TimeSpan timeout) => metadata(client, topic, timeout);
     internal IAdminClient Admin(IClient client) => admin(client);
     internal IDisposable OfferClient(IReadOnlyDictionary<string, string> settings, Action<LogMessage> log, CancellationToken token) => offerClient(settings, log, token);
+    internal IProducer<byte[], byte[]> ControlClient(IReadOnlyDictionary<string, string> settings, CancellationToken token) => controlClient(settings, token);
     private static IAdminClient BuildAdmin(IClient client) => new DependentAdminClientBuilder(client.Handle).Build();
     internal Func<ProjectedTokenFileObservation> CreateProjectedFileSampler() => createProjectedFileSampler();
     internal ProbeV2HandlerRefreshPath CreateHandlerRefreshPath(TimeProvider clock, int repeat, string clientId)

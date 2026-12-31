@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import socket
 import subprocess
 import sys
@@ -563,6 +564,11 @@ class Phase:
             ephemeral_variables["probe_namespace_data_roles"] = any(item in metadata["items"] for item in ("E01", "F06"))
         elif ephemeral_variables.get("probe_namespace_data_roles", False) is not False:
             raise Failure("namespace probe roles require probe-batch-2")
+        # Only this script grants Data Owner, and only for a D01 smoke (ADR-003).
+        if ephemeral_variables.get("probe_namespace_owner_enabled", False) is not False:
+            raise Failure("the namespace owner role is set by the phase script only")
+        if selected == "probe-batch-3" and metadata.get("run_kind") == "smoke" and "D01" in metadata["items"]:
+            ephemeral_variables["probe_namespace_owner_enabled"] = True
         secrets["ephemeral_tfvars.tfvars.json"] = json.dumps(ephemeral_variables)
         persistent = strict_json(secrets["persistent-output.json"])
         acr = unwrap(persistent["acr"])
@@ -2254,6 +2260,9 @@ def main(argv):
         if len(argv) == 2 and argv[0] == "resolve":
             print(json.dumps(sorted({answer[4][0] for answer in socket.getaddrinfo(argv[1], 443, type=socket.SOCK_STREAM)})))
             return 0
+        if argv == ["require-combined"]:
+            verifier = runpy.run_path(str(Path(__file__).with_name("combined.py")))
+            return verifier["require_combined"]()
         smoke = _REGISTRY.smoke_commands(Phase().repo)
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
@@ -2262,7 +2271,7 @@ def main(argv):
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return getattr(module.Smoke(Phase(), Failure), function)()
-        if argv == ["require-rehearsal"]:  # the dispatch gate of scenario.yml; it needs only GITHUB_TOKEN with actions: read
+        if argv == ["require-rehearsal"]:  # historical diagnostics only
             return require_rehearsal()
         if len(argv) == 1 and argv[0] == "rehearse":  # the local rehearsal of rehearsal.py; it reaches no Azure resource
             source = Path(__file__).with_name("rehearsal.py")

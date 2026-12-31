@@ -24,6 +24,8 @@ locals {
   workload_roles = merge(local.baseline_workload_roles, var.probe_namespace_data_roles ? {
     probe_namespace_sender   = { workload = "probe", role_definition_name = "Azure Event Hubs Data Sender", scope = module.eventhubs.resource_id }
     probe_namespace_receiver = { workload = "probe", role_definition_name = "Azure Event Hubs Data Receiver", scope = module.eventhubs.resource_id }
+    } : {}, var.probe_namespace_owner_enabled ? {
+    probe_namespace_owner = { workload = "probe", role_definition_name = "Azure Event Hubs Data Owner", scope = module.eventhubs.resource_id }
   } : {})
 }
 

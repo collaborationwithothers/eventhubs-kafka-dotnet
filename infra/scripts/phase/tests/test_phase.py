@@ -1,4 +1,5 @@
 """Synthetic command-contract tests; TP3 also runs check_candidate on the real judge candidate bytes."""
+import base64
 import contextlib
 import copy
 import hashlib
@@ -2339,6 +2340,37 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                             self.assertEqual(0, phase.Phase().delete_workload())
                             self.assertEqual('jobs,configmaps,networkpolicies', run.call_args.args[0][2])
 
+    def test_owner_grant_is_set_for_a_d01_smoke_only(self):
+        def prepare(scenario, kind, items, supplied=None):
+            variables = {} if supplied is None else {'probe_namespace_owner_enabled': supplied[0]}
+            self.env_file.write_text('')
+            with patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario, 'PARCHWELL_RUN_KIND': kind,
+                                         'PARCHWELL_BATCH_ITEMS': items, 'S_EPHEMERAL_TFVARS': json.dumps(variables)}):
+                code = self.main('prepare-batch')
+            if code:
+                return code, None
+            private = Path(dict(line.split('=', 1) for line in self.env_file.read_text().splitlines())['PARCHWELL_PRIVATE_DIRECTORY'])
+            return code, json.loads((private / 'ephemeral_tfvars.tfvars.json').read_text())
+
+        with self.mocked():
+            for scenario, kind, items, granted in (
+                    ('probe-batch-3', 'smoke', 'D01', True), ('probe-batch-3', 'smoke', 'D01,D03', True),
+                    ('probe-batch-3', 'smoke', 'D03', False), ('probe-batch-3', 'smoke', 'A05', False),
+                    ('probe-batch-3', 'batch', 'A05', False), ('probe-batch-2', 'smoke', 'all', False)):
+                with self.subTest(scenario=scenario, kind=kind, items=items):
+                    code, variables = prepare(scenario, kind, items)
+                    self.assertEqual(0, code)
+                    self.assertIs(True if granted else None, variables.get('probe_namespace_owner_enabled'))
+            for scenario, items in (('probe-batch-3', 'D01'), ('probe-batch-3', 'A05'), ('probe-batch-2', 'all')):
+                for supplied in (True, 'false'):
+                    with self.subTest(scenario=scenario, items=items, supplied=supplied):
+                        self.fake.calls.clear()
+                        self.assertEqual((2, None), prepare(scenario, 'smoke', items, (supplied,)))
+                        self.assertEqual([], self.fake.calls)
+            with self.subTest('supplied false'):
+                self.assertEqual((0, {'probe_namespace_owner_enabled': False}),
+                                 prepare('probe-batch-3', 'smoke', 'A05', (False,)))
+
     def test_probe_batch_3_admits_network_items(self):
         for kind in ('smoke', 'batch'):
             namespace = kind == 'smoke'
@@ -2791,6 +2823,40 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         content = T17_CANDIDATE.encode('ascii')
         self.assertEqual(hashlib.sha256(content).hexdigest(), T17_CANDIDATE_SHA256)
         check_b10_final_candidate_transport(content)
+
+
+class CombinedGuardTests(unittest.TestCase):
+    def test_combined_guard(self):
+        repo = json.loads((REPO / 'scripts/repository.json').read_text())['repository']
+        with tempfile.TemporaryDirectory() as tmp:
+            event = Path(tmp) / 'event.json'
+            for scenario in ('H02', 'C06'):
+                inputs = dict(issue_number='100', scenario=scenario, run_kind='smoke', items='all',
+                              capture_authentication_metadata=False, test_handler_refresh_path=False,
+                              test_native_authentication=False)
+                event.write_text(json.dumps({'inputs': inputs, 'ref': 'main'}))
+                route = dict(repository=repo, workflow='scenario.yml', issue=100, inputs=inputs,
+                             scenario=scenario, rehearsal_scenario='H02' if scenario == 'H02' else None,
+                             source_commit=SHA, run_id=200, attempt=1)
+                encoded = json.dumps(route, sort_keys=True, separators=(',', ':')).encode()
+                digest = hashlib.sha256(encoded).hexdigest()
+                binding = dict(schema_version=1, route_sha256=digest, report_sha256='b' * 64)
+                proof = base64.b64encode(json.dumps(binding).encode()).decode()
+                env = dict(GITHUB_REPOSITORY=repo, GITHUB_REF='refs/heads/main', GITHUB_SHA=SHA,
+                           GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_RUN_ID='200', GITHUB_RUN_NUMBER='42',
+                           GITHUB_RUN_ATTEMPT='1', GITHUB_EVENT_PATH=str(event), DISPATCH_INPUTS=json.dumps(inputs),
+                           GITHUB_WORKFLOW_REF=f'{repo}/.github/workflows/scenario.yml@refs/heads/main',
+                           PARCHWELL_SCENARIO=scenario, QUALIFIED_ROUTE=digest,
+                           QUALIFIED_PROOF=proof if scenario == 'H02' else 'none')
+                for change in ({}, {'GITHUB_REF': 'refs/heads/topic'}, {'GITHUB_RUN_ID': '201'},
+                               {'GITHUB_RUN_ATTEMPT': '2'}, {'QUALIFIED_ROUTE': '0' * 64},
+                               {'PARCHWELL_SCENARIO': 'C01'}, {'QUALIFIED_PROOF': proof[:-3]},
+                               {'QUALIFIED_PROOF': 'none' if scenario == 'H02' else proof}):
+                    with self.subTest(scenario=scenario, change=change), patch.dict(os.environ, {**env, **change}, clear=True), \
+                            contextlib.redirect_stdout(io.StringIO()) as output:
+                        self.assertEqual(phase.main(['require-combined']), int(bool(change)))
+                        result = 'fail' if change else ('pass' if scenario == 'H02' else 'not_applicable')
+                        self.assertEqual(output.getvalue(), f'rehearsal_gate={result}\n')
 
 
 class RequireRehearsalTests(unittest.TestCase):

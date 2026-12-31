@@ -21,7 +21,8 @@ BATCHES = {
                       "F06": dict.fromkeys(f"C{number}" for number in range(12))},
     "probe-batch-3": {"A05": dict.fromkeys(("C0", "C1", "C2"), NETWORK_STAGES),
                       "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES),
-                      "D01": dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)), "D03": {}},
+                      "D01": {**dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)),
+                              **dict.fromkeys(("C3", "C4", "C5"), (("action", "probe", 900),))}, "D03": {}},
 }
 # The batch 3 items that namespace_batch.py runs and judges, without a verifier Job. They run as a smoke only.
 NAMESPACE_ITEMS = ("D01", "D03")
@@ -62,8 +63,11 @@ CONNECTION_BYTES = 65536
 # A D01 action also writes one record of what its calls asked for and which calls the broker offers.
 ADMIN_MARKER = b"PARCHWELL_PROBE_V2_ADMIN "
 ADMIN_BYTES = 262144
-ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe_configs"}
-ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events"}
+# C3 to C5 repeat the calls of C0 to C2 under the probe identity, and each sends one control message first.
+ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe_configs",
+               "C3": "create_topics", "C4": "create_partitions", "C5": "describe_configs"}
+ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events",
+                "C3": "d01-create", "C4": "d01-partitions", "C5": "document-events"}
 CLIENT_LOG = re.compile(r"probe_v2_client_log(?P<capped>_capped)? scenario_id=\S+ run_id=\S+ configuration_id=\S+ "
                         r"stage=\S+ repeat=(?P<repeat>[1-5]) (?P<text>.*)")
 IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9]|\.[0-9])")
@@ -197,10 +201,27 @@ def connection_record(lines, indexes, expected):
         raise ConnectionRecordError() from exception
 
 
+def control_shape(value, configuration):
+    if configuration in ("C0", "C1", "C2"):
+        return value is None
+    if not closed(value, "outcome code origin"):
+        return False
+    outcome, code, origin = value["outcome"], value["code"], value["origin"]
+    if outcome == "delivered":
+        return code is None and origin is None
+    # A client error code below -1 is a local error. A broker error is -1 or above 0.
+    if outcome == "refused":
+        return type(code) is int and (code == -1 or code > 0) and origin == "broker"
+    if outcome == "no_answer":
+        return code is None and origin is None or type(code) is int and code < -1 and origin == "local"
+    return False
+
+
 def admin_shape(document, configuration):
-    keys = IDENTITY_KEYS + ["offer", "repeats"]
-    if (not closed(document, keys) or type(document["schema_version"]) is not int or document["schema_version"] != 1
-            or document["mode"] != "probe_v2_admin" or document["synthetic"] is not True):
+    keys = IDENTITY_KEYS + ["offer", "control", "repeats"]
+    if (not closed(document, keys) or type(document["schema_version"]) is not int or document["schema_version"] != 2
+            or document["mode"] != "probe_v2_admin" or document["synthetic"] is not True
+            or not control_shape(document["control"], configuration)):
         return False
     offer, repeats = document["offer"], document["repeats"]
     offered = ("metadata", "create_topics", "create_partitions", "describe_configs")
@@ -223,9 +244,9 @@ def admin_shape(document, configuration):
     call, topic = ADMIN_CALLS[configuration], ADMIN_TOPICS[configuration]
     keys = "repeat call target requested_partitions replication_factor request_timeout_ms attempted config_entries config_entries_truncated"
     for ordinal, repeat in enumerate(repeats, 1):
-        target = f"{topic}-r{ordinal}" if configuration == "C0" else topic
-        partitions = {"C0": 1, "C1": 1 + ordinal, "C2": None}[configuration]
-        factor = 1 if configuration == "C0" else None
+        target = f"{topic}-r{ordinal}" if call == "create_topics" else topic
+        partitions = {"create_topics": 1, "create_partitions": 1 + ordinal, "describe_configs": None}[call]
+        factor = 1 if call == "create_topics" else None
         if (not closed(repeat, keys)
                 or any(type(repeat[key]) is not type(value) or repeat[key] != value for key, value in
                        (("repeat", ordinal), ("call", call), ("target", target), ("requested_partitions", partitions),
@@ -301,6 +322,10 @@ def client_report(record, identity, slots, lines):
                         "error": terminal, "client_errors": reported, "first_error_ms": min(times, default=None),
                         "log_lines": logs[slot["repeat"]], "log_capped": slot["repeat"] in capped,
                         "brokers": brokers(slot["statistics"])})
+        if identity["scenario_id"] == "A06":
+            totals = slot.get("client_error_totals")
+            repeats[-1]["client_error_totals"] = None if totals is None else [
+                {**entry, "text": mask_addresses(entry["text"])} for entry in totals]
     return {"schema_version": 1, "mode": "probe_v2_client_report", "synthetic": True,
             **{key: identity[key] for key in ("run_id", "scenario_id", "configuration_id", "source_commit")},
             "job_name": record["job"], "repeats": repeats}
@@ -577,8 +602,22 @@ class ProbeV2:
                 or len(document["repeats"]) != 5):
             return False
         keys = "repeat admission client_id action terminal elapsed_ms terminal_unix_ms settings omitted_keys metadata_partitions requested delivery read_observation result error client_errors statistics diagnostics"
+        def total(value):
+            return (closed(value, "code is_fatal origin text count first_elapsed_ms last_elapsed_ms")
+                and type(value["code"]) is int and type(value["is_fatal"]) is bool and text(value["origin"])
+                and isinstance(value["text"], str) and len(value["text"].encode()) <= 1024
+                and type(value["count"]) is int and 1 <= value["count"] <= 2147483647
+                and integer(value["first_elapsed_ms"]) and integer(value["last_elapsed_ms"]))
+
         for ordinal, slot in enumerate(document["repeats"], 1):
-            if (not closed(slot, keys) or type(slot["repeat"]) is not int or slot["repeat"] != ordinal or not text(slot["admission"])
+            # An attempted repeat of the A06 action stage, and no other, counts its errors by text.
+            counted = (item == "A06" and document["stage"] == "action"
+                       and isinstance(slot, dict) and slot.get("admission") == "required")
+            if counted:
+                totals = slot.get("client_error_totals")
+                if not isinstance(totals, list) or len(totals) > 16 or not all(total(value) for value in totals):
+                    return False
+            if (not closed(slot, keys + " client_error_totals" if counted else keys) or type(slot["repeat"]) is not int or slot["repeat"] != ordinal or not text(slot["admission"])
                     or slot["client_id"] is not None and not text(slot["client_id"]) or not text(slot["action"]) or type(slot["terminal"]) is not bool
                     or not integer(slot["elapsed_ms"]) or slot["terminal_unix_ms"] is not None and not integer(slot["terminal_unix_ms"])
                     or not isinstance(slot["settings"], dict) or len(slot["settings"]) > 128 or any(not text(k) or not isinstance(v, str) for k, v in slot["settings"].items())
@@ -811,6 +850,8 @@ class ProbeV2:
             if state.get("safety_stop") or skip or deadline - time.monotonic() <= 5:
                 record["reason"] = "safety_stop" if state.get("safety_stop") else skip or "orchestration_deadline"
                 return record
+            # Command output is written into this folder and command.py does not create it.
+            (self.p.private / "probe-v2").mkdir(mode=0o700, parents=True, exist_ok=True)
             values_path = self.p.private / ("values-" + name + ".json")
             rendered = self.p.private / ("rendered-" + name + ".yaml")
             values = self.values(item, configuration, stage, account)

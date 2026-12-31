@@ -100,7 +100,27 @@ public sealed class WorkflowAuthenticationContractTests
         Assert.Equal(6, lines.Count(line => line == "      PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}"));
         Assert.Equal(5, lines.Count(line => line.StartsWith("    needs: [authorize, resolve", StringComparison.Ordinal)));
         Assert.Contains("    needs: [authorize]", resolve);
-        string[] conditions = lines.Where(line => line.StartsWith("    if: ", StringComparison.Ordinal)).ToArray();
+        string[] graph = lines.SkipWhile(line => line != "jobs:").Where(line =>
+            (line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith("   ", StringComparison.Ordinal))
+            || line.StartsWith("    needs: ", StringComparison.Ordinal)).ToArray();
+        string[] expectedGraph =
+        [
+            "  qualify:",
+            "  authorize:", "    needs: [qualify]",
+            "  probe:", "    needs: [authorize, resolve]",
+            "  full-C0:", "    needs: [authorize, resolve, probe]",
+            "  full-C3:", "    needs: [authorize, resolve, probe, full-C0]",
+            "  batch:", "    needs: [authorize, resolve]",
+            "  batch-stop:", "    needs: [authorize, resolve, batch]",
+            "  resolve:", "    needs: [authorize]",
+        ];
+        Assert.Equal(expectedGraph, graph);
+        string[] authorize = ReadJob("scenario.yml", "authorize");
+        Assert.Contains("    needs: [qualify]", authorize);
+        const string qualification = "    if: success() && needs.qualify.result == 'success' && needs.qualify.outputs.checked_attempt == github.run_attempt";
+        Assert.Contains(qualification, authorize);
+        Assert.Single(lines, line => line == qualification);
+        string[] conditions = lines.Where(line => line.StartsWith("    if: ", StringComparison.Ordinal) && line != qualification).ToArray();
         Assert.Equal(6, conditions.Length);
         Assert.All(conditions, line => Assert.Contains("needs.authorize.outputs.authorized_attempt == github.run_attempt", line, StringComparison.Ordinal));
         Assert.Equal(5, conditions.Count(line => line.Contains("needs.resolve.outputs.run_", StringComparison.Ordinal)));

@@ -27,13 +27,15 @@ def planned():
     """The K03 producer smoke document with exactly the changes of plan section 4.9."""
     expected = copy.deepcopy(load(PRODUCER_WORKFLOW))
     expected['name'] = 'K03 heap-limit cluster trial'
-    expected['run-name'] = 'K03 heap-limit cluster trial issue #${{ inputs.issue_number }}'
+    expected['run-name'] = 'V2 K03 heap-limit cluster trial issue #${{ inputs.issue_number }}'
     expected['on']['workflow_dispatch']['inputs'] = {
         'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
         'confirm_heap_cluster_trial': {
             'description': 'Confirm the K03 heap-limit cluster trial, which applies and destroys the ephemeral environment',
             'type': 'boolean', 'required': 'true', 'default': 'false'}}
-    expected['jobs']['authorize']['steps'][1]['run'] = expected['jobs']['authorize']['steps'][1]['run'].replace('k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml')
+    for job in ('qualify', 'authorize'):
+        gate = next(step for step in expected['jobs'][job]['steps'] if step.get('id') in ('preflight', 'budget'))
+        gate['run'] = gate['run'].replace('k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml')
 
     smoke = expected['jobs']['smoke']
     smoke['env'].pop('PARCHWELL_CONFIRM_PRODUCER_SMOKE')

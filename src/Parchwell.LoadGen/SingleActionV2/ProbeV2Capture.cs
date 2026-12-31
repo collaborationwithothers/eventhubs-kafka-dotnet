@@ -1,11 +1,14 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Confluent.Kafka;
 using Parchwell.Kafka.Authentication;
 
 namespace Parchwell.LoadGen.SingleActionV2;
 
-internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, long started, int windowMs, ProbeV2DiagnosticBudget? sharedBudget = null, string logContext = "", bool captureAuthenticationMetadata = false, Func<string, string>? redact = null)
+internal sealed partial class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, long started, int windowMs, ProbeV2DiagnosticBudget? sharedBudget = null, string logContext = "", bool captureAuthenticationMetadata = false, Func<string, string>? redact = null, bool countErrors = false)
 {
+    private const int MaxClientErrorTotals = 16;
+    private readonly List<ProbeV2ErrorTotal> totals = [];
     private readonly object gate = new();
     private readonly ProbeV2DiagnosticBudget diagnosticBudget = sharedBudget ?? new(limits.MaxDiagnostics);
     private readonly List<ProbeV2Error> errors = [];
@@ -47,6 +50,7 @@ internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, l
     {
         lock (gate)
         {
+            if (countErrors) { CountedError(error); return; }
             if (errors.Count >= limits.MaxClientErrors)
             { MarkLimit(nameof(limits.MaxClientErrors), errors.Count + 1L, limits.MaxClientErrors); return; }
             string reason = Text(error.Reason);
@@ -57,6 +61,36 @@ internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, l
             if (error.IsFatal) ObserveTerminal("error", value, value.ObservedElapsedMs);
         }
     }
+    // Keeps the first errors as rows and counts every error by text, so the repeat goes on until its call ends.
+    private void CountedError(Error error)
+    {
+        string reason = Text(error.Reason);
+        if (Encoding.UTF8.GetByteCount(reason) > limits.MaxErrorBytes)
+        { MarkLimit(nameof(limits.MaxErrorBytes), Encoding.UTF8.GetByteCount(reason), limits.MaxErrorBytes); return; }
+        ProbeV2Error value = ErrorValue(error, false, ++sequence, reason);
+        if (!Count(value)) return;
+        if (errors.Count < limits.MaxClientErrors) errors.Add(value);
+        if (error.IsFatal) ObserveTerminal("error", value, value.ObservedElapsedMs);
+    }
+    // The totals take the row's time, so a row and its entry cannot differ by a second clock read.
+    private bool Count(ProbeV2Error value)
+    {
+        string text = ErrorEnding().Replace(value.Reason, string.Empty);
+        int index = totals.FindIndex(total => total.Code == value.Code && total.IsFatal == value.IsFatal &&
+            total.Origin == value.Origin && total.Text == text);
+        if (index >= 0)
+        {
+            totals[index] = totals[index] with { Count = totals[index].Count + 1, LastElapsedMs = value.ObservedElapsedMs };
+            return true;
+        }
+        if (totals.Count >= MaxClientErrorTotals)
+        { MarkLimit(nameof(MaxClientErrorTotals), MaxClientErrorTotals + 1L, MaxClientErrorTotals); return false; }
+        totals.Add(new(value.Code, value.IsFatal, value.Origin, text, 1, value.ObservedElapsedMs, value.ObservedElapsedMs));
+        return true;
+    }
+    // The ending librdkafka adds to a broker error. It holds a duration, so two equal errors would not match.
+    [GeneratedRegex(@" \(after [0-9]+ms in state [A-Z0-9_]+(, [0-9]+ identical error\(s\) suppressed)?\)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorEnding();
     internal void Exception(Error error, bool constructing)
     {
         lock (gate)
@@ -181,7 +215,8 @@ internal sealed class ProbeV2Capture(ProbeV2Limits limits, TimeProvider clock, l
     {
         lock (gate) return new(repeat, "required", clientId, stage.Action, terminal, terminal ? terminalElapsed : ElapsedMs,
             terminalUnix, settings, omitted, metadata, requested, delivery, new(recordsSeen, eofCount, record), result,
-            terminalError, errors.ToArray(), statistics.ToArray(), diagnostics.AsReadOnly());
+            terminalError, errors.ToArray(), statistics.ToArray(), diagnostics.AsReadOnly(),
+            countErrors ? totals.ToArray() : null);
     }
     private ProbeV2Error ErrorValue(Error error, bool constructing, long order, string reason) => new((int)error.Code, error.IsFatal,
         constructing ? "construction" : error.IsLocalError ? "local" : "broker", reason, ElapsedMs, order);

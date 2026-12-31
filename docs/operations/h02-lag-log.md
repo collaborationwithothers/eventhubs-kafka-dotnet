@@ -6,7 +6,7 @@ H02 asks whether the client's `consumer_lag` agrees with the lag that Azure logs
 
 ## What runs
 
-The workflow [H02 lag log](../../.github/workflows/h02-lag-log.yml) has one trigger, `workflow_dispatch`, with one input, `source_run_id`. It is dispatched only on `main` (AGENTS.md hard safety rules 8 and 9). The script is [`infra/scripts/phase/h02_lag_log.py`](../../infra/scripts/phase/h02_lag_log.py). It changes nothing in Azure.
+The workflow [H02 lag log](../../.github/workflows/h02-lag-log.yml) has one trigger, `workflow_dispatch`. It requires both `issue_number` and `source_run_id`. Set `issue_number` to the number of the GitHub issue that authorizes the run. Set `source_run_id` to the ID of the run to read. It is dispatched only on `main` (AGENTS.md hard safety rules 8 and 9). The script is [`infra/scripts/phase/h02_lag_log.py`](../../infra/scripts/phase/h02_lag_log.py). It changes nothing in Azure.
 
 ## The source run
 
@@ -123,7 +123,7 @@ The client's side of the comparison comes from a second read-only workflow, and 
 
 ### The extract
 
-The workflow [H02 client lag](../../.github/workflows/h02-client-lag.yml) takes one input, `source_run_id`, and runs on `main` only. The script is [`infra/scripts/phase/h02_client_lag.py`](../../infra/scripts/phase/h02_client_lag.py). The ID must match `^(k04-51993562432-1|h02-[0-9]{1,20}-[1-9][0-9]{0,2})$`. The first form is K04's finished run, a trial of the extract before any environment time is spent. Only phase `C0` is read.
+The workflow [H02 client lag](../../.github/workflows/h02-client-lag.yml) runs on `main` only. `workflow_dispatch` requires both `issue_number` and `source_run_id`. Set `issue_number` to the number of the GitHub issue that authorizes the run. Set `source_run_id` to the ID of the run to read. The script is [`infra/scripts/phase/h02_client_lag.py`](../../infra/scripts/phase/h02_client_lag.py). `source_run_id` must match `^(k04-51993562432-1|h02-[0-9]{1,20}-[1-9][0-9]{0,2})$`. The first form is K04's finished run, a trial of the extract before any environment time is spent. Only phase `C0` is read.
 
 The script takes the run's one unexpired artifact `<h02 or k04>-C0-archive-<run>-<attempt>` and checks its ZIP against GitHub's digest. For each repeat 1 to 5 and each member it takes the one verified raw statistics object from the archive manifest, downloads it and checks its size and SHA-256. A member without exactly one is listed under `missing_members`.
 
