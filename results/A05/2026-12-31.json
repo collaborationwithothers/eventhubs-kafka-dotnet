@@ -1,0 +1,3958 @@
+{
+  "publication": {
+    "item": "A05",
+    "workload": "synthetic",
+    "run": {
+      "workflow_run_id": 52947705609,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "ref": "main",
+      "head_sha": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "created_at": "2026-12-31T10:25:19Z",
+      "conclusion": "success",
+      "run_kind": "batch",
+      "items": "A05",
+      "run_id": "probe-52947705609-1"
+    },
+    "expected_outcome": {
+      "path": "scenarios/A05/expected.yaml",
+      "sha256": "783c10027ccb01e36f039f91fe06946d075262079a7ce2661f06d778ab9f8a40"
+    },
+    "scenario_definition": {
+      "path": "scenarios/A05/scenario.yaml",
+      "sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+    },
+    "proposed_verdict": "confirmed",
+    "rule": "scenarios/A05/expected.yaml verdict.confirmed: H_blocked_path and H_port_9092 both hold.",
+    "hypotheses": {
+      "H_blocked_path": "holds",
+      "H_port_9092": "holds"
+    },
+    "client_errors": {
+      "C0": [
+        {
+          "repeat": 1,
+          "result": "success",
+          "first_error_ms": null,
+          "ended_ms": 1068,
+          "terminal_error": null,
+          "error_counts": [],
+          "log_line_count": 0
+        },
+        {
+          "repeat": 2,
+          "result": "success",
+          "first_error_ms": null,
+          "ended_ms": 271,
+          "terminal_error": null,
+          "error_counts": [],
+          "log_line_count": 0
+        },
+        {
+          "repeat": 3,
+          "result": "success",
+          "first_error_ms": null,
+          "ended_ms": 125,
+          "terminal_error": null,
+          "error_counts": [],
+          "log_line_count": 0
+        },
+        {
+          "repeat": 4,
+          "result": "success",
+          "first_error_ms": null,
+          "ended_ms": 180,
+          "terminal_error": null,
+          "error_counts": [],
+          "log_line_count": 0
+        },
+        {
+          "repeat": 5,
+          "result": "success",
+          "first_error_ms": null,
+          "ended_ms": 158,
+          "terminal_error": null,
+          "error_counts": [],
+          "log_line_count": 0
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "result": "error",
+          "first_error_ms": 30497,
+          "ended_ms": 300165,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 2,
+          "result": "error",
+          "first_error_ms": 30052,
+          "ended_ms": 300107,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 3,
+          "result": "error",
+          "first_error_ms": 30048,
+          "ended_ms": 300107,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 4,
+          "result": "error",
+          "first_error_ms": 30050,
+          "ended_ms": 300111,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 5,
+          "result": "error",
+          "first_error_ms": 30043,
+          "ended_ms": 300106,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        }
+      ],
+      "C2": [
+        {
+          "repeat": 1,
+          "result": "error",
+          "first_error_ms": 30472,
+          "ended_ms": 300164,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 2,
+          "result": "error",
+          "first_error_ms": 30055,
+          "ended_ms": 300108,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 3,
+          "result": "error",
+          "first_error_ms": 30045,
+          "ended_ms": 300109,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 4,
+          "result": "error",
+          "first_error_ms": 30051,
+          "ended_ms": 300110,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        },
+        {
+          "repeat": 5,
+          "result": "error",
+          "first_error_ms": 30050,
+          "ended_ms": 300110,
+          "terminal_error": {
+            "code": -192,
+            "reason": "Local: Message timed out"
+          },
+          "error_counts": [
+            {
+              "code": -187,
+              "reason": "1/1 brokers are down",
+              "count": 10
+            }
+          ],
+          "log_line_count": 10
+        }
+      ]
+    },
+    "connection_attempts": {
+      "C0": {
+        "port": 9093,
+        "address_class": "private",
+        "outcome": "connected",
+        "elapsed_ms": 5
+      },
+      "C1": {
+        "port": 9093,
+        "address_class": "private",
+        "outcome": "timed_out",
+        "elapsed_ms": 10004
+      },
+      "C2": {
+        "port": 9092,
+        "address_class": "private",
+        "outcome": "timed_out",
+        "elapsed_ms": 10004
+      }
+    },
+    "block": {
+      "kind": "kubernetes_network_policy",
+      "nsg_tested": false,
+      "scope": "the C1 action pod; all ports at the private endpoint address",
+      "applied_utc": "2026-12-31T11:04:51.937Z",
+      "deleted_utc": "2026-12-31T11:32:22.923Z",
+      "confirmed": true,
+      "delete_confirmed": true
+    },
+    "broker_connection_counts": {
+      "C0": [
+        {
+          "repeat": 1,
+          "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r1",
+          "stage": "action",
+          "broker_count": 1
+        },
+        {
+          "repeat": 1,
+          "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r1",
+          "stage": "read",
+          "broker_count": 3
+        },
+        {
+          "repeat": 2,
+          "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r2",
+          "stage": "action",
+          "broker_count": 1
+        },
+        {
+          "repeat": 2,
+          "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r2",
+          "stage": "read",
+          "broker_count": 2
+        },
+        {
+          "repeat": 3,
+          "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r3",
+          "stage": "action",
+          "broker_count": 1
+        },
+        {
+          "repeat": 3,
+          "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r3",
+          "stage": "read",
+          "broker_count": 3
+        },
+        {
+          "repeat": 4,
+          "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r4",
+          "stage": "action",
+          "broker_count": 1
+        },
+        {
+          "repeat": 4,
+          "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r4",
+          "stage": "read",
+          "broker_count": 3
+        },
+        {
+          "repeat": 5,
+          "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r5",
+          "stage": "action",
+          "broker_count": 1
+        },
+        {
+          "repeat": 5,
+          "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r5",
+          "stage": "read",
+          "broker_count": 2
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r1",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 2,
+          "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r2",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 3,
+          "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r3",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 4,
+          "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r4",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 5,
+          "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r5",
+          "stage": "action",
+          "broker_count": 0
+        }
+      ],
+      "C2": [
+        {
+          "repeat": 1,
+          "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r1",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 2,
+          "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r2",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 3,
+          "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r3",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 4,
+          "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r4",
+          "stage": "action",
+          "broker_count": 0
+        },
+        {
+          "repeat": 5,
+          "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r5",
+          "stage": "action",
+          "broker_count": 0
+        }
+      ]
+    },
+    "adr012_counts": "not_applicable",
+    "validity": {
+      "configurations": {
+        "C0": {
+          "status": "complete_valid",
+          "accepted": true,
+          "evidence_valid": true,
+          "repeats": [
+            {
+              "repeat": 1,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 2,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 3,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 4,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 5,
+              "status": "complete_valid",
+              "reasons": []
+            }
+          ]
+        },
+        "C1": {
+          "status": "complete_valid",
+          "accepted": true,
+          "evidence_valid": true,
+          "repeats": [
+            {
+              "repeat": 1,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 2,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 3,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 4,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 5,
+              "status": "complete_valid",
+              "reasons": []
+            }
+          ]
+        },
+        "C2": {
+          "status": "complete_valid",
+          "accepted": true,
+          "evidence_valid": true,
+          "repeats": [
+            {
+              "repeat": 1,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 2,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 3,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 4,
+              "status": "complete_valid",
+              "reasons": []
+            },
+            {
+              "repeat": 5,
+              "status": "complete_valid",
+              "reasons": []
+            }
+          ]
+        }
+      },
+      "jobs": [
+        {
+          "job": "probe-52947705609-1-a05-c0-action",
+          "pod_json": "probe-52947705609-1-a05-c0-action/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:00:43Z",
+          "finished_at": "2026-12-31T11:02:27Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c0-read",
+          "pod_json": "probe-52947705609-1-a05-c0-read/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:02:45Z",
+          "finished_at": "2026-12-31T11:04:28Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c0-judge",
+          "pod_json": "probe-52947705609-1-a05-c0-judge/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:04:39Z",
+          "finished_at": "2026-12-31T11:04:41Z",
+          "pod_log": "probe-52947705609-1-a05-c0-judge/probe-52947705609-1-a05-c0-judge-w8lss.containers.verifier.log"
+        },
+        {
+          "job": "probe-52947705609-1-a05-c1-action",
+          "pod_json": "probe-52947705609-1-a05-c1-action/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:05:24Z",
+          "finished_at": "2026-12-31T11:32:16Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c1-read",
+          "pod_json": "probe-52947705609-1-a05-c1-read/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:32:28Z",
+          "finished_at": "2026-12-31T11:32:29Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c1-judge",
+          "pod_json": "probe-52947705609-1-a05-c1-judge/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:32:41Z",
+          "finished_at": "2026-12-31T11:32:43Z",
+          "pod_log": "probe-52947705609-1-a05-c1-judge/probe-52947705609-1-a05-c1-judge-w92zc.containers.verifier.log"
+        },
+        {
+          "job": "probe-52947705609-1-a05-c2-action",
+          "pod_json": "probe-52947705609-1-a05-c2-action/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:32:53Z",
+          "finished_at": "2026-12-31T11:59:45Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c2-read",
+          "pod_json": "probe-52947705609-1-a05-c2-read/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T11:59:56Z",
+          "finished_at": "2026-12-31T11:59:57Z",
+          "pod_log": null
+        },
+        {
+          "job": "probe-52947705609-1-a05-c2-judge",
+          "pod_json": "probe-52947705609-1-a05-c2-judge/pods.json",
+          "phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "restart_count": 0,
+          "started_at": "2026-12-31T12:00:08Z",
+          "finished_at": "2026-12-31T12:00:10Z",
+          "pod_log": "probe-52947705609-1-a05-c2-judge/probe-52947705609-1-a05-c2-judge-qhrq8.containers.verifier.log"
+        }
+      ]
+    },
+    "archive": {
+      "archive_complete": false,
+      "gaps": [
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c0-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c0-read",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c1-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c1-read",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c2-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-52947705609-1-a05-c2-read",
+          "object_name": null
+        }
+      ],
+      "expected_objects": 50,
+      "verified_objects": 50,
+      "manifest_sha256": "ef459111a0bfd6bd19c1fb860c47ff4da952e0ad8c38fe2a9fe8a789419916ff",
+      "gap_causes": [
+        {
+          "unit": "probe-52947705609-1-a05-c0-action",
+          "cause": "not known: the index is in the private archive and was not read"
+        },
+        {
+          "unit": "probe-52947705609-1-a05-c0-read",
+          "cause": "not known: the index is in the private archive and was not read"
+        },
+        {
+          "unit": "probe-52947705609-1-a05-c1-action",
+          "cause": "diagnostic counter_reset on all five clients: a statistics counter was lower in a later report; all 21 reports of each client are archived"
+        },
+        {
+          "unit": "probe-52947705609-1-a05-c1-read",
+          "cause": "no client was built, because nothing was delivered to read; an index without clients is never marked complete"
+        },
+        {
+          "unit": "probe-52947705609-1-a05-c2-action",
+          "cause": "diagnostic counter_reset on all five clients: a statistics counter was lower in a later report; all 21 reports of each client are archived"
+        },
+        {
+          "unit": "probe-52947705609-1-a05-c2-read",
+          "cause": "no client was built, because nothing was delivered to read; an index without clients is never marked complete"
+        }
+      ],
+      "publication_decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8254085313"
+    },
+    "environment": {
+      "namespace_sku": "Premium",
+      "processing_units": 1,
+      "region": "uksouth",
+      "public_network_access_enabled": false,
+      "node_size": "Standard_D4ds_v5",
+      "node_size_source": "inferred from infra/cluster/aks.tf (the workload and loadgen pools) at the run head; not captured by the run",
+      "nodes": {
+        "probe-52947705609-1-a05-c0-action": "aks-loadgen-12846443-vmss00002d",
+        "probe-52947705609-1-a05-c0-read": "aks-workload-29100019-vmss00002d",
+        "probe-52947705609-1-a05-c0-judge": "aks-workload-29100019-vmss00002d",
+        "probe-52947705609-1-a05-c1-action": "aks-loadgen-12846443-vmss00002d",
+        "probe-52947705609-1-a05-c1-read": "aks-workload-29100019-vmss00002d",
+        "probe-52947705609-1-a05-c1-judge": "aks-workload-29100019-vmss00002d",
+        "probe-52947705609-1-a05-c2-action": "aks-loadgen-12846443-vmss00002d",
+        "probe-52947705609-1-a05-c2-read": "aks-workload-29100019-vmss00002d",
+        "probe-52947705609-1-a05-c2-judge": "aks-workload-29100019-vmss00002d"
+      }
+    },
+    "versions": {
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "image_digests": {
+        "loadgen": "sha256:2ad7438fea23c2cb7c84701efda63cd0368dd4d79ac07b84a06c1183e29b48d2",
+        "verifier": "sha256:6a51a654b5e13248e445d94c7740e5319c1962f6a5ad88ebaeb667faae2309ab"
+      }
+    },
+    "timings": {
+      "batch": {
+        "job": 163929491049,
+        "from": "2026-12-31T10:45:46Z",
+        "to": "2026-12-31T12:06:27Z"
+      },
+      "batch_stop": {
+        "job": 163975447137,
+        "from": "2026-12-31T12:06:32Z",
+        "to": "2026-12-31T12:07:25Z"
+      }
+    },
+    "mutation_acceptance": {
+      "fast": null,
+      "full": null,
+      "inputs_equal": null,
+      "order_decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8254085313"
+    },
+    "not_tested": [
+      "An NSG or a firewall appliance.",
+      "Port 9092 on the public address.",
+      "A path that refuses connections instead of dropping them.",
+      "A block that starts after the client has connected (K03's producer result covers a stall of that kind).",
+      "A consumer.",
+      "Other client timeouts.",
+      "Another Event Hubs tier."
+    ],
+    "inputs": [
+      {
+        "name": "probe-batch-candidates-52947705609-1.zip",
+        "source": "actions artifact 18326824146",
+        "sha256": "3f0226bdbaddb2b84345e26c63168994d3f392f9954baddc4908c995f0f1a166"
+      },
+      {
+        "name": "probe-batch-pods-52947705609-1.zip",
+        "source": "actions artifact 18326759143",
+        "sha256": "d629642f3b4f2fd7ff5ae6b2f067df79d396d87406cfd78349af2a17370d6a55"
+      },
+      {
+        "name": "probe-batch-archive-52947705609-1.zip",
+        "source": "actions artifact 18328316707",
+        "sha256": "d4efb874fe2bbed33720f2d4e0538291cc3d1ae8eb4c1266be95c9c215f29f1b"
+      },
+      {
+        "name": "batch.log",
+        "source": "log of job 163929491049",
+        "sha256": "e0f2868cd9f3da35481c949c0295a9d558b5f49edf2946893192d9f2fa78fa6d"
+      },
+      {
+        "name": "stop.log",
+        "source": "log of job 163975447137",
+        "sha256": "82bd4bb2cd859a597e715ef93b9d0e463fc6d6db0fe59aa8d454c5429001aeed"
+      },
+      {
+        "name": "scenarios/A05/expected.yaml",
+        "source": "git show 9dc28e553be36c8f218b8742608e7abb8c744851:scenarios/A05/expected.yaml",
+        "sha256": "783c10027ccb01e36f039f91fe06946d075262079a7ce2661f06d778ab9f8a40"
+      },
+      {
+        "name": "scenarios/A05/scenario.yaml",
+        "source": "git show 9dc28e553be36c8f218b8742608e7abb8c744851:scenarios/A05/scenario.yaml",
+        "sha256": "e63eb3aaf69691bc089b7191f157315c07dbd5ffb8f781c99976aeac81e481b0"
+      }
+    ]
+  },
+  "candidates": {
+    "C0": {
+      "schema_version": 2,
+      "mode": "single-action-v2",
+      "synthetic": true,
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C0",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "image_digests": {
+        "loadgen": "sha256:2ad7438fea23c2cb7c84701efda63cd0368dd4d79ac07b84a06c1183e29b48d2",
+        "verifier": "sha256:6a51a654b5e13248e445d94c7740e5319c1962f6a5ad88ebaeb667faae2309ab"
+      },
+      "status": "complete_valid",
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "success",
+            "error_code": null,
+            "is_fatal": null,
+            "origin": null
+          },
+          "broker_count": 1,
+          "statistics_reference": {
+            "sequence": 2,
+            "native_time": 1798714859,
+            "native_ts": 2423935220,
+            "raw_sha256": "2b81a47f08fee61f48d4bcedfb44b7b5630c2dbeed8493d9034337f63cdec2cd"
+          },
+          "semantic_outcome": {
+            "delivered_partition": 0,
+            "consumed_partition": 0,
+            "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjE=",
+            "value_kind": "bytes",
+            "value_match": true
+          },
+          "delivery": {
+            "topic": "document-events",
+            "partition": 0,
+            "offset": 0,
+            "persistence_status": "Persisted",
+            "error": null,
+            "observed_elapsed_ms": 1068,
+            "sequence": 1
+          },
+          "read_observation": {
+            "records_seen": 5,
+            "eof_count": 0,
+            "record": {
+              "topic": "document-events",
+              "partition": 0,
+              "offset": 0,
+              "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjE=",
+              "value_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjE=",
+              "observed_elapsed_ms": 966,
+              "sequence": 1
+            }
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C0",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c0-read",
+              "pod_uid": "beda53e2-d400-4a6a-bb77-5dd682ea2a2d",
+              "raw_sha256": "f10f3fd76e7d6140a25ad2feb9b14f1bc014be75edd60800ba998bb49e3f5221"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r1",
+              "stage": "action",
+              "broker_count": 1,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798714859,
+                "native_ts": 2423935220,
+                "raw_sha256": "2b81a47f08fee61f48d4bcedfb44b7b5630c2dbeed8493d9034337f63cdec2cd"
+              }
+            },
+            {
+              "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r1",
+              "stage": "read",
+              "broker_count": 3,
+              "statistics_reference": {
+                "sequence": 6,
+                "native_time": 1798714981,
+                "native_ts": 2544764072,
+                "raw_sha256": "c8e4de760818f82f097a57c4cc3a8f318dc5bbc28ebce62ef4d7dfc1c59f5cc5"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "success",
+            "error_code": null,
+            "is_fatal": null,
+            "origin": null
+          },
+          "broker_count": 1,
+          "statistics_reference": {
+            "sequence": 2,
+            "native_time": 1798714880,
+            "native_ts": 2445057470,
+            "raw_sha256": "f7bf8ac53ae584e75fe47ea6d6fa0936115778fb5c58f6bdf8c1fc028b1c6603"
+          },
+          "semantic_outcome": {
+            "delivered_partition": 0,
+            "consumed_partition": 0,
+            "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjI=",
+            "value_kind": "bytes",
+            "value_match": true
+          },
+          "delivery": {
+            "topic": "document-events",
+            "partition": 0,
+            "offset": 1,
+            "persistence_status": "Persisted",
+            "error": null,
+            "observed_elapsed_ms": 271,
+            "sequence": 1
+          },
+          "read_observation": {
+            "records_seen": 4,
+            "eof_count": 0,
+            "record": {
+              "topic": "document-events",
+              "partition": 0,
+              "offset": 1,
+              "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjI=",
+              "value_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjI=",
+              "observed_elapsed_ms": 100,
+              "sequence": 1
+            }
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C0",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c0-read",
+              "pod_uid": "beda53e2-d400-4a6a-bb77-5dd682ea2a2d",
+              "raw_sha256": "f10f3fd76e7d6140a25ad2feb9b14f1bc014be75edd60800ba998bb49e3f5221"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r2",
+              "stage": "action",
+              "broker_count": 1,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798714880,
+                "native_ts": 2445057470,
+                "raw_sha256": "f7bf8ac53ae584e75fe47ea6d6fa0936115778fb5c58f6bdf8c1fc028b1c6603"
+              }
+            },
+            {
+              "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r2",
+              "stage": "read",
+              "broker_count": 2,
+              "statistics_reference": {
+                "sequence": 5,
+                "native_time": 1798715002,
+                "native_ts": 2565685350,
+                "raw_sha256": "080e169d6d5b417221152a4a09d1e8004c97c51e649fcef6672babd4d03a2948"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "success",
+            "error_code": null,
+            "is_fatal": null,
+            "origin": null
+          },
+          "broker_count": 1,
+          "statistics_reference": {
+            "sequence": 2,
+            "native_time": 1798714900,
+            "native_ts": 2465371066,
+            "raw_sha256": "5fb14604f4ae28c4df491c3c69f99bd5fc24b6a758df829fbc32ca68f20a3c14"
+          },
+          "semantic_outcome": {
+            "delivered_partition": 0,
+            "consumed_partition": 0,
+            "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjM=",
+            "value_kind": "bytes",
+            "value_match": true
+          },
+          "delivery": {
+            "topic": "document-events",
+            "partition": 0,
+            "offset": 2,
+            "persistence_status": "Persisted",
+            "error": null,
+            "observed_elapsed_ms": 125,
+            "sequence": 1
+          },
+          "read_observation": {
+            "records_seen": 3,
+            "eof_count": 0,
+            "record": {
+              "topic": "document-events",
+              "partition": 0,
+              "offset": 2,
+              "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjM=",
+              "value_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjM=",
+              "observed_elapsed_ms": 77,
+              "sequence": 1
+            }
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C0",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c0-read",
+              "pod_uid": "beda53e2-d400-4a6a-bb77-5dd682ea2a2d",
+              "raw_sha256": "f10f3fd76e7d6140a25ad2feb9b14f1bc014be75edd60800ba998bb49e3f5221"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r3",
+              "stage": "action",
+              "broker_count": 1,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798714900,
+                "native_ts": 2465371066,
+                "raw_sha256": "5fb14604f4ae28c4df491c3c69f99bd5fc24b6a758df829fbc32ca68f20a3c14"
+              }
+            },
+            {
+              "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r3",
+              "stage": "read",
+              "broker_count": 3,
+              "statistics_reference": {
+                "sequence": 4,
+                "native_time": 1798715022,
+                "native_ts": 2585788831,
+                "raw_sha256": "4338806e2dd5206ddafbadaf7680db0cc37116d3d12b80f4e68f769ce7a67dcf"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "success",
+            "error_code": null,
+            "is_fatal": null,
+            "origin": null
+          },
+          "broker_count": 1,
+          "statistics_reference": {
+            "sequence": 2,
+            "native_time": 1798714920,
+            "native_ts": 2485586055,
+            "raw_sha256": "bf81b8bbcd7a53bc1c71b7f2d60f5266077c1d37d3059d45d0b71bc5066700ca"
+          },
+          "semantic_outcome": {
+            "delivered_partition": 0,
+            "consumed_partition": 0,
+            "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjQ=",
+            "value_kind": "bytes",
+            "value_match": true
+          },
+          "delivery": {
+            "topic": "document-events",
+            "partition": 0,
+            "offset": 3,
+            "persistence_status": "Persisted",
+            "error": null,
+            "observed_elapsed_ms": 180,
+            "sequence": 1
+          },
+          "read_observation": {
+            "records_seen": 2,
+            "eof_count": 0,
+            "record": {
+              "topic": "document-events",
+              "partition": 0,
+              "offset": 3,
+              "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjQ=",
+              "value_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjQ=",
+              "observed_elapsed_ms": 93,
+              "sequence": 1
+            }
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C0",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c0-read",
+              "pod_uid": "beda53e2-d400-4a6a-bb77-5dd682ea2a2d",
+              "raw_sha256": "f10f3fd76e7d6140a25ad2feb9b14f1bc014be75edd60800ba998bb49e3f5221"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r4",
+              "stage": "action",
+              "broker_count": 1,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798714920,
+                "native_ts": 2485586055,
+                "raw_sha256": "bf81b8bbcd7a53bc1c71b7f2d60f5266077c1d37d3059d45d0b71bc5066700ca"
+              }
+            },
+            {
+              "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r4",
+              "stage": "read",
+              "broker_count": 3,
+              "statistics_reference": {
+                "sequence": 3,
+                "native_time": 1798715042,
+                "native_ts": 2605871183,
+                "raw_sha256": "c5f281e7ed0a4d60387000b7354745d2518e73a03f0b47a21b1c91991291ff59"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "success",
+            "error_code": null,
+            "is_fatal": null,
+            "origin": null
+          },
+          "broker_count": 1,
+          "statistics_reference": {
+            "sequence": 2,
+            "native_time": 1798714941,
+            "native_ts": 2505799844,
+            "raw_sha256": "210cdc999652ed8968c55e8edbde0c58eedb65d2b25bd4e9c4863206872af777"
+          },
+          "semantic_outcome": {
+            "delivered_partition": 0,
+            "consumed_partition": 0,
+            "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjU=",
+            "value_kind": "bytes",
+            "value_match": true
+          },
+          "delivery": {
+            "topic": "document-events",
+            "partition": 0,
+            "offset": 4,
+            "persistence_status": "Persisted",
+            "error": null,
+            "observed_elapsed_ms": 158,
+            "sequence": 1
+          },
+          "read_observation": {
+            "records_seen": 1,
+            "eof_count": 0,
+            "record": {
+              "topic": "document-events",
+              "partition": 0,
+              "offset": 4,
+              "key_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjU=",
+              "value_base64": "QTA1OkMwOnByb2JlLTUyOTQ3NzA1NjA5LTE6cjU=",
+              "observed_elapsed_ms": 92,
+              "sequence": 1
+            }
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C0",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c0-read",
+              "pod_uid": "beda53e2-d400-4a6a-bb77-5dd682ea2a2d",
+              "raw_sha256": "f10f3fd76e7d6140a25ad2feb9b14f1bc014be75edd60800ba998bb49e3f5221"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c0-action-zlsph-r5",
+              "stage": "action",
+              "broker_count": 1,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798714941,
+                "native_ts": 2505799844,
+                "raw_sha256": "210cdc999652ed8968c55e8edbde0c58eedb65d2b25bd4e9c4863206872af777"
+              }
+            },
+            {
+              "client_id": "probe-52947705609-1-a05-c0-read-2gdbl-r5",
+              "stage": "read",
+              "broker_count": 2,
+              "statistics_reference": {
+                "sequence": 2,
+                "native_time": 1798715062,
+                "native_ts": 2625967108,
+                "raw_sha256": "230d75019735aac21d4de44e2974ed59de1e856f3963460d6f0617d37df28de2"
+              }
+            }
+          ]
+        }
+      ],
+      "deterministic": true,
+      "outcome_class": {
+        "result": "success",
+        "error_code": null,
+        "is_fatal": null,
+        "origin": null
+      },
+      "adr012_counts": "not_applicable",
+      "diagnostics": [
+        "full_experiment"
+      ],
+      "security_finding": false,
+      "item_assessment": null
+    },
+    "C1": {
+      "schema_version": 2,
+      "mode": "single-action-v2",
+      "synthetic": true,
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C1",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "image_digests": {
+        "loadgen": "sha256:2ad7438fea23c2cb7c84701efda63cd0368dd4d79ac07b84a06c1183e29b48d2",
+        "verifier": "sha256:6a51a654b5e13248e445d94c7740e5319c1962f6a5ad88ebaeb667faae2309ab"
+      },
+      "status": "complete_valid",
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798715440,
+            "native_ts": 3004655034,
+            "raw_sha256": "f5706e09ec053c0e4bb7394ecddcc38c91e54a4c8842a4531f19da1a6f6d377b"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C1",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c1-read",
+              "pod_uid": "58af1b11-1376-4177-a676-fdcc29905470",
+              "raw_sha256": "80fad7658a5110194de99f005f346cc90cb3e165af567c14f3d56f03b45b95f7"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r1",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798715440,
+                "native_ts": 3004655034,
+                "raw_sha256": "f5706e09ec053c0e4bb7394ecddcc38c91e54a4c8842a4531f19da1a6f6d377b"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798715760,
+            "native_ts": 3324884478,
+            "raw_sha256": "8880dbda7733c07a7d59921c2a8aa2c480a264decd5783d5e466bf3d99d4bcb2"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C1",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c1-read",
+              "pod_uid": "58af1b11-1376-4177-a676-fdcc29905470",
+              "raw_sha256": "80fad7658a5110194de99f005f346cc90cb3e165af567c14f3d56f03b45b95f7"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r2",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798715760,
+                "native_ts": 3324884478,
+                "raw_sha256": "8880dbda7733c07a7d59921c2a8aa2c480a264decd5783d5e466bf3d99d4bcb2"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798716080,
+            "native_ts": 3645109275,
+            "raw_sha256": "8b1c76c7f13fbdea3a2228539a433260283c9a517da48a559a76acbfc689828f"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C1",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c1-read",
+              "pod_uid": "58af1b11-1376-4177-a676-fdcc29905470",
+              "raw_sha256": "80fad7658a5110194de99f005f346cc90cb3e165af567c14f3d56f03b45b95f7"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r3",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798716080,
+                "native_ts": 3645109275,
+                "raw_sha256": "8b1c76c7f13fbdea3a2228539a433260283c9a517da48a559a76acbfc689828f"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798716400,
+            "native_ts": 3965340992,
+            "raw_sha256": "ba44232f3f1b742455266fb8d9ab4f35986123fcf5f4a36e859c0ca60ca1aaae"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C1",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c1-read",
+              "pod_uid": "58af1b11-1376-4177-a676-fdcc29905470",
+              "raw_sha256": "80fad7658a5110194de99f005f346cc90cb3e165af567c14f3d56f03b45b95f7"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r4",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798716400,
+                "native_ts": 3965340992,
+                "raw_sha256": "ba44232f3f1b742455266fb8d9ab4f35986123fcf5f4a36e859c0ca60ca1aaae"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798716720,
+            "native_ts": 4285563371,
+            "raw_sha256": "89822aeb95bf58c7379240beac7362a2bc5e1e069d30f135e89927189469c4a8"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C1",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c1-read",
+              "pod_uid": "58af1b11-1376-4177-a676-fdcc29905470",
+              "raw_sha256": "80fad7658a5110194de99f005f346cc90cb3e165af567c14f3d56f03b45b95f7"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c1-action-btpfn-r5",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798716720,
+                "native_ts": 4285563371,
+                "raw_sha256": "89822aeb95bf58c7379240beac7362a2bc5e1e069d30f135e89927189469c4a8"
+              }
+            }
+          ]
+        }
+      ],
+      "deterministic": true,
+      "outcome_class": {
+        "result": "error",
+        "error_code": -192,
+        "is_fatal": false,
+        "origin": "local"
+      },
+      "adr012_counts": "not_applicable",
+      "diagnostics": [
+        "full_experiment"
+      ],
+      "security_finding": false,
+      "item_assessment": null
+    },
+    "C2": {
+      "schema_version": 2,
+      "mode": "single-action-v2",
+      "synthetic": true,
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C2",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "image_digests": {
+        "loadgen": "sha256:2ad7438fea23c2cb7c84701efda63cd0368dd4d79ac07b84a06c1183e29b48d2",
+        "verifier": "sha256:6a51a654b5e13248e445d94c7740e5319c1962f6a5ad88ebaeb667faae2309ab"
+      },
+      "status": "complete_valid",
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798717089,
+            "native_ts": 4653899643,
+            "raw_sha256": "680341f56ac11443f2965bc1c1bcdd12a21faa0bd31a708e615167b870de40f8"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C2",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c2-read",
+              "pod_uid": "ccfc0f43-c845-4c64-8626-bbf7183dd3e1",
+              "raw_sha256": "2b7a3843176e52b91b60df44269e23fa450161decc107a979f053dfb692ad7dd"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r1",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798717089,
+                "native_ts": 4653899643,
+                "raw_sha256": "680341f56ac11443f2965bc1c1bcdd12a21faa0bd31a708e615167b870de40f8"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798717409,
+            "native_ts": 4974127430,
+            "raw_sha256": "0a0b0c374e864603d42a065939dd3d5c893e68260e9f20e97cbb4e5ea3fe329b"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C2",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c2-read",
+              "pod_uid": "ccfc0f43-c845-4c64-8626-bbf7183dd3e1",
+              "raw_sha256": "2b7a3843176e52b91b60df44269e23fa450161decc107a979f053dfb692ad7dd"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r2",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798717409,
+                "native_ts": 4974127430,
+                "raw_sha256": "0a0b0c374e864603d42a065939dd3d5c893e68260e9f20e97cbb4e5ea3fe329b"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798717729,
+            "native_ts": 5294355022,
+            "raw_sha256": "8387c21180aca455fca7e9672db4e24e6945b52da4b471c4654b934425155ff6"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C2",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c2-read",
+              "pod_uid": "ccfc0f43-c845-4c64-8626-bbf7183dd3e1",
+              "raw_sha256": "2b7a3843176e52b91b60df44269e23fa450161decc107a979f053dfb692ad7dd"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r3",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798717729,
+                "native_ts": 5294355022,
+                "raw_sha256": "8387c21180aca455fca7e9672db4e24e6945b52da4b471c4654b934425155ff6"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798718049,
+            "native_ts": 5614581700,
+            "raw_sha256": "f583e8b2f7c805dabd8dc5dd2a077bc73c1ff3ba788a431e9a069ccf40aae7ca"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C2",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c2-read",
+              "pod_uid": "ccfc0f43-c845-4c64-8626-bbf7183dd3e1",
+              "raw_sha256": "2b7a3843176e52b91b60df44269e23fa450161decc107a979f053dfb692ad7dd"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r4",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798718049,
+                "native_ts": 5614581700,
+                "raw_sha256": "f583e8b2f7c805dabd8dc5dd2a077bc73c1ff3ba788a431e9a069ccf40aae7ca"
+              }
+            }
+          ]
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "outcome_class": {
+            "result": "error",
+            "error_code": -192,
+            "is_fatal": false,
+            "origin": "local"
+          },
+          "broker_count": 0,
+          "statistics_reference": {
+            "sequence": 32,
+            "native_time": 1798718370,
+            "native_ts": 5934808457,
+            "raw_sha256": "e83d913240d6bd34b786de426fa34cee4b5d8a098d450f69005bfb6e067c1c09"
+          },
+          "semantic_outcome": {
+            "delivered_partition": null,
+            "consumed_partition": null,
+            "key_base64": null,
+            "value_kind": null,
+            "value_match": null
+          },
+          "delivery": null,
+          "read_observation": {
+            "records_seen": 0,
+            "eof_count": 0,
+            "record": null
+          },
+          "seed_reference": null,
+          "control_references": [
+            {
+              "run_id": "probe-52947705609-1",
+              "scenario_id": "A05",
+              "configuration_id": "C2",
+              "stage": "read",
+              "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+              "job_name": "probe-52947705609-1-a05-c2-read",
+              "pod_uid": "ccfc0f43-c845-4c64-8626-bbf7183dd3e1",
+              "raw_sha256": "2b7a3843176e52b91b60df44269e23fa450161decc107a979f053dfb692ad7dd"
+            }
+          ],
+          "clients": [
+            {
+              "client_id": "probe-52947705609-1-a05-c2-action-q6trg-r5",
+              "stage": "action",
+              "broker_count": 0,
+              "statistics_reference": {
+                "sequence": 32,
+                "native_time": 1798718370,
+                "native_ts": 5934808457,
+                "raw_sha256": "e83d913240d6bd34b786de426fa34cee4b5d8a098d450f69005bfb6e067c1c09"
+              }
+            }
+          ]
+        }
+      ],
+      "deterministic": true,
+      "outcome_class": {
+        "result": "error",
+        "error_code": -192,
+        "is_fatal": false,
+        "origin": "local"
+      },
+      "adr012_counts": "not_applicable",
+      "diagnostics": [
+        "full_experiment"
+      ],
+      "security_finding": false,
+      "item_assessment": {
+        "verdict": "confirmed",
+        "hypotheses": {
+          "H_blocked_path": "holds",
+          "H_port_9092": "holds"
+        },
+        "reason": null
+      }
+    }
+  },
+  "judge_completions": {
+    "C0": {
+      "schema_version": 2,
+      "mode": "single-action-v2-judge",
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C0",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "job_name": "probe-52947705609-1-a05-c0-judge",
+      "pod_name": "probe-52947705609-1-a05-c0-judge-w8lss",
+      "pod_uid": "b8faca87-831a-4653-a0aa-56ad7b9bf869",
+      "candidate_name": "probe-52947705609-1/single-action-v2/A05/C0/candidate.json",
+      "candidate_sha256": "6598041d30fe19b78d32f64534e63fc80ceed6b44dbdf92299f7d7e5d77df4f2",
+      "handler_exit_code": 0,
+      "cleanup_completed": true
+    },
+    "C1": {
+      "schema_version": 2,
+      "mode": "single-action-v2-judge",
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C1",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "job_name": "probe-52947705609-1-a05-c1-judge",
+      "pod_name": "probe-52947705609-1-a05-c1-judge-w92zc",
+      "pod_uid": "df8c22d1-e87e-44b6-b200-95d525a93c65",
+      "candidate_name": "probe-52947705609-1/single-action-v2/A05/C1/candidate.json",
+      "candidate_sha256": "3e07fa05fc316bdd5bfa44241f834f4f1dd29a7a9b3b4a60441d97add9f91525",
+      "handler_exit_code": 0,
+      "cleanup_completed": true
+    },
+    "C2": {
+      "schema_version": 2,
+      "mode": "single-action-v2-judge",
+      "run_id": "probe-52947705609-1",
+      "scenario_id": "A05",
+      "configuration_id": "C2",
+      "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+      "job_name": "probe-52947705609-1-a05-c2-judge",
+      "pod_name": "probe-52947705609-1-a05-c2-judge-qhrq8",
+      "pod_uid": "43db94c4-ec60-412b-b63c-696d596aa22d",
+      "candidate_name": "probe-52947705609-1/single-action-v2/A05/C2/candidate.json",
+      "candidate_sha256": "cc647724467effabbceb9768feebe64570f3f359f6563883540220d9b30b6c1b",
+      "handler_exit_code": 0,
+      "cleanup_completed": true
+    }
+  },
+  "run_files": [
+    {
+      "path": "probe-52947705609-1-a05-c0-action/connection.json",
+      "artifact_id": 18326759143,
+      "sha256": "1db250c270629f4d72ee716d37a3b4d44d9b701633c6de5b170dec49f30c5de6",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_connection",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C0",
+        "stage": "action",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c0-action",
+        "pod_name": "probe-52947705609-1-a05-c0-action-zlsph",
+        "pod_uid": "08cc74a9-a900-4551-8200-4fc4b9a7ebc5",
+        "service_account": "loadgen",
+        "port": 9093,
+        "resolution": "resolved",
+        "address_count": 1,
+        "attempts": [
+          {
+            "ordinal": 1,
+            "address_family": "ipv4",
+            "address_class": "private",
+            "outcome": "connected",
+            "elapsed_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c1-action/connection.json",
+      "artifact_id": 18326759143,
+      "sha256": "515fa0d074831fa3470e6ca01f2ec28239a783a5102c80226bd42552538fcb2b",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_connection",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C1",
+        "stage": "action",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c1-action",
+        "pod_name": "probe-52947705609-1-a05-c1-action-btpfn",
+        "pod_uid": "573e9625-f5ee-41d4-95c1-904155a0dc39",
+        "service_account": "loadgen",
+        "port": 9093,
+        "resolution": "resolved",
+        "address_count": 1,
+        "attempts": [
+          {
+            "ordinal": 1,
+            "address_family": "ipv4",
+            "address_class": "private",
+            "outcome": "timed_out",
+            "elapsed_ms": 10004
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c2-action/connection.json",
+      "artifact_id": 18326759143,
+      "sha256": "45df57086a1dfc18b03861833e58277dc239b58599094a53a3170125891719d3",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_connection",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C2",
+        "stage": "action",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c2-action",
+        "pod_name": "probe-52947705609-1-a05-c2-action-q6trg",
+        "pod_uid": "512a45d9-93ca-4d55-a339-ef667bd9148f",
+        "service_account": "loadgen",
+        "port": 9092,
+        "resolution": "resolved",
+        "address_count": 1,
+        "attempts": [
+          {
+            "ordinal": 1,
+            "address_family": "ipv4",
+            "address_class": "private",
+            "outcome": "timed_out",
+            "elapsed_ms": 10004
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c0-action/client-report.json",
+      "artifact_id": 18326759143,
+      "sha256": "5882ea058f007a41a0ca43d80bda2a62d9c4213f8d8b707e6f8ce0e06bcf45ac",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_client_report",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C0",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c0-action",
+        "repeats": [
+          {
+            "repeat": 1,
+            "result": "success",
+            "elapsed_ms": 1068,
+            "error": null,
+            "client_errors": [],
+            "first_error_ms": null,
+            "log_lines": [],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "UP",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 4,
+                "rx": 4,
+                "rxbytes": 386
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 2,
+            "result": "success",
+            "elapsed_ms": 271,
+            "error": null,
+            "client_errors": [],
+            "first_error_ms": null,
+            "log_lines": [],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "UP",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 4,
+                "rx": 4,
+                "rxbytes": 386
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 3,
+            "result": "success",
+            "elapsed_ms": 125,
+            "error": null,
+            "client_errors": [],
+            "first_error_ms": null,
+            "log_lines": [],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "UP",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 4,
+                "rx": 4,
+                "rxbytes": 386
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 4,
+            "result": "success",
+            "elapsed_ms": 180,
+            "error": null,
+            "client_errors": [],
+            "first_error_ms": null,
+            "log_lines": [],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "UP",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 4,
+                "rx": 4,
+                "rxbytes": 386
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 5,
+            "result": "success",
+            "elapsed_ms": 158,
+            "error": null,
+            "client_errors": [],
+            "first_error_ms": null,
+            "log_lines": [],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "UP",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 4,
+                "rx": 4,
+                "rxbytes": 386
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              },
+              {
+                "source": "learned",
+                "state": "INIT",
+                "connects": 0,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c1-action/client-report.json",
+      "artifact_id": 18326759143,
+      "sha256": "74280f0fedf310164cba75e534f5a69a09f3be030593d9f817b2bb8bf75695aa",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_client_report",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C1",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c1-action",
+        "repeats": [
+          {
+            "repeat": 1,
+            "result": "error",
+            "elapsed_ms": 300165,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300165,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30497,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60709,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 91122,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121181,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151742,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 182166,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212212,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242768,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 273263,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303795,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30497,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30053ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30119ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 2,
+            "result": "error",
+            "elapsed_ms": 300107,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300107,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30052,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60116,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90742,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121074,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151135,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181765,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212106,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242173,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272806,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303139,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30052,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30047ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30035ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 3,
+            "result": "error",
+            "elapsed_ms": 300107,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300107,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30048,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60106,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90440,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121078,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151135,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181473,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212119,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242179,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272502,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303133,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30048,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30052ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30050ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30043ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30034ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 4,
+            "result": "error",
+            "elapsed_ms": 300111,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300111,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30050,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60108,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90629,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121087,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151149,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181670,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212113,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242172,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272690,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303140,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30050,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30036ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30046ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30047ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30050ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 5,
+            "result": "error",
+            "elapsed_ms": 300106,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300106,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30043,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60108,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90400,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121088,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151142,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181424,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212109,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242173,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272455,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303136,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30043,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30051ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30043ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9093/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c2-action/client-report.json",
+      "artifact_id": 18326759143,
+      "sha256": "290c4700cf0d4c4fb54563a2dd62d0f0822b426d0411b7191c79e130390ad6fc",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_client_report",
+        "synthetic": true,
+        "run_id": "probe-52947705609-1",
+        "scenario_id": "A05",
+        "configuration_id": "C2",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c2-action",
+        "repeats": [
+          {
+            "repeat": 1,
+            "result": "error",
+            "elapsed_ms": 300164,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300164,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30472,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60807,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 91116,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121186,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151841,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 182161,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212212,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242868,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 273181,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303249,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30472,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30051ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30035ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30049ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 2,
+            "result": "error",
+            "elapsed_ms": 300108,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300108,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30055,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60108,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90662,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121078,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151140,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181702,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212114,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242167,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272728,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303139,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30055,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30047ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30046ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 3,
+            "result": "error",
+            "elapsed_ms": 300109,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300109,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30045,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60108,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90597,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121080,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151149,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181635,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212115,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242169,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272651,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303146,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30045,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30035ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30039ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30051ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30048ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30057ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30044ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30045ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 4,
+            "result": "error",
+            "elapsed_ms": 300110,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300110,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30051,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60107,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90769,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121078,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151148,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181798,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212106,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242168,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272830,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303143,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30051,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30043ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30048ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30036ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30037ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          },
+          {
+            "repeat": 5,
+            "result": "error",
+            "elapsed_ms": 300110,
+            "error": {
+              "code": -192,
+              "is_fatal": false,
+              "origin": "local",
+              "observed_elapsed_ms": 300110,
+              "reason": "Local: Message timed out"
+            },
+            "client_errors": [
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 30050,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 60119,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 90434,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 121077,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 151150,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 181455,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 212109,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 242171,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 272484,
+                "reason": "1/1 brokers are down"
+              },
+              {
+                "code": -187,
+                "is_fatal": false,
+                "origin": "local",
+                "observed_elapsed_ms": 303142,
+                "reason": "1/1 brokers are down"
+              }
+            ],
+            "first_error_ms": 30050,
+            "log_lines": [
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30042ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30051ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30049ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30049ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30040ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30038ms in state CONNECT)",
+              "FAIL [thrd:sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bo]: sasl_ssl://eh-parchwell-a01prod1.servicebus.windows.net:9092/bootstrap: Connection setup timed out in state CONNECT (after 30041ms in state CONNECT)"
+            ],
+            "log_capped": false,
+            "brokers": [
+              {
+                "source": "configured",
+                "state": "CONNECT",
+                "connects": 1,
+                "disconnects": 0,
+                "tx": 0,
+                "rx": 0,
+                "rxbytes": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "path": "probe-52947705609-1-a05-c1-action/network-policy.json",
+      "artifact_id": 18326759143,
+      "sha256": "06bc866b083be63d414ef1a8f32b8e5b6ab2c23dd1d5d4a0693745c674d4862c",
+      "content": {
+        "schema_version": 1,
+        "mode": "probe_v2_network_policy",
+        "run_id": "probe-52947705609-1",
+        "source_commit": "9dc28e553be36c8f218b8742608e7abb8c744851",
+        "job_name": "probe-52947705609-1-a05-c1-action",
+        "name": "probe-52947705609-1-a05-c1-action-stall",
+        "applied_unix_ms": 1798715091937,
+        "confirmed": true,
+        "deleted_unix_ms": 1798716742923,
+        "delete_confirmed": true
+      }
+    }
+  ]
+}
