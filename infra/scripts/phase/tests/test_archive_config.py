@@ -346,8 +346,13 @@ class Batch3InventoryTests(unittest.TestCase):
         base = {'scenario': 'probe-batch-3', 'run_id': 'probe-42-1', 'run_kind': 'smoke', 'phase': 'single-action', 'configuration': None}
         self.assertEqual('probe-batch-3', archive.manifest_run(base, identity)['scenario_id'])
         one = {**base, 'items': ['A05'], 'probe_v2_selection': 'A05'}
+        for selection, configurations in (('A05', 3), ('A06', 2), ('A05,A06', 5)):
+            with self.subTest(selection=selection):
+                objects, _ = archive.fixed_nonledger_objects(
+                    {**base, 'items': selection.split(','), 'probe_v2_selection': selection}, [])
+                self.assertEqual(2 * configurations, len(objects))
         with self.assertRaises(archive.InvalidArchiveConfig):
-            archive.fixed_nonledger_objects(one, [])
+            archive.fixed_nonledger_objects({**base, 'items': ['D01'], 'probe_v2_selection': 'D01'}, [])
         with patch.dict(archive.BATCH_3, {'A05': ('C0', 'C1'), 'A06': ('C0',), 'D01': ('C0',)}):
             objects, _ = archive.fixed_nonledger_objects(one, [])
             self.assertEqual([f'probe-42-1/single-action-v2/A05/{c}/{leaf}' for c in ('C0', 'C1')

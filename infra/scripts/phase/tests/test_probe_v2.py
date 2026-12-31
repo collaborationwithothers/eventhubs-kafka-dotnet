@@ -11,6 +11,7 @@ import yaml
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -660,6 +661,22 @@ class ProbeV2Tests(unittest.TestCase):
         value['item_assessment'] = assessment
         value['configuration_id'] = 'C0'
         self.assertFalse(self.subject.candidate_shape(value, 'batch'))
+
+    def test_network_items_carry_their_four_labels_on_the_final_configuration(self):
+        for item, final, labels in (('A05', 'C2', ('H_blocked_path', 'H_port_9092')), ('A06', 'C1', ('H_tcp_open', 'H_kafka_refused'))):
+            with self.subTest(item=item):
+                value = candidate(item, final)
+                value['item_assessment'] = {'verdict': 'confirmed', 'hypotheses': dict.fromkeys(labels, 'holds'), 'reason': None}
+                self.assertTrue(v2.ProbeV2.assessment_shape(value, 'batch'))
+                for label in labels:
+                    value['item_assessment']['hypotheses'] = {label: 'holds'}
+                    self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
+                value['item_assessment']['hypotheses'] = dict.fromkeys(labels, 'holds')
+                value['configuration_id'] = 'C0'
+                self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
+        value = candidate('D01', 'C2')
+        value['item_assessment'] = {'verdict': None, 'hypotheses': {}, 'reason': None}
+        self.assertFalse(v2.ProbeV2.assessment_shape(value, 'batch'))
 
     def test_submission_freshness_is_checked_after_real_render_and_consumed_once(self):
         self.batch_phase(('F06',))
@@ -1394,13 +1411,311 @@ class ProbeV2Tests(unittest.TestCase):
                         self.assertTrue(self.subject.transfer(record))
                     self.assertFalse((self.artifacts / record['job'] / 'connection.json').exists())
 
+    def test_network_table_matches_the_scenario_files(self):
+        declared = {}
+        for item in ('A05', 'A06'):
+            rows = yaml.safe_load((REPO / 'scenarios' / item / 'scenario.yaml').read_text())['probe_v2']['configurations']
+            declared.update({(item, configuration): row['network_path'] for configuration, row in rows.items()})
+        self.assertEqual(declared, {(item, configuration): v2.NETWORK_PATHS.get((item, configuration), 'private')
+                                    for item in ('A05', 'A06') for configuration in v2.BATCHES['probe-batch-3'][item]})
+        self.assertLessEqual(set(v2.NETWORK_PATHS), set(declared))
+
+    def network_phase(self, items=('A05',), kind='smoke'):
+        saved = self.p.read('phase.json')
+        saved.update(scenario='probe-batch-3', run_kind=kind, items=list(items), probe_v2_selection=','.join(items))
+        self.write(self.private / 'phase.json', saved)
+
+    def cluster(self, *, apply=0, spec=None, job_apply=0, remaining=False, read_code=0, observed_name=None, delete_read_code=0,
+                events=None):
+        """A faked kubectl and helm. It records the order of the calls that touch the policy and the Job."""
+        events = [] if events is None else events
+        applied = {}
+
+        def run(args, _seconds, output=None, maximum=None):
+            if args[0] == 'helm':
+                values = json.loads(Path(args[-1]).read_text())
+                events.append(('render', values['runtime'].get('public_bootstrap_ip')))
+                runtime = values['runtime']
+                name = v2.job_name(RUN, values['scenario_id'], values['configuration_id'], runtime['stage'])
+                seconds = {'action': 1980, 'read': 900, 'judge': 120}[runtime['stage']]
+                output.write_text(f'kind: Job\n  name: "{name}"\n  activeDeadlineSeconds: {seconds}\n')
+                return 0
+            verb, kind = args[1], args[2]
+            if verb == 'apply':
+                document = Path(args[3]).read_text()
+                if document.startswith('{'):
+                    applied['policy'] = json.loads(document)
+                    events.append(('policy_apply',))
+                    return apply
+                events.append(('job_apply',))
+                return job_apply
+            if kind == 'networkpolicy':
+                if verb == 'delete':
+                    events.append(('policy_delete',))
+                    applied['deleted'] = True
+                    applied['delete_deadline'] = self.p.command_deadline
+                    return 0
+                events.append(('policy_read',))
+                if applied.get('deleted'):
+                    output.write_text(json.dumps(applied['policy']) if remaining else '')
+                    return delete_read_code
+                else:
+                    observed = json.loads(json.dumps(applied['policy']))
+                    if spec is not None:
+                        observed['spec'] = spec
+                    if observed_name is not None:
+                        observed['metadata']['name'] = observed_name
+                    output.write_text(json.dumps(observed))
+                return read_code
+            return 0
+
+        return run, applied, events
+
+    def stage(self, configuration='C1', item='A05', *, run, collect=None):
+        def collected(record):
+            if collect:
+                raise OSError('synthetic collection failure')
+            run.events.append(('collect',))
+            return 0, True
+        with patch.object(self.p, 'run', side_effect=run.call), \
+             patch.object(self.p, 'sleep', side_effect=lambda seconds: run.events.append(('sleep', seconds))), \
+             patch.object(self.subject, 'wait', side_effect=lambda *_: run.events.append(('job_wait',)) or 0), \
+             patch.object(self.subject, 'stop_uncertain', return_value=True), \
+             patch.object(self.subject, 'collect', side_effect=collected):
+            return self.subject.run_stage(item, configuration, 'action', 'loadgen', 1980, time.monotonic() + 3000)
+
+    def faked(self, **options):
+        call, applied, events = self.cluster(**options)
+        return SimpleNamespace(call=call, applied=applied, events=events)
+
+    def policy_record(self, record):
+        return json.loads((self.artifacts / record['job'] / 'network-policy.json').read_text())
+
+    def test_blocked_path_is_in_place_before_the_job_and_removed_after(self):
+        self.network_phase()
+        fake = self.faked()
+        record = self.stage(run=fake)
+        self.assertEqual([('render', None), ('policy_apply',), ('policy_read',), ('sleep', 30), ('job_apply',),
+                          ('job_wait',), ('collect',), ('policy_delete',), ('policy_read',)], fake.events)
+        job = f'{RUN}-a05-c1-action'
+        spec = fake.applied['policy']['spec']
+        self.assertEqual({'matchLabels': {'batch.kubernetes.io/job-name': job}}, spec['podSelector'])
+        self.assertIn({'to': [{'ipBlock': {'cidr': '0.0.0.0/0', 'except': ['10.0.0.4/32']}}]}, spec['egress'])
+        saved = self.policy_record(record)
+        self.assertEqual({'schema_version', 'mode', 'run_id', 'source_commit', 'job_name', 'name', 'applied_unix_ms',
+                          'confirmed', 'deleted_unix_ms', 'delete_confirmed'}, set(saved))
+        self.assertEqual((1, 'probe_v2_network_policy', RUN, SHA, job, job + '-stall', True, True),
+                         tuple(saved[k] for k in ('schema_version', 'mode', 'run_id', 'source_commit', 'job_name', 'name',
+                                                  'confirmed', 'delete_confirmed')))
+        self.assertLessEqual(saved['applied_unix_ms'], saved['deleted_unix_ms'])
+        self.assertNotIn('network_policy_deleted', record)
+
+    def test_unconfirmed_policy_stops_only_its_configuration(self):
+        self.network_phase()
+        for name, options, applied_job, deleted in (
+                ('policy apply fails', {'apply': 1}, False, True), ('another spec', {'spec': {}}, False, True),
+                ('job apply fails', {'job_apply': 1}, True, True), ('collection raises', {'collect_error': True}, True, True),
+                ('policy remains', {'remaining': True}, True, False), ('read-back fails', {'read_code': 1}, False, True),
+                ('another name', {'observed_name': 'other'}, False, True), ('last read fails', {'delete_read_code': 1}, True, False)):
+            with self.subTest(name=name):
+                self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
+                fake = self.faked(**{k: v for k, v in options.items() if k != 'collect_error'})
+                record = self.stage(run=fake, collect=options.get('collect_error'))
+                self.assertIs(applied_job, ('job_apply',) in fake.events)
+                self.assertIn(('policy_delete',), fake.events)
+                saved = self.policy_record(record)
+                self.assertIs(deleted, saved['delete_confirmed'])
+                self.assertIs(deleted, saved['deleted_unix_ms'] is not None)
+                self.assertIs(name != 'policy apply fails', saved['applied_unix_ms'] is not None)
+                self.assertIs(applied_job, saved['confirmed'])
+                # The removal runs outside the deadline of the configuration.
+                self.assertIsNone(fake.applied['delete_deadline'])
+                self.assertEqual(not deleted, record.get('network_policy_deleted') is False)
+                if not applied_job:
+                    self.assertEqual(('not_attempted', 'network_policy_unconfirmed'), (record['outcome'], record['reason']))
+        self.assertFalse(self.p.state()['safety_stop'])
+
+    def run_network_batch(self, items, *, outcome, run_stage):
+        self.network_phase(items)
+        self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
+        with patch.object(self.subject, 'scope', return_value=True), patch.object(self.p, 'admission_allowed', return_value=True), \
+             patch.object(self.subject, 'run_stage', side_effect=run_stage), patch.object(self.subject, 'transfer', return_value=True), \
+             patch.object(self.subject, 'candidate', return_value=True):
+            self.assertEqual(outcome, self.subject.run_batch())
+
+    def scripted_stage(self, calls, configuration_reason=None, **extra):
+        def run_stage(item, configuration, stage, role, seconds, deadline, skip):
+            calls.append((item, configuration, stage, skip))
+            record = self.record(stage, item, configuration, role)
+            if stage != 'judge':
+                record.update(capture_complete=True, admitted_client_slots=5)
+            if skip:
+                record.update(outcome='not_attempted', reason=skip)
+            elif configuration_reason and (item, configuration, stage) == configuration_reason[:3]:
+                record.update(outcome='not_attempted', reason=configuration_reason[3])
+            else:
+                record.update(extra.get('record', {}) if (configuration, stage) == ('C1', 'action') else {})
+            state = self.p.state(); state['modes'].append(record); self.p.save_state(state)
+            return record
+        return run_stage
+
+    def test_fault_gap_skips_only_the_read_stage_of_its_configuration(self):
+        for item, reason in (('A05', 'network_policy_unconfirmed'), ('A06', 'public_address_unavailable')):
+            with self.subTest(item=item):
+                calls = []
+                self.run_network_batch((item,), outcome=1,
+                                       run_stage=self.scripted_stage(calls, (item, 'C1', 'action', reason)))
+                skipped = {(c, s): k for _, c, s, k in calls if k}
+                self.assertEqual({('C1', 'read'): reason}, skipped)
+                self.assertIn((item, 'C1', 'judge', None), calls)
+                if item == 'A05':
+                    self.assertIn((item, 'C2', 'action', None), calls)
+
+    def test_policy_that_may_remain_fails_the_batch(self):
+        self.run_network_batch(('A05',), outcome=0, run_stage=self.scripted_stage([]))
+        self.run_network_batch(('A05',), outcome=1,
+                               run_stage=self.scripted_stage([], record={'network_policy_deleted': False}))
+
+    def test_only_the_two_fault_stages_change_the_network(self):
+        self.network_phase(('A05', 'A06'))
+        found = {'address': '20.0.0.1', 'resolver': 'google-https', 'answer_count': 3}
+        faults = []
+        with patch.object(self.subject, 'lookup_public_address', return_value=found) as lookup:
+            for item, rows in (('A05', ('C0', 'C1', 'C2')), ('A06', ('C0', 'C1'))):
+                for configuration in rows:
+                    for stage, account, seconds in v2.stages(item, configuration):
+                        fake = self.faked()
+                        self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
+                        with patch.object(self.p, 'run', side_effect=fake.call), patch.object(self.p, 'sleep'), \
+                             patch.object(self.subject, 'wait', return_value=0), patch.object(self.subject, 'collect', return_value=(0, True)):
+                            self.subject.run_stage(item, configuration, stage, account, seconds, time.monotonic() + 3000)
+                        faults += [(item, configuration, stage, event[0], event[1] if len(event) > 1 else None)
+                                   for event in fake.events if event[0] == 'policy_apply' or event[0] == 'render' and event[1]]
+        self.assertEqual([('A05', 'C1', 'action', 'policy_apply', None), ('A06', 'C1', 'action', 'render', '20.0.0.1')], faults)
+        lookup.assert_called_once_with('synthetic.servicebus.windows.net')
+        saved = json.loads((self.artifacts / f'{RUN}-a06-c1-action' / 'public-address.json').read_text())
+        self.assertEqual({'schema_version', 'mode', 'run_id', 'source_commit', 'job_name', 'status', 'resolver', 'answer_count',
+                          'observed_unix_ms'}, set(saved))
+        self.assertEqual(('probe_v2_public_address', 'resolved', 'google-https', 3),
+                         tuple(saved[k] for k in ('mode', 'status', 'resolver', 'answer_count')))
+        self.assertNotIn('20.0.0.1', json.dumps(saved))
+
+    def test_missing_public_address_skips_only_its_configuration(self):
+        self.network_phase(('A06',))
+        for name, found, status in (
+                ('failed lookup', {'address': None, 'resolver': None, 'answer_count': 0}, 'failed'),
+                ('private endpoint address', {'address': '10.0.0.4', 'resolver': 'cloudflare-https', 'answer_count': 1}, 'resolved')):
+            with self.subTest(name=name), patch.object(self.subject, 'lookup_public_address', return_value=found):
+                self.write(self.artifacts / 'phase-status.json', dict(self.state, modes=[]))
+                fake = self.faked()
+                record = self.stage(item='A06', run=fake)
+                self.assertEqual([], fake.events)
+                self.assertEqual(('not_attempted', 'public_address_unavailable'), (record['outcome'], record['reason']))
+                saved = json.loads((self.artifacts / record['job'] / 'public-address.json').read_text())
+                self.assertEqual((status, found['resolver']), (saved['status'], saved['resolver']))
+
+    def client_slots(self):
+        document = capture(registration('A05', 'C1'))
+        def error(at, reason):
+            return {'code': -195, 'is_fatal': False, 'origin': 'client', 'reason': reason, 'observed_elapsed_ms': at, 'sequence': 1}
+        report = {'brokers': {
+            'a': {'source': 'configured', 'state': 'CONNECT', 'connects': 9, 'disconnects': 8, 'tx': 0, 'rx': 0, 'rxbytes': 0,
+                  'nodename': '10.1.2.3:9093'},
+            'b': {'source': 'internal', 'state': 'UP', 'connects': 0, 'disconnects': 0, 'tx': 0, 'rx': 0, 'rxbytes': 0}}}
+        slot = document['repeats'][0]
+        slot.update(result='delivery_error', elapsed_ms=300951, error=error(300950, 'timed out at 10.1.2.3:9093'),
+                    client_errors=[error(30005, 'brokers down, ipv4#20.0.0.1:9093.')],
+                    statistics=[{'sequence': 1, 'observed_elapsed_ms': 1,
+                                 'raw_base64': base64.b64encode(json.dumps(report).encode()).decode()}])
+        return document
+
+    def test_client_report_is_closed_and_redacted(self):
+        document = self.client_slots()
+        context = f'scenario_id=A05 run_id={RUN} configuration_id=C1 stage=action repeat='
+        lines = [f'probe_v2_client_log {context}1 FAIL ipv4#10.1.2.3:9093 failed.\n',
+                 f'probe_v2_client_log {context}1 FAIL ipv4#20.0.0.1:9093 and 169.254.0.1 failed\n',
+                 f'probe_v2_client_log {context}1 SASL access_token=x\n',
+                 f'probe_v2_client_log_capped {context}2 \n', 'some other line 10.1.2.3\n']
+        record = self.record(item='A05', configuration='C1')
+        identity = registration('A05', 'C1')
+        report = v2.client_report(record, identity, document['repeats'], [line.encode() for line in lines])
+        self.assertEqual({'schema_version', 'mode', 'synthetic', 'run_id', 'scenario_id', 'configuration_id', 'source_commit',
+                          'job_name', 'repeats'}, set(report))
+        self.assertEqual([1, 2, 3, 4, 5], [entry['repeat'] for entry in report['repeats']])
+        first, second = report['repeats'][:2]
+        self.assertEqual({'repeat', 'result', 'elapsed_ms', 'error', 'client_errors', 'first_error_ms', 'log_lines',
+                          'log_capped', 'brokers'}, set(first))
+        self.assertEqual(30005, first['first_error_ms'])
+        self.assertEqual({'code', 'is_fatal', 'origin', 'reason', 'observed_elapsed_ms'}, set(first['error']))
+        self.assertEqual('timed out at <private-address>:9093', first['error']['reason'])
+        self.assertEqual('brokers down, ipv4#<public-address>:9093.', first['client_errors'][0]['reason'])
+        self.assertEqual(['FAIL ipv4#<private-address>:9093 failed.',
+                          'FAIL ipv4#<public-address>:9093 and <other-address> failed', '[withheld]'], first['log_lines'])
+        self.assertEqual([{'source': 'configured', 'state': 'CONNECT', 'connects': 9, 'disconnects': 8, 'tx': 0, 'rx': 0,
+                           'rxbytes': 0}], first['brokers'])
+        self.assertEqual((False, True, None, None, []), (first['log_capped'], second['log_capped'], second['first_error_ms'],
+                                                         second['brokers'], second['client_errors']))
+        self.assertNotIn('10.1.2.3', json.dumps(report))
+        terminal_only = self.client_slots()['repeats']
+        learned = {'brokers': {'a': {'source': 'learned', 'state': 'UP', 'connects': 1, 'disconnects': 0, 'tx': 2, 'rx': 3, 'rxbytes': 4}}}
+        terminal_only[0].update(client_errors=[], statistics=[{'raw_base64': base64.b64encode(json.dumps(learned).encode()).decode()}])
+        terminal_only[1].update(statistics=[{'raw_base64': base64.b64encode(b'{').decode()}])
+        again = v2.client_report(record, identity, terminal_only, [])['repeats']
+        self.assertEqual(300950, again[0]['first_error_ms'])
+        self.assertEqual(['learned'], [broker['source'] for broker in again[0]['brokers']])
+        self.assertIsNone(again[1]['brokers'])
+        for address, expected in (('10.0.0.1', 'private'), ('172.15.0.1', 'public'), ('172.16.0.1', 'private'),
+                                  ('172.31.255.255', 'private'), ('172.32.0.1', 'public'), ('192.168.0.1', 'private'),
+                                  ('127.0.0.1', 'other'), ('0.0.0.0', 'other'), ('169.254.1.1', 'other')):
+            self.assertEqual(expected, v2.address_class(address), address)
+        with self.assertRaises(ValueError):
+            v2.client_report(record, identity, document['repeats'], [b'probe_v2_client_log without context\n'])
+
+    def network_transfer(self, item, blocked_report=False):
+        record = self.record(item=item, configuration='C2' if item == 'A05' else 'C0')
+        log, raw_registration, _ = self.evidence(record)
+        connected = v2.CONNECTION_MARKER + json.dumps({
+            **json.loads(raw_registration), 'schema_version': 1, 'mode': 'probe_v2_connection', 'port': 9092,
+            'resolution': 'failed', 'address_count': 0, 'attempts': []}).encode() + b'\n' if item == 'A05' else b''
+        content = log.read_bytes().splitlines(keepends=True)
+        log.write_bytes(content[0] + connected + content[1])
+        directory = self.artifacts / record['job']
+        if blocked_report:
+            (directory / 'client-report.json').mkdir()
+        with patch.object(self.p, 'run', return_value=0):
+            return self.subject.transfer(record), record, directory
+
+    def test_connection_record_reaches_the_judge(self):
+        ok, record, directory = self.network_transfer('A05')
+        self.assertTrue(ok)
+        first = json.loads((self.private / 'probe-v2' / (record['job'] + '-evidence.json')).read_text())['binaryData']
+        self.assertEqual((directory / 'connection.json').read_bytes(), base64.b64decode(first['connection.json']))
+        report = json.loads((directory / 'client-report.json').read_text())
+        self.assertEqual(('probe_v2_client_report', 'A05', 'C2', record['job']),
+                         tuple(report[k] for k in ('mode', 'scenario_id', 'configuration_id', 'job_name')))
+        for part in range(1, 4):
+            rest = json.loads((self.private / 'probe-v2' / f"{record['job']}-evidence-{part}.json").read_text())['binaryData']
+            self.assertNotIn('connection.json', rest)
+        ok, record, directory = self.network_transfer('B08')
+        self.assertTrue(ok)
+        first = json.loads((self.private / 'probe-v2' / (record['job'] + '-evidence.json')).read_text())['binaryData']
+        self.assertNotIn('connection.json', first)
+        self.assertFalse((directory / 'client-report.json').exists())
+
+    def test_unwritable_client_report_fails_the_batch_but_transfers_the_evidence(self):
+        ok, record, _ = self.network_transfer('A05', blocked_report=True)
+        self.assertFalse(ok)
+        for part in range(4):
+            suffix = f'-{part}' if part else ''
+            self.assertTrue((self.private / 'probe-v2' / f"{record['job']}-evidence{suffix}.json").is_file())
+
     def test_probe_batch_3_frozen_selection_is_checked_again(self):
         frozen = {'scenario': 'probe-batch-3', 'run_kind': 'smoke', 'items': ['A05'], 'probe_v2_selection': 'A05'}
         with patch.dict(v2.BATCHES['probe-batch-3'], batch_3_rows('A05', 'D01')):
             self.assertEqual(('smoke', (('A05', 'C0'), ('A05', 'C1'))), self.subject.selection(frozen))
             for change in ({'run_kind': 'unknown'}, {'capture_authentication_metadata': True}, {'test_handler_refresh_path': True},
                            {'test_native_authentication': True}, {'items': ['A05', 'D01'], 'probe_v2_selection': 'A05,D01'},
-                           {'items': ['D01']}, {'items': ['A06'], 'probe_v2_selection': 'A06'}):
+                           {'items': ['D01']}, {'items': ['D03'], 'probe_v2_selection': 'D03'}):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
                     self.subject.selection({**frozen, **change})
 

@@ -217,8 +217,13 @@ def test_batch_3_items_need_their_own_limit(directory):
         assert rendered.returncode != 0, rendered.stdout
         return rendered.stderr
     for item in ('A05', 'A06', 'D03'):
-        # No stage exists yet, so an admitted value set reaches the template and fails there.
-        assert 'probe-v2 item mismatch' in refusal(batch_3_case(item, BATCH_3_LIMITS))
+        # An admitted value set reaches the template. D03 has no stage there yet; A05 and A06 render.
+        if item.startswith('D'):
+            assert 'probe-v2 item mismatch' in refusal(batch_3_case(item, BATCH_3_LIMITS))
+        else:
+            fixture = directory / 'batch-3.yaml'; with_case(batch_3_case(item, BATCH_3_LIMITS), fixture)
+            rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+            assert rendered.returncode == 0, rendered.stderr
         for bad in (batch_3_case(item, LIMITS), batch_3_case(item, BATCH_3_LIMITS, namespace_roles=True)):
             error = refusal(bad)
             assert 'values don\'t meet the specifications' in error and 'item mismatch' not in error, error
@@ -258,6 +263,88 @@ def test_d01_action_renders_with_reader_limits(directory):
         with_case(bad, fixture)
         rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
         assert rendered.returncode != 0 and expected in rendered.stderr, (expected, rendered.stderr)
+
+
+# A05 and A06 stay outside positive_cases(), whose count check-loadgen-host.sh pins.
+NETWORK_ROWS = (('A05', ('C0', 'C1', 'C2')), ('A06', ('C0', 'C1')))
+PUBLIC_ADDRESS = '20.0.0.1'
+
+
+def network_case(item, config, stage):
+    role = {'action': 'loadgen', 'read': 'probe', 'judge': 'verifier'}[stage]
+    values = case(item, config, stage, role, namespace_roles=False)
+    values['runtime']['bounds']['probe_v2'] = deepcopy(BATCH_3_LIMITS)
+    if (item, config, stage) == ('A06', 'C1', 'action'):
+        values['runtime']['public_bootstrap_ip'] = PUBLIC_ADDRESS
+    return values
+
+
+def render(directory, values):
+    fixture = directory / 'network.yaml'; with_case(values, fixture)
+    return run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+
+
+def pod_spec(directory, values):
+    rendered = render(directory, values)
+    assert rendered.returncode == 0, rendered.stderr
+    jobs = [d for d in yaml.safe_load_all(rendered.stdout) if d and d['kind'] == 'Job']
+    assert len(jobs) == 1
+    output = directory / 'network.rendered.yaml'; output.write_text(rendered.stdout)
+    checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    return jobs[0]['spec']['template']['spec']
+
+
+def projected(spec):
+    """{dependency job: the keys of its first evidence ConfigMap} of one pod specification."""
+    found = {}
+    for volume in spec['volumes']:
+        if volume['name'].startswith('evidence-'):
+            first = volume['projected']['sources'][0]['configMap']
+            found[first['name'].removesuffix('-evidence')] = [item['key'] for item in first['items']]
+    return found
+
+
+def test_network_stages(directory):
+    """Every stage of A05 and A06 renders with its role, dependencies, host alias and projected connection record."""
+    for item, configurations in NETWORK_ROWS:
+        for config in configurations:
+            for stage in ('action', 'read', 'judge'):
+                values = network_case(item, config, stage)
+                spec = pod_spec(directory, values)
+                assert spec['serviceAccountName'] == values['runtime']['action_role'], (item, config, stage)
+                expected = {'action': [], 'read': ['action'], 'judge': ['action', 'read']}[stage]
+                keys = projected(spec)
+                assert list(keys) == [job_name(values, stage=s) for s in expected], (item, config, stage, keys)
+                for name, found in keys.items():
+                    connection = ['connection.json'] if name.endswith('-action') else []
+                    assert found == ['registration.json', 'pod.json'] + connection + ['capture.json.part0'], (name, found)
+                alias = ([{'ip': PUBLIC_ADDRESS, 'hostnames': [f"{values['runtime']['eventhubs']['namespace_name']}.servicebus.windows.net"]}]
+                         if (item, config, stage) == ('A06', 'C1', 'action') else None)
+                assert spec.get('hostAliases') == alias, (item, config, stage)
+    for item, config in (('A05', 'C3'), ('A06', 'C2')):
+        rendered = render(directory, network_case(item, config, 'action'))
+        assert rendered.returncode != 0 and 'probe-v2 configuration mismatch' in rendered.stderr, rendered.stderr
+    other = case('B08', 'C0', 'judge', 'verifier')
+    assert all('connection.json' not in found for found in projected(pod_spec(directory, other)).values())
+
+
+def test_public_bootstrap_ip_is_for_one_stage(directory):
+    good = network_case('A06', 'C1', 'action')
+    assert pod_spec(directory, good)['hostAliases'][0]['ip'] == PUBLIC_ADDRESS
+    missing, invalid = deepcopy(good), deepcopy(good)
+    del missing['runtime']['public_bootstrap_ip']
+    invalid['runtime']['public_bootstrap_ip'] = '20.0.0.256'
+    others = [network_case('A06', 'C0', 'action'), network_case('A06', 'C1', 'read'), network_case('A06', 'C1', 'judge'),
+              network_case('A05', 'C1', 'action'), case('B08', 'C0', 'action', 'loadgen'),
+              next(v for v in positive_cases() if v['scenario_id'] == 'F06')]
+    for values in others:
+        values['runtime']['public_bootstrap_ip'] = PUBLIC_ADDRESS
+    a01 = deepcopy(FIXTURE)
+    a01['runtime']['public_bootstrap_ip'] = PUBLIC_ADDRESS
+    for values in (missing, invalid, a01, *others):
+        rendered = render(directory, values)
+        assert rendered.returncode != 0, (values['scenario_id'], values['configuration_id'], rendered.stdout[:200])
 
 
 def main():
@@ -351,6 +438,8 @@ def main():
             assert rendered.returncode != 0, (index, rendered.stdout)
         test_batch_3_items_need_their_own_limit(directory)
         test_d01_action_renders_with_reader_limits(directory)
+        test_network_stages(directory)
+        test_public_bootstrap_ip_is_for_one_stage(directory)
         print(f'probe V2 chart acceptance passed: {len(cases)} positive, {len(negatives)} negative')
 
 

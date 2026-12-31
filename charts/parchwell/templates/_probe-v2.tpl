@@ -33,6 +33,10 @@
 {{- $sources = list (printf "%s-f06-%s-seed" $r.run_id $sourceConfiguration) (printf "%s-f06-%s-action" $r.run_id $sourceConfiguration) -}}
 {{- end -}}
 {{- end -}}
+{{- else if eq $item "A05" -}}
+{{- if not (has $configuration (list "C0" "C1" "C2")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
+{{- else if eq $item "A06" -}}
+{{- if not (has $configuration (list "C0" "C1")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
 {{- else if eq $item "D01" -}}
 {{- if not (has $configuration (list "C0" "C1" "C2")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
 {{- $roles = dict "action" "loadgen" -}}
@@ -42,6 +46,8 @@
 {{- if or (eq $role "") (ne $r.action_role $role) (ne $r.phase $configuration) (ne $r.mode (ternary "single-action-v2-judge" "single-action-v2" (eq $stage "judge"))) -}}
 {{- fail "probe-v2 mode/item/configuration/stage/role mismatch" -}}
 {{- end -}}
+{{- $publicAddress := and (eq $item "A06") (eq $configuration "C1") (eq $stage "action") -}}
+{{- if ne $publicAddress (hasKey $r "public_bootstrap_ip") }}{{ fail "probe-v2 public bootstrap address mismatch" }}{{ end -}}
 {{- if hasKey $r "test_handler_refresh_path" -}}
 {{- if not (kindIs "bool" $r.test_handler_refresh_path) }}{{ fail "probe-v2 handler refresh flag must be boolean" }}{{ end -}}
 {{- end -}}
@@ -84,7 +90,9 @@
 {{- $job := printf "%s-%s-%s-%s" $r.run_id (lower .Values.scenario_id) (lower .Values.configuration_id) $r.stage -}}
 {{- if gt (len $job) 63 }}{{ fail "probe-v2 Job name too long" }}{{ end -}}
 {{- if or (contains " " $r.blob.account_url) (contains "\t" $r.blob.account_url) }}{{ fail "blob account URL must be an HTTPS account-root URI" }}{{ end -}}
-{{- range $ip := list $r.eventhubs_ip $r.blob_ip -}}
+{{- $addresses := list $r.eventhubs_ip $r.blob_ip -}}
+{{- if hasKey $r "public_bootstrap_ip" }}{{ $addresses = append $addresses $r.public_bootstrap_ip }}{{ end -}}
+{{- range $ip := $addresses -}}
 {{- $parts := splitList "." $ip -}}
 {{- if ne (len $parts) 4 }}{{ fail "private endpoint IP must be IPv4" }}{{ end -}}
 {{- range $part := $parts -}}{{- if or (not (regexMatch `^[0-9]{1,3}$` $part)) (lt (int $part) 0) (gt (int $part) 255) }}{{ fail "private endpoint IP must be IPv4" }}{{ end -}}{{- end -}}
@@ -146,6 +154,11 @@ spec:
       automountServiceAccountToken: false
       restartPolicy: Never
       terminationGracePeriodSeconds: {{ $bounds.execution.termination_grace_seconds }}
+      {{- if hasKey $r "public_bootstrap_ip" }}
+      hostAliases:
+        - ip: {{ $r.public_bootstrap_ip | quote }}
+          hostnames: [{{ printf "%s.servicebus.windows.net" $r.eventhubs.namespace_name | quote }}]
+      {{- end }}
       nodeSelector:
         workload: {{ ternary "loadgen" "workload" (eq $role "loadgen") | quote }}
       {{- if eq $role "loadgen" }}
@@ -261,6 +274,9 @@ spec:
                     {{- if eq $part 0 }}
                     - {key: registration.json, path: registration.json}
                     - {key: pod.json, path: pod.json}
+                    {{- if and (has $.Values.scenario_id (list "A05" "A06")) (hasSuffix "-action" $dependency) }}
+                    - {key: connection.json, path: connection.json}
+                    {{- end }}
                     {{- end }}
                     - {key: {{ printf "capture.json.part%d" $part }}, path: {{ printf "capture.json.part%d" $part }}}
               {{- end }}
