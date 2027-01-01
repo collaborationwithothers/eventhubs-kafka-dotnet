@@ -192,7 +192,7 @@ public sealed class ProbeV2LimitCheckTests
     // Before create 5 the client reports errors. Then create 6 fails. No limit of the capture ends the loop.
     [Theory]
     [InlineData(32, 10, false)]
-    [InlineData(33, 10, true)]
+    [InlineData(33, 10, false)]
     [InlineData(1, 1024, false)]
     [InlineData(1, 1025, true)]
     public async Task Given_CaptureLimit_When_LoopRuns_Then_TheLineIsComplete(int errors, int bytes, bool limited)
@@ -206,6 +206,11 @@ public sealed class ProbeV2LimitCheckTests
         ProbeV2LimitRecord record = run.Record();
         Assert.Equal(("error", 6, "synthetic quota"), (record.EndedBy, record.Creates.Count, record.Error!.Reason));
         ProbeV2Repeat repeat = run.Capture().Repeats[0];
+        if (errors >= 32)
+        {
+            Assert.Equal(32, repeat.ClientErrors.Count);
+            Assert.Equal(errors == 33 ? 1L : 0L, repeat.ClientErrorsDropped);
+        }
         Assert.Equal(limited, repeat.Diagnostics.Contains("capture_limit"));
         Assert.Equal(limited ? null : "error", repeat.Result);
         Assert.Equal(limited ? 1 : NoError, run.Exit);
