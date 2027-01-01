@@ -246,10 +246,14 @@ class Scan:
         self.write("PATCH", f"issues/comments/{cid}", self.marker(marker))
         return state
 
+    def hold(self, reason):
+        log_hold(self.number, reason)
+        return "hold"
+
     def decide(self, pr, reserved=None):
         if (pr["state"] != "open" or pr["base"]["ref"] != "main" or pr["number"] != self.number
                 or pr["head"]["sha"] != self.head):
-            return "hold"
+            return self.hold("pr-state-or-head")
         commits = self.api.pages(self.pull + "/commits")
         if not commits or len(commits) != pr["commits"] or commits[-1]["sha"] != self.head:
             raise Error("incomplete commits")
@@ -285,7 +289,7 @@ class Scan:
         if any(actions_comment(c) and c["body"] == self.notice for c in comments):
             return "timeout"
         if not identity(pr, self.head):
-            return "hold"
+            return self.hold("pr-identity")
         allowed, admitted = paths_allowed(self.api, pr, commits, self.env)
         completed, clear = review_status(self.api, pr, comments)
         origin, passed = verification(self.api, pr, admitted)
@@ -298,8 +302,18 @@ class Scan:
                 self.write("POST", self.issue + "/comments", {"body": self.notice})
             return "timeout"
         print(f"factory-queue: pr={self.number} paths={allowed} reviews={clear} checks={passed}")
-        if not completed or not clear or not passed or not allowed or {"verdict", "hari-merge"} & labels:
-            return "hold"
+        if not completed:
+            return self.hold("review-time-missing")
+        if not clear:
+            return self.hold("review-not-clear")
+        if not passed:
+            return self.hold("checks-not-clear")
+        if not allowed:
+            return self.hold("paths-excluded")
+        if "verdict" in labels:
+            return self.hold("verdict")
+        if "hari-merge" in labels:
+            return self.hold("hari-merge")
         handoff = queue_handoff(pr, comments)
         if reserved and handoff != self.handoff:
             raise Error("handoff changed after reservation")
@@ -502,11 +516,22 @@ def current_approval(api, item, plan_link, trusted, pr):
     return route == "standing" and bool(checks) and checks[-1] == selected
 
 
+def log_hold(number, reason):
+    # Only fixed reason codes. Gate errors can include arbitrary GitHub content.
+    print(f"factory-queue: pr={number} hold_reason={reason}")
+
+
 def authority(api, pr, comments):
+    def reject(reason):
+        log_hold(pr["number"], reason)
+        return False
+
     item = queue_handoff(pr, comments)
     plan_link, error = scope.extract_plan_link(pr["body"], REPO)
-    if not item or error:
-        return False
+    if not item:
+        return reject("handoff-invalid")
+    if error:
+        return reject("plan-link-invalid")
     selected_approval = item["approval"]
     child = item["issue"]
     issue, trusted, ready = issue_snapshot(api, child, selected_approval)
@@ -514,34 +539,41 @@ def authority(api, pr, comments):
                     if line.strip().startswith(scope.PARENT_ITEMS_PREFIX)]
     parents = sorted({int(n) for line in parent_lines for n in scope.POSITIVE_INT_RE.findall(line)})
     if parents != item["parents"] or (parent_lines and not parents):
-        return False
+        return reject("parents-mismatch")
     rows = [issue]
     by_number = {child: trusted}
     for parent in parents:
         row, parent_comments, active = issue_snapshot(api, parent, selected_approval)
         if not active:
-            return False
+            return reject("parent-not-ready")
         rows.append(row)
         by_number[parent] = parent_comments
         ready |= any(scope.comment_links_child_issue(c, REPO, child) for c in parent_comments)
-    if not ready or any(None in row["comments"] for row in rows):
-        return False
+    if not ready:
+        return reject("issue-not-ready")
+    if any(None in row["comments"] for row in rows):
+        return reject("confirmation-missing")
     linked = []
     for cid in item["linked"]:
         comment = api.get(f"issues/comments/{cid}")
         if (comment["id"] != cid or not scope.is_trusted_non_codex(comment)
                 or not scope.is_recognized_author(comment)
                 or not scope.first_non_empty_line(comment["body"]).startswith(("## Decision", "## Approval", "## Control action"))):
-            return False
+            return reject("linked-comment-invalid")
         row = authority_comment(api, comment, selected_approval)
         if row is None:
-            return False
+            return reject("linked-confirmation-missing")
         linked.append(row)
     snapshot = dict(issues=sorted(rows, key=lambda r: r["number"]), linked=linked)
     encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
     plan_issue = plan_link[2]
-    return (hashlib.sha256(encoded).hexdigest() == item["snapshot"] and plan_issue in by_number
-            and current_approval(api, item, plan_link, by_number[plan_issue], pr))
+    if hashlib.sha256(encoded).hexdigest() != item["snapshot"]:
+        return reject("snapshot-mismatch")
+    if plan_issue not in by_number:
+        return reject("plan-issue-mismatch")
+    if not current_approval(api, item, plan_link, by_number[plan_issue], pr):
+        return reject("plan-or-approval-invalid")
+    return True
 
 
 
