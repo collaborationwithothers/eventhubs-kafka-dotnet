@@ -114,11 +114,12 @@ class GitRepository(unittest.TestCase):
         self.git("commit", "--quiet", "--allow-empty", "-m", "fixture")
         return self.git("rev-parse", "HEAD").stdout.strip()
 
-    def run_adr(self, *args, cwd=None):
+    def run_adr(self, *args, cwd=None, stdin=None):
         return subprocess.run(
             [sys.executable, "-I", str(ADR_SCRIPT), *args],
             cwd=cwd or self.root,
             env={**os.environ, **GIT_ENV},
+            input=stdin,
             capture_output=True,
         )
 
@@ -1274,6 +1275,60 @@ class AdrReadingTests(GitRepository):
         self.git("reset", "--quiet", "--hard", self.base)
         main = self.commit({}, deleted=(MAP_PATH,))
         self.assert_failure(3, self.change({"src/a.cs": "x\n"}, main=main, start=main))
+
+    def test_paths_stdin_existing_and_new_files(self):
+        payload = (
+            "\n"
+            "src/special/had.txt\r\n"
+            "src/special/mentions.txt\n"
+            "   \n"
+            "src/new.cs\n"
+            "docs/design/new.md\n"
+            "src/new.cs\n"
+        ).encode("utf-8")
+        result = self.run_adr("--paths-stdin", "--main-rev", self.base, stdin=payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        lines = result.stdout.decode("utf-8").splitlines()
+        expected = ["001", "002", "003", "004", "005"]
+        self.assertEqual(self.listed(lines), expected, lines)
+        size = sum(len(RECORDS[number]) for number in expected)
+        self.assertEqual(lines[0], f"read 5 of 6 records, {size} bytes, from {self.base}")
+
+    def test_paths_stdin_empty_exits_1(self):
+        for payload in (b"", b"   \n\n"):
+            with self.subTest(payload=payload):
+                result = self.run_adr("--paths-stdin", "--main-rev", self.base, stdin=payload)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout, b"")
+                self.assertEqual(
+                    result.stderr.decode("utf-8"),
+                    "adr-reading: error: no file changed; read every record in docs/adr/\n",
+                )
+
+    def test_paths_stdin_usage_and_invalid_paths(self):
+        for argv in (
+            ["--paths-stdin", "--comparison", self.base, "--main-rev", self.base],
+            ["--paths-stdin", "--staged", "--main-rev", self.base],
+            ["--paths-stdin", "--reviewed", self.base, "--main-rev", self.base],
+            ["--reviewed", self.base],
+            ["--staged"],
+        ):
+            with self.subTest(argv=argv):
+                self.assert_failure(2, self.run_adr(*argv, stdin=b"src/old.cs\n"))
+        for bad_path in (
+            b"/abs.py\n",
+            b"dir/\n",
+            b"a/../b.py\n",
+            b"a/./b.py\n",
+            b".\n",
+            b"..\n",
+            b"a//b.py\n",
+            b"a\\b.py\n",
+            b"a\x00b.py\n",
+        ):
+            with self.subTest(bad_path=bad_path):
+                self.assert_failure(2, self.run_adr("--paths-stdin", "--main-rev", self.base, stdin=bad_path))
 
 
 # One changed file per record that could break its quoted sentence, chosen from

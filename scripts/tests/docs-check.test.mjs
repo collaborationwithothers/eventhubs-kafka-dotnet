@@ -35,12 +35,12 @@ function fixture(t, files = {}) {
   execFileSync('git', ['add', '--', ...Object.keys(contents)], {cwd});
   return {
     cwd,
-    run() {
-      const result = spawnSync(process.execPath, [join(cwd, 'scripts/check-docs.mjs')], {
+    run(...args) {
+      const result = spawnSync(process.execPath, [join(cwd, 'scripts/check-docs.mjs'), ...args], {
         cwd, encoding: 'utf8', env: {...process.env, NO_COLOR: '1'},
       });
       assert.ifError(result.error);
-      return {status: result.status, output: result.stdout + result.stderr, stdout: result.stdout};
+      return {status: result.status, output: result.stdout + result.stderr, stdout: result.stdout, stderr: result.stderr};
     },
   };
 }
@@ -406,4 +406,147 @@ test('ordered-list-numbering checks ) delimiters and ignores unordered lists', t
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /Ordered list item is numbered 3 in source but renders as 2/, result.output);
   assert.equal((result.output.match(/Ordered list item is numbered/g) ?? []).length, 1, result.output);
+});
+
+const gitCommitEnv = {
+  GIT_AUTHOR_NAME: 'Fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'Fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+  GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+  GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
+
+function commitFiles(cwd, files) {
+  const names = Object.keys(files);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(cwd, path)), {recursive: true});
+    writeFileSync(join(cwd, path), content);
+  }
+  const env = {...process.env, ...gitCommitEnv};
+  if (names.length > 0) execFileSync('git', ['add', '--', ...names], {cwd, env});
+  execFileSync('git', ['commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'fixture'], {cwd, env});
+  return execFileSync('git', ['rev-parse', 'HEAD'], {cwd, env, encoding: 'utf8'}).trim();
+}
+
+test('plan mode passes on clean committed blob even when linked AGENTS.md exceeds limit', t => {
+  const prefix = '# AGENTS.md\n\n';
+  const oversizedAgents = prefix + 'a'.repeat(14086 - Buffer.byteLength(prefix, 'utf8'));
+  assert.equal(Buffer.byteLength(oversizedAgents, 'utf8'), 14086);
+  const f = fixture(t, {
+    'AGENTS.md': oversizedAgents,
+    'docs/guide.md': '# Guide\n\n## Target\n\nTarget text.\n',
+  });
+  const baseSha = commitFiles(f.cwd, {});
+  const env = {...process.env, ...gitCommitEnv};
+  execFileSync('git', ['checkout', '--quiet', '-b', 'plan-branch'], {cwd: f.cwd, env});
+  const planSha = commitFiles(f.cwd, {
+    'items/1/plan-test.md': '# Plan\n\nSee [guide](../../docs/guide.md#target), [agents](../../AGENTS.md), and ADR-001.\n',
+  });
+  execFileSync('git', ['checkout', '--quiet', baseSha], {cwd: f.cwd, env});
+
+  const result = f.run('--frail', '--plan', 'items/1/plan-test.md', '--plan-rev', planSha);
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.stderr, '');
+  assert.ok(
+    result.stdout.includes(`Documentation scan completed for items/1/plan-test.md at ${planSha}.`),
+    result.output,
+  );
+  assert.doesNotMatch(result.output, /agents-size|exceeding the 14085-byte limit/);
+});
+
+test('plan mode --frail fails on punctuation, broken local/heading links, undefined ids, and bad ordered list', t => {
+  const f = fixture(t, {
+    'docs/guide.md': '# Guide\n\n## Target\n\nTarget text.\n',
+  });
+  const baseSha = commitFiles(f.cwd, {});
+  const env = {...process.env, ...gitCommitEnv};
+  const cases = [
+    {
+      name: 'punctuation',
+      content: '# Plan\n\nUse \u201cx\u201d.\n',
+      ruleId: 'punctuation',
+      detail: 'Use ASCII punctuation in prose',
+    },
+    {
+      name: 'missing-file',
+      content: '# Plan\n\nSee [bad](../../missing.md).\n',
+      ruleId: 'missing-file',
+      detail: '(missing-file)',
+    },
+    {
+      name: 'missing-heading-in-file',
+      content: '# Plan\n\nSee [bad](../../docs/guide.md#absent).\n',
+      ruleId: 'missing-heading-in-file',
+      detail: '(missing-heading-in-file)',
+    },
+    {
+      name: 'undefined-id',
+      content: '# Plan\n\nSee ADR-999 and S999.\n',
+      ruleId: 'undefined-id',
+      detail: 'Undefined identifier: ADR-999',
+    },
+    {
+      name: 'ordered-list-numbering',
+      content: '# Plan\n\n1. a\n3. b\n',
+      ruleId: 'ordered-list-numbering',
+      detail: 'Ordered list item is numbered 3 in source but renders as 2',
+    },
+  ];
+  for (const tc of cases) {
+    execFileSync('git', ['checkout', '--quiet', '--detach', baseSha], {cwd: f.cwd, env});
+    const sha = commitFiles(f.cwd, {'items/1/plan-bad.md': tc.content});
+    const result = f.run('--frail', '--plan', 'items/1/plan-bad.md', '--plan-rev', sha);
+    assert.equal(result.status, 1, `${tc.name}: ${result.output}`);
+    assert.ok(result.stdout.includes('items/1/plan-bad.md:'), `${tc.name}: ${result.stdout}`);
+    assert.ok(result.stdout.includes(tc.detail), `${tc.name}: ${result.stdout}`);
+    assert.ok(result.stdout.includes(`check-docs: rule ${tc.ruleId}:`), `${tc.name}: ${result.stdout}`);
+    assert.ok(result.stdout.includes(`check-docs: fix ${tc.ruleId}:`), `${tc.name}: ${result.stdout}`);
+  }
+
+  // Without --frail, warning-only plan mode still exits 0.
+  execFileSync('git', ['checkout', '--quiet', '--detach', baseSha], {cwd: f.cwd, env});
+  const warnSha = commitFiles(f.cwd, {'items/1/plan-warn.md': '# Plan\n\nUse \u201cx\u201d.\n'});
+  const nonFrail = f.run('--plan', 'items/1/plan-warn.md', '--plan-rev', warnSha);
+  assert.equal(nonFrail.status, 0, nonFrail.output);
+  assert.ok(nonFrail.stdout.includes(`Documentation scan completed for items/1/plan-warn.md at ${warnSha}.`));
+});
+
+test('plan mode validates CLI flags, commit, blob, and UTF-8; default mode unchanged', t => {
+  const f = fixture(t, {
+    'README.md': '# Readme\n\nUse \u201cquotes\u201d.\n',
+    'items/1/good.md': '# Good\n',
+  });
+  const sha = commitFiles(f.cwd, {'items/1/bad.md': Buffer.from([0xff, 0xfe, 0x80])});
+
+  const invalidCalls = [
+    ['--plan', 'items/1/good.md'],
+    ['--plan-rev', sha],
+    ['--frail'],
+    ['--unknown'],
+    ['--plan', 'items/1/good.md', '--plan', 'items/1/good.md', '--plan-rev', sha],
+    ['--plan', 'items/1/good.md', '--plan-rev', sha, '--plan-rev', sha],
+    ['--frail', '--frail', '--plan', 'items/1/good.md', '--plan-rev', sha],
+    ['--plan'],
+    ['--plan', 'items/1/good.md', '--plan-rev'],
+    ['--plan', '../escape.md', '--plan-rev', sha],
+    ['--plan', '/abs.md', '--plan-rev', sha],
+    ['--plan', 'items/1/not-md.txt', '--plan-rev', sha],
+    ['--plan', 'items/1/missing.md', '--plan-rev', sha],
+    ['--plan', 'items/1/good.md', '--plan-rev', 'no-such-commit'],
+    ['--plan', 'items/1/bad.md', '--plan-rev', sha],
+  ];
+  for (const args of invalidCalls) {
+    const result = f.run(...args);
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.output}`);
+    assert.ok(result.stderr.startsWith('check-docs: error: '), `${args.join(' ')}: ${result.stderr}`);
+    assert.equal(result.stderr.trim().split('\n').length, 1, `${args.join(' ')}: ${result.stderr}`);
+  }
+
+  // Default zero-arg mode still exits 0 on warnings.
+  const defaultResult = f.run();
+  assert.equal(defaultResult.status, 0, defaultResult.output);
+  assert.match(defaultResult.output, /Documentation scan completed\. Warnings are advisory/);
 });

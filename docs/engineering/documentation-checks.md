@@ -27,11 +27,13 @@ Complete source definition table rows and source definition list paragraphs are 
 
 Links are checked through unified-engine, the engine used by the remark CLI, so that headings in other Markdown files are included. External URLs are not requested or validated. Plain-text references such as `file.md "Heading"` are not links and are not checked. Undefined Markdown reference labels and HTML links are outside this version's contract.
 
+Single-plan mode (`node scripts/check-docs.mjs --frail --plan <PLAN> --plan-rev <SHA>`) reads the committed UTF-8 blob `<SHA>:<PLAN>` directly from git without checking out the plan branch and runs the same remark and `scripts/docs-rules.mjs` rules on that blob. Cross-file heading resolution still loads linked local Markdown files from the checkout, and findings in those transitively loaded files are never attributed to the plan. Passing `--frail` exits `1` on any warning or error in `<PLAN>`; omitting `--frail` exits `0` on warnings only. CLI, git, or engine errors write a single `check-docs: error:` line to stderr and exit `2`.
+
 ## Boundaries
 
 This version does not check dates, unused source definitions, retired-source semantics, ADR body structure, issue/PR numbers or state, other branches, ADR reservations, or the truth of claims. It neither allocates ADR numbers nor coordinates merges. Use normal review for these responsibilities.
 
-The checkout is the input. After installing the locked dependencies, the check needs neither network access nor GitHub credentials. It does not edit files. A nonzero exit means the scan could not complete; warnings alone exit successfully. Tests run separately with `npm run test:docs`.
+The checkout is the input for the default repository-wide scan; single-plan mode reads `<SHA>:<PLAN>` from git and resolves local link targets against the checkout. After installing the locked dependencies, the check needs neither network access nor GitHub credentials. It does not edit files. In default mode, a nonzero exit means the scan could not complete and warnings alone exit successfully; in single-plan `--frail` mode, warnings in the named plan blob exit `1`, while warnings in linked files are ignored. Tests run separately with `npm run test:docs`.
 
 ## Rollout and review
 
