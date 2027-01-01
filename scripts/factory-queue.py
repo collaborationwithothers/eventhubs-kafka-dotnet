@@ -319,7 +319,7 @@ class Scan:
             raise Error("handoff changed after reservation")
         self.candidate = pr
         self.handoff = handoff
-        if not authority(self.api, pr, comments):
+        if not authority(self.api, pr, comments, shadow=self.env.get("FACTORY_QUEUE_ENABLED") != "true"):
             return "hold"
         return "eligible"
 
@@ -373,7 +373,7 @@ QUEUE_PREFIX = "Queue authority v1 "
 ISSUES_URL = f"https://github.com/{REPO}/issues/"
 
 
-def queue_handoff(pr, comments):
+def latest_handoff(comments):
     """Select before validating the payload. An obsolete record cannot rescue a bad replacement."""
     handoffs = [
         c for c in comments
@@ -381,9 +381,13 @@ def queue_handoff(pr, comments):
         and scope.is_trusted_non_codex(c)
         and any(line.strip().startswith("Queue authority") for line in c["body"].splitlines())
     ]
-    if not handoffs:
+    return max(handoffs, key=scope.comment_sort_key, default=None)
+
+
+def queue_handoff(pr, comments):
+    latest = latest_handoff(comments)
+    if latest is None:
         return None
-    latest = max(handoffs, key=scope.comment_sort_key)
     lines = [line for line in latest["body"].splitlines() if line.strip().startswith("Queue authority")]
     if (latest["updated_at"] != latest["created_at"] or not scope.parse_timestamp(latest["created_at"])
             or len(lines) != 1 or not lines[0].startswith(QUEUE_PREFIX)):
@@ -521,7 +525,54 @@ def log_hold(number, reason):
     print(f"factory-queue: pr={number} hold_reason={reason}")
 
 
-def authority(api, pr, comments):
+COMPARISON_PREFIX = "Queue comparison v1 "
+
+
+def snapshot_components(snapshot):
+    """Keep issue and linked comment groups in the same order as the full snapshot."""
+    issues = snapshot["issues"]
+    groups = [i["comments"] for i in issues] + [snapshot["linked"]]
+    parts = {
+        "issue-fields": [[i["number"], i["updated_at"]] for i in issues],
+        "labels": [i["labels"] for i in issues],
+        "events": [i["events"] for i in issues],
+        "comment-metadata": [[{k: v for k, v in c.items() if k not in ("body", "reactions")}
+                              for c in group] for group in groups],
+        "bodies": [[i["body"] for i in issues], [[c["body"] for c in group] for group in groups]],
+        "reactions": [[c["reactions"] for c in group] for group in groups],
+    }
+    return {name: hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=True,
+                                           separators=(",", ":")).encode()).hexdigest()
+            for name, value in parts.items()}
+
+
+def comparison_line(snapshot):
+    """Build the optional diagnostic line from the same object as the authority digest."""
+    return COMPARISON_PREFIX + " ".join(f"{k}={v}" for k, v in snapshot_components(snapshot).items())
+
+
+def report_snapshot_difference(number, comments, snapshot):
+    # Use only the handoff already selected and validated by queue_handoff.
+    lines = [line for line in latest_handoff(comments)["body"].splitlines()
+             if line.strip().startswith("Queue comparison")]
+    if len(lines) != 1 or not lines[0].startswith(COMPARISON_PREFIX):
+        return
+    actual = snapshot_components(snapshot)
+    fields = lines[0].removeprefix(COMPARISON_PREFIX).split(" ")
+    if len(fields) != len(actual):
+        return
+    changed = []
+    for name, field in zip(actual, fields):
+        key, _, digest = field.partition("=")
+        if key != name or not re.fullmatch("[0-9a-f]{64}", digest):
+            return
+        if digest != actual[name]:
+            changed.append(name)
+    if changed:
+        print(f"factory-queue: pr={number} snapshot_differences={','.join(changed)}")
+
+
+def authority(api, pr, comments, *, shadow=False):
     def reject(reason):
         log_hold(pr["number"], reason)
         return False
@@ -568,6 +619,8 @@ def authority(api, pr, comments):
     encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
     plan_issue = plan_link[2]
     if hashlib.sha256(encoded).hexdigest() != item["snapshot"]:
+        if shadow:
+            report_snapshot_difference(pr["number"], comments, snapshot)
         return reject("snapshot-mismatch")
     if plan_issue not in by_number:
         return reject("plan-issue-mismatch")

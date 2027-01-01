@@ -359,6 +359,8 @@ jobs:
         run: python3 -I -m unittest discover -s scripts/tests -p test_pin_search.py -v
       - name: Test the plan reading wrapper
         run: python3 -I -m unittest discover -s scripts/tests -p test_plan_reading.py -v
+      - name: Test the plan preflight validator
+        run: python3 -I -m unittest discover -s scripts/tests -p test_plan_preflight.py -v
       - name: Test the cold review reading wrapper
         run: python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v
       - name: Test the agent model guard
