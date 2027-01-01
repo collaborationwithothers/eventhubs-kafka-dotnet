@@ -71,7 +71,8 @@ verdict:
     public_path_not_reached.
 limits:
 - The result tests the effect of a wrong DNS answer, not its cause. A host alias in one pod gave the public address. No DNS record, zone or link was changed.
-- The connection record shows one resolution and one TCP attempt for each address, after the five repeats, from the same process as the Kafka clients.
+- The connection record shows one resolution and one TCP attempt for each address, before the first repeat, from the same process as the Kafka clients.
+- In C0 and C1 the producer sets reconnect.backoff.ms to 2000. The librdkafka default is 100. A refused client then tries to connect about once a second, not up to 20 times a second. The number of errors therefore does not describe a client with the default.
 - The result covers one namespace, one region and one client library.
 - A difference from docs/blueprint.md is reported in the result.
 sources:
@@ -84,3 +85,6 @@ sources:
 - url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c
   version: v2.16.0
   read_date: '2026-12-30'
+- url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c
+  version: v2.16.0
+  read_date: '2027-01-01'

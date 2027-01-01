@@ -100,10 +100,11 @@ public sealed class ProbeV2DefinitionTests
     }
 
     // The hashes are of the expected outcomes that Hari approved on issue 1103: plan sections 3.2 and 3.3, with the
-    // untestable, no_verdict_when and precedence texts of plan check comment 8233425388.
+    // untestable, no_verdict_when and precedence texts of plan check comment 8233425388. The limits and sources of
+    // A06 are those of section 3.3 of the a06-steady-path plan, approved in comment 8280850110 on issue 1103.
     [Theory]
     [InlineData("A05", "783c10027ccb01e36f039f91fe06946d075262079a7ce2661f06d778ab9f8a40")]
-    [InlineData("A06", "4540c2520af0e07e17ca6cdc08d67984bc2eee65c737a5fa273476085e79b749")]
+    [InlineData("A06", "f539fa55e4d35d055e9b8f7dbba8edea109fe6dcf08bf4dd75fe28a89a104e09")]
     public void Given_NetworkItem_When_ExpectedFileIsRead_Then_BytesMatchTheApprovedText(string item, string sha256) =>
         Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(RepositoryPath("scenarios", item, "expected.yaml")))));
 
