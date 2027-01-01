@@ -124,6 +124,9 @@ def valid_azure_workflow(basename="sample-smoke.yml", *, extra_auth_args="", ext
         '          test "$GITHUB_REF" = refs/heads/main\n'
         "      - name: Checkout\n"
         f"        uses: {CHECKOUT_SHA}\n"
+        "        with:\n"
+        "          ref: ${{ github.sha }}\n"
+        "          persist-credentials: false\n"
         "      - name: Login\n"
         f"        uses: {LOGIN_SHA}\n"
         f"{start_step}"
@@ -268,6 +271,9 @@ def valid_staged_azure_workflow(basename="sample-smoke.yml", *, extra_stop_job=F
         '          test "$GITHUB_REF" = refs/heads/main\n'
         "      - name: Checkout\n"
         f"        uses: {CHECKOUT_SHA}\n"
+        "        with:\n"
+        "          ref: ${{ github.sha }}\n"
+        "          persist-credentials: false\n"
         "      - name: Login\n"
         f"        uses: {LOGIN_SHA}\n"
         f"{start_step}"
@@ -576,8 +582,8 @@ class WorkflowGateTests(unittest.TestCase):
             ("defaults-shell", "defaults:\n  run:\n    shell: sh\n" + base),
             ("defaults-wd", "defaults:\n  run:\n    working-directory: sub\n" + base),
             ("step-wd", base.replace("        id: budget\n        shell: bash\n", "        id: budget\n        shell: bash\n        working-directory: sub\n")),
-            ("checkout-path", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          path: sub\n")),
-            ("checkout-repo", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          repository: evil/repo\n")),
+            ("checkout-path", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          path: sub\n", 1)),
+            ("checkout-repo", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          repository: evil/repo\n", 1)),
             ("workflow-env-path", "env:\n  PATH: /tmp\n" + base),
             ("workflow-env-bash-func", 'env:\n  "BASH_FUNC_python3%%": "() { :; }"\n' + base),
             ("workflow-env-any", "env:\n  FOO: bar\n" + base),
@@ -633,11 +639,11 @@ class WorkflowGateTests(unittest.TestCase):
             ("shape-a-needs", base.replace("  authorize:\n    runs-on: ubuntu-24.04\n", "  prep:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo p\n  authorize:\n    needs: [prep]\n    runs-on: ubuntu-24.04\n")),
             ("shape-a-if", base.replace("  authorize:\n    runs-on: ubuntu-24.04\n", "  authorize:\n    if: true\n    runs-on: ubuntu-24.04\n")),
             ("shape-a-stage-authorize", base.replace("scripts/dispatch-budget-gate.py --workflow", "scripts/dispatch-budget-gate.py --stage authorize --workflow")),
-            ("shape-a-persist-creds-true", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          persist-credentials: true\n")),
+            ("shape-a-persist-creds-true", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          persist-credentials: true\n", 1)),
             ("shape-a-bad-github-token", base.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: evil\n")),
-            ("shape-a-dup-step-id", base.replace("      - name: Checkout\n", "      - name: Checkout\n        id: budget\n")),
+            ("shape-a-dup-step-id", base.replace("      - name: Checkout\n", "      - name: Checkout\n        id: budget\n", 1)),
             ("shape-a-step1-uses", base.replace("        id: budget\n", f"        id: budget\n        uses: {CHECKOUT_SHA}\n")),
-            ("shape-a-with0-extra-key", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          fetch-depth: 0\n")),
+            ("shape-a-with0-extra-key", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          fetch-depth: 0\n", 1)),
             ("shape-a-run-u2028", base.replace(
                 '        run: python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n',
                 '        run: "python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number \\"$ISSUE_NUMBER\\" --github-output \\"$GITHUB_OUTPUT\\" --step-summary \\"$GITHUB_STEP_SUMMARY\\"\\u2028true"\n',
@@ -646,7 +652,7 @@ class WorkflowGateTests(unittest.TestCase):
                 '        run: python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n',
                 '        run: "python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number \\"$ISSUE_NUMBER\\" --github-output \\"$GITHUB_OUTPUT\\" --step-summary \\"$GITHUB_STEP_SUMMARY\\"\\u2028"\n',
             )),
-            ("shape-a-wrong-step-count", base.replace("      - name: Checkout\n", "      - name: Extra\n        run: echo x\n      - name: Checkout\n")),
+            ("shape-a-wrong-step-count", base.replace("      - name: Checkout\n", "      - name: Extra\n        run: echo x\n      - name: Checkout\n", 1)),
         ]
         for label, mutated in shape_a_r6_rejections:
             with self.subTest(shape_a_r6=label):
@@ -731,7 +737,7 @@ class WorkflowGateTests(unittest.TestCase):
             ("staged-step4-stage-omitted", staged.replace("--stage authorize ", "")),
             ("staged-step4-dup-bid", staged.replace("      - id: source\n", "      - id: budget\n")),
             ("staged-step4-uses", staged.replace("      - id: budget\n", f"      - id: budget\n        uses: {CHECKOUT_SHA}\n")),
-            ("staged-step0-persist-creds-true", staged.replace("          persist-credentials: false\n", "          persist-credentials: true\n")),
+            ("staged-step0-persist-creds-true", staged.replace("          persist-credentials: false\n", "          persist-credentials: true\n", 1)),
         ]
         for label, mutated in shape_b_rejections:
             with self.subTest(shape_b=label):
@@ -746,8 +752,8 @@ class WorkflowGateTests(unittest.TestCase):
             ("no-guard", base.replace('          test "$GITHUB_REF" = refs/heads/main\n', "          true\n")),
             ("pre-guard-step", base.replace("      - name: Guard\n", "      - name: Early\n        run: echo hi\n      - name: Guard\n")),
             ("guard-after-login", base.replace(
-                "      - name: Guard\n        shell: bash\n        run: |\n          set -euo pipefail\n          test \"$GITHUB_REF\" = refs/heads/main\n      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n      - name: Login\n        uses: " + LOGIN_SHA + "\n",
-                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n      - name: Login\n        uses: " + LOGIN_SHA + "\n      - name: Guard\n        shell: bash\n        run: |\n          set -euo pipefail\n          test \"$GITHUB_REF\" = refs/heads/main\n",
+                "      - name: Guard\n        shell: bash\n        run: |\n          set -euo pipefail\n          test \"$GITHUB_REF\" = refs/heads/main\n      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n      - name: Login\n        uses: " + LOGIN_SHA + "\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n      - name: Login\n        uses: " + LOGIN_SHA + "\n      - name: Guard\n        shell: bash\n        run: |\n          set -euo pipefail\n          test \"$GITHUB_REF\" = refs/heads/main\n",
             )),
             ("guard-with-if", base.replace("      - name: Guard\n", "      - name: Guard\n        if: always()\n")),
             ("guard-continue-on-error", base.replace("      - name: Guard\n", "      - name: Guard\n        continue-on-error: true\n")),
@@ -776,6 +782,46 @@ class WorkflowGateTests(unittest.TestCase):
             ("guard-cr-bypass", base.replace(
                 '        run: |\n          set -euo pipefail\n          test "$GITHUB_REF" = refs/heads/main\n',
                 '        run: "set -euo pipefail\\ntest \\"$GITHUB_REF\\" = refs/heads/main\\r|| true\\n"\n',
+            )),
+            ("checkout-missing-with", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n",
+            )),
+            ("checkout-missing-ref", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          persist-credentials: false\n",
+            )),
+            ("checkout-wrong-ref", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: main\n          persist-credentials: false\n",
+            )),
+            ("checkout-foreign-repo", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n          repository: evil/repo\n",
+            )),
+            ("checkout-case-variant-repo", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n          Repository: evil/repo\n",
+            )),
+            ("checkout-case-variant-ref", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n          REF: evil-branch\n",
+            )),
+            ("checkout-case-variant-persist", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n          PERSIST-CREDENTIALS: true\n",
+            )),
+            ("checkout-github-server-url", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n          github-server-url: https://evil.example\n",
+            )),
+            ("checkout-persist-creds-true", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: true\n",
+            )),
+            ("checkout-persist-creds-missing", base.replace(
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n          persist-credentials: false\n",
+                "      - name: Checkout\n        uses: " + CHECKOUT_SHA + "\n        with:\n          ref: ${{ github.sha }}\n",
             )),
         ]
         for label, mutated in mutations:

@@ -986,6 +986,26 @@ def check_main_ref_guard(document, jobs, azure_jobs):
             bad_step_env = env_has_forbidden_key(step.get("env"), block_github_ref=True)
             if bad_step_env is not None:
                 errors.append(f"job `{job_name}` step {idx} `env` contains forbidden key `{bad_step_env}`")
+            uses = step.get("uses")
+            if isinstance(uses, str) and uses.lower().startswith("actions/checkout@"):
+                with_cfg = step.get("with")
+                if not isinstance(with_cfg, dict):
+                    errors.append(
+                        f"job `{job_name}` step {idx} `actions/checkout` must set `with.ref` to `${{{{ github.sha }}}}` and `with.persist-credentials` to `false`"
+                    )
+                else:
+                    if set(with_cfg) != {"ref", "persist-credentials"}:
+                        errors.append(
+                            f"job `{job_name}` step {idx} `actions/checkout` `with` keys must be exactly `ref` and `persist-credentials`"
+                        )
+                    if with_cfg.get("ref") != "${{ github.sha }}":
+                        errors.append(
+                            f"job `{job_name}` step {idx} `actions/checkout` must set `with.ref` to `${{{{ github.sha }}}}`"
+                        )
+                    if not is_bool_value(with_cfg.get("persist-credentials"), False):
+                        errors.append(
+                            f"job `{job_name}` step {idx} `actions/checkout` must set `with.persist-credentials` to `false`"
+                        )
         if not steps:
             errors.append(f"job `{job_name}` has no steps for step-0 refs/heads/main guard")
             continue
