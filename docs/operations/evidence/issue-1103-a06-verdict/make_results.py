@@ -3,8 +3,8 @@
 The plan is items/1103/plan-a06-verdict.md, revision 2, commit b7504e8, on branch
 claude/1103-plan, with the corrections of approval 8288083992. "R1" to "R9" below
 are its requirements. Run as `python3 -I`. The inputs directory holds the files
-named in INPUT_PINS and FAST_PIN, and mutation-full.zip once P1 is recorded. It
-is not committed.
+named in INPUT_PINS, and the summary artifacts mutation-fast.zip and
+mutation-full.zip. It is not committed.
 """
 
 from __future__ import annotations
@@ -52,12 +52,24 @@ MANIFEST_SHA256 = "2dc44f127e671bf79713af23491c56721292d274f75cd9ac7ea5bcb9883db
 JUDGING_FAST = {"run": 53161229687, "commit": RUN_HEAD,
                 "summary_zip_sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"}
 
-# The P1 pair of plan section 11, as the control session records it on issue 1103.
-# None until it is recorded. "fast" and "full" hold `commit` and
+# The P1 pair of plan section 11, recorded by the control session (issue 1103,
+# control action 8289258870). "fast" and "full" hold `commit` and
 # `summary_zip_sha256`; "full" also holds `prove`; "source" is the record's URL;
 # "differs" names the mutation inputs that differ from the run head (empty unless
 # the replacement pair is used).
-P1 = None
+P1 = {
+    "fast": {"commit": RUN_HEAD, "summary_zip_sha256": JUDGING_FAST["summary_zip_sha256"]},
+    "full": {"commit": RUN_HEAD, "summary_zip_sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0",
+             "prove": {"status": "equivalent", "lost": [], "timeout_identities": [
+                 "src/Parchwell.Verifier/Judge/PhaseJudge.cs 46:43",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 125:54",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:20",
+                 "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:100",
+                 "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs 288:94",
+             ]}},
+    "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8289258870",
+    "differs": [],
+}
 
 PUBLICATION_DECISION = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8288083992"
 REPOSITORY = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"

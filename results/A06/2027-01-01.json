@@ -616,8 +616,29 @@
         "denominator": 17663,
         "summary_zip_sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"
       },
-      "full": null,
-      "inputs_equal": null
+      "full": {
+        "run": 53168295059,
+        "commit": "9162c07cd9f5e495638846c5af1f658560d592d4",
+        "suite": "full",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 14162,
+        "denominator": 17663,
+        "summary_zip_sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0",
+        "prove": {
+          "status": "equivalent",
+          "lost": [],
+          "timeout_identities": [
+            "src/Parchwell.Verifier/Judge/PhaseJudge.cs 46:43",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 125:54",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:20",
+            "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C09Judgement.cs 127:100",
+            "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs 288:94"
+          ]
+        },
+        "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8289258870"
+      },
+      "inputs_equal": true
     },
     "not_tested": [
       "A real wrong DNS answer, such as a missing link or zone group.",
@@ -668,6 +689,11 @@
         "name": "mutation-fast.zip",
         "source": "summary artifact of run 53161229687",
         "sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"
+      },
+      {
+        "name": "mutation-full.zip",
+        "source": "summary artifact of run 53168295059",
+        "sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0"
       }
     ]
   },

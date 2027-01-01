@@ -31,10 +31,9 @@ wrote results/A06/2027-01-01.json
 wrote results/A06/2027-01-01.md
 wrote README.md
 wrote docs/blueprint.md
-DRAFT: P1 is not recorded (R9)
 
 $ python3 -I $G --check --inputs "$IN"
-FAIL R9: P1 is not recorded; the files match, and they are a draft
+PASS check
 
 $ python3 -I $G --self-test --inputs "$IN"
 PASS self-test: 111 predicate checks
@@ -54,9 +53,16 @@ Two monitoring indexes were rebuilt byte for byte and match the SHA-256 in the a
 
 ## Mutation evidence
 
-The `fast` run 53161229687 (summary artifact 18412779483, SHA-256 `1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80`, file `mutation-fast.zip`) measured the run head. The `full` run 53168295059 was still in progress when this draft was built. P1 of plan section 11 is not recorded.
+The control session recorded P1 of plan section 11 in [a control action](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8289258870). The generator reads the two summary artifacts from the inputs directory.
 
-`c5_runtime.input_maps` was compared by script on 2027-01-01. It is equal at the run head and at `origin/main` (`4b2feb20a6da017abf69dffc47127057baf8a3bd`): 448 shared inputs and 40 targets.
+| File name in the inputs directory | Run | Commit | SHA-256 |
+|---|---|---|---|
+| `mutation-fast.zip` | 53161229687, artifact 18412779483 | `9162c07cd9f5e495638846c5af1f658560d592d4` | `1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80` |
+| `mutation-full.zip` | 53168295059, artifact 18420597489 | `9162c07cd9f5e495638846c5af1f658560d592d4` | `f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0` |
+
+The `prove` result is typed into the generator from that control action. This session did not run `prove`.
+
+`c5_runtime.input_maps` was compared by script on 2027-01-01. It is equal at the run head and at `origin/main` (`f9d9d5b38e72b1ff6396ccb10d3ab152f8dd68c3`): 448 shared inputs and 40 targets.
 
 ## Sources read
 
@@ -82,6 +88,7 @@ Read on 2027-01-01 with `curl`. Each file at a pinned version has the SHA-256 th
 - The gap causes, the "not tested" list, the public address scope text, `dns_changed` and the prose of the report, the README row and the blueprint line.
 - The line numbers of the cited sources.
 - `inputs_equal`, which is written as `true` once P1 is set. R9's comparison is a separate step.
+- The `prove` status, lost list and timeout identities.
 
 ## Cases no input can reach (R8)
 
