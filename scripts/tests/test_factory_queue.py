@@ -519,6 +519,73 @@ class Synthetic(ChecksAPI):
         return q.Scan(self, self.env, 42, self.pr["head"]["sha"], lambda: self.now).run(self.get("pulls/42"))
 
 
+class HoldDiagnostics(unittest.TestCase):
+    def assert_hold(self, api, reason):
+        output = StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            self.assertEqual("hold", api.scan())
+        self.assertEqual([], api.writes)
+        self.assertNotIn("private-marker", output.getvalue())
+        self.assertEqual([f"factory-queue: pr=42 hold_reason={reason}"],
+                         [line for line in output.getvalue().splitlines() if "hold_reason=" in line])
+
+    def test_first_failed_gate_in_shadow_and_active_scans(self):
+        def linked_confirmation(api):
+            api.routes["issues/comments/61"]["body"] += "\n" + q.scope.THUMBS_UP_LINE
+            api.routes["issues/comments/61/reactions"] = []
+
+        cases = {
+            "pr-state-or-head": lambda a: a.pr.update(state="closed"),
+            "pr-identity": lambda a: a.pr.update(draft=True),
+            "review-not-clear": lambda a: a.review.pull.update(isInMergeQueue=True),
+            "checks-not-clear": lambda a: a.checks.pop(),
+            "paths-excluded": lambda a: a.files[0].update(filename="scripts/private-marker"),
+            "verdict": lambda a: a.pr["labels"].append(dict(name="verdict")),
+            "hari-merge": lambda a: a.pr["labels"].append(dict(name="hari-merge")),
+            "handoff-invalid": lambda a: a.comments[0].update(body="Queue authority v1 private-marker"),
+            "plan-link-invalid": lambda a: a.pr.update(body="private-marker"),
+            "parents-mismatch": lambda a: a.routes["issues/43"].update(body="private-marker"),
+            "parent-not-ready": lambda a: a.routes["issues/44"]["labels"].clear(),
+            "issue-not-ready": lambda a: a.routes["issues/43"]["labels"].clear(),
+            "confirmation-missing": lambda a: a.routes["issues/comments/52/reactions"].clear(),
+            "linked-comment-invalid": lambda a: a.routes["issues/comments/61"].update(body="private-marker"),
+            "linked-confirmation-missing": linked_confirmation,
+            "snapshot-mismatch": lambda a: a.routes["issues/44"].update(body="private-marker"),
+            "plan-issue-mismatch": lambda a: a.pr.update(body=a.pr["body"].replace("items/43/", "items/45/").replace("issues/43#", "issues/45#")),
+            "plan-or-approval-invalid": lambda a: a.routes["contents/items/43/plan-work.md?ref=" + J].update(content=""),
+        }
+        for enabled in ("true", "false"):
+            for reason, change in cases.items():
+                with self.subTest(reason=reason, enabled=enabled):
+                    api = Synthetic()
+                    api.env["FACTORY_QUEUE_ENABLED"] = enabled
+                    change(api)
+                    self.assert_hold(api, reason)
+
+    def test_missing_clock_with_all_three_flags_true(self):
+        api = Synthetic()
+        api.now = q.stamp("2026-12-31T10:59:59Z")
+        with patch.object(q, "review_status", return_value=(None, True)):
+            self.assert_hold(api, "review-time-missing")
+
+    def test_eligible_shadow_is_quiet_and_reservation_rechecks_report_drift(self):
+        api = Synthetic()
+        api.env["FACTORY_QUEUE_ENABLED"] = "false"
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertEqual("eligible", api.scan())
+        self.assertNotIn("hold_reason=", output.getvalue())
+        self.assertEqual([], api.writes)
+
+        api.env["FACTORY_QUEUE_ENABLED"] = "true"
+        api.after_reservation = lambda: api.routes["issues/44"].update(body="private-marker")
+        with redirect_stdout(output), self.assertRaises(q.Error):
+            api.scan()
+        self.assertEqual([RESERVE], api.writes)
+        self.assertIn("hold_reason=snapshot-mismatch", output.getvalue())
+        self.assertNotIn("private-marker", output.getvalue())
+
+
 class QueueRace(unittest.TestCase):
     def test_malformed_and_conflicting_markers(self):
         for bodies in (["<!-- factory-queue:v1 invalid -->"], [DONE[2]["body"], RESERVE[2]["body"]],
