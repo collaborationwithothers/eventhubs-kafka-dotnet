@@ -1,0 +1,46 @@
+schema_version: 1
+id: D03
+assessment_rules:
+  observation_unit: one_create_above_the_limit
+  cycles: 5
+  replacement_cycles: 0
+  judge: infra/scripts/phase/namespace_batch.py
+  evidence: d03-outcome.json of one run with run_kind batch
+  incomplete_outcome: no_verdict
+  adr012_counts: not_applicable
+  limit_text: 'Maximum allowed partitions per processing unit: 200.'
+  changed_expectations_require_human_approval: true
+hypotheses:
+  H_partition_limit:
+    question: >-
+      Does Azure refuse one more partition when a Premium namespace with one
+      processing unit holds exactly 200?
+    holds_when: >-
+      In all five cycles Azure's listing shows 5 event hubs and 200 partitions
+      before the attempt, the attempt is refused with a message that contains
+      limit_text, and the listing after it still shows 5 and 200.
+    contradicted_when: >-
+      In all five cycles Azure's listing shows 5 event hubs and 200 partitions
+      before the attempt, the attempt is accepted, and the listing after it
+      shows 6 and 201.
+recorded_only:
+- the HTTP reason phrase, the error code and the full error text of each refusal
+verdict:
+  subject: >-
+    Microsoft's quota table gives Premium "a limit of 200 per PU at the
+    namespace level".
+  confirmed: H_partition_limit holds.
+  contradicted: H_partition_limit is contradicted.
+  no_verdict_when: >-
+    The outcome is not complete, the cycles differ, or a refusal does not
+    contain limit_text.
+  precedence: >-
+    no_verdict_when first, then confirmed or contradicted.
+limits:
+- These rules were written after one smoke cycle. The smoke is not published as a result.
+- The attempts are Azure management calls on one namespace with one processing unit. No Kafka client is part of this item.
+- Two or more processing units, and the limit of 100 partitions for one event hub, were not tested.
+sources:
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/event-hubs/includes/event-hubs-tier-limits.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-31'

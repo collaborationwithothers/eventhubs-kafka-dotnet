@@ -168,10 +168,7 @@ def batch_items():
         kind = os.environ.get('PARCHWELL_RUN_KIND')
         if kind in ('smoke', 'batch') and value in probe.BATCH_3_SELECTIONS:
             selected = value.split(',')
-            namespace = [item for item in selected if item in probe.NAMESPACE_ITEMS]
-            # D01 and D03 have no approved expected outcome yet, so no scientific run may start.
-            if (all(probe.BATCHES['probe-batch-3'][item] or item in namespace for item in selected)
-                    and not (namespace and kind == 'batch')):
+            if all(probe.BATCHES['probe-batch-3'][item] or item in probe.NAMESPACE_ITEMS for item in selected):
                 return selected
         raise Failure('unsupported probe batch selection')
     if value == 'all':
@@ -564,10 +561,10 @@ class Phase:
             ephemeral_variables["probe_namespace_data_roles"] = any(item in metadata["items"] for item in ("E01", "F06"))
         elif ephemeral_variables.get("probe_namespace_data_roles", False) is not False:
             raise Failure("namespace probe roles require probe-batch-2")
-        # Only this script grants Data Owner, and only for a D01 smoke (ADR-003).
+        # Only this script grants Data Owner, and only for a probe-batch-3 smoke or batch with D01 (ADR-003).
         if ephemeral_variables.get("probe_namespace_owner_enabled", False) is not False:
             raise Failure("the namespace owner role is set by the phase script only")
-        if selected == "probe-batch-3" and metadata.get("run_kind") == "smoke" and "D01" in metadata["items"]:
+        if selected == "probe-batch-3" and "D01" in metadata["items"]:
             ephemeral_variables["probe_namespace_owner_enabled"] = True
         secrets["ephemeral_tfvars.tfvars.json"] = json.dumps(ephemeral_variables)
         persistent = strict_json(secrets["persistent-output.json"])

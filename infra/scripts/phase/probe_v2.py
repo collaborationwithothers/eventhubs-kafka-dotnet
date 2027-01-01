@@ -25,7 +25,7 @@ BATCHES = {
                               "C3": (("action", "probe", 900), ("limit", "probe", 1980)),
                               **dict.fromkeys(("C4", "C5"), (("action", "probe", 900),))}, "D03": {}},
 }
-# The batch 3 items that namespace_batch.py runs and judges, without a verifier Job. They run as a smoke only.
+# The batch 3 items that namespace_batch.py runs and judges, without a verifier Job.
 NAMESPACE_ITEMS = ("D01", "D03")
 # The configurations whose action stage has a network fault, as scenarios/A05 and A06 declare in network_path.
 NETWORK_PATHS = {("A05", "C1"): "blocked", ("A06", "C1"): "public_address"}
@@ -488,8 +488,7 @@ class ProbeV2:
         if (kind not in ("smoke", "batch") or any(phase.get(flag, False) is not False for flag in flags)
                 or phase.get("probe_v2_selection") not in BATCH_3_SELECTIONS
                 or not isinstance(items, list) or items != phase["probe_v2_selection"].split(",")
-                or not all(BATCHES["probe-batch-3"][item] or item in NAMESPACE_ITEMS for item in items)
-                or kind == "batch" and any(item in NAMESPACE_ITEMS for item in items)):
+                or not all(BATCHES["probe-batch-3"][item] or item in NAMESPACE_ITEMS for item in items)):
             raise ValueError("v2_smoke_selection")
         return kind, tuple((item, configuration) for item in items for configuration in BATCHES["probe-batch-3"][item])
 

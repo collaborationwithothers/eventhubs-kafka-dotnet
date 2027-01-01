@@ -849,9 +849,9 @@ class WorkflowTests(unittest.TestCase):
                 })
                 self.assertEqual(expected == 0, code == 0 and outputs.get('run_batch_stop') == 'true')
 
-        # D01 and D03 run as a smoke only. Their batch selections are refused when the dispatch is resolved, and
-        # again by the batch and stop commands, before any Azure login.
-        for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
+        # Every batch 3 selection is admitted for both run kinds. Any other selection is refused when the dispatch
+        # is resolved, and again by the batch and stop commands, before any Azure login.
+        for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'A05,D01'):
             for kind in ('smoke', 'batch'):
                 with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
                     output, environment = Path(temporary) / 'output', Path(temporary) / 'environment'
@@ -859,7 +859,7 @@ class WorkflowTests(unittest.TestCase):
                                PARCHWELL_CAPTURE_AUTHENTICATION_METADATA='false', RUNNER_TEMP=temporary,
                                GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
                                PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
-                    admitted = items.startswith('A0') or kind == 'smoke'
+                    admitted = items != 'A05,D01'
                     code, outputs, stderr = self.resolve_dispatch({
                         'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                         'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
@@ -903,14 +903,14 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual('skipped', outcomes['azure_session'])
 
     def test_probe_batch_3_routes_to_batch_and_stops_only_the_six_selections(self):
-        # Issue 1103 admitted A05 and A06, and issue 1104 admitted D01 and D03 as a smoke only.
+        # Issue 1103 admitted A05 and A06, and issue 1104 admitted D01 and D03.
         for kind in ('smoke', 'batch'):
             for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'all', 'A05,D01'):
                 code, outputs, stderr = self.resolve_dispatch({
                     'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                     'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
                 })
-                if items in ('A05', 'A06', 'A05,A06') or kind == 'smoke' and items in ('D01', 'D03', 'D01,D03'):
+                if items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
                     self.assertEqual(0, code, (kind, items, stderr))
                     self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
                         outputs['run_batch'], outputs['run_batch_stop'],
@@ -1245,14 +1245,14 @@ class CombinedWorkflowTests(unittest.TestCase):
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078, and the probe-batch-3 admission of issue #1102, and the dispatch budget gate tests of issue #1134, and the pre-environment dispatch budget gate wiring of issue #1134, and the plan scope gate G6 of issue #1133, and the scenario registry migration of issue #1135.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806, and the factory baseline script tests of issue #844, and the cold-review record script tests of issue #861, and the startup read budget steps of issue #821, and the section extractor and pin search tests of issue #827, and the second companion support of issue #875, and the plan reading wrapper tests of issue #827, and the single-workflow perTest migration of issue #914, and the K02 workflow admission of issue #922, and the K02 mutation target of issue #922, and the cold review reading wrapper tests of issue #948, and the K03 workflow admission of issue #946, and the K03 mutation target of issue #946, and the hook guard tests of issue #994, and the mention guard removal of issue #1004, and the K03-producer mutation target of issue #982, and the K03-producer workflow admission of issue #982, and the repository settings tests of issue #839, and the K04 workflow admission of issue #1023, and the K04 mutation target of issue #1023, and the merge-group reuse of issue #1041, and the push reuse of issue #1042, and the K03-heap-limit workflow admission of issue #1024, and the C09 workflow admission of issue #1066, and the C09 mutation target of issue #1066, and the H02 workflow admission of issue #1078, and the probe-batch-3 admission of issue #1102, and the dispatch budget gate tests of issue #1134, and the pre-environment dispatch budget gate wiring of issue #1134, and the plan scope gate G6 of issue #1133, and the scenario registry migration of issue #1135, and the workflow gate G7 of issue #1135.
     # The pinned dispatch of issue #1154 also changes scenario.yml.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'df9b80f8b37cab295b15f073d09b39b11ca9f317ec8b9623e1e5b5144f66f3c9',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        # Issue #1132 adds the factory queue tests to verification.
-        '.github/workflows/dotnet-verification.yml': '96b7a6fcf0c397ffb21a9be1e8bdb1d7101da462769b7212a09144b0f1d65977',
+        # Issues #1132 and #1135 add factory-queue and workflow-gate checks to verification.
+        '.github/workflows/dotnet-verification.yml': '3650b6b59e01261b6a78193e403f9826415b72929af0c5374b5f5939004b102d',
         '.github/workflows/scenario.yml': '48e919c2d4b6730536716c4a18ef18876cfd96c3e43d54e535f9bccf899bbecb',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
