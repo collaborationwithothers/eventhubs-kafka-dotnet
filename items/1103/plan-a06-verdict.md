@@ -2,12 +2,23 @@
 
 This plan publishes the A06 run: a producer whose namespace name led to the public address while public access was off. One pull request, labelled `verdict`, adds the report, its data, the generator, the README row and one corrected line in docs/blueprint.md. The approved rules give `confirmed`; the verdict and the merge are Hari's.
 
-Revision: 1. Base commit: `main` at `4b2feb20a6da017abf69dffc47127057baf8a3bd`. Every repository citation is read there unless another commit is named. Plan branch `claude/1103-plan`. "Parent plan" means `items/1103/plan-a05-a06.md` at `59bc252fd85f94863ee252a0758dbd8cb38adb29`. "Totals plan" means `items/1103/plan-a06-error-totals.md` at `f8b14155323c1405411bd054a5edd5f087d12d88`. "Steady plan" means `items/1103/plan-a06-steady-path.md` at `c953a384013acb4344f153066b074669502864c8`. "Run head" means `9162c07cd9f5e495638846c5af1f658560d592d4`.
+Revision: 2
+
+Changes since revision 1 (`d4acb96803f269c773ca9d427bd632754ce048b1`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8287825056):
+- Finding 2a: the report and Q2 say that the earlier run ended as `untestable` under the same rules.
+- Finding 2b: "one producer" becomes "five fresh producers in one pod".
+- Finding 3: the merge hold is gone. Q3 asks Hari about merges that change a mutation input, and R9, P1 and section 11 follow its recommended answer.
+- P2-1 is applied in section 6.
+
+Findings 2 and 3 change published text and a gate, so this revision gets a new check.
+
+Base commit: `main` at `4b2feb20a6da017abf69dffc47127057baf8a3bd`. Every repository citation is read there unless another commit is named. Plan branch `claude/1103-plan`. "Parent plan" means `items/1103/plan-a05-a06.md` at `59bc252fd85f94863ee252a0758dbd8cb38adb29`. "Totals plan" means `items/1103/plan-a06-error-totals.md` at `f8b14155323c1405411bd054a5edd5f087d12d88`. "Steady plan" means `items/1103/plan-a06-steady-path.md` at `c953a384013acb4344f153066b074669502864c8`. "Run head" means `9162c07cd9f5e495638846c5af1f658560d592d4`.
 
 **Read this first.**
 - The evidence is complete for the verdict, and all five gate points of the steady plan passed.
 - Two evidence rules are not met, as for A05: the private archive reports itself as incomplete, and the client Jobs have no public pod log. Only Hari can allow that (Q1).
-- The wording is his too, including one sentence that says an earlier run gave no usable answer (Q2).
+- The wording is his too. It tells the reader that an earlier run, with the default client setting, ended as `untestable` (Q2).
+- Other approved work changes the verifier's mutation inputs. Q3 asks how this publication lives with that.
 - One mutation run is still going. The pull request waits for it (section 11, P1).
 
 ## 1. Goal and authority
@@ -118,7 +129,8 @@ The C1 client report holds the namespace's host name in its error texts. This ne
 
 - [Run 53161229687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/53161229687): `suite` `fast`, commit the run head, `measurement_complete` true, `incomplete_reasons` empty, `break_passed` true, 14162 of 17663 (summary artifact 18412779483, ZIP SHA-256 `1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80`).
 - [Run 53168295059](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/53168295059): `suite` `full`, the same commit, created 2027-01-01T16:47:17Z, `in_progress` when read at 18:11Z. docs/operations/verifier-mutation.md "Full-suite check before publication" needs it complete, with `prove` at `equivalent`. That is P1 (section 11).
-- `input_maps` of `c5_runtime.py` is equal at the run head and at the base commit (448 shared inputs, 40 targets, compared by script). So both runs measure the exact verifier that judged A06, and that is on `main`. Unlike A05, no exception is needed.
+- `input_maps` of `c5_runtime.py` is equal at the run head and at the base commit (448 shared inputs, 40 targets, compared by script). So both runs measure the exact verifier that judged A06, and that is on `main`.
+- That can change before this publication. Pull request 3 of the [#1161 plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837) changes `ProbeV2Handler.cs` and `ProbeV2Wire.cs`, which are mutation inputs (`c5-runtime-qualification.json` lines 235 and 239). Q3 covers that.
 
 ### 1.6 Authority, in creation order
 
@@ -182,7 +194,7 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Fo
 14. `environment`: `namespace_sku` `"Premium"`, `processing_units` 1, `region` `"uksouth"`, `public_network_access_enabled` false, `node_size` `"Standard_D4ds_v5"`, `node_size_source` `"inferred from infra/cluster/aks.tf (the workload and loadgen pools) at the run head; not captured by the run"`, and `nodes`.
 15. `versions`: `managed_version`, `native_version` and `image_digests` of the candidates.
 16. `timings`: the two job windows of 1.1.
-17. `mutation_acceptance`: `fast` and `full`, each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_zip_sha256`; `full` also with `prove` (`status`, `lost`, `timeout_identities`) and `source`, the URL of the P1 control action; and `inputs_equal` true.
+17. `mutation_acceptance`: `fast` and `full`, each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_zip_sha256`; `full` also with `prove` (`status`, `lost`, `timeout_identities`) and `source`, the URL of the P1 control action; and `inputs_equal` true. The two runs are the pair that P1 names.
 18. `not_tested`: the items of 3.3 section 10, as strings.
 19. `inputs`: one entry for each pinned input of R1, with `name`, `source` and `sha256`.
 
@@ -206,17 +218,17 @@ Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line. Then 
 2. `## What was tested`. The two configurations with port and path; one synthetic message for each repeat, sent by a fresh producer; five repeats; the 330 s window. How the address was found and given (1.2 "The fault"), that only one pod had it, and that no DNS record, zone or link changed. The setting `reconnect.backoff.ms` 2000 in both configurations and its default of 100. Then exactly this paragraph:
 
 ```
-An earlier run with the default setting gave no usable answer, because the public path stopped answering during the test, for a reason that is not known. Nothing from that run is published here. Hari approved the slower setting, and moving the connection check before the first repeat, on 2027-01-01 before this run. No hypothesis or verdict rule changed.
+An earlier run with the default setting is not published here. Under the same rules it ended as `untestable`, because the public path stopped answering during the test, for a reason that is not known. Hari approved the slower setting, and moving the connection check before the first repeat, on 2027-01-01 before this run. No hypothesis or verdict rule changed.
 ```
 
-   It links approval 8280850110 and the expected outcome at the run head.
+   It links [run 53027935513](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/53027935513), approval 8280850110 and the expected outcome at the run head.
 3. `## What Microsoft and librdkafka say`. S1 to S6 of section 9.
 4. `## Results by repeat`. Table T1; for C1 both entries of the totals with code, text, count, first and last time; that the first 32 errors of each repeat have a time of their own in the data file and later ones do not; the terminal error; the log with its cap. It says that the refusals went on for about 20 s after the send had ended, while the client was still open. It says that the number of errors does not describe a client with the default setting. Code 29: librdkafka names it `TOPIC_AUTHORIZATION_FAILED`, and its text is the service's, so the code alone points to a topic permission and the text to the network rule. An application that looks only for the client's authentication error would not match it. Labelled inference: the 300 s are the `message.timeout.ms` of 300000 that this project's baseline sets.
 5. `## Did the client use the public address?` The connection record of both configurations; the alias; the four facts and the limit of 1.2 "A limit that follows", with the word inference. It says that a TCP connection succeeded, from one attempt made by the same process before the first repeat. Labelled inference, from S4: the error was raised in the state `AUTH_REQ`, which a SASL_SSL client reaches after the TLS handshake, so the refusal came inside an open, encrypted connection.
 6. `## Hypotheses`. Both, each with its question and its `holds_when` text quoted from `expected.yaml`, the values it reads and its outcome.
-7. `## Compared with docs/blueprint.md`. Three points. FM-07 expected "connection failures at bootstrap"; the connection succeeded and the failure was in authentication, so the line is corrected in this pull request. The inventory row calls the behaviour an inference for Kafka; this run supports it for one producer. FM-07 also names `AZMSVnetConnectionEvents`, which this run did not read.
+7. `## Compared with docs/blueprint.md`. Three points. FM-07 expected "connection failures at bootstrap"; the connection succeeded and the failure was in authentication, so the line is corrected in this pull request. The inventory row calls the behaviour an inference for Kafka; this run supports it for five fresh producers in one pod. FM-07 also names `AZMSVnetConnectionEvents`, which this run did not read.
 8. `## Run validity and evidence`. Per-repeat validity; the broker connection counts with this definition: "The broker count of a client is the count of broker entries in state UP whose source is learned, configured or logical, in the first statistics report emitted at or after its terminal outcome. Entries with source `internal` are not counted. It is a lower bound: a connection opened and closed between reports may be unseen."; that `connects` is 0 in every C1 client report although the client reported 321 refusals, so this counter must not be read as "no connection was tried", with the cause from S5 labelled inference; that ADR-012 counts do not apply and are absent, not zero; the six Jobs with pod JSON paths; that the pods artifact holds logs of the judge Jobs only, that this departs from the evidence-pack rule by Hari's answer to Q1, and where the client's log lines are; links to the three artifacts and two job logs, and their expiry; cleanup. Then the archive: `archive_complete` is false, the three gaps, their causes from 3.5, that the causes of the two C0 gaps are not known, that this pack does not claim complete retained evidence, why the verdict does not depend on the gaps, and Hari's answer to Q1.
-9. `## Environment, versions and mutation acceptance`. 3.2 items 14 to 17, the node size stated as inferred, and that both mutation runs are at the commit of the run.
+9. `## Environment, versions and mutation acceptance`. 3.2 items 14 to 17, the node size stated as inferred, and the commit of the two mutation runs. WHEN P1 names the replacement pair, THEN it says that these runs measured a later verifier than the one that judged A06, names each input file that differs, and gives the `fast` run of 1.5 as the one that measured the judging verifier.
 10. `## Not tested`. A real wrong DNS answer, such as a missing link or zone group; a client with the default reconnect setting; a consumer; a client that had already connected through the private endpoint; a namespace with public access on and IP rules; `AZMSVnetConnectionEvents`; another Event Hubs tier, region or client library.
 11. `## Sources`.
 
@@ -227,7 +239,7 @@ The report carries every `limits` line of `expected.yaml` in substance. It gives
 The line is now ``- Detection: connection failures at bootstrap; `AZMSVnetConnectionEvents`.`` It becomes exactly:
 
 ```
-- Detection: authentication failures at bootstrap, not connection failures; `AZMSVnetConnectionEvents`. Measured in A06 with one producer: a TCP connection to the public address succeeded, and the client reported `SASL authentication error: The request was rejected by firewall checks.` after 18 to 526 ms ([report](../results/A06/2027-01-01.md)). The run did not read `AZMSVnetConnectionEvents`.
+- Detection: authentication failures at bootstrap, not connection failures; `AZMSVnetConnectionEvents`. Measured in A06 with five fresh producers in one pod: a TCP connection to the public address succeeded, and each producer reported `SASL authentication error: The request was rejected by firewall checks.` after 18 to 526 ms ([report](../results/A06/2027-01-01.md)). The run did not read `AZMSVnetConnectionEvents`.
 ```
 
 ### 3.5 Causes of the archive gaps
@@ -253,7 +265,7 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 
 ## 4. Requirements
 
-- **R1 Inputs.** WHEN the generator runs with `--inputs`, THEN it checks the SHA-256 of the three artifact ZIPs and two job logs against 1.1, of the `fast` summary ZIP against 1.5, and of the `full` summary ZIP against a constant taken from P1. WHEN a file is missing or a hash differs, THEN it fails naming the file. It reads from the run head with `git show`: `scenarios/A06/expected.yaml`, SHA-256 `f539fa55e4d35d055e9b8f7dbba8edea109fe6dcf08bf4dd75fe28a89a104e09`, and `scenarios/A06/scenario.yaml`, SHA-256 `4ab69e6b7387de9827a07c92e7c727d98a9e92f752da177d4a49ea923882baff`. WHEN a hash, or a job log value of 1.1, differs, THEN it fails.
+- **R1 Inputs.** WHEN the generator runs with `--inputs`, THEN it checks the SHA-256 of the three artifact ZIPs and two job logs against 1.1, and of the two mutation summary ZIPs against constants taken from P1. For the `fast` run of 1.5 that constant is the hash given there. WHEN a file is missing or a hash differs, THEN it fails naming the file. It reads from the run head with `git show`: `scenarios/A06/expected.yaml`, SHA-256 `f539fa55e4d35d055e9b8f7dbba8edea109fe6dcf08bf4dd75fe28a89a104e09`, and `scenarios/A06/scenario.yaml`, SHA-256 `4ab69e6b7387de9827a07c92e7c727d98a9e92f752da177d4a49ea923882baff`. WHEN a hash, or a job log value of 1.1, differs, THEN it fails.
 - **R2 Validity.** The generator fails WHEN any of these is false:
   - each candidate has the header values of 1.2, the run ID, the run head and five repeats numbered 1 to 5;
   - each judge completion names its candidate's SHA-256 and has `handler_exit_code` 0 and `cleanup_completed` true;
@@ -275,13 +287,13 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 - **R6 Archive indexes.** The generator rebuilds the C1 `read` and C1 `action` indexes as compact JSON, in the form that the A05 generator's `build_index` has, with `scenario_id` `A06`. The `read` index has no clients. The `action` index has five clients with `report_count` 21, one `raw_chunk` of rows 1 to 20, one `existing_capture` of 3463 bytes at ordinal 21, empty `diagnostics`, `export_tail_status` `unknown`, and `capture_complete` true for each client and for the index. WHEN the SHA-256 of one differs from the manifest's, THEN it fails.
 - **R7 README and blueprint.** WHEN README.md at the base commit does not hold exactly one line that starts `| A06 |`, or that line is not `| A06 | Private DNS resolution | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |`, THEN it fails. WHEN docs/blueprint.md at the base commit does not hold the old line of 3.4 exactly once, THEN it fails. In write mode, WHEN a working file holds neither the old nor the new text exactly once, THEN it fails.
 - **R8 Unreachable cases,** stated in the receipt: a candidate changed after the run that still hashes to its pin; the content of the two C0 indexes; the `prove` output, held from P1; the job windows, artifact expiry and cited source lines, recorded from reads.
-- **R9 Mutation cover.** WHEN P1 is not recorded, THEN the pull request does not open. WHEN `input_maps` at the run head and at `origin/main` are not equal, when the implementer adds the P1 values or again before it marks the pull request ready, THEN it stops (section 12). WHEN a summary lacks `measurement_complete` true, `break_passed` true or an empty `incomplete_reasons`, or names the wrong `suite` or a commit other than the run head, THEN the generator fails. WHEN the recorded `prove` status is not `equivalent`, THEN it fails.
-- **R10 Pull request.** The description follows the template and docs/agents/pull-requests.md rule 7. "Least sure about" lists at least: that the producer's own socket address is not recorded; the slower setting, and the earlier run that led to it; the unknown cause of the two C0 archive gaps; and the answer to Q1. The session applies the `verdict` label when it creates the pull request and leaves the merge to Hari.
+- **R9 Mutation cover.** WHEN P1 is not recorded, THEN the pull request does not open. WHEN `input_maps` at the commit of the P1 pair and at `origin/main` are not equal, when the implementer adds the P1 values or again before it marks the pull request ready, THEN the pull request does not go on until P1 names the replacement pair (section 11); WHEN that pair is used up, THEN the implementer stops (section 12). The second comparison counts until Hari merges. A change of a mutation input on `main` after it does not hold the pull request, and Hari accepts that window by name for A06. WHEN the pull request goes back to draft, THEN the comparison is made again before it is marked ready. WHEN a summary lacks `measurement_complete` true, `break_passed` true or an empty `incomplete_reasons`, or names the wrong `suite` or a commit other than the one P1 gives for the pair, THEN the generator fails. WHEN the recorded `prove` status is not `equivalent`, THEN it fails.
+- **R10 Pull request.** The description follows the template and docs/agents/pull-requests.md rule 7. "Least sure about" lists at least: that the producer's own socket address is not recorded; the slower setting, and the earlier run that ended as `untestable` without it; the unknown cause of the two C0 archive gaps; and the answer to Q1. The session applies the `verdict` label when it creates the pull request and leaves the merge to Hari.
 
 ## 5. Invariants and safety rules
 
 - No expected outcome, scenario file or verdict rule changes. A result that differs from R5 is a finding for Hari, never a reason to edit a rule or a value.
-- No value of the smoke or of the earlier A06 run is published.
+- No number of the smoke or of the earlier A06 run is published. The report names the earlier run and its outcome only (3.3, section 2).
 - No agent session reads Azure or the private archive (AGENTS.md hard safety rule 3). The pull request dispatches no workflow.
 - The published files hold no storage account name, registry name, client ID, tenant ID or subscription ID (AGENTS.md hard safety rule 7). The manifest holds a storage account and a registry name, so only its hash and counts are published. No line of a judge pod log is quoted. The namespace host name appears only inside `run_files`, `error_totals` and `host_alias` of the JSON (1.4).
 - ASCII punctuation, metric units, one idea per sentence (AGENTS.md "Writing standards").
@@ -294,21 +306,21 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 |---|---|---|
 | R1 | a synthetic input whose SHA-256 equals its pin; one byte changed; the file missing | accepted; fails; fails, naming the file |
 | R1 | the namespace lines with `capacity` 2; with `public_network_access_enabled` true; `batch.log` without its destroy line; `stop.log` without `aks_stopped`; `expected.yaml` with one byte changed | fails, each |
-| R2 | C1 repeat 2 with a reason; a candidate with four repeats; a completion with another candidate hash, with `handler_exit_code` 1, with `cleanup_completed` false; `accepted` false; an exit code 137; a restart count 1; a candidate with another `source_commit` | fails, each |
-| R2 | no `hostAliases` on the C1 `action` pod; the same entry also on the C0 `action` pod; two host names; `status` `failed`; a run file with another `run_id` | fails, each |
-| R2 | a receipt with two gaps; with four; with 31 verified objects; a manifest with one byte changed | fails, each |
+| R2 | C1 repeat 2 with a reason; a candidate with four repeats; a completion with another candidate hash, with `handler_exit_code` 1, with `cleanup_completed` false; `accepted` false; C1 `evidence_valid` false; the C0 candidate with `security_finding` true; an exit code 137; a restart count 1; a candidate with another `source_commit` | fails, each |
+| R2 | no `hostAliases` on the C1 `action` pod; the same entry also on the C0 `action` pod; two host names; the one host name as `example.com`; `status` `failed`; a run file with another `run_id`; one with `source_commit` `4b2feb20a6da017abf69dffc47127057baf8a3bd` | fails, each |
+| R2 | a receipt with two gaps; with four; with 31 verified objects; with `archive_complete` true; a manifest with one byte changed | fails, each |
 | R3 | this run * | `confirmed`; `holds`, `holds` |
 | R3 | C1 attempt `refused` * | `contradicted`; `contradicted`, `holds` |
 | R3 | C1 attempt `timed_out` * | `untestable`, `public_path_not_reached`; `undecided`, `holds` |
 | R3 | C1 repeat 3 `success` *; the same without C0 * | no verdict, security finding, each |
 | R3 | C1 repeat 3 `success` with the C1 attempt `private` * | no verdict, incomplete |
-| R3 | no C0 *; C1 repeat 2 `incomplete` *; C1 attempt `failed` *; C1 attempt `private` *; C0 attempt `public` *; C0 attempt `timed_out` *; C1 port 9092 *; C1 record missing *; C0 record of another pod * | no verdict, both `undecided`, each |
+| R3 | no C0 *; C1 repeat 2 `incomplete` *; C1 attempt `failed` *; C1 attempt `private` *; C0 attempt `public` *; C0 attempt `timed_out` *; C1 port 9092 *; C1 record missing *; C0 record of another pod *; C0 repeat 2 delivered with no record read back *; the C1 record with `resolution` `failed` and no attempts * | no verdict, both `undecided`, each |
 | R3 | C1 repeat 5 with code -195 * | no verdict, both `undecided` |
 | R3 | all C1 sends with origin `construction` * | `untestable`, `construction_origin` |
 | R3 | all C0 sends with code -192 *; C0 repeat 4 with another value *; all C0 sends with code -192 and the C1 attempt `refused` * | `untestable`, `failed_control`, each |
 | R4 | the C1 candidate with verdict `contradicted`; with `H_tcp_open` `undecided`; the C0 candidate with the C1 `item_assessment` | fails, each |
 | R5 | C1 repeat 1 `first_error_ms` 525, 526, 527 | fails, accepted, fails |
-| R5 | C1 repeat 2 with a refusal count of 320; with a third entry; with one text changed; with `log_capped` false; a C1 `connects` of 1 | fails, each |
+| R5 | C1 repeat 2 with a refusal count of 320; with a third entry; with one text changed; with `log_capped` false; a C1 `connects` of 1; C0 repeat 3 delivered after 118 ms; the C0 `read` broker count of repeat 1 as 3 | fails, each |
 | R5 | the whole run with the C1 attempt `refused` | fails, naming the verdict or the attempt |
 | R6 | the two indexes | hashes equal |
 | R6 | the C1 `action` index with diagnostic `counter_reset`; with an `existing_capture` of 3464 bytes; with `capture_complete` false | fails, each |
@@ -357,15 +369,18 @@ The text above carries each recommended answer.
 1. **Q1. May A06 be published although its private archive reports itself as incomplete, and without pod logs for the four client Jobs?** Recommended: yes to both, for A06 only, as you decided for A05. Three gaps remain. One is explained: that Job had nothing to read. The cause of the two gaps of the control is not known, and the same two Jobs had gaps in the A05 run. All the reports of the refused client are archived. The verdict uses none of these files. The report states all of this.
    - The other choice is to read two small files by hand from the private archive first (Cloud Shell, about 3 KB each). That could name the cause, for A05 too. It cannot change the verdict.
 2. **Q2. Do you approve the published wording:** the README row (3.1), the title, opening and earlier-run paragraph (3.3), and the corrected line in docs/blueprint.md (3.4)? Recommended: yes. Two points to weigh:
-   - **The earlier run.** Your rule is that results show the final run only. The approved steady plan also asks the report to say why the setting was changed, and the reason is that run. So the report says that it happened and gives none of its numbers. B10's report did the same. Without the paragraph, a reader would not learn that the setting was chosen after a failed attempt.
+   - **The earlier run ended as `untestable`, and this one gives `confirmed`.** All ten repeats of run 53027935513 were valid, and the judge gave `untestable`, reason `public_path_not_reached`. Then the client setting and the order of the check changed, with your approval and with no change to a hypothesis or verdict rule. Your rule is that results show the final run only. The approved steady plan also asks the report to say why the setting changed, and that run is the reason. So the report names the run and its outcome, and gives none of its numbers. The other choice is to say only that the setting is slower than the default. I advise against that: a reader would not learn that the same rules gave another verdict before the change.
    - **The blueprint.** It said to expect connection failures. The run shows an authentication failure over a connection that works. That matters for alerts, so the line changes.
+3. **Q3. May other approved work change the verifier while A06 waits to be published?** Recommended: yes, as follows.
+   - **Recommended: no hold.** The mutation runs must cover `main` when the pull request is marked ready. A change that merges after that, and before you merge A06, does not hold it: you accept that window by name for A06, as you did for D01 and D03. When a change merges before A06 is ready, the control session may start one more `fast` and one more `full` run on a later commit, without Azure. That costs about 3 to 4 hours of waiting (estimate of 2026-12-31 from the a05-verdict approval request), and the report then says that the runs measured a later verifier.
+   - **The other choice: hold.** No pull request that changes a mutation input merges before A06, as you decided for A05. It would hold pull request 3 of #1161, which you have already approved.
 
 ## 11. Deferred work
 
 | Item | On the verdict path? | Why deferral is permitted | Responsible step and stage | Bound and exhaustion action | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|---|
-| P1: the `full` mutation run 53168295059 ends, and `prove` runs on it. No Azure | Yes | It is already running on `main` | The control session of #1061 | This one run; failed jobs re-run at most four times, for lost shards only. When it fails, is incomplete, or `prove` is not `equivalent`: no publication, open a fix issue and hand off to Hari | A `## Control action` on #1103 with the run, commit, completeness values, summary artifact and hash, and the `prove` output | The pull request (R9) |
-| Merge hold: no merge that changes a mutation input until this pull request merges | Yes | It holds only while this work is open. Open work on #1104 and #1161 is a known case | The control session of #1061 | When such a merge happens, R9 stops the work, and Hari decides on another run | R9 passes at both times | Publication |
+| P1: the `full` mutation run 53168295059 ends, and `prove` runs on it. No Azure. The P1 pair is this run and the `fast` run of 1.5, unless the next row replaces both | Yes | It is already running on `main` | The control session of #1061 | This one run; failed jobs re-run at most four times, for lost shards only. When it fails, is incomplete, or `prove` is not `equivalent`: no publication, open a fix issue and hand off to Hari | A `## Control action` on #1103 with the run, commit, completeness values, summary artifact and hash, and the `prove` output | The pull request (R9) |
+| P1, replacement pair: one `fast` and one `full` run of `verifier-c5-mutation.yml`, both on one later `main` commit, then `prove`. No Azure. Only WHEN R9 finds the inputs unequal (Q3) | Yes, in that case | It is needed only when other work merges first | The control session of #1061, after the change has merged | One pair; failed jobs re-run at most four times in each run, for lost shards only. When a run fails or is incomplete, `prove` is not `equivalent`, or the inputs change once more before the pull request is ready: no publication, and hand off to Hari | The same record as for P1, for both runs, with the input files that differ from the run head | The pull request (R9) |
 | The cause of the C0 archive gaps, and an index without clients that is never complete | No (Q1) | It changes `src/Parchwell.Kafka/`, outside a verdict pull request. It has now recurred in A05 and A06 | The control session of #1061 brings it to Hari as an issue proposal, unless the one that the a05-verdict plan deferred exists | None | An issue, or his decision not to open one | None |
 | Why the public path stopped answering in the earlier run | No | The A06 question does not need it (steady plan, section 8b) | Nobody | None | - | None |
 
@@ -373,13 +388,13 @@ The implementer may build everything except the P1 values before P1 is recorded.
 
 ## 12. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it would need to change a contract, a requirement or the scope; when R1 to R7 or R9 fails; when a pinned source of section 9 does not say what this plan quotes; or when `main` has changed `scenarios/A06/`, the A06 row of README.md or the FM-07 detection line of docs/blueprint.md since the base commit, or holds a `results/A06/`.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it would need to change a contract, a requirement or the scope; when R1 to R7 fails; when R9 stops it, or a mutation summary or `prove` result fails R9; when a pinned source of section 9 does not say what this plan quotes; or when `main` has changed `scenarios/A06/`, the A06 row of README.md or the FM-07 detection line of docs/blueprint.md since the base commit, or holds a `results/A06/`.
 
 ## 13. Plan-check answers
 
-(a) None. Two configurations, ten repeats, pinned inputs and fixed self-test cases. P1 has the cap of section 11. The cold review is capped by docs/agents/pull-requests.md rule 8.
+(a) None. Two configurations, ten repeats, pinned inputs and fixed self-test cases. P1 and its replacement pair have the caps of section 11. The cold review is capped by docs/agents/pull-requests.md rule 8.
 
-(b) Stricter: R2, R4 and R5 fail on any other outcome, because the pinned text assumes this one. Broader than parent plan 3.7: the judge completions, the archive gap causes and the error totals are added; all are recorded only. The blueprint line is parent plan section 8, row 3. Narrower: no pod log for the four client Jobs, and no complete archive (Q1). One sentence mentions the earlier run, which the steady plan's "final run only" does not name (Q2). No qualifier of `expected.yaml` `limits` is dropped (3.3).
+(b) Stricter: R2, R4 and R5 fail on any other outcome, because the pinned text assumes this one. Broader than parent plan 3.7: the judge completions, the archive gap causes and the error totals are added; all are recorded only. The blueprint line is parent plan section 8, row 3. Narrower: no pod log for the four client Jobs, and no complete archive (Q1). The report names the earlier run and its outcome, beside the steady plan's "final run only" (Q2). Broader: one replacement pair of mutation runs, and the window between ready and merge (Q3). No qualifier of `expected.yaml` `limits` is dropped (3.3).
 
 (c) The run's artifacts and logs were read and hashed (1.1). The index layout was checked against the code that writes it and against two recorded hashes (1.3). Only P1 is pending, and R9 checks it.
 
@@ -388,10 +403,10 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 - Gate G6 passes with `no admitted gated paths changed` (`scripts/plan-scope-gate.py` lines 1118 to 1121), and gate G7 with `no workflow files changed` (`scripts/workflow-gate.py` line 1235).
 - `Lifecycle verification` (the same workflow) tests `infra/`, `charts/` and `scripts/`, which do not change. `Codex review gate` (`scripts/codex-review-gate.py`) reads the review state, not paths.
 - Merge: `results/`, README.md and every `verdict` pull request are class H1, and docs/blueprint.md is class H2 (docs/agents/factory-merge-autonomy.md, class table). Hari merges.
-- Mutation acceptance: the `fast` run meets docs/agents/factory-scenarios.md "Evidence pack" today (1.5). The full-suite check does not until P1.
+- Mutation acceptance: the `fast` run meets docs/agents/factory-scenarios.md "Evidence pack" today (1.5). The full-suite check does not until P1. A later change of a mutation input needs a later passing run by the same section; R9 and Q3 cover that.
 - The evidence-pack rule on pod logs and the archive rule (docs/adr/ADR-020.md line 30; docs/operations/archive-smoke.md line 137) hold this publication until Q1 is answered.
 
-(e) R1: downloaded bytes against constants of this plan, and of P1 for the `full` summary. R2: run files against constants of this plan, and the candidate hash of one file against another file. R3: run files against rules fixed from `expected.yaml`, whose hash R1 checks; the port and address classes are constants. R4: the judge's assessment against the generator's own. R5: constants of this plan. R6: the manifest's hashes, whose own hash is a constant of this plan, against bytes rebuilt from the candidate. R7: constants against the base commit. R9: `git` objects at the run head and `main`, and summaries against constants. No check takes its rule or expected value from the data it judges.
+(e) R1: downloaded bytes against constants of this plan, and of P1 for the `full` summary. R2: run files against constants of this plan, and the candidate hash of one file against another file. R3: run files against rules fixed from `expected.yaml`, whose hash R1 checks; the port and address classes are constants. R4: the judge's assessment against the generator's own. R5: constants of this plan. R6: the manifest's hashes, whose own hash is a constant of this plan, against bytes rebuilt from the candidate. R7: constants against the base commit. R9: `git` objects at the commit of the P1 pair and `main`, and summaries against constants. No check takes its rule or expected value from the data it judges.
 
 (f) `none`: no rule text moves.
 
@@ -437,6 +452,7 @@ section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 101-1
 section src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs lines 430-483
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
 section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json lines 1-10
+section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json lines 233-240
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
 section scripts/docs-skip-gate.py line 164
 section scripts/plan-scope-gate.py lines 1116-1122
