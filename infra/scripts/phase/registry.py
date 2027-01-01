@@ -230,7 +230,8 @@ def _validate_scenarios(root, scenarios, batches):
         scenario_dir = root / "scenarios" / scenario_id
         scenario_yaml = scenario_dir / "scenario.yaml"
         if batch_id != "probe-batch-3" or scenario_dir.exists():
-            if not scenario_yaml.is_file():
+            # D03 has no Kafka client, so it has an expected outcome and no scenario definition.
+            if not scenario_yaml.is_file() and not (scenario_id == "D03" and (scenario_dir / "expected.yaml").is_file()):
                 raise RegistryError(f"{label}: missing scenarios/{scenario_id}/scenario.yaml")
 
 

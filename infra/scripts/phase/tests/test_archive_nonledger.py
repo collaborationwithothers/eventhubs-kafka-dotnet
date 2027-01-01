@@ -100,10 +100,23 @@ class InventoryTests(unittest.TestCase):
                 self.phase.update(scenario='probe-batch-3', items=selection.split(','), probe_v2_selection=selection)
                 self.assertEqual(count, len(self.call([])))
         self.phase.update(items=['D01'], probe_v2_selection='D01')
-        self.assertEqual([f'probe-1-1-d01-c{n}-action' for n in range(6)], [u['job_name'] for u in self.call([])])
+        actions = [f'probe-1-1-d01-c{n}-action' for n in range(6)]
+        limit = 'probe-1-1-d01-c3-limit'
+        self.assertEqual(actions[:4] + [limit] + actions[4:], [u['job_name'] for u in self.call([])])
+        # A limit check that did not start has its job record, and then shows as one gap.
+        self.f.gaps.clear()
+        self.call([{'mode': 'single-action-v2', 'item': 'D01', 'configuration': 'C3', 'repeat': None, 'stage': 'limit',
+                    'job': limit, 'apply': None}])
+        self.assertEqual(['required job not started'], [gap[1] for gap in self.f.gaps if gap[-1] == limit or limit in gap])
+        self.f.gaps.clear(); self.phase.update(items=['D03'], probe_v2_selection='D03')
+        self.assertEqual([], self.call([]))
+        self.assertEqual(21, len(self.f.gaps))
+        self.phase.update(run_kind='smoke', items=['D01'], probe_v2_selection='D01')
+        self.assertEqual(actions, [u['job_name'] for u in self.call([])])
         self.f.gaps.clear(); self.phase.update(items=['D03'], probe_v2_selection='D03')
         self.assertEqual([], self.call([]))
         self.assertEqual(5, len(self.f.gaps))
+        self.phase.update(run_kind='batch')
         self.phase.update(items=['A05'], probe_v2_selection='A05')
         with patch.dict(m.V3, {'A05': {}}), self.assertRaisesRegex(ValueError, 'selection'):
             self.call([])

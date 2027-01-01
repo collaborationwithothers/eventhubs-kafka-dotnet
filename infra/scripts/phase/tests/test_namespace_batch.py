@@ -33,6 +33,7 @@ REFUSED = 'ERROR: Forbidden({"error":{"code":"X","message":"m"}})'
 NOT_SUPPORTED = {'code': -165, 'is_fatal': False, 'origin': 'local', 'reason': 'synthetic'}
 CONFIGURATIONS = ('C0', 'C1', 'C2', 'C3', 'C4', 'C5')
 ACCOUNTS = ('loadgen',) * 3 + ('probe',) * 3
+RUN_ORDER = ('C2', 'C5', 'C3', 'C4', 'C0', 'C1')
 DELIVERED = {'outcome': 'delivered', 'code': None, 'origin': None}
 PRINCIPAL = 'synthetic-probe-principal'
 OWNER = {'service_account': 'probe', 'role_definition_name': 'Azure Event Hubs Data Owner', 'scope': NAMESPACE_ID,
@@ -88,7 +89,7 @@ class Phase:
         self.status = {}
         self.sleeps = []
         self.documents = {
-            'phase.json': {'run_id': 'probe-synthetic', 'source_commit': SHA},
+            'phase.json': {'run_id': 'probe-synthetic', 'source_commit': SHA, 'run_kind': 'smoke'},
             'ephemeral-output.json': {'probe_v2_role_scope': {'value': {
                 'namespace_id': NAMESPACE_ID, 'accounts': {'probe': {'principal_id': PRINCIPAL}}, 'assignments': {
                     'a': {'service_account': 'loadgen', 'role_definition_name': 'Azure Event Hubs Data Sender'},
@@ -130,8 +131,14 @@ class Probe:
         self.not_started = set()
         self.failed_transfer = set()
         self.failed_cleanup = set()
+        self.limit_evidence = {}
+        # The limit Job: how it ends, the numbers it creates, and the numbers that Azure then lists.
+        self.ended_by, self.created, self.listed = 'error', range(1, 98), None
+        self.limit_line, self.limit_started, self.skipped = True, [], []
 
-    def run_stage(self, item, configuration, stage, account, seconds, deadline):
+    def run_stage(self, item, configuration, stage, account, seconds, deadline, skip=None):
+        if stage == 'limit':
+            return self.run_limit(item, configuration, account, seconds, skip)
         record = {'job': f'probe-synthetic-d01-{configuration.lower()}-action', 'configuration': configuration,
                   'apply': None if configuration in self.not_started else int(configuration in self.apply_failed),
                   'outcome': 'apply_failed' if configuration in self.apply_failed else 'complete'}
@@ -140,13 +147,41 @@ class Probe:
         self.ended[configuration] = self.p.clock[0]
         return record
 
+    def run_limit(self, item, configuration, account, seconds, skip):
+        record = {'job': 'probe-synthetic-d01-c3-limit', 'configuration': configuration, 'stage': 'limit',
+                  'apply': None, 'outcome': 'not_attempted'}
+        if skip:
+            self.skipped.append((configuration, skip))
+            return record
+        self.jobs.append((item, configuration, 'limit', account, seconds))
+        self.during.get('limit', lambda: None)()
+        listed = self.created if self.listed is None else self.listed
+        self.p.azure.hubs.update({f'd01-limit-{number:03d}': 1 for number in listed})
+        return {**record, 'apply': 0, 'outcome': 'complete'}
+
     def transfer(self, record):
+        if record.get('stage') == 'limit':
+            return self.transfer_limit(record)
         configuration = record['configuration']
         if configuration in self.failed_transfer | self.apply_failed:
             return False
         capture = {'repeats': [slot(number, value) for number, value in enumerate(self.answers[configuration], 1)]}
         self.admin_evidence[record['job']] = ({'offer': self.offer, 'control': self.controls[configuration]}, capture)
         record['capture_complete'] = configuration not in self.failed_cleanup
+        return True
+
+
+    def transfer_limit(self, record):
+        if not self.limit_line:
+            return False
+        creates = [{'number': n, 'started_ms': n, 'ended_ms': n, 'result': 'created'} for n in self.created]
+        error = None
+        if self.ended_by in ('error', 'incomplete'):
+            result = 'error' if self.ended_by == 'error' else 'incomplete'
+            creates.append({'number': len(creates) + 1, 'started_ms': 0, 'ended_ms': 0, 'result': result})
+        if self.ended_by == 'error':
+            error = {'code': 44, 'origin': 'broker', 'reason': f'quota of {NAMESPACE} in {GROUP} {GUID}'}
+        self.limit_evidence[record['job']] = ({'ended_by': self.ended_by, 'creates': creates, 'error': error}, {})
         return True
 
 
@@ -194,7 +229,7 @@ class NamespaceBatchTests(unittest.TestCase):
                               'd03-r1-after': (5, 200), 'd03-r1-clean': (3, 68)},
                              {value['label']: (value['expected']['event_hub_count'], value['expected']['partition_count'])
                               for value in self.records()})
-            self.assertEqual([('D01', c, 'action', account, 900) for c, account in zip(CONFIGURATIONS, ACCOUNTS)],
+            self.assertEqual([('D01', c, 'action', ACCOUNTS[CONFIGURATIONS.index(c)], 900) for c in RUN_ORDER],
                              self.probe.jobs)
             self.assertEqual(SETUP * 2 + [('put', 'd03-r1-a'),
                               ('put', 'd03-r1-b'), ('put', 'd03-r1-c'), ('delete', 'd03-r1-c'), ('delete', 'd03-r1-b'),
@@ -203,8 +238,9 @@ class NamespaceBatchTests(unittest.TestCase):
             self.assertEqual((True, [], 'not_needed', False, 'loadgen', ['Azure Event Hubs Data Sender']),
                              tuple(d01[key] for key in ('complete', 'reasons', 'permission_answer', 'security_finding',
                                                         'identity', 'roles')))
-            self.assertEqual((2, ['Azure Event Hubs Data Owner', 'Azure Event Hubs Data Receiver']),
+            self.assertEqual((3, ['Azure Event Hubs Data Owner', 'Azure Event Hubs Data Receiver']),
                              (d01['schema_version'], d01['probe_roles']))
+            self.assertEqual((list(RUN_ORDER), None), (d01['run_order'], d01['limit_check']))
             self.assertEqual(list(ACCOUNTS), [value['identity'] for value in d01['configurations']])
             self.assertEqual([None] * 3 + [DELIVERED] * 3, [value['control'] for value in d01['configurations']])
             self.assertEqual([{'call': call, 'answer': 'no_effect'} for call in CALLS], d01['permissions'])
@@ -212,9 +248,9 @@ class NamespaceBatchTests(unittest.TestCase):
                                                            d01['probe_setup']['outcome']))
         for name, arrange, reason, jobs in (
                 ('c1-before stuck', lambda: self.azure.replies.update({('put', 'd01-partitions'): (
-                    0, b'{"name":"d01-partitions","properties":{"partitionCount":1}}', '')}), 'starting_state', ['C0']),
+                    0, b'{"name":"d01-partitions","properties":{"partitionCount":1}}', '')}), 'starting_state', ['C2', 'C5', 'C3']),
                 ('setup refused', lambda: self.azure.replies.update({('put', 'd01-partitions'): (1, b'', REFUSED)}),
-                 'target_setup_failed', ['C0'])):
+                 'target_setup_failed', ['C2', 'C5', 'C3'])):
             with self.subTest(name):
                 self.fresh()
                 arrange()
@@ -222,24 +258,24 @@ class NamespaceBatchTests(unittest.TestCase):
                 d01, cycle = self.outcome('D01'), self.outcome('D03')['cycles'][0]
                 self.assertEqual(jobs, [job[1] for job in self.probe.jobs])
                 self.assertEqual([reason], d01['reasons'])
-                self.assertEqual(['not_supported'] + ['not_attempted'] * 5,
+                self.assertEqual([('not_supported' if name in jobs else 'not_attempted') for name in CONFIGURATIONS],
                                  [value['answer'] for value in d01['configurations']])
                 self.assertEqual(('incomplete', [reason], []), (cycle['status'], cycle['reasons'], cycle['deletes']))
                 self.assertNotIn(('put', 'd03-r1-a'), self.azure.commands)
         with self.subTest('second setup refused'):
             self.fresh()
-            self.probe.during['C3'] = lambda: self.azure.replies.update({('put', 'd01-partitions'): (1, b'', REFUSED)})
+            self.probe.during['C0'] = lambda: self.azure.replies.update({('put', 'd01-partitions'): (1, b'', REFUSED)})
             self.assertEqual(1, self.run_items(['D01']))
             d01 = self.outcome('D01')
-            self.assertEqual(list(CONFIGURATIONS[:4]), [job[1] for job in self.probe.jobs])
+            self.assertEqual(list(RUN_ORDER[:5]), [job[1] for job in self.probe.jobs])
             self.assertEqual(['target_setup_failed'], d01['reasons'])
-            self.assertEqual(['not_supported'] * 4 + ['not_attempted'] * 2,
+            self.assertEqual(['not_supported', 'not_attempted'] + ['not_supported'] * 4,
                              [value['answer'] for value in d01['configurations']])
-            self.assertEqual(('accepted', 'refused'), (d01['setup']['outcome'], d01['probe_setup']['outcome']))
+            self.assertEqual(('refused', 'accepted'), (d01['setup']['outcome'], d01['probe_setup']['outcome']))
         with self.subTest('end not clean'):
             self.fresh()
             # The last call leaves a hub behind, and Azure accepts its delete without removing it.
-            self.probe.during['C5'] = lambda: self.azure.hubs.update({'d01-create-r1': 1})
+            self.probe.during['C1'] = lambda: self.azure.hubs.update({'d01-create-r1': 1})
             self.azure.replies['delete', 'd01-create-r1'] = (0, b'', '')
             self.assertEqual(1, self.run_items())
             d01, cycle = self.outcome('D01'), self.outcome('D03')['cycles'][0]
@@ -252,7 +288,7 @@ class NamespaceBatchTests(unittest.TestCase):
         refused = {'outcome': 'refused', 'status_text': 'Forbidden', 'code': 'X', 'message': 'm'}
         self.azure.replies['put', 'd01-partitions'] = (1, b'', REFUSED)
         self.run_items(['D01'])
-        self.assertEqual({'name': 'd01-partitions', 'partitions': 1, **refused}, self.outcome('D01')['setup'])
+        self.assertEqual({'name': 'd01-partitions', 'partitions': 1, **refused}, self.outcome('D01')['probe_setup'])
         self.fresh()
         self.azure.replies['delete', 'd01-partitions'] = (1, b'', REFUSED)
         self.run_items(['D01'])
@@ -261,20 +297,20 @@ class NamespaceBatchTests(unittest.TestCase):
         self.azure.replies['put', 'd01-partitions'] = (124, b'', REFUSED)
         self.run_items(['D01'])
         self.assertEqual({'name': 'd01-partitions', 'partitions': 1, 'outcome': 'no_answer', 'status_text': None,
-                          'code': None, 'message': None}, self.outcome('D01')['setup'])
+                          'code': None, 'message': None}, self.outcome('D01')['probe_setup'])
 
     def test_skipped_parts_have_fixed_values(self):
         self.azure.hubs['d01-partitions'] = 1
         self.assertEqual(1, self.run_items())
         d01, d03 = self.outcome('D01'), self.outcome('D03')
-        self.assertEqual('mismatched', d01['configurations'][0]['before']['status'])
+        self.assertEqual('mismatched', d01['configurations'][2]['before']['status'])
         repeats = [{'repeat': n, 'answer': 'not_attempted', 'code': None, 'origin': None, 'reason': None} for n in range(1, 6)]
         for index, configuration in enumerate(d01['configurations']):
             self.assertEqual({'configuration_id': f'C{index}', 'call': CALLS[index % 3], 'offered': None,
                               'identity': ACCOUNTS[index], 'control': None,
                               'target': ('d01-create', 'd01-partitions', 'document-events')[index % 3],
                               'answer': 'not_attempted', 'changed': None, 'listing_disagrees': None,
-                              'before': {'label': f'd01-c{index}-before', 'status': 'mismatched' if index == 0 else 'not_taken'},
+                              'before': {'label': f'd01-c{index}-before', 'status': 'mismatched' if index == 2 else 'not_taken'},
                               'after': {'label': f'd01-c{index}-after', 'status': 'not_taken'}, 'repeats': repeats},
                              configuration)
         not_made = {'outcome': 'not_made', 'status_text': None, 'code': None, 'message': None}
@@ -350,7 +386,7 @@ class NamespaceBatchTests(unittest.TestCase):
             self.p.run = lambda args, seconds, output=None, maximum=None: (
                 1 if self.probe.jobs else output.write_bytes(json.dumps(self.azure.listing()).encode()) and 0)
             self.run_items(['D01'])
-            first = self.outcome('D01')['configurations'][0]
+            first = self.outcome('D01')['configurations'][2]
             self.assertEqual(('incomplete', None, None), (first['after']['status'], first['changed'], first['listing_disagrees']))
             self.assertFalse(self.outcome('D01')['complete'])
 
@@ -531,15 +567,21 @@ class NamespaceBatchTests(unittest.TestCase):
             self.probe.answers['C0'] = [None] + [NOT_SUPPORTED] * 4
             self.probe.offer['create_topics'] = {'min_version': 0, 'max_version': 4}
             self.assertEqual(1, self.run_items(['D01']))
-            self.assertEqual([('delete', 'd01-create-r1')] + SETUP * 2, self.azure.commands)
+            self.assertEqual(SETUP + [('delete', 'd01-create-r1')] + SETUP, self.azure.commands)
             d01 = self.outcome('D01')
             self.assertEqual((True, True, False), (d01['security_finding'], d01['configurations'][0]['changed'],
                                                    d01['configurations'][0]['listing_disagrees']))
+        for name, known in (('d01-limit-001', True), ('d01-limit-133', True), ('d01-limit-134', False),
+                            ('d01-limit-1', False), ('d03-r5-c', True), ('d03-r6-a', False)):
+            with self.subTest(name):
+                self.fresh()
+                self.subject.check_hubs([{'name': hub} for hub in (*BASELINE, name)])
+                self.assertIs(not known, self.subject.unexpected)
         for name, change in (('another hub', lambda: self.azure.hubs.update({'other': 1})),
                              ('a baseline hub missing', lambda: self.azure.hubs.pop('document-events'))):
             with self.subTest(name):
                 self.fresh()
-                self.probe.during['C0'] = change
+                self.probe.during['C2'] = change
                 self.assertEqual(1, self.run_items())
                 self.assertEqual([], self.azure.commands)
                 self.assertEqual(['unexpected_hub'], self.outcome('D01')['reasons'])
@@ -564,7 +606,7 @@ class NamespaceBatchTests(unittest.TestCase):
             self.subject.observe = changed
 
         fills = [('put', 'd03-r1-a'), ('put', 'd03-r1-b')]
-        for label, item, commands in (('d01-c0-before', 'D01', []),
+        for label, item, commands in (('d01-c2-before', 'D01', []),
                                       ('d01-end', 'D01', SETUP * 2),
                                       ('d03-r1-start', 'D03', []), ('d03-r1-full', 'D03', fills),
                                       ('d03-r1-after', 'D03', fills + [('put', 'd03-r1-c')]),
@@ -639,9 +681,9 @@ class NamespaceBatchTests(unittest.TestCase):
         self.assertFalse(d01['complete'])
 
     def test_safety_stop_ends_every_later_part(self):
-        self.probe.during['C0'] = lambda: self.p.status.update(safety_stop=True)
+        self.probe.during['C2'] = lambda: self.p.status.update(safety_stop=True)
         self.assertEqual(1, self.run_items())
-        self.assertEqual(['C0'], [job[1] for job in self.probe.jobs])
+        self.assertEqual(['C2'], [job[1] for job in self.probe.jobs])
         self.assertEqual([], self.azure.commands)
         self.assertEqual(['safety_stop'], self.outcome('D01')['reasons'])
         self.assertEqual(['safety_stop'], self.outcome('D03')['cycles'][0]['reasons'])
@@ -701,11 +743,208 @@ class NamespaceBatchTests(unittest.TestCase):
         self.assertEqual([('delete', hub) for hub in hubs],
                          events[events.index('d01-c3-after') + 1:events.index(('put', 'd01-partitions'), events.index('d01-c3-after'))])
         self.assertEqual([('delete', 'd01-partitions')],
-                         events[events.index('d01-c4-after') + 1:events.index('d01-c5-before')])
+                         events[events.index('d01-c4-after') + 1:events.index('d01-c0-before')])
         self.fresh()
         self.probe.during['C0'] = lambda: self.azure.hubs.update({'d01-create-r1': 1})
         self.run_items(['D01'])
         self.assertTrue(self.outcome('D01')['security_finding'])
+
+    def batch_run(self, items=('D01', 'D03'), seconds=14400):
+        """Run a batch in which probe's CreateTopics and CreatePartitions succeed, as in the smoke."""
+        self.p.documents['phase.json']['run_kind'] = 'batch'
+        self.probe.offer.update({call: {'min_version': 0, 'max_version': 4} for call in CALLS})
+        hubs = [f'd01-create-r{n}' for n in range(1, 6)]
+        self.probe.during.setdefault('C3', lambda: self.azure.hubs.update(dict.fromkeys(hubs, 1)))
+        self.probe.during.setdefault('C4', lambda: self.azure.hubs.update({'d01-partitions': 6}))
+        self.probe.answers.setdefault('C3', None)
+        if self.probe.answers['C3'] == [NOT_SUPPORTED] * 5:
+            self.probe.answers['C3'] = [None] * 5
+        self.probe.answers['C4'] = [None] * 5
+        return self.run_items(items, seconds)
+
+    def test_d01_waits_for_the_role_before_c3(self):
+        for job_seconds, waited in ((0, [600 - 2 * 60]), (400, [])):
+            with self.subTest(job_seconds=job_seconds):
+                self.fresh()
+                started = []
+
+                def took(name, seconds=job_seconds):
+                    def run():
+                        started.append((name, self.clock[0]))
+                        self.clock[0] += seconds
+                    return run
+
+                self.probe.during.update({name: took(name) for name in CONFIGURATIONS})
+                began = self.clock[0]
+                self.run_items(['D01'])
+                self.assertEqual(list(RUN_ORDER), [name for name, _ in started])
+                third = dict(started)['C3'] - began
+                self.assertGreaterEqual(third, 600)
+                self.assertEqual(waited, [seconds for seconds in self.p.sleeps if seconds != 60])
+                if job_seconds == 0:
+                    self.assertEqual(600, third)
+
+    def test_late_loadgen_change_is_a_finding(self):
+        hubs = [f'd01-create-r{n}' for n in range(1, 6)]
+        self.probe.offer.update({call: {'min_version': 0, 'max_version': 4} for call in CALLS})
+        self.probe.during['C3'] = lambda: self.azure.hubs.update(dict.fromkeys(hubs, 1))
+        self.probe.answers['C3'] = [None] * 5
+        self.probe.during['C0'] = lambda: self.azure.hubs.update({'d01-create-r1': 1})
+        self.assertEqual(1, self.run_items(['D01']))
+        self.assertTrue(self.outcome('D01')['security_finding'])
+
+    def test_d03_batch_runs_five_cycles(self):
+        def cycles(arrange=lambda: None, kind='batch'):
+            self.fresh()
+            self.p.documents['phase.json']['run_kind'] = kind
+            arrange()
+            code = self.run_items(['D03'])
+            return code, self.outcome('D03')
+
+        code, outcome = cycles()
+        self.assertEqual((0, True, [], ['complete'] * 5),
+                         (code, outcome['complete'], outcome['reasons'], [c['status'] for c in outcome['cycles']]))
+        self.assertEqual({f'd03-r{n}-{key}' for n in range(1, 6) for key in ('start', 'full', 'after', 'clean')},
+                         {record['label'] for record in self.records()})
+        # One wait before each attempt's listing, and one before each of cycles 2 to 5.
+        self.assertEqual([60] * 9, self.p.sleeps)
+        self.assertEqual([('put', f'd03-r3-{suffix}') for suffix in 'abc'],
+                         [command for command in self.azure.commands if command[0] == 'put'][6:9])
+
+        def refuse_third():
+            self.azure.replies['put', 'd03-r3-a'] = (1, b'', REFUSED)
+
+        code, outcome = cycles(refuse_third)
+        self.assertEqual((1, False, ['complete', 'complete'] + ['incomplete'] * 3),
+                         (code, outcome['complete'], [c['status'] for c in outcome['cycles']]))
+        self.assertEqual([['fill_failed'], ['previous_cycle'], ['previous_cycle']],
+                         [c['reasons'] for c in outcome['cycles'][2:]])
+        self.assertEqual(['fill_failed', 'previous_cycle'], outcome['reasons'])
+        self.assertFalse([name for _, name in self.azure.commands if name.startswith(('d03-r4-', 'd03-r5-'))])
+
+        def accept_every_attempt():
+            send = self.azure.send
+
+            def adding(method, name, body=None):
+                if method == 'put' and name.endswith('-c'):
+                    self.azure.commands.append((method, name))
+                    self.azure.hubs[name] = 1
+                    return 0, json.dumps({'name': name, 'properties': {'partitionCount': 1}}).encode(), ''
+                return send(method, name, body)
+            self.subject.send = adding
+
+        code, outcome = cycles(accept_every_attempt)
+        self.assertEqual((0, ['accepted'] * 5), (code, [c['attempt']['outcome'] for c in outcome['cycles']]))
+        for number in range(1, 6):
+            record = self.record(f'd03-r{number}-after')
+            self.assertEqual((6, 201), (record['event_hub_count'], record['partition_count']))
+        code, outcome = cycles(kind='smoke')
+        self.assertEqual((0, [1]), (code, [c['cycle'] for c in outcome['cycles']]))
+
+    def test_limit_check_runs_last(self):
+        for items in (['D01', 'D03'], ['D01']):
+            with self.subTest(items=items):
+                self.fresh()
+                order = []
+                send = self.azure.send
+                self.subject.send = lambda method, name, body=None: (order.append(name), send(method, name, body))[1]
+                self.probe.during['limit'] = lambda: order.append('limit')
+                self.assertEqual(0, self.batch_run(items))
+                self.assertEqual('limit', order[-1])
+                self.assertEqual(('D01', 'C3', 'limit', 'probe', 1980), self.probe.jobs[-1])
+                self.assertEqual('complete', self.outcome('D01')['limit_check']['status'])
+        with self.subTest('smoke'):
+            self.fresh()
+            self.assertEqual(0, self.run_items(['D01']))
+            self.assertIsNone(self.outcome('D01')['limit_check'])
+            self.assertEqual(([], 6), (self.probe.skipped, len(self.probe.jobs)))
+
+        def answers(value):
+            return lambda: self.probe.answers.update(C3=value)
+
+        def stop_in_c2():
+            self.probe.during['C2'] = lambda: self.p.status.update(safety_stop=True)
+
+        def d03_not_clean():
+            self.azure.replies['delete', 'd03-r5-a'] = (0, b'', '')
+
+        differs = [error(29)] * 4 + [None]
+        for name, arrange, status, reason in (
+                ('C3 other_error', answers([error(42)] * 5), 'not_applicable', 'create_topics_not_working'),
+                ('C3 mixed', answers(differs), 'not_applicable', 'create_topics_not_working'),
+                ('C3 incomplete', answers(['diagnostic'] * 5), 'not_attempted', 'create_topics_unknown'),
+                ('safety stop in C2', stop_in_c2, 'not_attempted', 'safety_stop'),
+                ('D03 not clean', d03_not_clean, 'not_attempted', 'starting_state')):
+            with self.subTest(name):
+                self.fresh()
+                arrange()
+                self.batch_run()
+                check = self.outcome('D01')['limit_check']
+                self.assertEqual((status, reason), (check['status'], check['reason']))
+                self.assertEqual([('C3', reason)], self.probe.skipped)
+                self.assertNotIn('limit', [job[2] for job in self.probe.jobs])
+                self.assertEqual((None, [], None, None), tuple(check[key] for key in ('ended_by', 'creates', 'error', 'created')))
+                self.assertEqual(status == 'not_applicable', self.outcome('D01')['complete'])
+        for seconds, starts in ((2399, False), (2400, True)):
+            with self.subTest(seconds=seconds):
+                self.fresh()
+                self.p.documents['phase.json']['run_kind'] = 'batch'
+                outcome = self.subject.d01_outcome('probe-synthetic', SHA)
+                outcome['configurations'][3]['answer'] = 'succeeded'
+                self.subject.bind()
+                self.subject.run_limit(outcome, self.clock[0] + seconds)
+                self.assertEqual(None if starts else 'start_cap', outcome['limit_check']['reason'])
+                self.assertEqual(starts, self.subject.limit_started)
+
+    def test_limit_check_outcomes(self):
+        def check(arrange=lambda: None):
+            self.fresh()
+            arrange()
+            code = self.batch_run(['D01'])
+            outcome = self.outcome('D01')
+            return code, outcome['complete'], outcome['limit_check']
+
+        def probe(**values):
+            return lambda: [setattr(self.probe, key, value) for key, value in values.items()]
+
+        code, complete, value = check()
+        self.assertEqual((0, True, 'complete', None, 'error', 97, 97, False),
+                         (code, complete, *(value[key] for key in ('status', 'reason', 'ended_by', 'created', 'listed',
+                                                                   'listing_disagrees'))))
+        self.assertEqual(98, len(value['creates']))
+        self.assertEqual({'code': 44, 'origin': 'broker', 'reason': 'quota of <namespace> in <resource-group> <id>'},
+                         value['error'])
+        record = self.record('d01-limit-after')
+        self.assertEqual(('matched', 100, 165), (record['status'], record['event_hub_count'], record['partition_count']))
+        self.assertFalse([name for method, name in self.azure.commands if name.startswith('d01-limit-')])
+        # The capture of the limit Job is not read, so an exit code of 1 changes nothing. The fake capture is empty.
+        code, complete, value = check(probe(listed=range(1, 99)))
+        self.assertEqual((0, True, 'complete', 97, 98, True),
+                         (code, complete, *(value[key] for key in ('status', 'created', 'listed', 'listing_disagrees'))))
+        for ended_by, created in (('maximum', range(1, 134)), ('time', range(1, 5))):
+            with self.subTest(ended_by):
+                code, complete, value = check(probe(ended_by=ended_by, created=created))
+                self.assertEqual((0, True, 'complete', ended_by, len(created), None),
+                                 (code, complete, *(value[key] for key in ('status', 'ended_by', 'created', 'error'))))
+
+        def no_after_listing():
+            run = self.p.run
+
+            def fails(args, seconds, output=None, maximum=None):
+                if any(job[2] == 'limit' for job in self.probe.jobs):
+                    return 1
+                return run(args, seconds, output=output, maximum=maximum)
+            self.p.run = fails
+
+        def unknown_hub():
+            self.probe.during['limit'] = lambda: self.azure.hubs.update({'d01-limit-134': 1})
+
+        for name, arrange in (('an incomplete line', probe(ended_by='incomplete', created=range(1, 3))),
+                              ('a failed transfer', probe(limit_line=False)),
+                              ('no after listing', no_after_listing), ('an unknown hub', unknown_hub)):
+            with self.subTest(name):
+                code, complete, value = check(arrange)
+                self.assertEqual((1, False, 'incomplete'), (code, complete, value['status']))
 
     def test_permissions_table(self):
         def entry(answer, code, disagrees=False, control=None):
@@ -869,7 +1108,7 @@ class NamespaceBatchTests(unittest.TestCase):
             os.dup2(output.fileno(), 2)
             with patch.dict(os.environ, PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}'), \
                  patch.object(time, 'monotonic', side_effect=lambda: self.clock[0]):
-                self.probe.answers['C0'] = [error(42, reason=message)] * 5
+                self.probe.answers['C2'] = [error(42, reason=message)] * 5
                 self.run_items()
         finally:
             os.dup2(saved[0], 1)
@@ -882,11 +1121,11 @@ class NamespaceBatchTests(unittest.TestCase):
         for text in published:
             for private in (NAMESPACE, NAMESPACE.upper(), GROUP, GUID):
                 self.assertNotIn(private, text)
-        setup = self.outcome('D01')['setup']
+        setup = self.outcome('D01')['probe_setup']
         self.assertEqual(('refused', 1024), (setup['outcome'], len(setup['message'].encode())))
         self.assertTrue(setup['message'].startswith('<namespace> <namespace> <resource-group> <id> '))
         self.assertEqual('<namespace> <namespace> <resource-group> <id> ',
-                         self.outcome('D01')['configurations'][0]['repeats'][0]['reason'])
+                         self.outcome('D01')['configurations'][2]['repeats'][0]['reason'])
         private = list((self.p.private / 'namespace-batch').glob('*.stderr'))
         self.assertTrue(private)
         self.assertEqual([], list((self.p.private / 'namespace-batch').glob('*.stdout')))

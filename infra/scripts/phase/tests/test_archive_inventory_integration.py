@@ -666,17 +666,34 @@ class InventoryIntegrationTests(unittest.TestCase):
         jobs = [f'probe-42-1-d01-{c.lower()}-action' for c in configurations]
         admin = [f'{job}/admin.json' for job in jobs]
         self.assertEqual((20, 5), (len(d01 + admin), len(d03)))
-        for name, items, missing, extra in (('all files', 'D01,D03', None, None), ('one missing', 'D01,D03', 'namespace-state-d03-r1-full.json', None),
-                                            ('an extra file', 'D01,D03', None, 'namespace-state-other.json'), ('D03 alone', 'D03', None, None)):
+        # A batch adds the two records of the limit check, its Job, and four more D03 cycles.
+        limit = [f'namespace-state-d01-limit-{when}.json' for when in ('before', 'after')]
+        cycles = ['d03-outcome.json'] + [f'namespace-state-d03-r{n}-{label}.json'
+                                         for n in range(1, 6) for label in ('start', 'full', 'after', 'clean')]
+        self.assertEqual((22, 21), (len(d01 + limit + admin), len(cycles)))
+        limit_job = ('C3', 'limit', 'probe-42-1-d01-c3-limit', 'probe')
+        for name, kind, items, missing, extra, started in (
+                ('all files', 'smoke', 'D01,D03', None, None, True),
+                ('one missing', 'smoke', 'D01,D03', 'namespace-state-d03-r1-full.json', None, True),
+                ('an extra file', 'smoke', 'D01,D03', None, 'namespace-state-other.json', True),
+                ('D03 alone', 'smoke', 'D03', None, None, True),
+                ('batch', 'batch', 'D01,D03', None, None, True),
+                ('batch without limit-after', 'batch', 'D01,D03', limit[1], None, True),
+                ('batch whose limit Job did not start', 'batch', 'D01,D03', None, None, False)):
             with self.subTest(name):
-                h = self.harness('probe-batch-3', 'single-action', 'probe-42-1', 'smoke', items=items.split(','), probe_v2_selection=items)
-                expected = d03 if items == 'D03' else d01 + admin + d03
+                h = self.harness('probe-batch-3', 'single-action', 'probe-42-1', kind, items=items.split(','), probe_v2_selection=items)
+                d03_files = d03 if kind == 'smoke' else cycles
+                d01_files = d01 + admin + (limit if kind == 'batch' and started else [])
+                expected = d03_files if items == 'D03' else d01_files + d03_files
                 if items != 'D03':
-                    for configuration, job, role in zip(configurations, jobs, roles):
-                        pod = h.job('single-action-v2', job, 'D01', configuration, stage='action')
+                    units = [(configuration, 'action', job, role) for configuration, job, role in zip(configurations, jobs, roles)]
+                    if kind == 'batch' and started:
+                        units.insert(4, limit_job)
+                    for configuration, stage, job, role in units:
+                        pod = h.job('single-action-v2', job, 'D01', configuration, stage=stage)
                         h.status['modes'][-1]['role'] = role
                         identity = {'schema_version': 2, 'mode': 'single-action-v2', 'synthetic': True, 'run_id': 'probe-42-1',
-                                    'scenario_id': 'D01', 'configuration_id': configuration, 'stage': 'action', 'source_commit': 'a'*40,
+                                    'scenario_id': 'D01', 'configuration_id': configuration, 'stage': stage, 'source_commit': 'a'*40,
                                     'job_name': job, 'pod_name': pod, 'pod_uid': 'uid', 'service_account': role}
                         repeats = [{'repeat': n, 'admission': 'not_applicable_no_delivery', 'client_id': None, 'action': 'create_topics',
                                     'terminal': True, 'elapsed_ms': 0, 'terminal_unix_ms': None, 'settings': {}, 'omitted_keys': [],
@@ -689,6 +706,13 @@ class InventoryIntegrationTests(unittest.TestCase):
                         raw.mkdir(parents=True)
                         (raw/f'{pod}.containers.{role}.log').write_bytes(b'PARCHWELL_PROBE_V2_REGISTRATION ' + encoded(identity)
                             + b'\nPARCHWELL_PROBE_V2_CAPTURE ' + encoded(captured) + b'\n')
+                if not started:
+                    # The record that run_stage keeps for a Job that it skipped.
+                    h.status['modes'].append({'mode': 'single-action-v2', 'job': limit_job[2], 'item': 'D01', 'configuration': 'C3',
+                                              'repeat': None, 'stage': 'limit', 'role': 'probe', 'image_smoke': False,
+                                              'deadline': 1980, 'outcome': 'not_attempted', 'reason': 'create_topics_not_working',
+                                              'admitted_client_slots': None, 'capture_complete': False,
+                                              **dict.fromkeys(('render', 'apply', 'wait', 'collect', 'delete', 'confirm'))})
                 for file in expected:
                     if file != missing:
                         (h.artifacts/file).write_bytes(encoded({'synthetic': file}))
@@ -697,10 +721,14 @@ class InventoryIntegrationTests(unittest.TestCase):
                 code, manifest, receipt = h.run()
                 archived = {entry['source']['name'] for entry in manifest['objects'] if entry['kind'] == 'namespace_batch'}
                 self.assertEqual(set(expected) - {missing}, archived)
-                self.assertEqual([] if missing is None else [('monitoring_incomplete', missing)],
-                                 [(gap['code'], gap['object_name']) for gap in manifest['gaps']])
-                self.assertEqual((int(missing is not None), missing is None), (code, receipt['archive_complete']))
-                self.assertEqual(0 if items == 'D03' else 6, len(manifest['expected_units']))
+                gaps = [] if missing is None else [('monitoring_incomplete', missing)]
+                if not started:
+                    self.assertEqual(['required job not started'],
+                                     [gap['boundary'] for gap in manifest['gaps'] if gap['expected_unit'] == limit_job[2]])
+                    gaps = [('monitoring_incomplete', file) for file in sorted(limit)]
+                self.assertEqual(gaps, [(gap['code'], gap['object_name']) for gap in manifest['gaps'] if gap['expected_unit'] != limit_job[2]])
+                self.assertEqual((int(bool(gaps)), not gaps), (code, receipt['archive_complete']))
+                self.assertEqual(0 if items == 'D03' else 6 if kind == 'smoke' else 7, len(manifest['expected_units']))
                 self.assertFalse(any(entry['kind'] == 'judge_completion' for entry in manifest['objects']))
 
     def test_probe_batch_3_archive_run_takes_the_v2_route(self):

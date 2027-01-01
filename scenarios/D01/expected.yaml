@@ -1,0 +1,87 @@
+schema_version: 1
+id: D01
+assessment_rules:
+  observation_unit: fresh_client_single_admin_call
+  repeats_per_configuration: 5
+  replacement_repeats: 0
+  judge: infra/scripts/phase/namespace_batch.py
+  evidence: d01-outcome.json of one run with run_kind batch
+  run_order: [C2, C5, C3, C4, C0, C1]
+  incomplete_outcome: no_verdict
+  adr012_counts: not_applicable
+  error_text_compared: false
+  changed_expectations_require_human_approval: true
+hypotheses:
+  H_create_topics:
+    question: >-
+      With Azure Event Hubs Data Owner on the namespace, does the Kafka call
+      CreateTopics create event hubs?
+    configurations:
+    - C3
+    holds_when: >-
+      The answer of C3 is succeeded and its listing_disagrees is false, so
+      Azure's own listing shows the five requested event hubs.
+    contradicted_when: >-
+      The control of C3 is delivered, no C3 repeat is succeeded, and Azure's
+      listing did not change.
+  H_create_partitions:
+    question: >-
+      With Azure Event Hubs Data Owner on the namespace, does the Kafka call
+      CreatePartitions add partitions to an event hub?
+    configurations:
+    - C4
+    holds_when: >-
+      The answer of C4 is succeeded and its listing_disagrees is false, so
+      Azure's own listing shows d01-partitions with 6 partitions.
+    contradicted_when: >-
+      The control of C4 is delivered, no C4 repeat is succeeded, and Azure's
+      listing did not change.
+  H_permission:
+    question: >-
+      Do both calls fail for an identity with Azure Event Hubs Data Sender on
+      one event hub and succeed for one with Azure Event Hubs Data Owner on the
+      namespace?
+    configurations:
+    - C0
+    - C1
+    - C3
+    - C4
+    holds_when: >-
+      permissions gives decides for create_topics and for create_partitions.
+    contradicted_when: >-
+      permissions gives not_needed, no_effect or changes_error for
+      create_topics or for create_partitions.
+recorded_only:
+- what DescribeConfigs returns to each identity (C2 and C5)
+- the error code, origin and text of every failed call, and whether it says not supported, not allowed or neither
+- which calls the service offers
+- the limit check, with the limit that ended it, the number of topics created and the client's error
+verdict:
+  subject: >-
+    Microsoft's configuration page lists "Kafka AdminClient for topic
+    management" among the features that are not available with Event Hubs.
+  contradicted: H_create_topics or H_create_partitions holds.
+  confirmed: H_create_topics and H_create_partitions are both contradicted.
+  no_verdict_when: >-
+    The outcome is not complete, or H_create_topics or H_create_partitions is
+    undecided. H_permission does not select the verdict. It is published as
+    holds, contradicted or undecided.
+  precedence: >-
+    no_verdict_when first, then contradicted or confirmed.
+limits:
+- These rules were written after two smokes with the same calls. The smokes are not published as results.
+- The result says what the calls do. It does not say that Microsoft supports them.
+- The result compares Data Sender on one event hub with Data Owner on the namespace plus Data Receiver on one event hub. It does not separate the role from its scope, and it does not show the minimum permission.
+- An error that names neither a missing permission nor a missing feature is reported as such.
+- The limit check stops at the first error, at 133 topics or after 30 minutes. An error there is not proof of a documented limit unless its text names one.
+- Terraform remains the way this project creates topics, whatever the verdict is.
+sources:
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/event-hubs/apache-kafka-configurations.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-31'
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/event-hubs/dynamically-add-partitions.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-31'
+- url: https://github.com/MicrosoftDocs/azure-docs/blob/47d6a8b23699a34e1099a55a192a0595100989f9/articles/role-based-access-control/built-in-roles/analytics.md
+  version: 47d6a8b23699a34e1099a55a192a0595100989f9
+  read_date: '2026-12-31'
