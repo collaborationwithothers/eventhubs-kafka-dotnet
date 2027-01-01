@@ -57,7 +57,7 @@ DIGEST = r"sha256:[0-9a-f]{64}"
 LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 REGISTRATION_MARKER = b"PARCHWELL_PROBE_V2_REGISTRATION "
 CAPTURE_MARKER = b"PARCHWELL_PROBE_V2_CAPTURE "
-# A05 and A06 also report how their pod reached the bootstrap host, once, after the action's repeats.
+# A05 and A06 also report how their pod reached the bootstrap host, once: A06 before the action's repeats, A05 after them.
 CONNECTION_MARKER = b"PARCHWELL_PROBE_V2_CONNECTION "
 CONNECTION_ITEMS = ("A05", "A06")
 CONNECTION_BYTES = 65536

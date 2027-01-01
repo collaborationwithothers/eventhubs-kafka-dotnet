@@ -10,6 +10,8 @@ internal sealed record ProbeV2Matrix(string Action, string Account, string Topic
     // The port and network path the client of this stage was meant to use. Only the A05 and A06 action stages differ.
     internal int BootstrapPort { get; init; } = 9093;
     internal string NetworkPath { get; init; } = "private";
+    // The reconnect.backoff.ms the client of this stage was meant to set. Null means that it sets none.
+    internal int? ReconnectBackoffMs { get; init; }
     internal static string Job(string run, string item, string configuration, string stage) => $"{run}-{item.ToLowerInvariant()}-{configuration.ToLowerInvariant()}-{stage}";
     internal static string Prefix(string run, string item, string configuration) => $"{run}/single-action-v2/{item}/{configuration}/";
     internal static string[] Configurations(string item) => item switch { "B08" or "E01" or "A06" => ["C0", "C1"], "A05" => ["C0", "C1", "C2"], "F06" => Enumerable.Range(0,12).Select(x => "C" + x.ToString(CultureInfo.InvariantCulture)).ToArray(), _ => [] };
@@ -40,13 +42,13 @@ internal sealed record ProbeV2Matrix(string Action, string Account, string Topic
             "F06" when number is >= 0 and <= 5 => new("produce_one", number % 2 == 0 ? "loadgen" : "probe", TopicFor(number / 2), "explicit", 0, "marker", "f06_unique", 330000, null, null),
             "F06" when number is >= 6 and <= 11 => new("assign_consume", number <= 8 ? "probe" : "enrichment-consumer", TopicFor((number - 6) % 3), "explicit", 0, "marker", "f06_seed", 120000, "C" + (6 + (number - 6) % 3).ToString(CultureInfo.InvariantCulture), "seed"),
             "A05" when number is >= 0 and <= 2 => NetworkSend() with { BootstrapPort = number == 2 ? 9092 : 9093, NetworkPath = number == 1 ? "blocked" : "private" },
-            "A06" when number is 0 or 1 => NetworkSend() with { NetworkPath = number == 1 ? "public_address" : "private" },
+            "A06" when number is 0 or 1 => NetworkSend() with { NetworkPath = number == 1 ? "public_address" : "private", ReconnectBackoffMs = 2000 },
             _ => throw new InvalidOperationException("v2_configuration")
         };
         return stage switch
         {
             "action" => action,
-            "read" when action.Action == "produce_one" => action with { BootstrapPort = 9093, NetworkPath = "private", Action = "assign_consume", Account = "probe", PartitionMode = "explicit", WindowMs = 120000, SourceConfiguration = configuration, SourceStage = "action" },
+            "read" when action.Action == "produce_one" => action with { BootstrapPort = 9093, NetworkPath = "private", ReconnectBackoffMs = null, Action = "assign_consume", Account = "probe", PartitionMode = "explicit", WindowMs = 120000, SourceConfiguration = configuration, SourceStage = "action" },
             "seed" when item == "E01" || item == "F06" && number is >= 6 and <= 8 => action with
             { Action = "produce_one", Account = action.Topic == "document-events" ? "loadgen" : "enrichment-consumer", ValueKind = "marker", WindowMs = 330000, SourceConfiguration = null, SourceStage = null },
             "seedread" when item == "E01" => action with { Action = "assign_consume", Account = "probe", ValueKind = "marker", WindowMs = 120000, SourceConfiguration = configuration, SourceStage = "seed" },

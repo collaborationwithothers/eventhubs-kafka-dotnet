@@ -40,6 +40,7 @@ probe_v2:
       read_rule: delivery_location
       bootstrap_port: 9093
       network_path: private
+      reconnect_backoff_ms: 2000
     C1:
       action: produce_one
       role: LoadGenProducer
@@ -53,3 +54,4 @@ probe_v2:
       read_rule: delivery_location
       bootstrap_port: 9093
       network_path: public_address
+      reconnect_backoff_ms: 2000

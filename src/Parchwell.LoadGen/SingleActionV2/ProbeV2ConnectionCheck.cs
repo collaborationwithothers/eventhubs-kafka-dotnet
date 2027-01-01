@@ -17,8 +17,8 @@ internal sealed class ProbeV2ConnectionCheck(Func<string, CancellationToken, Tas
 {
     internal const string Marker = "PARCHWELL_PROBE_V2_CONNECTION ";
     internal const int MaxRecordBytes = 65536;
-    // With these two values the check adds at most 50 s, which fits in the time the process has left
-    // after its five repeats.
+    // With these two values the check adds at most 50 s, which fits in the process's time together with
+    // its five repeats, whether it runs before them (A06) or after them (A05).
     private const int MaxAttempts = 4;
     private static readonly TimeSpan OperationLimit = TimeSpan.FromSeconds(10);
 

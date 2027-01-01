@@ -652,12 +652,51 @@ public sealed class ProbeV2LifecycleTests
         }
     }
 
+    [Theory]
+    [InlineData("A06", "C0", "action", true)]
+    [InlineData("A06", "C1", "action", true)]
+    [InlineData("A06", "C1", "read", false)]
+    [InlineData("A05", "C1", "action", false)]
+    [InlineData("B08", "C0", "action", false)]
+    public async Task Given_Stage_When_Captured_Then_OnlyA06ActionSetsReconnectBackoff(string item, string configuration, string stage, bool set)
+    {
+        using var inputs = new TemporaryInputDirectory();
+        if (stage == "read")
+        {
+            using var source = new Fixture(item: item, configuration: configuration, inputRoot: inputs.Path);
+            Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => source.Host, output: source.Output, logs: source.Logs));
+            WriteDependencyFiles(source, inputs.Path);
+        }
+        using var fixture = new Fixture(item: item, configuration: configuration, stage: stage, inputRoot: inputs.Path);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        Assert.Equal(5, fixture.BuiltSettings.Count);
+        IReadOnlyDictionary<string, string>[] all = [.. fixture.BuiltSettings, .. Capture(fixture).Repeats.Select(repeat => repeat.Settings)];
+        Assert.Equal(10, all.Length);
+        Assert.All(all, settings => Assert.Equal(set ? "2000" : null, settings.GetValueOrDefault("reconnect.backoff.ms")));
+    }
+
     // Lets the connection check tests run the whole worker over this class's fake sessions.
     internal static async Task<string> RunForOutputAsync(string item, string configuration, ProbeV2ConnectionCheck check)
     {
         using var fixture = new Fixture(item: item, configuration: configuration, connectionCheck: check);
         Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
         return fixture.Output.ToString();
+    }
+
+    // As above, for a check that needs to see the events of the run, such as which clients exist.
+    internal static async Task<string> RunForOutputAsync(string item, string configuration, Func<IReadOnlyList<string>, ProbeV2ConnectionCheck> check)
+    {
+        var events = new List<string>();
+        using var fixture = new Fixture(item: item, configuration: configuration, connectionCheck: check(events), events: events);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        return fixture.Output.ToString();
+    }
+
+    internal static async Task<(string Output, string Logs)> RunForOutputAndLogsAsync(string item, string configuration, ProbeV2ConnectionCheck check)
+    {
+        using var fixture = new Fixture(item: item, configuration: configuration, connectionCheck: check);
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        return (fixture.Output.ToString(), fixture.Logs.ToString()!);
     }
 
     private static ProbeV2CaptureFile Capture(Fixture fixture)
@@ -733,7 +772,7 @@ public sealed class ProbeV2LifecycleTests
     }
     private sealed class Fixture : IDisposable
     {
-        internal List<string> Events { get; } = [];
+        internal List<string> Events { get; }
         internal List<NativeProducer> Clients { get; } = [];
         internal List<NativeConsumer> ConsumerClients { get; } = [];
         internal List<IReadOnlyDictionary<string, string>> BuiltSettings { get; } = [];
@@ -749,8 +788,9 @@ public sealed class ProbeV2LifecycleTests
             bool captureAuthenticationMetadata = false, TextWriter? logWriter = null, string stage = "action",
             bool testHandlerRefreshPath = false, int advanceClockOnSeekMilliseconds = 0,
             bool nonmatchingDiagnosticRead = false, bool nonmatchingAfterFirstPostSeek = false, string? inputRoot = null,
-            int diagnosticConsumeErrors = 0, int advanceClockOnSecondConsumeMilliseconds = 0, string nativeAuthentication = "", ProbeV2ConnectionCheck? connectionCheck = null)
+            int diagnosticConsumeErrors = 0, int advanceClockOnSecondConsumeMilliseconds = 0, string nativeAuthentication = "", ProbeV2ConnectionCheck? connectionCheck = null, List<string>? events = null)
         {
+            Events = events ?? [];
             Options = ProbeV2OptionsTests.Options(item, configuration, stage);
             Options.CaptureAuthenticationMetadata = captureAuthenticationMetadata || testHandlerRefreshPath;
             Options.TestHandlerRefreshPath = testHandlerRefreshPath;
