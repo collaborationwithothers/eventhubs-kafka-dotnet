@@ -47,7 +47,10 @@ BOT_TYPE = "User"
 CODEX_ID = 199175422
 CODEX_TYPE = "Bot"
 TRUSTED_ASSOCIATIONS = frozenset(("OWNER", "MEMBER", "COLLABORATOR"))
-QUALIFIED_PLAN_BRANCH_PREFIXES = ("claude/",)
+ISOLATION_BRANCHES = {
+    "Isolation: codex-exec-v1": "codex",
+    "Isolation: antigravity-research-v1": "antigravity",
+}
 PAGE_SIZE = 100
 MAX_PAGES = 50
 MAX_PARENTS = 20
@@ -575,7 +578,12 @@ def extract_plan_link(pr_body, repo):
 
 
 def iter_uncommented_unquoted_lines(text):
-    """Yield top-level lines outside fenced code blocks, blockquotes, and HTML comments.
+    for _, visible in iter_visible_lines(text):
+        yield visible
+
+
+def iter_visible_lines(text):
+    """Yield original and comment-stripped lines outside fences and blockquotes.
 
     An unclosed HTML comment consumes the rest of the text (fails closed).
     """
@@ -602,7 +610,7 @@ def iter_uncommented_unquoted_lines(text):
                     out.append(line[pos:start])
                     in_comment = True
                     pos = start + 4
-        yield "".join(out)
+        yield line, "".join(out)
 
 
 def comment_links_child_issue(comment, repo, plan_issue):
@@ -789,17 +797,32 @@ def check_references_different_sha(comment, plan_path, plan_sha):
     return bool(all_shas) and not has_sha_ref(body, plan_sha)
 
 
-def check_branch_qualified(get, repo, plan_issue, plan_sha):
-    for prefix in QUALIFIED_PLAN_BRANCH_PREFIXES:
-        branch = f"{prefix}{plan_issue}-plan"
-        status, body = get(f"/repos/{repo}/compare/{plan_sha}...{branch}")
-        if status == 404:
-            continue
-        if status != 200 or not isinstance(body, dict):
-            raise ApiError(f"/repos/{repo}/compare/{plan_sha}...{branch}")
-        if body.get("status") in ("identical", "ahead"):
-            return True
-    return False
+def check_branch_qualified(get, repo, plan_issue, plan_path, plan_sha, check):
+    # An unmarked check retains only the original Claude route. Never try
+    # another branch if a declaration is invalid or its comparison fails.
+    declarations = [
+        line for line, visible in iter_visible_lines(check["body"])
+        if re.match(r"^\s*Isolation\b", visible, re.IGNORECASE)
+    ]
+    if not declarations:
+        prefix = "claude"
+    elif len(declarations) == 1 and declarations[0] in ISOLATION_BRANCHES:
+        # The quoted prompt can contain the right SHA even when the report
+        # identifies a different revision.
+        if check_references_different_sha(check, plan_path, plan_sha):
+            return False
+        prefix = ISOLATION_BRANCHES[declarations[0]]
+    else:
+        return False
+
+    branch = f"{prefix}/{plan_issue}-plan"
+    path = f"/repos/{repo}/compare/{plan_sha}...{branch}"
+    status, body = get(path)
+    if status == 404:
+        return False
+    if status != 200 or not isinstance(body, dict):
+        raise ApiError(path)
+    return body.get("status") in ("identical", "ahead")
 
 
 def has_hari_thumbs_up(get, repo, comment):
@@ -861,7 +884,7 @@ def verify_plan_approval(get, repo, plan_issue, plan_comment_id, plan_path, plan
     if not non_reserved:
         return None, "plan is reserved or has non-None open questions and lacks Hari ## Approval"
 
-    if not check_branch_qualified(get, repo, plan_issue, plan_sha):
+    if not check_branch_qualified(get, repo, plan_issue, plan_path, plan_sha, newest_check):
         return None, f"plan commit {plan_sha} is not on a qualified plan branch for issue #{plan_issue}"
 
     earlier_checks = plan_checks[:-1]

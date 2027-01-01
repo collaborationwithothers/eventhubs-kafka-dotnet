@@ -81,3 +81,9 @@ Hari keeps or raises the effort after a count over the first five pull requests 
 ```bash
 claude "Do the five-pull-request count for issue 995, as the Deferred work section of its approved plan sets."
 ```
+
+## Plan check
+
+Follow [Checker qualification](factory-planning.md#checker-qualification). On Mac use the [caller procedure](plan-isolation.md#caller-procedure) with the Codex role. Use the exact `codex exec` invocation in [Cold review](#cold-review) step 4 from the disposable checkout. Replace the review task with the fixed plan-check role and minimal prompt. Keep the report and launcher log outside the checkout. Verify the logged model, effort and sandbox against step 5, the exit status and the additional evidence in the caller procedure. Use a new process each time. A cold-review result cannot establish plan-check isolation.
+
+For an ordinary check, including in Cloud, use `.codex/agents/plan-checker.toml` with the minimal prompt. This route requires Hari's approval.

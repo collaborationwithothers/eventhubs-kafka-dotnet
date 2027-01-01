@@ -979,6 +979,73 @@ class PlanScopeGateTests(PlanScopeGateTestCase):
                 rc, lines, _ = self.run_gate(fake=FakeGitHub(plan_text=text))
                 self.assertFailCode(rc, lines, "plan-reading-list-invalid")
 
+    def test_qualified_routes(self):
+        path = "docs/networking/x.md"
+
+        def verify(check, branches, expected=None, *, control=False, questions="None",
+                   reserved=False, later=None):
+            comments = [make_plan_comment(), check]
+            if later:
+                comments.append(later)
+            if control:
+                comments.append(make_control_action_comment())
+            fake = FakeGitHub(
+                issue_comments=comments, compare_statuses=branches,
+                plan_text=make_plan_text(
+                    change_paths=(path, "scripts/x.py") if reserved else (path,),
+                    open_questions=questions,
+                ),
+            )
+            rc, lines, _ = self.run_gate(fake=fake, diff_bytes=diff_payload(("A", path)))
+            if expected is None:
+                self.assertFailCode(rc, lines, "plan-not-approved")
+            else:
+                self.assertEqual(rc, 0, lines)
+                self.assertIn("PASS pr=", lines[-1])
+                self.assertTrue(lines[-1].endswith(f"approval={expected} files=1"), lines)
+
+        claude = {"claude/1133-plan": "identical"}
+        verify(make_check_comment(standing=True), claude, "standing")
+        verify(make_check_comment(), claude, "control-session", control=True)
+        routes = {"codex": "codex-exec-v1", "antigravity": "antigravity-research-v1"}
+        for tool, version in routes.items():
+            branch = f"{tool}/1133-plan"
+            match = {branch: "identical"}
+            marker = f"Isolation: {version}"
+            other = next(t for t in routes if t != tool)
+            for standing in (True, False):
+                prompt = f"{ISSUE} standing approval" if standing else f"{ISSUE} {PLAN_PATH} {PLAN_SHA}"
+
+                def report(declaration, **kwargs):
+                    return make_check_comment(extra=f"> {prompt}\n\n{declaration}", **kwargs)
+
+                with self.subTest(tool=tool, standing=standing):
+                    check = report(marker)
+                    route = "standing" if standing else "control-session"
+                    for status in ("identical", "ahead"):
+                        verify(check, {branch: status}, route, control=not standing)
+                    if not standing:
+                        verify(check, match)
+                    for wrong in ({}, claude, {f"{other}/1133-plan": "identical"},
+                                  {branch: "behind", **claude}):
+                        verify(check, wrong, control=not standing)
+                    for invalid in ("", f"> {marker}", f"~~~\n{marker}\n~~~",
+                                    f"```text\n{marker}\n```", f"<!--\n{marker}\n-->",
+                                    f"{marker}\n{marker}", f"{marker}\nIsolation: {routes[other]}",
+                                    f"{marker}-unknown", f" {marker}", marker.lower(),
+                                    marker.replace(": ", ":"), f"{marker}\nIsolation:"):
+                        with self.subTest(invalid=invalid):
+                            verify(report(invalid), match, control=not standing)
+                            if invalid.startswith(marker):
+                                verify(report(invalid), claude, control=not standing)
+                    verify(report(marker, plan_sha=OTHER_SHA), match, control=not standing)
+                    verify(check, match, questions="Which?", control=not standing)
+                    verify(check, match, reserved=True, control=not standing)
+                    verify(check, match, control=not standing, later=report(
+                        marker, comment_id=5099, created_at="2026-12-30T10:06:00Z",
+                        blocking_line="Blocking findings:\n- Missing test for R1.",
+                    ))
+
     def test_approval_routes_hari_control_standing(self):
         # (a) Hari ## Approval on non-qualified branch passes with approval=hari.
         rc, lines, _ = self.run_gate(fake=FakeGitHub(compare_statuses={}))

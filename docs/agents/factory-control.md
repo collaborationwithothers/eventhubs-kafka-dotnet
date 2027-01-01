@@ -28,7 +28,7 @@ A plan revision is reserved to Hari when any of these holds:
 
 The control session approves only when all of these hold:
 
-1. The newest `## Plan check` names the commit SHA that the plan comment currently names, came from the Claude Code `plan-checker` agent spawned under "Item lifecycle" step 3, shown by a plan branch whose name starts `claude/`, and states `Blocking findings: none`. A plan checked by a Codex or Antigravity subagent needs Hari's `## Approval` under that step.
+1. The newest `## Plan check` names the current plan commit SHA, meets [Checker qualification](factory-planning.md#checker-qualification) and states `Blocking findings: none`. An unqualified check needs Hari's `## Approval`.
 2. The plan's "Open questions for Hari" states `None`, and no deployment assumption waits for a decision by Hari.
 3. The control session drafted, revised and checked no revision of the plan.
 4. It has classified the plan's deferred work under the `control-session` skill's "Deferred work in plans", and nothing needs to go back to the planning session.
