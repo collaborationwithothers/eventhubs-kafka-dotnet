@@ -274,6 +274,28 @@ public sealed class ProbeV2HandlerTests
         return Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace(anchor,key + value + "," + anchor,StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Given_SkippedReadWithFullRowsAndNoCount_When_Judged_Then_NoOutcomeIsAccepted()
+    {
+        await CheckAsync(await Fixture.CreateAsync(),8);
+        await CheckAsync(await A05Async(),32);
+
+        static async Task CheckAsync(Fixture fixture,int capacity)
+        {
+            Change(fixture,"action",row => row with { Delivery = null,Result = "error",Error = new(29,false,"broker","synthetic",10,1) });
+            Change(fixture,"read",row => new ProbeV2Repeat(row.Repeat,"not_applicable_no_delivery",null,row.Action,false,0,null,
+                new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,new(0,0,null),null,null,Errors(capacity),[],[]));
+            var candidate = await JudgeAsync(fixture);
+            Assert.Equal("invalid",candidate.Status);
+            Assert.Null(candidate.OutcomeClass);
+            Assert.All(candidate.Repeats,repeat =>
+            {
+                Assert.Equal("invalid",repeat.Status);
+                Assert.Equal(["v2_wire"],repeat.Reasons);
+            });
+        }
+    }
+
     [Theory,MemberData(nameof(DropCounts))]
     public async Task Given_RawDropCount_When_Judged_Then_OnlyFullAttemptedSamplesCarryIt(int capacity,int rows,string token,string status)
     {
