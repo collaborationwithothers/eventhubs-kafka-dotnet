@@ -98,9 +98,9 @@ def expected_env(values):
     runtime = values['runtime']; judge = runtime['stage'] == 'judge'
     prefix = 'ProbeV2Judge__' if judge else 'ProbeV2__'
     role = runtime['action_role']
-    # D01 makes one admin call, so its action stage has the reader limits.
-    producer = values['scenario_id'] != 'D01' and (runtime['stage'] == 'seed' or (runtime['stage'] == 'action' and
-        (values['scenario_id'] != 'F06' or int(values['configuration_id'][1:]) < 6)))
+    # A D01 action makes one admin call, so it has the reader limits. The D01 limit stage makes many calls.
+    producer = runtime['stage'] == 'limit' or values['scenario_id'] != 'D01' and (runtime['stage'] == 'seed' or (
+        runtime['stage'] == 'action' and (values['scenario_id'] != 'F06' or int(values['configuration_id'][1:]) < 6)))
     fields = dict(ScenarioId=values['scenario_id'], ConfigurationId=values['configuration_id'],
         RunId=runtime['run_id'], SourceCommit=runtime['source_commit'], JobName=job_name(values),
         NamespaceName=runtime['eventhubs']['namespace_name'], ServiceAccount=role,
@@ -264,6 +264,28 @@ def test_d01_action_renders_with_reader_limits(directory):
         with_case(bad, fixture)
         rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
         assert rendered.returncode != 0 and expected in rendered.stderr, (expected, rendered.stderr)
+
+
+def test_d01_limit_renders_with_producer_limits(directory):
+    fixture = directory / 'd01-limit.yaml'
+    values = d01_case('C3', stage='limit', role='probe'); with_case(values, fixture)
+    rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+    assert rendered.returncode == 0, rendered.stderr
+    verify(rendered.stdout, values)
+    job = next(o for o in yaml.safe_load_all(rendered.stdout) if o['kind'] == 'Job')
+    env = {e['name']: e.get('value') for e in job['spec']['template']['spec']['containers'][0]['env']}
+    assert job['spec']['activeDeadlineSeconds'] == 1980 and env['ProbeV2__ProcessLifetimeSeconds'] == '1920'
+    assert not any(v['name'].startswith('evidence-') for v in job['spec']['template']['spec']['volumes'])
+    output = directory / 'd01-limit.rendered.yaml'; output.write_text(rendered.stdout)
+    checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    other = case('B08', 'C0', 'limit', 'loadgen', namespace_roles=False)
+    other['scenario_id'] = 'A05'
+    other['runtime']['bounds']['probe_v2'] = deepcopy(BATCH_3_LIMITS)
+    for bad in (d01_case('C3', stage='limit'), d01_case('C0', stage='limit', role='probe'), other):
+        with_case(bad, fixture)
+        rendered = run(['helm', 'template', 'synthetic', str(CHART), '-f', str(fixture)])
+        assert rendered.returncode != 0 and 'mismatch' in rendered.stderr, rendered.stderr
 
 
 # A05 and A06 stay outside positive_cases(), whose count check-loadgen-host.sh pins.
@@ -439,6 +461,7 @@ def main():
             assert rendered.returncode != 0, (index, rendered.stdout)
         test_batch_3_items_need_their_own_limit(directory)
         test_d01_action_renders_with_reader_limits(directory)
+        test_d01_limit_renders_with_producer_limits(directory)
         test_network_stages(directory)
         test_public_bootstrap_ip_is_for_one_stage(directory)
         print(f'probe V2 chart acceptance passed: {len(cases)} positive, {len(negatives)} negative')

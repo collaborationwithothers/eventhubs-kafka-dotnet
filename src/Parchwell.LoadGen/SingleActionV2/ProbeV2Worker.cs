@@ -17,6 +17,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
     private readonly Dictionary<int, ProbeV2AdminRepeat> adminRepeats = [];
     private IReadOnlyDictionary<string, string>? adminSettings;
     private ProbeV2Control? control;
+    private readonly ProbeV2LimitState limitState = new();
 
     internal async Task ExecuteAsync(ResolvedScenario scenario, TextWriter output, TextWriter logs, CancellationToken token)
     {
@@ -31,14 +32,20 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         for (int repeat = 1; repeat <= 5; repeat++)
         {
             token.ThrowIfCancellationRequested();
+            // The limit check is one repeat. The other slots of the capture stay empty.
+            if (stage.IsLimitCheck && repeat > 1)
+            { Repeats.Add(ProbeV2Wire.Skipped(repeat, stage.Action, "not_applicable_limit")); continue; }
             if (!CleanupSucceeded)
             { Repeats.Add(ProbeV2Wire.Skipped(repeat, stage.Action, "not_attempted_cleanup")); continue; }
-            (string admission, ProbeV2Requested? requested) = await inputs.AdmitAsync(stage, repeat, token).ConfigureAwait(false);
+            (string admission, ProbeV2Requested? requested) = stage.IsLimitCheck
+                ? ("required", null)
+                : await inputs.AdmitAsync(stage, repeat, token).ConfigureAwait(false);
             if (admission != "required")
             { Repeats.Add(ProbeV2Wire.Skipped(repeat, stage.Action, admission)); continue; }
             Repeats.Add(await CaptureAsync(stage, resolved, repeat, requested, logs, token).ConfigureAwait(false));
         }
         if (stage.IsAdminCall) await WriteAdminRecordAsync(stage, output, logs, token).ConfigureAwait(false);
+        if (stage.IsLimitCheck) await WriteLimitRecordAsync(output, logs, token).ConfigureAwait(false);
         // After the last repeat, so that the check cannot act on a measured first connection.
         await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
     }
@@ -94,6 +101,30 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             try
             {
                 await logs.WriteLineAsync($"probe_v2_admin_record_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A log that cannot be written must not change the exit code either.
+            }
+        }
+    }
+    // Like the admin line, a line that cannot be written changes neither the capture nor the exit code.
+    private async Task WriteLimitRecordAsync(TextWriter output, TextWriter logs, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return;
+        try
+        {
+            await WriteAsync(output, ProbeV2LimitCheck.Marker, new ProbeV2LimitRecord(1, "probe_v2_limit", true, options.RunId,
+                options.ScenarioId, options.ConfigurationId, options.Stage, options.SourceCommit, options.JobName, options.PodName,
+                options.PodUid, options.ServiceAccount, ProbeV2LimitCheck.Maximum, ProbeV2LimitCheck.WindowMs, ProbeV2AdminCalls.RequestTimeoutMs,
+                limitState.EndedBy, limitState.Creates, limitState.Error), ProbeV2LimitCheck.MaxRecordBytes, token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                await logs.WriteLineAsync($"probe_v2_limit_record_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} configuration_id={options.ConfigurationId} stage={options.Stage}".AsMemory(),
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception)
@@ -225,6 +256,12 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                 {
                     if (Continue()) await CallAdminAsync(stage, repeat, producer!, capture, actionCancellation.Token, token).ConfigureAwait(false);
                 }
+                else if (stage.IsLimitCheck)
+                {
+                    // No check of Continue(), which also stops at a capture limit. The loop must go on past one.
+                    using IAdminClient admin = sessions.Admin(producer!);
+                    await ProbeV2LimitCheck.RunAsync(admin, capture, limitState, actionCancellation.Token, token).ConfigureAwait(false);
+                }
                 else if (Continue() && metadataReady)
                 {
                     if (producer is not null)
@@ -256,7 +293,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
                     }
                 }
                 // An admin reply that is not usable has its own diagnostic, so only a used-up window adds this one.
-                if ((!stage.IsAdminCall || Remaining() == 0) && !capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
+                if ((!(stage.IsAdminCall || stage.IsLimitCheck) || Remaining() == 0) && !capture.Terminal && !capture.Limit) capture.Diagnostic("action_window_elapsed");
             }
         }
         catch (KafkaException exception) { capture.Exception(exception.Error, constructing); }

@@ -91,7 +91,8 @@ A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and he
 | F06 C6-C8 | seed, action, judge | seed C6 loadgen, C7/C8 enrichment-consumer; action probe |
 | F06 C9-C11 | action, judge | action enrichment-consumer |
 | D01 C0-C2 | action | loadgen |
-| D01 C3-C5 | action | probe |
+| D01 C3 | action; limit (the [limit check](#d01-limit-check)) | probe |
+| D01 C4/C5 | action | probe |
 | A05 C0-C2, A06 C0/C1 | action, read, judge | action loadgen; read probe |
 
 All nonjudge stages have five ordinal slots. Action slots use fresh clients. Helpers construct a fresh client only for an admitted slot. Seed setup uses a separate Job and client under an already authorized Sender identity. For state and DLQ, that identity is enrichment-consumer, which also performs the later narrow Receiver observation; its existing Sender role does not establish Receiver permission.
@@ -133,15 +134,15 @@ The stage's first evidence ConfigMap carries the same bytes under the key `conne
 
 ### Fault records and client report
 
-The run script writes three more closed records for these two items. All of them are in the artifact directory.
+The run script writes three more closed records: the network policy and public address for A05 and A06, and the client report for A05, A06 and D01. All of them are in the artifact directory.
 
 **Network policy (`<job>/network-policy.json`, A05 C1 action).** `schema_version:1`, `mode:"probe_v2_network_policy"`, `run_id`, `source_commit`, `job_name`, `name`, `applied_unix_ms`, `confirmed`, `deleted_unix_ms`, `delete_confirmed`. A time is null when its step did not succeed. `confirmed` means that the read-back had the same name and `spec`. It does not show that the policy was in force.
 
 **Public address (`<job>/public-address.json`, A06 C1 action).** `schema_version:1`, `mode:"probe_v2_public_address"`, `run_id`, `source_commit`, `job_name`, `status` (`resolved` or `failed`), `resolver` (`cloudflare-https`, `google-https`, `cloudflare-tcp`, `google-tcp` or null), `answer_count` and `observed_unix_ms`. `answer_count` counts the answer records of the used response, and is 0 when none was usable. The record holds no address. The pod's `hostAliases` in `pods.json` does. A response is usable when it is at most 65535 bytes, matches the query's ID and question, is a complete response with code 0, and holds a global unicast A record. The first such record is used.
 
-**Client report (`<job>/client-report.json`, every action stage).** `schema_version:1`, `mode:"probe_v2_client_report"`, `synthetic:true`, `run_id`, `scenario_id`, `configuration_id`, `source_commit`, `job_name` and five `repeats`. Each repeat has `repeat`, `result`, `elapsed_ms`, `error`, `client_errors`, `first_error_ms`, `log_lines`, `log_capped` and `brokers`. In an A06 report each repeat also has `client_error_totals`: the entries of the capture with IPv4 addresses in `text` replaced as in `reason`, or null for a repeat without the key. An error has `code`, `is_fatal`, `origin`, `reason` and `observed_elapsed_ms`. `first_error_ms` is the smallest such time in the repeat, or null. A log line is the text after `probe_v2_client_log` and its context fields, in log order. `brokers` lists each `configured` or `learned` broker of the statistics report with `source`, `state`, `connects`, `disconnects`, `tx`, `rx` and `rxbytes`, and is null without a readable report.
+**Client report (`<job>/client-report.json`).** Every action stage of A05, A06 and D01 has one, and so has the [D01 limit stage](#d01-limit-check). It has `schema_version:1`, `mode:"probe_v2_client_report"`, `synthetic:true`, `run_id`, `scenario_id`, `configuration_id`, `source_commit`, `job_name` and five `repeats`. Each repeat has `repeat`, `result`, `elapsed_ms`, `error`, `client_errors`, `first_error_ms`, `log_lines`, `log_capped` and `brokers`. In an A06 report each repeat also has `client_error_totals`: the entries of the capture with IPv4 addresses in `text` replaced as in `reason`, or null for a repeat without the key. An error has `code`, `is_fatal`, `origin`, `reason` and `observed_elapsed_ms`. `first_error_ms` is the smallest such time in the repeat, or null. A log line is the text after `probe_v2_client_log` and its context fields, in log order. `brokers` lists each `configured` or `learned` broker of the statistics report with `source`, `state`, `connects`, `disconnects`, `tx`, `rx` and `rxbytes`, and is null without a readable report.
 
-In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>`, `<public-address>` or `<other-address>`, by the classes above. A log line with a recognised credential or body assignment becomes `[withheld]`. A report that cannot be written fails the batch, and the evidence still goes to the judge.
+In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>`, `<public-address>` or `<other-address>`, by the classes above. In a D01 report, the Event Hubs namespace name in those two fields is also replaced by `<namespace>`, with case ignored. A05 and A06 reports keep it. A log line with a recognised credential or body assignment becomes `[withheld]`. A report that cannot be written fails the batch. For A05 and A06 the evidence still goes to the judge. D01 has no judge Job: its runner does not accept the records of an `action` Job whose transfer failed, so that configuration is `incomplete`.
 
 | Evidence | Pods artifact, 90 days | Private archive |
 | --- | --- | --- |
@@ -155,7 +156,7 @@ The lasting public copy belongs in the item's result file. Each verdict pull req
 
 ### D01 admin calls
 
-D01 asks what three Kafka admin calls do on Event Hubs. It has one `action` stage per configuration and no judge. C0 to C2 run under `loadgen`. C3 to C5 make the same three calls, in the same order, under `probe`. The capture repeats use the action names `create_topics` (C0, C3), `create_partitions` (C1, C4) and `describe_configs` (C2, C5). Their `requested`, `delivery` and `metadata_partitions` are null.
+D01 asks what three Kafka admin calls do on Event Hubs. It has one `action` stage per configuration and no judge. C3 has a second stage, `limit`, which the [limit check](#d01-limit-check) describes. C0 to C2 run under `loadgen`. C3 to C5 make the same three calls, in the same order, under `probe`. The capture repeats use the action names `create_topics` (C0, C3), `create_partitions` (C1, C4) and `describe_configs` (C2, C5). Their `requested`, `delivery` and `metadata_partitions` are null.
 
 Each of the five repeats uses a fresh producer with the normal producer settings and an admin client on the same handle. It makes one call with a request timeout of 60000 ms, inside a window of 120000 ms. Repeat `r` of C0 or C3 asks for topic `d01-create-r<r>` with 1 partition and replication factor 1. Repeat `r` of C1 or C4 increases `d01-partitions` to `1 + r` partitions. C2 and C5 describe the topic `document-events`. Both changing calls send `ValidateOnly` false. `error` holds the error of the one topic or resource in the reply, and otherwise the call's own error. A reply without exactly one result gives the diagnostic `admin_result_count` and no terminal result.
 
@@ -176,6 +177,29 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 `offer` says which calls the broker offers. The client looks for a controller before it checks that, so a timeout alone cannot say whether a call exists. After the fifth repeat one more client starts with the same settings plus `debug=feature` and makes no call. It reads the librdkafka `ApiKey` log lines for Metadata (3), CreateTopics (19), CreatePartitions (37) and DescribeConfigs (32). `offer` has `status` (`observed` or `not_observed`) and `metadata`, `create_topics`, `create_partitions` and `describe_configs`, each null or `min_version` and `max_version`. `observed` needs the Metadata line within 20 s. The reader stops 1 s after the last line. The offer client changes no repeat, capture or exit code, and its log lines are never printed, because they hold the host name. The measured clients never get the `debug` setting.
 
 **Admin record transfer.** A D01 `action` stage requires exactly one valid admin line between the registration and capture lines, checked against the frozen job record and the pod. The transfer writes it to `<job>/admin.json`. Otherwise it writes the transfer gap `v2_admin_record` and fails.
+
+### D01 limit check
+
+The D01 note in [the blueprint](../blueprint.md) asks to create topics until an error, if CreateTopics works. This is the stage `limit` of C3, under `probe`. It is a stage and not a configuration, so `scenario.yaml` does not change. The D01 and D03 runner does not start it yet.
+
+Its Job is `<run_id>-d01-c3-limit`, with the producer limits of 1920 s for the process and 1980 s for the Job. The capture uses the action name `create_topics_until_error` and a window of 1800000 ms. The stage builds one producer with the settings of a C3 repeat and `client.id` `<pod>-r1`, and an admin client on its handle. It sends no control message and starts no offer client.
+
+Create `n`, from 1 to 133, asks for topic `d01-limit-<n>` with `n` as three digits, 1 partition, replication factor 1, `ValidateOnly` false and a request timeout of 60000 ms. The creates run one after another and none is repeated. The check ends at the first of:
+
+| `ended_by` | Rule | Capture of repeat 1 |
+| --- | --- | --- |
+| `error` | a create returns an error of any kind, a local one included | that error, or no terminal result when a capture limit was reached |
+| `maximum` | create 133 succeeded | `success` |
+| `time` | more than 1740000 ms of the window are used before the next create | `success` |
+| `incomplete` | a reply without exactly one result, a call that outlives the window, or a client that cannot be built | no terminal result and a diagnostic; a Kafka error from building the client stays the terminal error, as for a D01 action |
+
+A create starts only with its full 60 s left, so the whole check stays inside 30 minutes. Repeats 2 to 5 of the capture are skipped slots with the admission and diagnostic `not_applicable_limit`.
+
+**Limit record.** After the loop and before the capture line, the stage writes one stdout line prefixed `PARCHWELL_PROBE_V2_LIMIT `. The closed JSON is at most 65536 bytes. It has `schema_version:1`, `mode:"probe_v2_limit"`, `synthetic:true`, the identity keys of the admin line from `run_id` to `service_account`, `maximum` (133), `window_ms` (1800000), `request_timeout_ms` (60000), `ended_by`, `creates` and `error`. `creates` has one entry for each create that started, in order, with `number`, `started_ms`, `ended_ms` and `result` (`created`, `error` or `incomplete`). `error` is null unless `ended_by` is `error`. Then it holds `code`, `origin` (`local` or `broker`) and `reason`, cut at 1024 bytes without a broken character. Only the last entry may have a result other than `created`, and it agrees with `ended_by`: `error` for `error`, `created` for `maximum` and `time`, and `created` or `incomplete` for `incomplete`. `creates` is empty only for `incomplete`. A stopping process writes no line. A line that cannot be written changes neither the capture nor the exit code.
+
+The line does not depend on any limit of the capture. When one is reached, such as the 33rd client error or an error text over 1024 bytes, the loop goes on and the capture carries `capture_limit`.
+
+**Limit record transfer.** A `limit` stage requires exactly one valid line between the registration and capture lines, checked against the frozen job record and the pod. Otherwise the transfer writes the gap `v2_limit_record` and fails. The record stays in the memory of the run script and no file of it is written, because `reason` can hold a private name.
 
 ### D01 and D03 runner records
 
