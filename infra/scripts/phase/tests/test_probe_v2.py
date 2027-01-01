@@ -1961,11 +1961,18 @@ class ProbeV2Tests(unittest.TestCase):
         ephemeral['probe_v2_role_scope']['value']['namespace_id'] = (
             '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/synthetic/providers'
             '/Microsoft.EventHub/namespaces/synthetic')
+        scope = ephemeral['probe_v2_role_scope']['value']
+        scope['assignments']['probe_namespace_owner'] = {
+            'service_account': 'probe', 'role_definition_name': 'Azure Event Hubs Data Owner',
+            'scope': scope['namespace_id'], 'principal_id': scope['accounts']['probe']['principal_id']}
         self.write(self.private / 'ephemeral-output.json', ephemeral)
         self.assertFalse((self.private / 'probe-v2').exists())
         batch = module('namespace_batch_route', REPO / 'infra/scripts/phase/namespace_batch.py')
         hubs = {'document-events': 32, 'document-state': 32, 'document-events-dlq': 4}
         applied, unwritable, modes = [], [], []
+
+        def account(configuration):
+            return 'loadgen' if configuration in ('C0', 'C1', 'C2') else 'probe'
 
         def command(args, _seconds, output=None, maximum=None):
             if output is not None and not output.parent.is_dir():
@@ -1980,13 +1987,13 @@ class ProbeV2Tests(unittest.TestCase):
                 output.write_text(f'kind: Job\n  name: "{name}"\n  activeDeadlineSeconds: 900\n')
             elif args[1] == 'apply':
                 modes.append(stat.S_IMODE((self.private / 'probe-v2').stat().st_mode) if (self.private / 'probe-v2').is_dir() else None)
-                applied.append(('C0', 'C1', 'C2')[len(applied)])
+                applied.append(f'C{len(applied)}')
             elif args[1:3] == ['get', 'job']:
                 self.write(output, {'status': {'conditions': [{'type': 'Complete', 'status': 'True'}]}})
             elif args[1:3] == ['get', 'pods']:
-                self.write(output, {'items': [pod(self.record(item='D01', configuration=job))]})
+                self.write(output, {'items': [pod(self.record(item='D01', configuration=job, role=account(job)))]})
             elif args[1] == 'logs':
-                identity = registration('D01', job)
+                identity = registration('D01', job, account=account(job))
                 document = capture(identity)
                 for slot in document['repeats']:
                     slot.update(terminal=True, result='error', error={
@@ -2009,15 +2016,15 @@ class ProbeV2Tests(unittest.TestCase):
              patch.object(self.p, 'run', side_effect=command), patch.object(self.p, 'sleep'):
             code = self.subject.run_batch()
         self.assertEqual([], unwritable)
-        self.assertEqual(['C0', 'C1', 'C2'], applied)
-        self.assertEqual([0o700] * 3, modes)
-        self.assertEqual([('complete', 0, 0, True)] * 3,
+        self.assertEqual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5'], applied)
+        self.assertEqual([0o700] * 6, modes)
+        self.assertEqual([('complete', 0, 0, True)] * 6,
                          [tuple(record[k] for k in ('outcome', 'wait', 'collect', 'capture_complete')) for record in self.p.state()['modes']])
         for name in ('d01-outcome.json', 'd03-outcome.json'):
             outcome = json.loads((self.artifacts / name).read_text())
             self.assertEqual((True, []), (outcome['complete'], outcome['reasons']))
         self.assertEqual(0, code)
-        self.assertEqual({f'{RUN}-d01-{c}-action-pods.json' for c in ('c0', 'c1', 'c2')},
+        self.assertEqual({f'{RUN}-d01-c{n}-action-pods.json' for n in range(6)},
                          {path.name for path in (self.private / 'probe-v2').glob('*-pods.json')})
 
     def test_no_job_starts_when_the_private_folder_cannot_be_made(self):

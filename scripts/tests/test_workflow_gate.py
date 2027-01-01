@@ -33,6 +33,8 @@ workflow_gate = load_module("workflow_gate", GATE_SCRIPT)
 gate_route = load_module("gate_route_for_g7", GATE_ROUTE_SCRIPT)
 
 CHECKOUT_SHA = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+DOWNLOAD_SHA = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+UPLOAD_SHA = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 LOGIN_SHA = "azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6"
 DOTNET_SHA = "actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68"
 H = "a" * 40
@@ -104,6 +106,150 @@ def valid_azure_workflow(basename="sample-smoke.yml", *, extra_auth_args="", ext
         f"{extra_auth_env}"
         "        run: python3 -I scripts/dispatch-budget-gate.py "
         f"--workflow {basename} --issue-number \"$ISSUE_NUMBER\"{extra_auth_args} "
+        '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n'
+        "  run:\n"
+        "    needs: [authorize]\n"
+        "    if: needs.authorize.outputs.authorized_attempt == github.run_attempt\n"
+        "    runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}\n"
+        "    environment: parchwell-scenarios\n"
+        "    permissions:\n"
+        "      contents: read\n"
+        "      id-token: write\n"
+        "    steps:\n"
+        "      - name: Guard\n"
+        "        shell: bash\n"
+        "        run: |\n"
+        "          set -euo pipefail\n"
+        '          test "$GITHUB_REF" = refs/heads/main\n'
+        "      - name: Checkout\n"
+        f"        uses: {CHECKOUT_SHA}\n"
+        "      - name: Login\n"
+        f"        uses: {LOGIN_SHA}\n"
+        f"{start_step}"
+        "      - name: Apply\n"
+        "        shell: bash\n"
+        "        run: bash infra/scripts/lifecycle/lifecycle.sh apply-ephemeral\n"
+        "      - name: Destroy\n"
+        "        if: always()\n"
+        "        shell: bash\n"
+        "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n"
+        f"{stop_block}"
+    )
+
+
+def valid_staged_azure_workflow(basename="sample-smoke.yml", *, extra_stop_job=False):
+    stop_block = ""
+    start_step = ""
+    if extra_stop_job:
+        start_step = (
+            "      - name: Start cluster\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n"
+        )
+        stop_block = (
+            "  stop:\n"
+            "    needs: [authorize, run]\n"
+            "    if: always() && needs.authorize.result == 'success' && "
+            "needs.authorize.outputs.authorized_attempt == github.run_attempt\n"
+            "    runs-on: ${{ vars.PARCHWELL_RUNNER_LABEL }}\n"
+            "    environment: parchwell-sweeper\n"
+            "    permissions:\n"
+            "      contents: read\n"
+            "      id-token: write\n"
+            "    steps:\n"
+            "      - name: Require main\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            '          test "$GITHUB_REF" = refs/heads/main\n'
+            "      - name: Stop cluster\n"
+            "        if: always()\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n"
+        )
+    return (
+        "name: Sample staged smoke\n"
+        "on:\n"
+        "  workflow_dispatch:\n"
+        "    inputs:\n"
+        "      issue_number:\n"
+        "        type: string\n"
+        "        required: true\n"
+        "      target:\n"
+        "        type: string\n"
+        "        required: true\n"
+        "permissions:\n"
+        "  contents: read\n"
+        "jobs:\n"
+        "  qualify:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    permissions:\n"
+        "      actions: read\n"
+        "      contents: read\n"
+        "      issues: read\n"
+        "    outputs:\n"
+        "      checked_attempt: ${{ steps.preflight.outputs.checked_attempt }}\n"
+        "    steps:\n"
+        "      - id: preflight\n"
+        "        run: echo qualify\n"
+        "  authorize:\n"
+        "    needs: [qualify]\n"
+        "    if: success() && needs.qualify.result == 'success' && "
+        "needs.qualify.outputs.checked_attempt == github.run_attempt\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    permissions:\n"
+        "      actions: read\n"
+        "      contents: read\n"
+        "      issues: read\n"
+        "    outputs:\n"
+        "      authorized_attempt: ${{ steps.budget.outputs.authorized_attempt }}\n"
+        "    steps:\n"
+        "      - id: checkout\n"
+        f"        uses: {CHECKOUT_SHA}\n"
+        "        with:\n"
+        "          ref: ${{ github.sha }}\n"
+        "          persist-credentials: false\n"
+        "      - id: source\n"
+        "        shell: bash\n"
+        "        run: |\n"
+        "          set -euo pipefail\n"
+        '          test "$GITHUB_REF" = refs/heads/main\n'
+        '          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n'
+        "      - id: evidence\n"
+        "        if: needs.qualify.outputs.required == 'true'\n"
+        "        shell: bash\n"
+        "        env:\n"
+        "          ARTIFACT_ID: ${{ needs.qualify.outputs.artifact_id }}\n"
+        "          BINDING_SHA256: ${{ needs.qualify.outputs.binding_sha256 }}\n"
+        "          ROUTE_SHA256: ${{ needs.qualify.outputs.route_sha256 }}\n"
+        "          GRANT_SHA256: ${{ needs.qualify.outputs.grant_sha256 }}\n"
+        "          REHEARSAL_SCENARIO: ${{ needs.qualify.outputs.rehearsal_scenario }}\n"
+        "        run: |\n"
+        "          set -euo pipefail\n"
+        '          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]\n'
+        '          [[ "$BINDING_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+        '          [[ "$ROUTE_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+        '          [[ "$GRANT_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+        '          test -n "$REHEARSAL_SCENARIO"\n'
+        '          mkdir "$RUNNER_TEMP/qualification"\n'
+        "      - id: download\n"
+        "        if: needs.qualify.outputs.required == 'true'\n"
+        f"        uses: {DOWNLOAD_SHA}\n"
+        "        with:\n"
+        "          artifact-ids: ${{ needs.qualify.outputs.artifact_id }}\n"
+        "          merge-multiple: true\n"
+        "          path: ${{ runner.temp }}/qualification\n"
+        "      - id: budget\n"
+        "        shell: bash\n"
+        "        env:\n"
+        "          QUALIFICATION: ${{ toJSON(needs.qualify) }}\n"
+        "          PROOF_DIR: ${{ runner.temp }}/qualification\n"
+        "          DISPATCH_INPUTS: ${{ toJSON(inputs) }}\n"
+        "          GITHUB_TOKEN: ${{ github.token }}\n"
+        "          ISSUE_NUMBER: ${{ inputs.issue_number }}\n"
+        "          TARGET: ${{ inputs.target }}\n"
+        "        run: python3 -I scripts/dispatch-budget-gate.py --stage authorize "
+        f'--workflow {basename} --issue-number "$ISSUE_NUMBER" --target "$TARGET" '
         '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n'
         "  run:\n"
         "    needs: [authorize]\n"
@@ -226,6 +372,20 @@ class WorkflowGateTests(unittest.TestCase):
             code, _, err = run_gate(["check", "--root", str(root), "--base", base, "--head", head_del])
             self.assertEqual(code, 1)
             self.assertIn("workflow-gate: reserved-workflow: .github/workflows/sweeper.yml: ", err)
+            base = head_del
+
+            (wf_dir / "factory-queue.yml").unlink()
+            head_del_fq = commit_all(root, "delete factory-queue")
+            code, _, err = run_gate(["check", "--root", str(root), "--base", base, "--head", head_del_fq])
+            self.assertEqual(code, 1)
+            self.assertIn("workflow-gate: reserved-workflow: .github/workflows/factory-queue.yml: ", err)
+            base = head_del_fq
+
+            (wf_dir / "SWEEPER.yml").write_text("name: case variant\n", encoding="utf-8")
+            head_case = commit_all(root, "add SWEEPER.yml case variant")
+            code, _, err = run_gate(["check", "--root", str(root), "--base", base, "--head", head_case])
+            self.assertEqual(code, 1)
+            self.assertIn("workflow-gate: reserved-workflow: .github/workflows/SWEEPER.yml: ", err)
 
     # T4
     def test_unreadable_duplicate_key_merge_key_nested_and_symlink_rejected(self):
@@ -464,6 +624,117 @@ class WorkflowGateTests(unittest.TestCase):
         for label, wf in unmasked_azure_cases:
             with self.subTest(unmasked_azure=label):
                 code, _, err = self.check_single_workflow(wf)
+                self.assertEqual(code, 1, f"{label} unexpectedly passed")
+                self.assertIn("workflow-gate: missing-dispatch-budget: ", err, f"{label}: {err}")
+
+        # Shape A extra r6 tightening checks
+        shape_a_r6_rejections = [
+            ("shape-a-needs", base.replace("  authorize:\n    runs-on: ubuntu-24.04\n", "  prep:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo p\n  authorize:\n    needs: [prep]\n    runs-on: ubuntu-24.04\n")),
+            ("shape-a-if", base.replace("  authorize:\n    runs-on: ubuntu-24.04\n", "  authorize:\n    if: true\n    runs-on: ubuntu-24.04\n")),
+            ("shape-a-stage-authorize", base.replace("scripts/dispatch-budget-gate.py --workflow", "scripts/dispatch-budget-gate.py --stage authorize --workflow")),
+            ("shape-a-persist-creds-true", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          persist-credentials: true\n")),
+            ("shape-a-bad-github-token", base.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: evil\n")),
+            ("shape-a-dup-step-id", base.replace("      - name: Checkout\n", "      - name: Checkout\n        id: budget\n")),
+            ("shape-a-step1-uses", base.replace("        id: budget\n", f"        id: budget\n        uses: {CHECKOUT_SHA}\n")),
+            ("shape-a-with0-extra-key", base.replace("          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          fetch-depth: 0\n")),
+            ("shape-a-run-u2028", base.replace(
+                '        run: python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n',
+                '        run: "python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number \\"$ISSUE_NUMBER\\" --github-output \\"$GITHUB_OUTPUT\\" --step-summary \\"$GITHUB_STEP_SUMMARY\\"\\u2028true"\n',
+            )),
+            ("shape-a-run-trailing-u2028", base.replace(
+                '        run: python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"\n',
+                '        run: "python3 -I scripts/dispatch-budget-gate.py --workflow sample-smoke.yml --issue-number \\"$ISSUE_NUMBER\\" --github-output \\"$GITHUB_OUTPUT\\" --step-summary \\"$GITHUB_STEP_SUMMARY\\"\\u2028"\n',
+            )),
+            ("shape-a-wrong-step-count", base.replace("      - name: Checkout\n", "      - name: Extra\n        run: echo x\n      - name: Checkout\n")),
+        ]
+        for label, mutated in shape_a_r6_rejections:
+            with self.subTest(shape_a_r6=label):
+                code, _, err = self.check_single_workflow(mutated)
+                self.assertEqual(code, 1, f"{label} unexpectedly passed")
+                self.assertIn("workflow-gate: missing-dispatch-budget: ", err, f"{label}: {err}")
+
+        # Shape B (staged #1154 qualify -> authorize) positive baseline and negative subcases
+        staged = valid_staged_azure_workflow("sample-smoke.yml", extra_stop_job=True)
+        code, _, err = self.check_single_workflow(staged)
+        self.assertEqual(code, 0, err)
+
+        # Unmasked check that staged-azure-qualify specifically emits the qualify-is-azure message
+        code, _, err = self.check_single_workflow(
+            staged.replace("  qualify:\n    runs-on: ubuntu-24.04\n", "  qualify:\n    runs-on: ubuntu-24.04\n    environment: parchwell-scenarios\n")
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("`qualify` job must not be Azure-reaching", err)
+
+        shape_b_rejections = [
+            ("staged-missing-qualify", staged.replace("  qualify:\n", "  other:\n")),
+            ("staged-azure-qualify", staged.replace("  qualify:\n    runs-on: ubuntu-24.04\n", "  qualify:\n    runs-on: ubuntu-24.04\n    environment: parchwell-scenarios\n")),
+            ("staged-qualify-has-needs", staged.replace("  qualify:\n    runs-on: ubuntu-24.04\n", "  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo o\n  qualify:\n    needs: [other]\n    runs-on: ubuntu-24.04\n")),
+            ("staged-missing-authorize-needs", staged.replace("    needs: [qualify]\n", "")),
+            ("staged-if-missing", staged.replace("    if: success() && needs.qualify.result == 'success' && needs.qualify.outputs.checked_attempt == github.run_attempt\n", "")),
+            ("staged-if-or", staged.replace("success() && needs.qualify.result == 'success'", "success() || needs.qualify.result == 'success'")),
+            ("staged-if-missing-result", staged.replace("success() && needs.qualify.result == 'success' && ", "")),
+            ("staged-if-missing-attempt", staged.replace(" && needs.qualify.outputs.checked_attempt == github.run_attempt", "")),
+            ("staged-if-extra-conjunct", staged.replace("success() && ", "success() && true && ")),
+            ("staged-step1-uses", staged.replace("      - id: source\n", f"      - id: source\n        uses: {CHECKOUT_SHA}\n")),
+            ("staged-step1-if", staged.replace("      - id: source\n", "      - id: source\n        if: true\n")),
+            ("staged-step1-env", staged.replace("      - id: source\n", "      - id: source\n        env:\n          X: '1'\n")),
+            ("staged-step1-coe", staged.replace("      - id: source\n", "      - id: source\n        continue-on-error: true\n")),
+            ("staged-step1-shell", staged.replace("      - id: source\n        shell: bash\n", "      - id: source\n        shell: sh\n")),
+            ("staged-step1-wd", staged.replace("      - id: source\n        shell: bash\n", "      - id: source\n        shell: bash\n        working-directory: sub\n")),
+            ("staged-step1-tampered-run", staged.replace('          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n', "          true\n")),
+            ("staged-step1-non-lf", staged.replace(
+                '        run: |\n          set -euo pipefail\n          test "$GITHUB_REF" = refs/heads/main\n          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+                '        run: "set -euo pipefail\\ntest \\"$GITHUB_REF\\" = refs/heads/main\\r\\ntest \\"$(git rev-parse HEAD)\\" = \\"$GITHUB_SHA\\"\\n"\n',
+            )),
+            ("staged-step1-u2028", staged.replace(
+                '        run: |\n          set -euo pipefail\n          test "$GITHUB_REF" = refs/heads/main\n          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+                '        run: "set -euo pipefail\\ntest \\"$GITHUB_REF\\" = refs/heads/main\\u2028test \\"$(git rev-parse HEAD)\\" = \\"$GITHUB_SHA\\"\\n"\n',
+            )),
+            ("staged-step2-uses", staged.replace("      - id: evidence\n", f"      - id: evidence\n        uses: {CHECKOUT_SHA}\n")),
+            ("staged-step2-coe", staged.replace("      - id: evidence\n", "      - id: evidence\n        continue-on-error: true\n")),
+            ("staged-step2-shell", staged.replace("      - id: evidence\n        if: needs.qualify.outputs.required == 'true'\n        shell: bash\n", "      - id: evidence\n        if: needs.qualify.outputs.required == 'true'\n        shell: sh\n")),
+            ("staged-step2-wd", staged.replace("      - id: evidence\n        if: needs.qualify.outputs.required == 'true'\n        shell: bash\n", "      - id: evidence\n        if: needs.qualify.outputs.required == 'true'\n        shell: bash\n        working-directory: sub\n")),
+            ("staged-step2-tampered-env", staged.replace("          GRANT_SHA256: ${{ needs.qualify.outputs.grant_sha256 }}\n", "          GRANT_SHA256: evil\n")),
+            ("staged-step2-tampered-if", staged.replace("      - id: evidence\n        if: needs.qualify.outputs.required == 'true'\n", "      - id: evidence\n        if: true\n")),
+            ("staged-step2-tampered-run", staged.replace('          mkdir "$RUNNER_TEMP/qualification"\n', "          true\n")),
+            ("staged-step3-wrong-action", staged.replace(DOWNLOAD_SHA, UPLOAD_SHA)),
+            ("staged-step3-artifact-ids", staged.replace("          artifact-ids: ${{ needs.qualify.outputs.artifact_id }}\n", "          artifact-ids: '99'\n")),
+            ("staged-step3-extra-with", staged.replace("          path: ${{ runner.temp }}/qualification\n", "          path: ${{ runner.temp }}/qualification\n          extra: true\n")),
+            ("staged-step3-env", staged.replace("      - id: download\n", "      - id: download\n        env:\n          X: '1'\n")),
+            ("staged-step3-run", staged.replace("      - id: download\n", "      - id: download\n        run: echo x\n")),
+            ("staged-step3-coe", staged.replace("      - id: download\n", "      - id: download\n        continue-on-error: true\n")),
+            ("staged-step3-path-dot", staged.replace("          path: ${{ runner.temp }}/qualification\n", "          path: .\n")),
+            ("staged-step3-merge-false", staged.replace("          merge-multiple: true\n", "          merge-multiple: false\n")),
+            ("staged-step3-tampered-if", staged.replace("      - id: download\n        if: needs.qualify.outputs.required == 'true'\n", "      - id: download\n        if: always()\n")),
+            ("staged-step4-no-id", staged.replace("      - id: budget\n", "      - name: budget\n")),
+            ("staged-step4-if", staged.replace("      - id: budget\n", "      - id: budget\n        if: true\n")),
+            ("staged-step4-coe", staged.replace("      - id: budget\n", "      - id: budget\n        continue-on-error: true\n")),
+            ("staged-step4-shell", staged.replace("      - id: budget\n        shell: bash\n", "      - id: budget\n        shell: sh\n")),
+            ("staged-step4-wd", staged.replace("      - id: budget\n        shell: bash\n", "      - id: budget\n        shell: bash\n        working-directory: sub\n")),
+            ("staged-step4-no-env", staged.replace(
+                "        env:\n"
+                "          QUALIFICATION: ${{ toJSON(needs.qualify) }}\n"
+                "          PROOF_DIR: ${{ runner.temp }}/qualification\n"
+                "          DISPATCH_INPUTS: ${{ toJSON(inputs) }}\n"
+                "          GITHUB_TOKEN: ${{ github.token }}\n"
+                "          ISSUE_NUMBER: ${{ inputs.issue_number }}\n"
+                "          TARGET: ${{ inputs.target }}\n",
+                "",
+            )),
+            ("staged-step4-extra-env", staged.replace("          TARGET: ${{ inputs.target }}\n", "          TARGET: ${{ inputs.target }}\n          EXTRA: bad\n")),
+            ("staged-step4-tampered-proof-dir", staged.replace("          PROOF_DIR: ${{ runner.temp }}/qualification\n", "          PROOF_DIR: /tmp\n")),
+            ("staged-step4-tampered-qualification", staged.replace("          QUALIFICATION: ${{ toJSON(needs.qualify) }}\n", "          QUALIFICATION: '{}'\n")),
+            ("staged-step4-tampered-inputs", staged.replace("          DISPATCH_INPUTS: ${{ toJSON(inputs) }}\n", "          DISPATCH_INPUTS: '{}'\n")),
+            ("staged-step4-tampered-token", staged.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: evil\n")),
+            ("staged-step4-stage-preflight", staged.replace("--stage authorize", "--stage preflight")),
+            ("staged-step4-stage-omitted", staged.replace("--stage authorize ", "")),
+            ("staged-step4-dup-bid", staged.replace("      - id: source\n", "      - id: budget\n")),
+            ("staged-step4-uses", staged.replace("      - id: budget\n", f"      - id: budget\n        uses: {CHECKOUT_SHA}\n")),
+            ("staged-step0-persist-creds-true", staged.replace("          persist-credentials: false\n", "          persist-credentials: true\n")),
+        ]
+        for label, mutated in shape_b_rejections:
+            with self.subTest(shape_b=label):
+                code, _, err = self.check_single_workflow(mutated)
                 self.assertEqual(code, 1, f"{label} unexpectedly passed")
                 self.assertIn("workflow-gate: missing-dispatch-budget: ", err, f"{label}: {err}")
 
@@ -1293,8 +1564,290 @@ class WorkflowGateTests(unittest.TestCase):
                 {"authorize": {"runs-on": "ubuntu-24.04", "steps": []}},
                 frozenset(("authorize",)),
                 frozenset(),
+                True,
             )
         )
+
+        # r6 E10: resolve-smoke dynamic phase.sh provenance, status-checked set, and terminal stop-cluster
+        resolve_smoke_base = base.replace(
+            "  run:\n    needs: [authorize]\n",
+            "  resolve:\n"
+            "    needs: [authorize]\n"
+            "    runs-on: ubuntu-24.04\n"
+            "    env:\n"
+            "      PARCHWELL_SMOKE_TARGET: ${{ needs.authorize.outputs.authorized_target }}\n"
+            "      REQUESTED_TARGET: smoke\n"
+            "      PARCHWELL_CONFIRM_SMOKE: 'true'\n"
+            "    outputs:\n"
+            "      prepare_cmd: ${{ steps.dispatch.outputs.prepare_cmd }}\n"
+            "      run_cmd: ${{ steps.dispatch.outputs.run_cmd }}\n"
+            "      collect_cmd: ${{ steps.dispatch.outputs.collect_cmd }}\n"
+            "      cleanup_cmd: ${{ steps.dispatch.outputs.cleanup_cmd }}\n"
+            "    steps:\n"
+            "      - id: guard\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            '          test "$GITHUB_REF" = refs/heads/main\n'
+            '          test "$PARCHWELL_CONFIRM_SMOKE" = true\n'
+            '          test -n "$PARCHWELL_SMOKE_TARGET"\n'
+            '          test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"\n'
+            f"      - uses: {CHECKOUT_SHA}\n"
+            "        with:\n"
+            "          ref: ${{ github.sha }}\n"
+            "      - id: dispatch\n"
+            "        shell: bash\n"
+            '        run: python3 -I infra/scripts/phase/phase.py resolve-smoke --github-output "$GITHUB_OUTPUT"\n'
+            "  run:\n    needs: [authorize, resolve]\n",
+        ).replace(
+            "      - name: Start cluster\n",
+            "      - name: Prepare\n"
+            "        id: prepare\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          PREPARE_CMD: ${{ needs.resolve.outputs.prepare_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$PREPARE_CMD"\n'
+            "      - name: Start cluster\n",
+        ).replace(
+            "      - name: Destroy\n        if: always()\n",
+            "      - name: SmokeRun\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          RUN_CMD: ${{ needs.resolve.outputs.run_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$RUN_CMD"\n'
+            "      - name: Collect\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          COLLECT_CMD: ${{ needs.resolve.outputs.collect_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$COLLECT_CMD"\n'
+            "      - name: Cleanup\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          CLEANUP_CMD: ${{ needs.resolve.outputs.cleanup_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$CLEANUP_CMD"\n'
+            "      - name: Destroy\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n",
+        )
+        code, _, err = self.check_single_workflow(resolve_smoke_base)
+        self.assertEqual(code, 0, err)
+
+        # Positive: conditional setup step passes when primary infra and primary workload share gate,
+        # while always()-eligible post-workload steps (judge, collect-*, verified $COLLECT_CMD) use if: always()
+        cond_setup_ok = resolve_smoke_base.replace(
+            "      - name: Guard\n",
+            "      - name: Guard\n        id: guard\n",
+        ).replace(
+            "      - name: Prepare\n        id: prepare\n",
+            "      - name: Prepare\n        id: prepare\n        if: steps.guard.outputs.workload == 'true'\n",
+        ).replace(
+            "      - name: Start cluster\n",
+            "      - name: Start cluster\n        if: steps.guard.outputs.workload == 'true'\n",
+        ).replace(
+            "      - name: Apply\n",
+            "      - name: Apply\n        if: steps.guard.outputs.workload == 'true'\n",
+        ).replace(
+            "      - name: SmokeRun\n",
+            "      - name: SmokeRun\n        if: steps.guard.outputs.workload == 'true'\n",
+        )
+        code, _, err = self.check_single_workflow(cond_setup_ok)
+        self.assertEqual(code, 0, err)
+
+        # Positive: sweeper stop job with terminal report + upload-artifact after stop-cluster
+        sweeper_terminal_ok = base + (
+            "      - name: Report\n"
+            "        if: always()\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/phase/phase.sh report\n"
+            "      - name: Upload\n"
+            "        if: always()\n"
+            f"        uses: {UPLOAD_SHA}\n"
+            "        with:\n"
+            "          name: r\n"
+            "          path: p\n"
+        )
+        code, _, err = self.check_single_workflow(sweeper_terminal_ok)
+        self.assertEqual(code, 0, err)
+
+        # Positive: verified "$CLEANUP_CMD" post-destroy step allowed after destroy-ephemeral
+        cleanup_after_destroy_ok = resolve_smoke_base.replace(
+            "      - name: Cleanup\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          CLEANUP_CMD: ${{ needs.resolve.outputs.cleanup_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$CLEANUP_CMD"\n',
+            "",
+        ).replace(
+            "      - name: Destroy\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n",
+            "      - name: Destroy\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n"
+            "      - name: Cleanup\n"
+            "        if: always() && steps.prepare.outcome == 'success'\n"
+            "        shell: bash\n"
+            "        env:\n"
+            "          CLEANUP_CMD: ${{ needs.resolve.outputs.cleanup_cmd }}\n"
+            '        run: bash infra/scripts/phase/phase.sh "$CLEANUP_CMD"\n',
+        )
+        code, _, err = self.check_single_workflow(cleanup_after_destroy_ok)
+        self.assertEqual(code, 0, err)
+
+        r6_teardown_rejections = [
+            # Unbound dynamic $PREPARE_CMD (no verified resolve-smoke job)
+            ("unbound-dynamic-prepare-cmd", no_start_base.replace(
+                "      - name: Apply\n",
+                "      - name: Prepare\n"
+                "        id: prepare\n"
+                "        shell: bash\n"
+                '        run: bash infra/scripts/phase/phase.sh "$PREPARE_CMD"\n'
+                "      - name: Apply\n",
+            ).replace(
+                "      - name: Destroy\n        if: always()\n",
+                "      - name: Destroy\n        if: always() && steps.prepare.outcome == 'success'\n",
+            )),
+            # resolve_smoke_step_id individual predicate failures
+            ("resolve-smoke-container", resolve_smoke_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    container: alpine\n")),
+            ("resolve-smoke-defaults-shell", resolve_smoke_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    defaults:\n      run:\n        shell: sh\n")),
+            ("resolve-smoke-defaults-wd", resolve_smoke_base.replace("  resolve:\n    needs: [authorize]\n", "  resolve:\n    needs: [authorize]\n    defaults:\n      run:\n        working-directory: sub\n")),
+            ("resolve-smoke-job-env", resolve_smoke_base.replace("      PARCHWELL_CONFIRM_SMOKE: 'true'\n", "      PARCHWELL_CONFIRM_SMOKE: 'true'\n      GITHUB_REF: refs/heads/main\n")),
+            ("resolve-smoke-step-env", resolve_smoke_base.replace("      - id: dispatch\n", "      - id: dispatch\n        env:\n          GITHUB_OUTPUT: /dev/null\n")),
+            ("resolve-smoke-extra-step", resolve_smoke_base.replace("      - id: guard\n", "      - run: echo extra\n      - id: guard\n", 1)),
+            ("resolve-smoke-step-if", resolve_smoke_base.replace("      - id: dispatch\n", "      - id: dispatch\n        if: false\n")),
+            ("resolve-smoke-step-coe", resolve_smoke_base.replace("      - id: dispatch\n", "      - id: dispatch\n        continue-on-error: true\n")),
+            ("resolve-smoke-step0-uses", resolve_smoke_base.replace("      - id: guard\n", f"      - id: guard\n        uses: {CHECKOUT_SHA}\n", 1)),
+            ("resolve-smoke-step0-shell", resolve_smoke_base.replace("      - id: guard\n        shell: bash\n", "      - id: guard\n        shell: sh\n", 1)),
+            ("resolve-smoke-step0-wd", resolve_smoke_base.replace("      - id: guard\n        shell: bash\n", "      - id: guard\n        shell: bash\n        working-directory: sub\n", 1)),
+            ("resolve-smoke-step1-wrong-action", resolve_smoke_base.replace(f"      - uses: {CHECKOUT_SHA}\n", f"      - uses: {UPLOAD_SHA}\n", 1)),
+            ("resolve-smoke-step1-run", resolve_smoke_base.replace(f"      - uses: {CHECKOUT_SHA}\n", f"      - uses: {CHECKOUT_SHA}\n        run: echo x\n", 1)),
+            ("resolve-smoke-step1-wrong-ref", resolve_smoke_base.replace(f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n", f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: main\n", 1)),
+            ("resolve-smoke-step1-path", resolve_smoke_base.replace(f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n", f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n          path: sub\n", 1)),
+            ("resolve-smoke-step1-repo", resolve_smoke_base.replace(f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n", f"      - uses: {CHECKOUT_SHA}\n        with:\n          ref: ${{{{ github.sha }}}}\n          repository: evil/repo\n", 1)),
+            ("resolve-smoke-step2-no-id", resolve_smoke_base.replace("      - id: dispatch\n", "      - name: dispatch\n")),
+            ("resolve-smoke-step2-dup-id", resolve_smoke_base.replace("      - id: guard\n", "      - id: dispatch\n", 1)),
+            ("resolve-smoke-step2-shell", resolve_smoke_base.replace("      - id: dispatch\n        shell: bash\n", "      - id: dispatch\n        shell: sh\n")),
+            ("resolve-smoke-step2-wd", resolve_smoke_base.replace("      - id: dispatch\n        shell: bash\n", "      - id: dispatch\n        shell: bash\n        working-directory: sub\n")),
+            ("resolve-smoke-step2-wrong-run", resolve_smoke_base.replace('        run: python3 -I infra/scripts/phase/phase.py resolve-smoke --github-output "$GITHUB_OUTPUT"\n', "        run: echo forged\n")),
+            # bound_resolve_smoke_cmd individual predicate failures
+            ("bound-smoke-non-lf", resolve_smoke_base.replace(
+                '        run: bash infra/scripts/phase/phase.sh "$PREPARE_CMD"\n',
+                '        run: "bash infra/scripts/phase/phase.sh \\"$PREPARE_CMD\\"\\u2028"\n',
+            )),
+            ("bound-smoke-multi-cmd", resolve_smoke_base.replace(
+                '        run: bash infra/scripts/phase/phase.sh "$PREPARE_CMD"\n',
+                '        run: "bash infra/scripts/phase/phase.sh \\"$PREPARE_CMD\\" && echo extra"\n',
+            )),
+            ("bound-smoke-wrong-output", resolve_smoke_base.replace(
+                "          PREPARE_CMD: ${{ needs.resolve.outputs.prepare_cmd }}\n",
+                "          PREPARE_CMD: ${{ needs.resolve.outputs.run_cmd }}\n",
+            )),
+            ("bound-smoke-missing-needs", resolve_smoke_base.replace(
+                "  run:\n    needs: [authorize, resolve]\n",
+                "  run:\n    needs: [authorize]\n",
+            )),
+            # Spoofed resolve-smoke job (guard line tampered)
+            ("spoofed-resolve-smoke-guard", resolve_smoke_base.replace(
+                '          test "$PARCHWELL_CONFIRM_SMOKE" = true\n',
+                "          true\n",
+            )),
+            # Spoofed resolve-smoke job (unbound output)
+            ("spoofed-resolve-smoke-unbound-output", resolve_smoke_base.replace(
+                "      prepare_cmd: ${{ steps.dispatch.outputs.prepare_cmd }}\n",
+                "      prepare_cmd: prepare-foo\n",
+            )),
+            # Conditional setup step referenced by destroy when primary workload step omits gate
+            ("cond-setup-primary-workload-ungated", cond_setup_ok.replace(
+                "      - name: SmokeRun\n        if: steps.guard.outputs.workload == 'true'\n",
+                "      - name: SmokeRun\n",
+            )),
+            # Conditional setup step referenced by destroy when primary workload step adds always()
+            ("cond-setup-primary-workload-always", cond_setup_ok.replace(
+                "      - name: SmokeRun\n        if: steps.guard.outputs.workload == 'true'\n",
+                "      - name: SmokeRun\n        if: always()\n",
+            )),
+            # Sweeper stop job with start-cluster after stop-cluster (Codex Security P2 5111715045)
+            ("sweeper-start-after-stop", base + (
+                "      - name: Restart\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh start-cluster\n"
+            )),
+            # Sweeper stop job with apply-cluster before stop-cluster
+            ("sweeper-apply-cluster-before-stop", base.replace(
+                "      - name: Stop cluster\n",
+                "      - name: BadApplyCluster\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh apply-cluster\n"
+                "      - name: Stop cluster\n",
+            )),
+            # Sweeper stop job with non-reporting step after stop-cluster
+            ("sweeper-non-report-after-stop", base + (
+                "      - name: Extra\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: echo after\n"
+            )),
+            # Sweeper stop job with non-upload-artifact allowlisted uses after stop-cluster
+            ("sweeper-checkout-after-stop", base + (
+                "      - name: CheckoutAfter\n"
+                "        if: always()\n"
+                f"        uses: {CHECKOUT_SHA}\n"
+            )),
+            # Sweeper stop job with report step using custom shell or working-directory after stop-cluster
+            ("sweeper-report-custom-shell-after-stop", base + (
+                "      - name: Report\n"
+                "        if: always()\n"
+                "        shell: sh\n"
+                "        run: bash infra/scripts/phase/phase.sh report\n"
+            )),
+            ("sweeper-report-wd-after-stop", base + (
+                "      - name: Report\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        working-directory: sub\n"
+                "        run: bash infra/scripts/phase/phase.sh report\n"
+            )),
+            # Sweeper stop job with upload-artifact step that also defines run
+            ("sweeper-upload-with-run-after-stop", base + (
+                "      - name: UploadAndRun\n"
+                "        if: always()\n"
+                f"        uses: {UPLOAD_SHA}\n"
+                "        run: echo sneak\n"
+            )),
+            # Downstream non-sweeper stop job with stop-cluster before its own destroy-ephemeral
+            ("downstream-non-sweeper-stop-before-destroy", base.replace(
+                "    environment: parchwell-sweeper\n", ""
+            ).replace(
+                "      - name: Stop cluster\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n",
+                "      - name: Stop cluster\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh stop-cluster\n"
+                "      - name: Destroy stop job\n"
+                "        if: always()\n"
+                "        shell: bash\n"
+                "        run: bash infra/scripts/lifecycle/lifecycle.sh destroy-ephemeral\n",
+            )),
+            # Invalid authorize job causes sweeper stop-job needs.authorize.result == 'success' to fail
+            ("sweeper-stop-invalid-staged-authorize", valid_staged_azure_workflow("sample-smoke.yml", extra_stop_job=True).replace(
+                "--stage authorize", "--stage preflight"
+            )),
+        ]
+        for label, mutated in r6_teardown_rejections:
+            with self.subTest(r6_teardown=label):
+                code, _, err = self.check_single_workflow(mutated)
+                self.assertEqual(code, 1, f"{label} unexpectedly passed")
+                self.assertIn("workflow-gate: missing-teardown-guard: ", err, f"{label}: {err}")
+                if label != "sweeper-stop-invalid-staged-authorize":
+                    self.assertNotIn("workflow-gate: missing-dispatch-budget: ", err, f"{label}: {err}")
 
     # T10
     def test_committed_tree_non_gate_workflows(self):

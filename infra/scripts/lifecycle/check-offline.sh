@@ -22,6 +22,8 @@ if [ "${1:-}" != --terraform-test-paths ]; then
 fi
 "$python" - "$repository" "$@" <<'PY'
 from pathlib import Path
+import hashlib
+import json
 import re
 import sys
 
@@ -81,27 +83,181 @@ PINNED_CHECKOUT = {
 }
 
 
-def check_smoke_binding(document, filename, expected_run):
-    jobs = document['jobs']
+DEDICATED = {
+    'c14-fencing-smoke.yml': ('C14 fencing smoke', 'confirm_fencing_smoke'),
+    'k02-cpu-smoke.yml': ('K02 CPU smoke', 'confirm_cpu_smoke'),
+    'k03-memory-smoke.yml': ('K03 memory smoke', 'confirm_memory_smoke'),
+    'k03-producer-smoke.yml': ('K03 producer smoke', 'confirm_producer_smoke'),
+    'k03-heap-cluster-trial.yml': ('K03 heap-limit cluster trial', 'confirm_heap_cluster_trial'),
+}
+
+# Pins of the reviewed downstream job objects. Hash parsed YAML (not formatting)
+# so the full graph, expressions, commands, checkout, cleanup and step order are
+# covered without duplicating the protected jobs in the checker.
+DOWNSTREAM = {
+    'scenario.yml': {
+        'probe': '25cde7e1ee15439ab13050c432036c62ccc37914c31b6194d9f3baf13538a9a1',
+        'full-C0': '7d69d72a5d361a9955bbbdec21bb1093d98303ac171ac2c56c1f44db94070e21',
+        'full-C3': '0c51f5a7fbce2da19cb7152c4cbabcba44d4130b125d99d6591254c5f9fad275',
+        'batch': '242bf5b07073789b57e0986b78577a497e67463989c5a5f512f898e3d76912fb',
+        'batch-stop': '0ff70c334de9974d9497cfc1b9afc1e57b4ae5ff066218b14a00cdd21d7740b9',
+        'resolve': 'd589f8f19b0e768b0cfd7f5aa3d2a6967df034d487728336a172a6532e17e9f6',
+    },
+    'scenario-smoke.yml': {
+        'resolve': 'a07d955e849acfd47f6030f088c21fd04752dd82385a65ead9fe0689a24fc793',
+        'smoke': 'ca260ca69121f5760f3677221d596db6b362d239b9dca503ca3d8a7dd50359c3',
+        'stop': '30f5e18551eed2e62d42879c9f0d276d8552180e7781a30715b24e5a19144f45',
+    },
+    'c14-fencing-smoke.yml': {
+        'smoke': '0fb1b356141ed81a5aefd62be131b8c3c7df548c2cfc086ef2892a99fb4272e4',
+        'stop': '09b1f55888f7207036fd9a6ac278bcf72fe1d36765ee3574d35f6ee8b9eb6e76',
+    },
+    'k02-cpu-smoke.yml': {
+        'smoke': '1f8c1c4928937f2ab51d7fc4df0cbeded056549ee7158877f603f2d895ba9612',
+        'stop': '1b81f017e457029e950b90967fd53303748c41afc47d2d6175a5c467f79b2c0e',
+    },
+    'k03-memory-smoke.yml': {
+        'smoke': 'ddfa0a9cea3e5316bf470d341ee4d65ae5b9fbf36c1425c7385dcbee1364f474',
+        'stop': '21f521ab00debb90b36c24cd80e913f8f86f6bf13cc4927f298028f68bcba8d3',
+    },
+    'k03-producer-smoke.yml': {
+        'smoke': 'cff3d908e77fbc519acdad979f1b087a82c220a45f7f0cefa9653ce98c35f756',
+        'stop': '84735081d772a087fd56c3b05028c2bcb7c65833565c8698241b5b45008d0818',
+    },
+    'k03-heap-cluster-trial.yml': {
+        'smoke': 'fc8d485007391c9dce864083c174b27e4872de485a7b054629856fa5182c0c62',
+        'stop': '21c7592e80c7f66c7ca3a2abd3b23f7aa4cad1530f246c2304e5fd5ea8e3b57a',
+    },
+}
+
+
+def combined_jobs(filename):
+    runner = {'runs-on': 'ubuntu-24.04', 'permissions': {'actions': 'read', 'contents': 'read', 'issues': 'read'}}
+    checkout = {**PINNED_CHECKOUT, 'name': 'Check out the main head this run started from'}
+    source = {'name': 'Verify the dispatch source', 'id': 'source', 'shell': 'bash',
+              'run': 'set -euo pipefail\ntest "$GITHUB_REF" = refs/heads/main\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n'}
+    env = {'GITHUB_TOKEN': '${{ github.token }}', 'ISSUE_NUMBER': '${{ inputs.issue_number }}',
+           'DISPATCH_INPUTS': '${{ toJSON(inputs) }}'}
+    args = '--issue-number "$ISSUE_NUMBER"'
+    outputs = ['proof', 'route_sha256', 'authorized_attempt']
+    if filename == 'scenario.yml':
+        env.update(SCENARIO='${{ inputs.scenario }}', RUN_KIND='${{ inputs.run_kind }}')
+        args += ' --scenario "$SCENARIO" --run-kind "$RUN_KIND"'
+    elif filename == 'scenario-smoke.yml':
+        env.update(TARGET='${{ inputs.target }}')
+        args += ' --target "$TARGET"'
+        outputs.append('authorized_target')
+
+    def command(stage):
+        return (f'python3 -I scripts/dispatch-budget-gate.py --stage {stage} --workflow {filename} {args} '
+                '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"')
+
+    required = "steps.preflight.outputs.required == 'true'"
+    download = "needs.qualify.outputs.required == 'true'"
+    qualify = {
+        **runner, 'name': 'Qualify dispatch', 'timeout-minutes': '360',
+        'outputs': {
+            **{key: '${{ steps.preflight.outputs.' + key + ' }}' for key in
+               ('checked_attempt', 'required', 'rehearsal_scenario', 'route_sha256', 'grant_sha256')},
+            'binding_sha256': '${{ steps.seal.outputs.binding_sha256 }}',
+            'artifact_id': '${{ steps.upload.outputs.artifact-id }}',
+        },
+        'steps': [
+            checkout, source,
+            {'name': 'Check the dispatch route and available budget', 'id': 'preflight', 'shell': 'bash',
+             'env': env, 'run': command('preflight')},
+            {'name': 'Install and verify pinned tools', 'if': required, 'id': 'tools', 'shell': 'bash',
+             'run': ('set -euo pipefail\n'
+                     'bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-rehearsal-tools" ci\n'
+                     "printf '%s\\n' \"$RUNNER_TEMP/parchwell-rehearsal-tools\" >> \"$GITHUB_PATH\"\n")},
+            {'name': 'Set up pinned SDK', 'if': required,
+             'uses': 'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68',
+             'with': {'global-json-file': 'global.json'}},
+            {'name': 'Build the solution', 'if': required, 'id': 'build', 'shell': 'bash',
+             'run': 'dotnet build Parchwell.slnx -c Release'},
+            {'name': 'Rehearse the scenario', 'if': required, 'id': 'rehearse', 'shell': 'bash',
+             'env': {'PARCHWELL_SCENARIO': '${{ steps.preflight.outputs.rehearsal_scenario }}',
+                     'PARCHWELL_REHEARSAL_BUILD': 'Release'},
+             'run': ('set -euo pipefail\nPARCHWELL_REHEARSAL_ROOT="$RUNNER_TEMP/rehearsal" '
+                     '"$RUNNER_TEMP/parchwell-rehearsal-tools/venv/bin/python" infra/scripts/phase/phase.py rehearse\n')},
+            {'name': 'Bind the rehearsal report to this dispatch', 'id': 'seal', 'shell': 'bash',
+             'if': required + " && steps.rehearse.outcome == 'success'",
+             'env': {'ROUTE_SHA256': '${{ steps.preflight.outputs.route_sha256 }}'},
+             'run': 'python3 -I infra/scripts/phase/combined.py seal'},
+            {'name': 'Upload the rehearsal evidence', 'id': 'upload', 'if': 'always() && ' + required,
+             'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+             'with': {'name': 'qualify-${{ github.run_id }}-${{ github.run_attempt }}',
+                      'path': '${{ runner.temp }}/rehearsal/rehearsal-report.json\n${{ runner.temp }}/rehearsal/binding.json\n',
+                      'if-no-files-found': 'error'}},
+        ],
+    }
+    directory = '${{ runner.temp }}/qualification'
+    authorize = {
+        **runner, 'name': 'Authorize dispatch', 'timeout-minutes': '5', 'needs': ['qualify'],
+        'if': "success() && needs.qualify.result == 'success' && needs.qualify.outputs.checked_attempt == github.run_attempt",
+        'outputs': {key: '${{ steps.budget.outputs.' + key + ' }}' for key in outputs},
+        'steps': [
+            checkout, source,
+            {'name': 'Check the rehearsal evidence before download', 'id': 'evidence', 'if': download, 'shell': 'bash',
+             'env': {key.upper(): '${{ needs.qualify.outputs.' + key + ' }}' for key in
+                     ('artifact_id', 'binding_sha256', 'route_sha256', 'grant_sha256', 'rehearsal_scenario')},
+             'run': ('set -euo pipefail\n'
+                     '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]\n'
+                     '[[ "$BINDING_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+                     '[[ "$ROUTE_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+                     '[[ "$GRANT_SHA256" =~ ^[0-9a-f]{64}$ ]]\n'
+                     'test -n "$REHEARSAL_SCENARIO"\nmkdir "$RUNNER_TEMP/qualification"\n')},
+            {'name': "Download this dispatch's rehearsal evidence", 'id': 'download', 'if': download,
+             'uses': 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093',
+             'with': {'artifact-ids': '${{ needs.qualify.outputs.artifact_id }}', 'merge-multiple': 'true', 'path': directory}},
+            {'name': 'Check dispatch authorization, rehearsal, and run budget', 'id': 'budget', 'shell': 'bash',
+             'env': {**env, 'QUALIFICATION': '${{ toJSON(needs.qualify) }}', 'PROOF_DIR': directory},
+             'run': command('authorize')},
+        ],
+    }
+    return {'qualify': qualify, 'authorize': authorize}
+
+
+def check_combined(document, filename):
     if set(document) != {'name', 'run-name', 'on', 'permissions', 'concurrency', 'jobs'}:
         raise ValueError(f'{filename}: unexpected workflow keys')
-    if document['run-name'] != 'Scenario smoke (${{ inputs.target }}) issue #${{ inputs.issue_number }}':
-        raise ValueError(f'{filename}: unexpected smoke run-name')
-    if set(jobs) != {'authorize', 'resolve', 'smoke', 'stop'} or not all(isinstance(job, dict) for job in jobs.values()):
-        raise ValueError(f'{filename}: unexpected smoke jobs')
+    if filename == 'scenario.yml':
+        name, suffix = 'Scenario', ' ${{ inputs.scenario }} (${{ inputs.run_kind }})'
+    elif filename == 'scenario-smoke.yml':
+        name, suffix = 'Scenario smoke', ' (${{ inputs.target }})'
+    else:
+        name, suffix = DEDICATED[filename][0], ''
+    if document['name'] != name or document['run-name'] != 'V2 ' + name + suffix + ' issue #${{ inputs.issue_number }}':
+        raise ValueError(f'{filename}: unexpected workflow name or V2 run-name')
+    if document['permissions'] != {'contents': 'read'}:
+        raise ValueError(f'{filename}: top-level permissions must be exactly {{contents: read}}')
+    jobs = document['jobs']
+    local = combined_jobs(filename)
+    expected = [*local, *DOWNSTREAM[filename]]
+    if not isinstance(jobs, dict) or list(jobs) != expected:
+        raise ValueError(f'{filename}: expected jobs in order {expected}')
+    for key, contract in local.items():
+        if jobs[key] != contract:
+            raise ValueError(f'{filename}: job {key} must match the pinned dispatch contract')
+    for key, digest in DOWNSTREAM[filename].items():
+        job = jobs[key]
+        if filename == 'scenario-smoke.yml' and key == 'smoke':
+            # This display label may describe the resolved target. Raw target
+            # reads here are still forbidden and checked by check_smoke_binding.
+            if not isinstance(job, dict) or not isinstance(job.get('steps'), list) or len(job['steps']) < 3:
+                raise ValueError(f'{filename}: job smoke is missing its rehearsal guard')
+            guard = job['steps'][2]
+            if not isinstance(guard, dict) or not isinstance(guard.get('name'), str):
+                raise ValueError(f'{filename}: job smoke requires a named rehearsal guard')
+            job = {**job, 'steps': [*job['steps'][:2], {**guard, 'name': ''}, *job['steps'][3:]]}
+        data = json.dumps(job, sort_keys=True, separators=(',', ':')).encode()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f'{filename}: job {key} differs from its reviewed dispatch contract')
+    if filename == 'scenario-smoke.yml':
+        check_smoke_binding(jobs, filename)
 
-    # The shared gate checks the values. Close the remaining keys here so neither
-    # a conditional step nor a job-level override can change the binding.
-    authorize = jobs['authorize']
-    checkout, budget = authorize['steps']
-    if (set(authorize) != {'name', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'}
-            or set(checkout) != {'name', 'id', 'uses', 'with'}
-            or checkout['name'] != 'Check out the main head this run started from'
-            or set(budget) != {'name', 'id', 'shell', 'env', 'run'}
-            or budget['name'] != 'Check dispatch authorization, rehearsal, and run budget'
-            or budget['run'] != expected_run):
-        raise ValueError(f'{filename}: unexpected smoke authorization override')
 
+def check_smoke_binding(jobs, filename):
     attempt = 'needs.authorize.outputs.authorized_attempt == github.run_attempt'
     outputs = (
         'target scenario rehearsal_scenario phase configuration purpose prepare_cmd run_cmd collect_cmd '
@@ -137,7 +293,8 @@ def check_smoke_binding(document, filename, expected_run):
 
     def reads_input(value, implicit=False):
         if isinstance(value, dict):
-            return any(reads_input(key) or reads_input(child, key == 'if') for key, child in value.items())
+            return any(reads_input(key) or reads_input(child, key == 'if') for key, child in value.items()
+                       if (key, child) != ('DISPATCH_INPUTS', '${{ toJSON(inputs) }}'))
         if isinstance(value, list):
             return any(reads_input(child) for child in value)
         if not isinstance(value, str):
@@ -159,9 +316,9 @@ def check_smoke_binding(document, filename, expected_run):
 
 def check_scenario_dispatch_gate(document, filename):
     jobs = document.get('jobs', {})
-    smoke = filename == 'scenario-smoke.yml'
-    if smoke and not isinstance(jobs, dict):
-        raise ValueError(f'{filename}: missing smoke jobs')
+    if filename in DOWNSTREAM:
+        check_combined(document, filename)
+        return
     if not isinstance(jobs, dict):
         return
 
@@ -169,7 +326,7 @@ def check_scenario_dispatch_gate(document, filename):
         environment = job.get('environment')
         return environment.get('name') if isinstance(environment, dict) else environment
 
-    if not smoke and not any(isinstance(job, dict) and env_name_of(job) == 'parchwell-scenarios' for job in jobs.values()):
+    if not any(isinstance(job, dict) and env_name_of(job) == 'parchwell-scenarios' for job in jobs.values()):
         return
 
     on = document.get('on')
@@ -184,16 +341,8 @@ def check_scenario_dispatch_gate(document, filename):
             or 'issue' not in issue_input['description'].lower()):
         raise ValueError(f'{filename}: workflow_dispatch input issue_number must be a required string describing the authorizing issue')
 
-    if smoke:
-        target = inputs.get('target')
-        if not isinstance(target, dict) or target.get('type') != 'string' or target.get('required') != 'true':
-            raise ValueError(f'{filename}: target must be a required string')
-
     run_name = document.get('run-name')
-    if filename == 'scenario.yml':
-        if run_name != 'Scenario ${{ inputs.scenario }} (${{ inputs.run_kind }}) issue #${{ inputs.issue_number }}':
-            raise ValueError(f'{filename}: run-name must match the scenario dispatch title format')
-    elif not isinstance(run_name, str) or 'issue #${{ inputs.issue_number }}' not in run_name:
+    if not isinstance(run_name, str) or 'issue #${{ inputs.issue_number }}' not in run_name:
         raise ValueError(f'{filename}: run-name must include issue #${{{{ inputs.issue_number }}}}')
 
     if document.get('permissions') != {'contents': 'read'}:
@@ -213,8 +362,6 @@ def check_scenario_dispatch_gate(document, filename):
     if authorize.get('permissions') != {'contents': 'read', 'actions': 'read', 'issues': 'read'}:
         raise ValueError(f'{filename}: authorize job permissions must be exactly contents/actions/issues read')
     outputs = {'authorized_attempt': '${{ steps.budget.outputs.authorized_attempt }}'}
-    if smoke:
-        outputs['authorized_target'] = '${{ steps.budget.outputs.authorized_target }}'
     if authorize.get('outputs') != outputs:
         raise ValueError(f"{filename}: authorize job must export {', '.join(outputs)} from steps.budget")
 
@@ -246,30 +393,12 @@ def check_scenario_dispatch_gate(document, filename):
         f'python3 -I scripts/dispatch-budget-gate.py --workflow {filename} '
         '--issue-number "$ISSUE_NUMBER" --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
     )
-    if filename == 'scenario.yml':
-        expected_env['SCENARIO'] = '${{ inputs.scenario }}'
-        expected_env['RUN_KIND'] = '${{ inputs.run_kind }}'
-        expected_run = (
-            'python3 -I scripts/dispatch-budget-gate.py --workflow scenario.yml '
-            '--issue-number "$ISSUE_NUMBER" --scenario "$SCENARIO" --run-kind "$RUN_KIND" '
-            '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
-        )
-    elif smoke:
-        expected_env['SMOKE_TARGET'] = '${{ inputs.target }}'
-        expected_run = (
-            'python3 -I scripts/dispatch-budget-gate.py --workflow scenario-smoke.yml '
-            '--issue-number "$ISSUE_NUMBER" --target "$SMOKE_TARGET" '
-            '--github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"'
-        )
     if (not isinstance(budget, dict)
             or budget.get('id') != 'budget'
             or budget.get('shell') != 'bash'
             or budget.get('env') != expected_env
             or str(budget.get('run', '')).strip() != expected_run):
         raise ValueError(f'{filename}: authorize budget step must invoke dispatch-budget-gate.py for {filename} with env inputs')
-
-    if smoke:
-        check_smoke_binding(document, filename, expected_run)
 
     for job_id, job in jobs.items():
         if job_id == 'authorize' or not isinstance(job, dict):
@@ -330,12 +459,17 @@ def check_workflows(repository):
         'dotnet-verification.yml': {'pull_request': '', 'push': {'branches': ['main']}, 'merge_group': {'types': ['checks_requested']}, 'workflow_dispatch': ''},
         'docs-advisory.yml': {'pull_request': {'types': ['opened', 'synchronize', 'reopened', 'ready_for_review']}},
     }
+    for filename, (name, confirmation) in DEDICATED.items():
+        expected_triggers[filename] = {'workflow_dispatch': {'inputs': {
+            'issue_number': {'description': 'Authorizing GitHub issue number', 'type': 'string', 'required': 'true'},
+            confirmation: {'description': f'Confirm the {name}, which applies and destroys the ephemeral environment',
+                           'type': 'boolean', 'required': 'true', 'default': 'false'}}}}
     for path in sorted((repository / '.github/workflows').glob('*.yml')):
         document = load_yaml(path.read_text())
         check_queue(document, path.name)
         if path.name in expected_triggers and document.get('on') != expected_triggers[path.name]:
             raise ValueError(f'{path.name}: unexpected workflow triggers')
-        if path.name == 'scenario-smoke.yml':
+        if path.name in DOWNSTREAM:
             check_scenario_dispatch_gate(document, path.name)
         on = document.get('on', {})
         event_names = [on] if isinstance(on, str) else list(on)
@@ -344,7 +478,7 @@ def check_workflows(repository):
             environment_name = environment.get('name') if isinstance(environment, dict) else environment
             if environment_name == 'parchwell-scenarios' and any(event != 'workflow_dispatch' for event in event_names):
                 raise ValueError(f'{path.name}: scenario environment job on a trigger other than workflow_dispatch')
-        if path.name != 'scenario-smoke.yml':
+        if path.name not in DOWNSTREAM:
             check_scenario_dispatch_gate(document, path.name)
         if path.name == 'cluster-smoke.yml':
             uploads = [step for job in document['jobs'].values() for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
@@ -386,6 +520,9 @@ def main():
     if yaml.__version__ != '6.0.3':
         raise ValueError('structural checks require pinned PyYAML 6.0.3')
     validate_registry(repository)
+    for filename in DOWNSTREAM:
+        if not (repository / '.github/workflows' / filename).is_file():
+            raise ValueError(f'{filename}: missing combined dispatch workflow')
     check_workflows(repository)
 
 

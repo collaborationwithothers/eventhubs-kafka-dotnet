@@ -100,7 +100,7 @@ class InventoryTests(unittest.TestCase):
                 self.phase.update(scenario='probe-batch-3', items=selection.split(','), probe_v2_selection=selection)
                 self.assertEqual(count, len(self.call([])))
         self.phase.update(items=['D01'], probe_v2_selection='D01')
-        self.assertEqual([f'probe-1-1-d01-c{n}-action' for n in range(3)], [u['job_name'] for u in self.call([])])
+        self.assertEqual([f'probe-1-1-d01-c{n}-action' for n in range(6)], [u['job_name'] for u in self.call([])])
         self.f.gaps.clear(); self.phase.update(items=['D03'], probe_v2_selection='D03')
         self.assertEqual([], self.call([]))
         self.assertEqual(5, len(self.f.gaps))

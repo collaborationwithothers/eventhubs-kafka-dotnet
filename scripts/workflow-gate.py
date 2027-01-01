@@ -86,7 +86,8 @@ AZURE_SECRET_RE = re.compile(r"secrets\s*(\.\s*|\[\s*['\"])(azure|arm)_", re.IGN
 ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 QUOTED_SIMPLE_VAR_RE = re.compile(r'^"\$[A-Z_][A-Z0-9_]*"$')
 PLAIN_LITERAL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-PHASE_SH_RE = re.compile(r"\bphase\.sh\s+([A-Za-z0-9._-]+)")
+PHASE_SH_ANY_RE = re.compile(r'\bphase\.sh(?:\s+("[^"]*"|\'[^\']*\'|\S+))?')
+LITERAL_PHASE_SUB_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ALWAYS_CALL_RE = re.compile(r"\balways\s*\(", re.IGNORECASE)
 STATUS_OVERRIDE_FUNC_RE = re.compile(r"\b(always|failure|cancelled|success)\s*\(", re.IGNORECASE)
@@ -110,14 +111,78 @@ SETUP_PHASE_SUBCOMMANDS = frozenset(("allow-final", "use-images"))
 ALWAYS_OK_PHASE_SUBCOMMANDS = frozenset(("judge", "candidate", "archive", "delete-workload"))
 RESOLVE_GUARD_RUN = 'set -euo pipefail\ntest "$GITHUB_REF" = refs/heads/main'
 RESOLVE_DISPATCH_RUN = 'python3 -I infra/scripts/phase/phase.py resolve-dispatch --github-output "$GITHUB_OUTPUT"'
+RESOLVE_SMOKE_GUARD_LINES = [
+    "set -euo pipefail",
+    'test "$GITHUB_REF" = refs/heads/main',
+    'test "$PARCHWELL_CONFIRM_SMOKE" = true',
+    'test -n "$PARCHWELL_SMOKE_TARGET"',
+    'test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"',
+]
+RESOLVE_SMOKE_RUN = 'python3 -I infra/scripts/phase/phase.py resolve-smoke --github-output "$GITHUB_OUTPUT"'
+NEEDS_OUTPUT_EXPR_RE = re.compile(r"^\$\{\{\s*needs\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}$")
 NON_LF_LINE_SEPARATORS = ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
 
 AUTHORIZE_STEP_ENV_KEYS = frozenset(
-    ("GITHUB_TOKEN", "ISSUE_NUMBER", "SMOKE_TARGET", "SCENARIO", "RUN_KIND")
+    ("GITHUB_TOKEN", "ISSUE_NUMBER", "SMOKE_TARGET", "TARGET", "SCENARIO", "RUN_KIND")
 )
+AUTHORIZE_STAGED_STEP_ENV_KEYS = frozenset(
+    (
+        "QUALIFICATION",
+        "PROOF_DIR",
+        "DISPATCH_INPUTS",
+        "GITHUB_TOKEN",
+        "ISSUE_NUMBER",
+        "SMOKE_TARGET",
+        "TARGET",
+        "SCENARIO",
+        "RUN_KIND",
+    )
+)
+AUTHORIZE_STAGED_REQUIRED_ENV = {
+    "QUALIFICATION": "${{ toJSON(needs.qualify) }}",
+    "PROOF_DIR": "${{ runner.temp }}/qualification",
+    "DISPATCH_INPUTS": "${{ toJSON(inputs) }}",
+    "GITHUB_TOKEN": "${{ github.token }}",
+}
+AUTHORIZE_STAGED_IF_ALLOWED = frozenset(
+    (
+        "success()",
+        "needs.qualify.result == 'success'",
+        "needs.qualify.outputs.checked_attempt == github.run_attempt",
+    )
+)
+AUTHORIZE_STAGED_IF_REQUIRED = frozenset(
+    (
+        "needs.qualify.result == 'success'",
+        "needs.qualify.outputs.checked_attempt == github.run_attempt",
+    )
+)
+AUTHORIZE_SOURCE_CHECK_LINES = [
+    "set -euo pipefail",
+    'test "$GITHUB_REF" = refs/heads/main',
+    'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+]
+AUTHORIZE_EVIDENCE_ENV = {
+    "ARTIFACT_ID": "${{ needs.qualify.outputs.artifact_id }}",
+    "BINDING_SHA256": "${{ needs.qualify.outputs.binding_sha256 }}",
+    "ROUTE_SHA256": "${{ needs.qualify.outputs.route_sha256 }}",
+    "GRANT_SHA256": "${{ needs.qualify.outputs.grant_sha256 }}",
+    "REHEARSAL_SCENARIO": "${{ needs.qualify.outputs.rehearsal_scenario }}",
+}
+AUTHORIZE_EVIDENCE_RUN_LINES = [
+    "set -euo pipefail",
+    '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]',
+    '[[ "$BINDING_SHA256" =~ ^[0-9a-f]{64}$ ]]',
+    '[[ "$ROUTE_SHA256" =~ ^[0-9a-f]{64}$ ]]',
+    '[[ "$GRANT_SHA256" =~ ^[0-9a-f]{64}$ ]]',
+    'test -n "$REHEARSAL_SCENARIO"',
+    'mkdir "$RUNNER_TEMP/qualification"',
+]
+AUTHORIZE_DOWNLOAD_REQUIRED_WITH = frozenset(("artifact-ids", "merge-multiple", "path"))
 AUTHORIZE_OPTIONAL_FLAGS = frozenset(
     ("--issue-number", "--target", "--scenario", "--run-kind")
 )
+REPORT_COMMAND = "bash infra/scripts/phase/phase.sh report"
 SHELL_METACHAR_TOKENS = (";", "&", "|", "<", ">", "`", "$(", "#")
 BASE_ENV_HIJACK_KEYS = frozenset(("PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "GITHUB_OUTPUT"))
 POST_DESTROY_PHASE_SUBCOMMANDS = frozenset(
@@ -677,35 +742,52 @@ def normalize_eq_conjunct(conjunct):
     return " ".join(conjunct.split())
 
 
-def validate_authorize_run(run_text, basename):
+def exact_non_empty_lines(run_text):
+    """Split on LF only (rejecting other line separators) and return stripped non-empty lines."""
+    if not isinstance(run_text, str) or any(sep in run_text for sep in NON_LF_LINE_SEPARATORS):
+        return None
+    return [line.strip(" \t") for line in run_text.split("\n") if line.strip(" \t")]
+
+
+def is_bool_value(value, expected):
+    if isinstance(value, bool):
+        return value is expected
+    return isinstance(value, str) and value.strip().lower() == ("true" if expected else "false")
+
+
+def validate_authorize_run(run_text, basename, *, require_stage_authorize=False):
+    label = "authorize budget step"
     if not isinstance(run_text, str):
-        return "authorize step 1 has no `run` command"
+        return f"{label} has no `run` command"
+    if any(sep in run_text for sep in NON_LF_LINE_SEPARATORS):
+        return f"{label} `run` must be a single line"
     stripped = run_text.strip()
     if not stripped:
-        return "authorize step 1 `run` is empty"
-    if "\n" in stripped or "\r" in stripped:
-        return "authorize step 1 `run` must be a single line"
+        return f"{label} `run` is empty"
+    if "\n" in stripped:
+        return f"{label} `run` must be a single line"
     if "${{" in stripped:
-        return "authorize step 1 `run` must not contain `${{`"
+        return f"{label} `run` must not contain `${{`"
     for token in SHELL_METACHAR_TOKENS:
         if token in stripped:
-            return f"authorize step 1 `run` contains forbidden shell token `{token}`"
+            return f"{label} `run` contains forbidden shell token `{token}`"
     tokens = stripped.split()
     if tokens[:3] != ["python3", "-I", "scripts/dispatch-budget-gate.py"]:
-        return "authorize step 1 must run `python3 -I scripts/dispatch-budget-gate.py`"
+        return f"{label} must run `python3 -I scripts/dispatch-budget-gate.py`"
     rest = tokens[3:]
     if len(rest) % 2 != 0:
-        return "authorize step 1 arguments must be strict `--flag value` pairs"
+        return f"{label} arguments must be strict `--flag value` pairs"
     seen = set()
     workflow_val = None
     output_val = None
+    stage_val = None
     for idx in range(0, len(rest), 2):
         flag = rest[idx]
         value = rest[idx + 1]
         if not flag.startswith("--") or "=" in flag:
-            return f"invalid flag `{flag}` in authorize step 1"
+            return f"invalid flag `{flag}` in {label}"
         if flag in seen:
-            return f"duplicate flag `{flag}` in authorize step 1"
+            return f"duplicate flag `{flag}` in {label}"
         seen.add(flag)
         if flag == "--workflow":
             if value != basename:
@@ -718,19 +800,202 @@ def validate_authorize_run(run_text, basename):
         elif flag == "--step-summary":
             if value != '"$GITHUB_STEP_SUMMARY"':
                 return '`--step-summary` must equal `"$GITHUB_STEP_SUMMARY"`'
+        elif flag == "--stage":
+            if not require_stage_authorize:
+                return f"disallowed flag `{flag}` in {label}"
+            if value != "authorize":
+                return f"`--stage` must equal `authorize`, got `{value}`"
+            stage_val = value
         elif flag in AUTHORIZE_OPTIONAL_FLAGS:
             if QUOTED_SIMPLE_VAR_RE.fullmatch(value) is None and PLAIN_LITERAL_RE.fullmatch(value) is None:
-                return f"invalid value `{value}` for `{flag}` in authorize step 1"
+                return f"invalid value `{value}` for `{flag}` in {label}"
         else:
-            return f"disallowed flag `{flag}` in authorize step 1"
+            return f"disallowed flag `{flag}` in {label}"
     if workflow_val is None:
-        return "authorize step 1 missing `--workflow`"
+        return f"{label} missing `--workflow`"
     if output_val is None:
-        return "authorize step 1 missing `--github-output`"
+        return f"{label} missing `--github-output`"
+    if require_stage_authorize and stage_val is None:
+        return f"{label} missing `--stage authorize`"
     return None
 
 
-def check_dispatch_budget(document, jobs, azure_jobs, basename, allowlist):
+def check_authorize_checkout_step(step0, allowlist):
+    errors = []
+    uses0 = step0.get("uses")
+    if not isinstance(uses0, str) or not uses0.startswith("actions/checkout@") or uses0 not in allowlist:
+        errors.append("`authorize` step 0 must use allowlisted `actions/checkout`")
+    with0 = step0.get("with")
+    if not isinstance(with0, dict) or with0.get("ref") != "${{ github.sha }}":
+        errors.append("`authorize` step 0 must set `with.ref` to `${{ github.sha }}`")
+    elif not (set(with0) <= {"ref", "persist-credentials"}):
+        errors.append("`authorize` step 0 `with` keys must be a subset of `ref` and `persist-credentials`")
+    elif "persist-credentials" in with0 and not is_bool_value(with0["persist-credentials"], False):
+        errors.append("`authorize` step 0 `with.persist-credentials` must be `false`")
+    if "env" in step0 or "run" in step0 or "if" in step0:
+        errors.append("`authorize` step 0 must not define `env`, `run`, or `if`")
+    if not is_continue_on_error_safe(step0):
+        errors.append("`authorize` step 0 must not set `continue-on-error`")
+    return errors
+
+
+def check_authorize_output_binding(authorize, steps, bid):
+    outputs = authorize.get("outputs")
+    if not isinstance(bid, str) or not bid.strip():
+        return ["`authorize.outputs.authorized_attempt` cannot bind without budget step `id`"]
+    earlier_ids = {s.get("id") for s in steps[:-1] if isinstance(s.get("id"), str) and s.get("id")}
+    errors = []
+    if bid in earlier_ids:
+        errors.append(f"`authorize` budget step `id` `{bid}` must be distinct from earlier steps")
+    expected_output = f"${{{{ steps.{bid}.outputs.authorized_attempt }}}}"
+    actual_output = outputs.get("authorized_attempt") if isinstance(outputs, dict) else None
+    if not isinstance(actual_output, str) or actual_output.strip() != expected_output:
+        errors.append(f"`authorize.outputs.authorized_attempt` must equal `{expected_output}`")
+    return errors
+
+
+def check_authorize_shape_a(authorize, basename, allowlist):
+    errors = []
+    if "needs" in authorize:
+        errors.append("legacy `authorize` job must not define `needs`")
+    if "if" in authorize:
+        errors.append("legacy `authorize` job must not define `if`")
+    steps = authorize.get("steps")
+    if not isinstance(steps, list) or len(steps) != 2:
+        errors.append("`authorize` job must have exactly 2 steps (legacy) or 5 steps (staged)")
+        return errors
+    step0, step1 = steps
+    errors.extend(check_authorize_checkout_step(step0, allowlist))
+    bid = step1.get("id")
+    if not isinstance(bid, str) or not bid.strip():
+        errors.append("`authorize` step 1 must have a non-empty `id`")
+    if "uses" in step1:
+        errors.append("`authorize` step 1 must not define `uses`")
+    if "if" in step1:
+        errors.append("`authorize` step 1 must not define `if`")
+    if not is_continue_on_error_safe(step1):
+        errors.append("`authorize` step 1 must not set `continue-on-error`")
+    if not step_shell_and_wd_ok(step1):
+        errors.append("`authorize` step 1 overrides `shell` or `working-directory`")
+    env1 = step1.get("env")
+    if env1 is not None:
+        for key, value in env1.items():
+            if ENV_KEY_RE.fullmatch(key) is None or key not in AUTHORIZE_STEP_ENV_KEYS:
+                errors.append(f"`authorize` step 1 `env` key `{key}` is not allowlisted")
+            elif key == "GITHUB_TOKEN" and value != "${{ github.token }}":
+                errors.append("`authorize` step 1 `env.GITHUB_TOKEN` must equal `${{ github.token }}`")
+    run_err = validate_authorize_run(step1.get("run"), basename, require_stage_authorize=False)
+    if run_err:
+        errors.append(run_err)
+    errors.extend(check_authorize_output_binding(authorize, steps, bid))
+    return errors
+
+
+def check_authorize_shape_b(jobs, authorize, azure_jobs, basename, allowlist):
+    errors = []
+    qualify = jobs.get("qualify")
+    if qualify is None:
+        errors.append("staged `authorize` job requires a `qualify` job")
+    else:
+        if "qualify" in azure_jobs:
+            errors.append("`qualify` job must not be Azure-reaching")
+        if normalized_needs(qualify):
+            errors.append("`qualify` job must have no `needs`")
+    if normalized_needs(authorize) != ["qualify"]:
+        errors.append("staged `authorize` job must have `needs: [qualify]`")
+    auth_if = split_top_level_and_conjuncts(authorize.get("if"))
+    if auth_if is None:
+        errors.append("staged `authorize` job must have a top-level `&&` `if` guard")
+    else:
+        norm_set = {normalize_eq_conjunct(c) for c in auth_if}
+        if not (norm_set <= AUTHORIZE_STAGED_IF_ALLOWED) or not (AUTHORIZE_STAGED_IF_REQUIRED <= norm_set):
+            errors.append(
+                "staged `authorize` job `if` must require `needs.qualify.result == 'success'` and "
+                "`needs.qualify.outputs.checked_attempt == github.run_attempt`"
+            )
+    steps = authorize.get("steps")
+    if not isinstance(steps, list) or len(steps) != 5:
+        errors.append("staged `authorize` job must have exactly 5 steps")
+        return errors
+    step0, step1, step2, step3, step4 = steps
+    errors.extend(check_authorize_checkout_step(step0, allowlist))
+
+    # Step 1: dispatch source check
+    if "uses" in step1 or "if" in step1 or "env" in step1:
+        errors.append("staged `authorize` step 1 must not define `uses`, `if`, or `env`")
+    if not is_continue_on_error_safe(step1):
+        errors.append("staged `authorize` step 1 must not set `continue-on-error`")
+    if not step_shell_and_wd_ok(step1):
+        errors.append("staged `authorize` step 1 overrides `shell` or `working-directory`")
+    if exact_non_empty_lines(step1.get("run")) != AUTHORIZE_SOURCE_CHECK_LINES:
+        errors.append("staged `authorize` step 1 must match the pinned dispatch source check")
+
+    # Step 2: rehearsal evidence pre-download check
+    if "uses" in step2:
+        errors.append("staged `authorize` step 2 must not define `uses`")
+    step2_if = split_top_level_and_conjuncts(step2.get("if"))
+    if step2_if is None or [normalize_eq_conjunct(c) for c in step2_if] != ["needs.qualify.outputs.required == 'true'"]:
+        errors.append("staged `authorize` step 2 `if` must equal `needs.qualify.outputs.required == 'true'`")
+    if not is_continue_on_error_safe(step2):
+        errors.append("staged `authorize` step 2 must not set `continue-on-error`")
+    if not step_shell_and_wd_ok(step2):
+        errors.append("staged `authorize` step 2 overrides `shell` or `working-directory`")
+    if step2.get("env") != AUTHORIZE_EVIDENCE_ENV:
+        errors.append("staged `authorize` step 2 `env` must match the pinned rehearsal evidence bindings")
+    if exact_non_empty_lines(step2.get("run")) != AUTHORIZE_EVIDENCE_RUN_LINES:
+        errors.append("staged `authorize` step 2 must match the pinned rehearsal evidence validation commands")
+
+    # Step 3: rehearsal evidence download
+    step3_if = split_top_level_and_conjuncts(step3.get("if"))
+    if step3_if is None or [normalize_eq_conjunct(c) for c in step3_if] != ["needs.qualify.outputs.required == 'true'"]:
+        errors.append("staged `authorize` step 3 `if` must equal `needs.qualify.outputs.required == 'true'`")
+    uses3 = step3.get("uses")
+    if not isinstance(uses3, str) or not uses3.startswith("actions/download-artifact@") or uses3 not in allowlist:
+        errors.append("staged `authorize` step 3 must use allowlisted `actions/download-artifact`")
+    with3 = step3.get("with")
+    if (
+        not isinstance(with3, dict)
+        or set(with3) != AUTHORIZE_DOWNLOAD_REQUIRED_WITH
+        or with3.get("artifact-ids") != "${{ needs.qualify.outputs.artifact_id }}"
+        or not is_bool_value(with3.get("merge-multiple"), True)
+        or with3.get("path") != "${{ runner.temp }}/qualification"
+    ):
+        errors.append("staged `authorize` step 3 `with` must match the pinned qualification download bindings")
+    if "env" in step3 or "run" in step3:
+        errors.append("staged `authorize` step 3 must not define `env` or `run`")
+    if not is_continue_on_error_safe(step3):
+        errors.append("staged `authorize` step 3 must not set `continue-on-error`")
+
+    # Step 4: budget gate with --stage authorize
+    bid = step4.get("id")
+    if not isinstance(bid, str) or not bid.strip():
+        errors.append("staged `authorize` step 4 must have a non-empty `id`")
+    if "uses" in step4:
+        errors.append("staged `authorize` step 4 must not define `uses`")
+    if "if" in step4:
+        errors.append("staged `authorize` step 4 must not define `if`")
+    if not is_continue_on_error_safe(step4):
+        errors.append("staged `authorize` step 4 must not set `continue-on-error`")
+    if not step_shell_and_wd_ok(step4):
+        errors.append("staged `authorize` step 4 overrides `shell` or `working-directory`")
+    env4 = step4.get("env")
+    if not isinstance(env4, dict):
+        errors.append("staged `authorize` step 4 must define required `env` bindings")
+    else:
+        for key in env4:
+            if ENV_KEY_RE.fullmatch(key) is None or key not in AUTHORIZE_STAGED_STEP_ENV_KEYS:
+                errors.append(f"staged `authorize` step 4 `env` key `{key}` is not allowlisted")
+        for req_key, req_val in AUTHORIZE_STAGED_REQUIRED_ENV.items():
+            if env4.get(req_key) != req_val:
+                errors.append(f"staged `authorize` step 4 `env.{req_key}` must equal `{req_val}`")
+    run_err = validate_authorize_run(step4.get("run"), basename, require_stage_authorize=True)
+    if run_err:
+        errors.append(run_err)
+    errors.extend(check_authorize_output_binding(authorize, steps, bid))
+    return errors
+
+
+def check_authorize_job(document, jobs, azure_jobs, basename, allowlist):
     errors = []
     if "env" in document:
         errors.append("workflow-level `env` is forbidden on workflows with Azure-reaching jobs")
@@ -742,8 +1007,6 @@ def check_dispatch_budget(document, jobs, azure_jobs, basename, allowlist):
         return errors
     if "authorize" in azure_jobs:
         errors.append("`authorize` job must not be Azure-reaching")
-    if "if" in authorize:
-        errors.append("`authorize` job must not define `if`")
     if "container" in authorize:
         errors.append("`authorize` job must not define `container`")
     if not is_continue_on_error_safe(authorize):
@@ -753,50 +1016,19 @@ def check_dispatch_budget(document, jobs, azure_jobs, basename, allowlist):
     if "env" in authorize:
         errors.append("`authorize` job must not define job-level `env`")
     steps = authorize.get("steps")
-    if not isinstance(steps, list) or len(steps) != 2:
-        errors.append("`authorize` job must have exactly 2 steps")
+    if isinstance(steps, list) and len(steps) == 5:
+        errors.extend(check_authorize_shape_b(jobs, authorize, azure_jobs, basename, allowlist))
+    elif isinstance(steps, list) and len(steps) == 2:
+        errors.extend(check_authorize_shape_a(authorize, basename, allowlist))
     else:
-        step0, step1 = steps[0], steps[1]
-        uses0 = step0.get("uses")
-        if not isinstance(uses0, str) or not uses0.startswith("actions/checkout@") or uses0 not in allowlist:
-            errors.append("`authorize` step 0 must use allowlisted `actions/checkout`")
-        with0 = step0.get("with")
-        if not isinstance(with0, dict) or with0.get("ref") != "${{ github.sha }}":
-            errors.append("`authorize` step 0 must set `with.ref` to `${{ github.sha }}`")
-        if isinstance(with0, dict) and ("path" in with0 or "repository" in with0):
-            errors.append("`authorize` step 0 must not set `with.path` or `with.repository`")
-        if "env" in step0 or "run" in step0 or "if" in step0:
-            errors.append("`authorize` step 0 must not define `env`, `run`, or `if`")
-        if not is_continue_on_error_safe(step0):
-            errors.append("`authorize` step 0 must not set `continue-on-error`")
+        errors.append("`authorize` job must have exactly 2 steps (legacy) or 5 steps (staged)")
+    return errors
 
-        bid = step1.get("id")
-        if not isinstance(bid, str) or not bid.strip():
-            errors.append("`authorize` step 1 must have a non-empty `id`")
-        if "if" in step1:
-            errors.append("`authorize` step 1 must not define `if`")
-        if not is_continue_on_error_safe(step1):
-            errors.append("`authorize` step 1 must not set `continue-on-error`")
-        if not step_shell_and_wd_ok(step1):
-            errors.append("`authorize` step 1 overrides `shell` or `working-directory`")
-        env1 = step1.get("env")
-        if env1 is not None:
-            for key in env1:
-                if ENV_KEY_RE.fullmatch(key) is None or key not in AUTHORIZE_STEP_ENV_KEYS:
-                    errors.append(f"`authorize` step 1 `env` key `{key}` is not allowlisted")
-        run_err = validate_authorize_run(step1.get("run"), basename)
-        if run_err:
-            errors.append(run_err)
-        outputs = authorize.get("outputs")
-        if isinstance(bid, str) and bid.strip():
-            expected_output = f"${{{{ steps.{bid}.outputs.authorized_attempt }}}}"
-            actual_output = outputs.get("authorized_attempt") if isinstance(outputs, dict) else None
-            if not isinstance(actual_output, str) or actual_output.strip() != expected_output:
-                errors.append(
-                    f"`authorize.outputs.authorized_attempt` must equal `{expected_output}`"
-                )
-        else:
-            errors.append("`authorize.outputs.authorized_attempt` cannot bind without step 1 `id`")
+
+def check_dispatch_budget(document, jobs, azure_jobs, basename, allowlist):
+    errors = check_authorize_job(document, jobs, azure_jobs, basename, allowlist)
+    if jobs.get("authorize") is None:
+        return errors
 
     for job_name in azure_jobs:
         job = jobs[job_name]
@@ -876,21 +1108,113 @@ def unique_step_id_indices(steps):
     return {sid: indices[sid] for sid, count in counts.items() if count == 1}
 
 
-def non_setup_phase_subcommands(step):
+def resolve_smoke_step_id(job, allowlist):
+    """Return the resolve-smoke step ID if `job` is the exact verified 3-step resolve-smoke job, else None."""
+    if "container" in job or not defaults_shell_and_wd_ok(job):
+        return None
+    if env_has_forbidden_key(job.get("env"), block_github_ref=True) is not None:
+        return None
+    steps = job.get("steps", [])
+    if len(steps) != 3:
+        return None
+    for step in steps:
+        if "if" in step or not is_continue_on_error_safe(step):
+            return None
+        if env_has_forbidden_key(step.get("env"), block_github_ref=True) is not None:
+            return None
+    step0, step1, step2 = steps
+    if (
+        "uses" in step0
+        or not step_shell_and_wd_ok(step0)
+        or exact_non_empty_lines(step0.get("run")) != RESOLVE_SMOKE_GUARD_LINES
+    ):
+        return None
+    uses1 = step1.get("uses")
+    with1 = step1.get("with")
+    if (
+        "run" in step1
+        or not isinstance(uses1, str)
+        or not uses1.startswith("actions/checkout@")
+        or uses1 not in allowlist
+        or not isinstance(with1, dict)
+        or with1.get("ref") != "${{ github.sha }}"
+        or "path" in with1
+        or "repository" in with1
+    ):
+        return None
+    rid = step2.get("id")
+    if (
+        not isinstance(rid, str)
+        or not rid.strip()
+        or rid not in unique_step_id_indices(steps)
+        or not step_shell_and_wd_ok(step2)
+        or not isinstance(step2.get("run"), str)
+        or step2["run"].strip() != RESOLVE_SMOKE_RUN
+    ):
+        return None
+    return rid.strip()
+
+
+def bound_resolve_smoke_cmd(step, job, jobs, allowlist, var_name, output_name):
+    """Return True iff step runs exact `bash infra/scripts/phase/phase.sh "$<var_name>"` bound to verified resolve-smoke output."""
+    run_text = step.get("run")
+    if not isinstance(run_text, str) or any(sep in run_text for sep in NON_LF_LINE_SEPARATORS):
+        return False
+    if run_text.strip() != f'bash infra/scripts/phase/phase.sh "${var_name}"':
+        return False
+    env_map = step.get("env")
+    if not isinstance(env_map, dict):
+        return False
+    expr = env_map.get(var_name)
+    if not isinstance(expr, str):
+        return False
+    match = NEEDS_OUTPUT_EXPR_RE.fullmatch(expr.strip())
+    if match is None or match.group(2) != output_name:
+        return False
+    resolve_job_name = match.group(1)
+    if resolve_job_name not in normalized_needs(job) or resolve_job_name not in jobs:
+        return False
+    resolve_job = jobs[resolve_job_name]
+    rid = resolve_smoke_step_id(resolve_job, allowlist)
+    if rid is None:
+        return False
+    return resolve_output_bound(resolve_job, rid, output_name)
+
+
+def classify_phase_invocations(step, job, jobs, allowlist):
+    """Classify every phase.sh invocation in `step.run` into setup, post-destroy, always-post-workload, or primary-workload."""
     run_text = step.get("run")
     if not isinstance(run_text, str):
         return ()
-    return tuple(
-        match.group(1)
-        for match in PHASE_SH_RE.finditer(run_text)
-        if not match.group(1).startswith("prepare")
-        and match.group(1) not in SETUP_PHASE_SUBCOMMANDS
-        and match.group(1) not in POST_DESTROY_PHASE_SUBCOMMANDS
-        and not match.group(1).startswith("cleanup-")
-    )
+    classes = []
+    for match in PHASE_SH_ANY_RE.finditer(run_text):
+        token = match.group(1)
+        if token is None:
+            classes.append("primary-workload")
+            continue
+        if token == '"$PREPARE_CMD"' and bound_resolve_smoke_cmd(step, job, jobs, allowlist, "PREPARE_CMD", "prepare_cmd"):
+            classes.append("setup")
+        elif token == '"$CLEANUP_CMD"' and bound_resolve_smoke_cmd(step, job, jobs, allowlist, "CLEANUP_CMD", "cleanup_cmd"):
+            classes.append("post-destroy")
+        elif token == '"$COLLECT_CMD"' and bound_resolve_smoke_cmd(step, job, jobs, allowlist, "COLLECT_CMD", "collect_cmd"):
+            classes.append("always-post-workload")
+        elif token == '"$RUN_CMD"' and bound_resolve_smoke_cmd(step, job, jobs, allowlist, "RUN_CMD", "run_cmd"):
+            classes.append("primary-workload")
+        elif LITERAL_PHASE_SUB_RE.fullmatch(token) is not None:
+            if token.startswith("prepare") or token in SETUP_PHASE_SUBCOMMANDS:
+                classes.append("setup")
+            elif token in POST_DESTROY_PHASE_SUBCOMMANDS or token.startswith("cleanup-"):
+                classes.append("post-destroy")
+            elif token in ALWAYS_OK_PHASE_SUBCOMMANDS or token.startswith("collect-"):
+                classes.append("always-post-workload")
+            else:
+                classes.append("primary-workload")
+        else:
+            classes.append("primary-workload")
+    return tuple(classes)
 
 
-def pre_workload_step_ids(steps, limit_index):
+def pre_workload_step_ids(steps, limit_index, job, jobs, allowlist):
     """Return unique, unskippable step IDs strictly before the earliest infra/workload step."""
     id_to_index = unique_step_id_indices(steps)
     primary_infra = [
@@ -903,20 +1227,19 @@ def pre_workload_step_ids(steps, limit_index):
             or "apply-cluster" in step["run"]
         )
     ]
+    step_classes = [
+        (idx, classify_phase_invocations(step, job, jobs, allowlist))
+        for idx, step in enumerate(steps[:limit_index])
+    ]
     workload_cutoffs = [
-        idx for idx, step in enumerate(steps[:limit_index]) if non_setup_phase_subcommands(step)
+        idx
+        for idx, classes in step_classes
+        if any(cls in ("always-post-workload", "primary-workload") for cls in classes)
     ]
     all_cutoffs = sorted(set(primary_infra) | set(workload_cutoffs))
     status_checked = sorted(
         set(primary_infra)
-        | {
-            idx
-            for idx in workload_cutoffs
-            if any(
-                sub not in ALWAYS_OK_PHASE_SUBCOMMANDS and not sub.startswith("collect-")
-                for sub in non_setup_phase_subcommands(steps[idx])
-            )
-        }
+        | {idx for idx, classes in step_classes if "primary-workload" in classes}
     )
     for idx in status_checked:
         infra_if = steps[idx].get("if")
@@ -1007,7 +1330,7 @@ def is_valid_always_step(
     return run_text.strip() in expected_runs
 
 
-def resolve_dispatch_step_id(job):
+def resolve_dispatch_step_id(job, allowlist):
     """Return the dispatch step ID if `job` is the exact 3-step resolve-dispatch job, else None."""
     if "container" in job or not defaults_shell_and_wd_ok(job):
         return None
@@ -1025,8 +1348,7 @@ def resolve_dispatch_step_id(job):
     if (
         "uses" in step0
         or not step_shell_and_wd_ok(step0)
-        or not isinstance(step0.get("run"), str)
-        or step0["run"].strip() != RESOLVE_GUARD_RUN
+        or exact_non_empty_lines(step0.get("run")) != RESOLVE_GUARD_RUN.split("\n")
     ):
         return None
     uses1 = step1.get("uses")
@@ -1035,6 +1357,7 @@ def resolve_dispatch_step_id(job):
         "run" in step1
         or not isinstance(uses1, str)
         or not uses1.startswith("actions/checkout@")
+        or uses1 not in allowlist
         or not isinstance(with1, dict)
         or with1.get("ref") != "${{ github.sha }}"
         or "path" in with1
@@ -1055,16 +1378,19 @@ def resolve_dispatch_step_id(job):
 
 
 def resolve_output_bound(prereq_job, rid, key):
-    val = prereq_job["outputs"].get(key)
+    outputs = prereq_job.get("outputs")
+    if not isinstance(outputs, dict):
+        return False
+    val = outputs.get(key)
     return isinstance(val, str) and val.strip() == f"${{{{ steps.{rid}.outputs.{key} }}}}"
 
 
-def job_has_matching_output_gate(job, prereq_id, prereq_job, out_key, out_val):
+def job_has_matching_output_gate(job, prereq_id, prereq_job, out_key, out_val, allowlist):
     conjuncts = split_top_level_and_conjuncts(job.get("if"))
     if conjuncts is None:
         return False
     accepted_pairs = {(out_key, out_val)}
-    rid = resolve_dispatch_step_id(prereq_job)
+    rid = resolve_dispatch_step_id(prereq_job, allowlist)
     if rid is not None and resolve_output_bound(prereq_job, rid, out_key):
         if (out_key, out_val) == ("run_batch_stop", "'true'") and resolve_output_bound(prereq_job, rid, "run_batch"):
             accepted_pairs.add(("run_batch", "'true'"))
@@ -1080,19 +1406,20 @@ def job_has_matching_output_gate(job, prereq_id, prereq_job, out_key, out_val):
     return False
 
 
-def is_unskippable_non_azure_prereq(job_id, jobs, azure_set, azure_needed_by_stop):
+def is_unskippable_non_azure_prereq(job_id, jobs, azure_set, azure_needed_by_stop, authorize_valid):
     if job_id not in jobs or job_id in azure_set:
         return False
+    if job_id == "authorize":
+        return authorize_valid
     job = jobs[job_id]
     if not (set(normalized_needs(job)) <= {"authorize"}):
         return False
-    if job_id != "authorize":
-        if not azure_needed_by_stop:
-            return False
-        if not all(job_id in normalized_needs(jobs[aj]) for aj in azure_needed_by_stop):
-            return False
-        if any(STATUS_OVERRIDE_FUNC_RE.search(jobs[aj].get("if") or "") is not None for aj in azure_needed_by_stop):
-            return False
+    if not azure_needed_by_stop:
+        return False
+    if not all(job_id in normalized_needs(jobs[aj]) for aj in azure_needed_by_stop):
+        return False
+    if any(STATUS_OVERRIDE_FUNC_RE.search(jobs[aj].get("if") or "") is not None for aj in azure_needed_by_stop):
+        return False
     if "if" not in job:
         return True
     conjuncts = split_top_level_and_conjuncts(job["if"])
@@ -1102,7 +1429,7 @@ def is_unskippable_non_azure_prereq(job_id, jobs, azure_set, azure_needed_by_sto
     return normalized == ["needs.authorize.outputs.authorized_attempt == github.run_attempt"]
 
 
-def is_valid_stop_job_if(stop_job, jobs, azure_jobs):
+def is_valid_stop_job_if(stop_job, jobs, azure_jobs, allowlist, authorize_valid):
     conjuncts = split_top_level_and_conjuncts(stop_job.get("if"))
     if conjuncts is None or not has_standalone_always_conjunct(conjuncts):
         return False
@@ -1112,7 +1439,7 @@ def is_valid_stop_job_if(stop_job, jobs, azure_jobs):
     eligible_prereqs = frozenset(
         jid
         for jid in stop_needs
-        if is_unskippable_non_azure_prereq(jid, jobs, azure_set, azure_needed_by_stop)
+        if is_unskippable_non_azure_prereq(jid, jobs, azure_set, azure_needed_by_stop, authorize_valid)
     )
     for conjunct in conjuncts:
         normalized = normalize_eq_conjunct(conjunct)
@@ -1133,13 +1460,30 @@ def is_valid_stop_job_if(stop_job, jobs, azure_jobs):
                     isinstance(outputs, dict)
                     and out_key in outputs
                     and all(
-                        job_has_matching_output_gate(jobs[aj], jid, prereq_job, out_key, out_val)
+                        job_has_matching_output_gate(jobs[aj], jid, prereq_job, out_key, out_val, allowlist)
                         for aj in azure_needed_by_stop
                     )
                 ):
                     continue
         return False
     return True
+
+
+def is_terminal_post_stop_step(step, allowlist):
+    if "uses" in step:
+        uses = step.get("uses")
+        return (
+            "run" not in step
+            and isinstance(uses, str)
+            and uses.startswith("actions/upload-artifact@")
+            and uses in allowlist
+        )
+    run_text = step.get("run")
+    return (
+        isinstance(run_text, str)
+        and run_text.strip() == REPORT_COMMAND
+        and step_shell_and_wd_ok(step)
+    )
 
 
 def job_env_and_defaults_ok_for_teardown(job):
@@ -1155,25 +1499,37 @@ def job_env_and_defaults_ok_for_teardown(job):
     return True
 
 
-def is_workload_phase_step(step):
+def is_workload_phase_step(step, job, jobs, allowlist):
     run_text = step.get("run")
     if not isinstance(run_text, str):
         return False
     if "apply-ephemeral" in run_text:
         return True
-    for match in PHASE_SH_RE.finditer(run_text):
-        subcommand = match.group(1)
-        if subcommand not in POST_DESTROY_PHASE_SUBCOMMANDS and not subcommand.startswith("cleanup-"):
-            return True
-    return False
+    return any(
+        cls in ("primary-workload", "always-post-workload")
+        for cls in classify_phase_invocations(step, job, jobs, allowlist)
+    )
 
 
-def check_teardown_guard(document, jobs, azure_jobs):
+def has_forbidden_stop_job_infra(steps):
+    return any(
+        isinstance(s.get("run"), str)
+        and (
+            "apply-ephemeral" in s["run"]
+            or "start-cluster" in s["run"]
+            or "apply-cluster" in s["run"]
+        )
+        for s in steps
+    )
+
+
+def check_teardown_guard(document, jobs, azure_jobs, basename, allowlist):
     errors = []
     if "env" in document:
         errors.append("workflow-level `env` is forbidden on workflows with Azure-reaching jobs")
     if not defaults_shell_and_wd_ok(document):
         errors.append("workflow-level `defaults.run` overrides shell or working-directory")
+    authorize_valid = not check_authorize_job(document, jobs, azure_jobs, basename, allowlist)
     for job_name in azure_jobs:
         job = jobs[job_name]
         if "container" in job:
@@ -1192,21 +1548,27 @@ def check_teardown_guard(document, jobs, azure_jobs):
         env_name = environment_name(job)
         is_stop_job = isinstance(env_name, str) and env_name.strip().lower() == "parchwell-sweeper"
         if is_stop_job:
-            if any(isinstance(s.get("run"), str) and "apply-ephemeral" in s["run"] for s in steps):
-                errors.append(f"stop job `{job_name}` must not invoke `apply-ephemeral`")
-            if not is_valid_stop_job_if(job, jobs, azure_jobs):
+            if has_forbidden_stop_job_infra(steps):
+                errors.append(
+                    f"stop job `{job_name}` must not invoke `apply-ephemeral`, `start-cluster`, or `apply-cluster`"
+                )
+            if not is_valid_stop_job_if(job, jobs, azure_jobs, allowlist, authorize_valid):
                 errors.append(
                     f"stop job `{job_name}` `if` must include `always()` with only allowed cleanup prerequisites and no `false` or `||`"
                 )
-            if not any(
+            has_terminal_stop = any(
                 is_valid_always_step(
                     step,
                     STOP_CLUSTER_COMMANDS,
-                    pre_workload_ids=pre_workload_step_ids(steps, idx),
+                    pre_workload_ids=pre_workload_step_ids(steps, idx, job, jobs, allowlist),
                 )
+                and all(is_terminal_post_stop_step(later, allowlist) for later in steps[idx + 1 :])
                 for idx, step in enumerate(steps)
-            ):
-                errors.append(f"stop job `{job_name}` must have an unconditional `always()` `stop-cluster` step")
+            )
+            if not has_terminal_stop:
+                errors.append(
+                    f"stop job `{job_name}` must have a terminal unconditional `always()` `stop-cluster` step"
+                )
             continue
 
         destroy_indices = [
@@ -1215,7 +1577,7 @@ def check_teardown_guard(document, jobs, azure_jobs):
             if is_valid_always_step(
                 step,
                 frozenset((DESTROY_EPHEMERAL_COMMAND,)),
-                pre_workload_ids=pre_workload_step_ids(steps, idx),
+                pre_workload_ids=pre_workload_step_ids(steps, idx, job, jobs, allowlist),
                 steps=steps,
                 step_index=idx,
             )
@@ -1224,7 +1586,11 @@ def check_teardown_guard(document, jobs, azure_jobs):
             errors.append(f"job `{job_name}` must have an unconditional `always()` `destroy-ephemeral` step")
         else:
             last_destroy = max(destroy_indices)
-            late_work = [idx for idx, step in enumerate(steps) if is_workload_phase_step(step) and idx >= last_destroy]
+            late_work = [
+                idx
+                for idx, step in enumerate(steps)
+                if is_workload_phase_step(step, job, jobs, allowlist) and idx >= last_destroy
+            ]
             if late_work:
                 errors.append(
                     f"job `{job_name}` `destroy-ephemeral` must appear after all `apply-ephemeral` and workload `phase.sh` steps"
@@ -1243,7 +1609,7 @@ def check_teardown_guard(document, jobs, azure_jobs):
                 and is_valid_always_step(
                     step,
                     STOP_CLUSTER_COMMANDS,
-                    pre_workload_ids=pre_workload_step_ids(steps, idx),
+                    pre_workload_ids=pre_workload_step_ids(steps, idx, job, jobs, allowlist),
                     steps=steps,
                     step_index=idx,
                     start_indices=start_indices,
@@ -1259,19 +1625,57 @@ def check_teardown_guard(document, jobs, azure_jobs):
                     continue
                 if not job_env_and_defaults_ok_for_teardown(other_job):
                     continue
-                if not is_valid_stop_job_if(other_job, jobs, azure_jobs):
+                if not is_valid_stop_job_if(other_job, jobs, azure_jobs, allowlist, authorize_valid):
                     continue
                 other_steps = other_job.get("steps", [])
-                if any(
-                    is_valid_always_step(
-                        step,
-                        STOP_CLUSTER_COMMANDS,
-                        pre_workload_ids=pre_workload_step_ids(other_steps, oidx),
-                    )
-                    for oidx, step in enumerate(other_steps)
-                ):
-                    downstream_stop = True
-                    break
+                other_env_name = environment_name(other_job)
+                other_is_sweeper = (
+                    isinstance(other_env_name, str) and other_env_name.strip().lower() == "parchwell-sweeper"
+                )
+                if other_is_sweeper:
+                    if has_forbidden_stop_job_infra(other_steps):
+                        continue
+                    if any(
+                        is_valid_always_step(
+                            step,
+                            STOP_CLUSTER_COMMANDS,
+                            pre_workload_ids=pre_workload_step_ids(other_steps, oidx, other_job, jobs, allowlist),
+                        )
+                        and all(is_terminal_post_stop_step(later, allowlist) for later in other_steps[oidx + 1 :])
+                        for oidx, step in enumerate(other_steps)
+                    ):
+                        downstream_stop = True
+                        break
+                else:
+                    other_start_indices = [
+                        oidx
+                        for oidx, s in enumerate(other_steps)
+                        if isinstance(s.get("run"), str)
+                        and ("start-cluster" in s["run"] or "apply-cluster" in s["run"])
+                    ]
+                    other_destroy_indices = [
+                        oidx
+                        for oidx, s in enumerate(other_steps)
+                        if is_valid_always_step(
+                            s,
+                            frozenset((DESTROY_EPHEMERAL_COMMAND,)),
+                            pre_workload_ids=pre_workload_step_ids(other_steps, oidx, other_job, jobs, allowlist),
+                            steps=other_steps,
+                            step_index=oidx,
+                        )
+                    ]
+                    other_stop_after = max(other_start_indices + other_destroy_indices, default=-1)
+                    if any(
+                        oidx > other_stop_after
+                        and is_valid_always_step(
+                            step,
+                            STOP_CLUSTER_COMMANDS,
+                            pre_workload_ids=pre_workload_step_ids(other_steps, oidx, other_job, jobs, allowlist),
+                        )
+                        for oidx, step in enumerate(other_steps)
+                    ):
+                        downstream_stop = True
+                        break
             if not same_job_stop and not downstream_stop:
                 errors.append(
                     f"job `{job_name}` invokes `start-cluster` or `apply-cluster` without an unconditional `always()` `stop-cluster` step after teardown or downstream stop job"
@@ -1351,7 +1755,7 @@ def check_workflow_file(root, relative, allowlist, yaml_module, loader, new_mode
             findings.append(("missing-dispatch-budget", relative, detail))
         for detail in check_main_ref_guard(document, jobs, azure_jobs):
             findings.append(("missing-main-ref-guard", relative, detail))
-        for detail in check_teardown_guard(document, jobs, azure_jobs):
+        for detail in check_teardown_guard(document, jobs, azure_jobs, basename, allowlist):
             findings.append(("missing-teardown-guard", relative, detail))
     return findings
 
@@ -1488,7 +1892,7 @@ def main(argv, env=None):
         checked_count = 0
         for path, status, new_mode in workflow_entries:
             parts = path.split("/")
-            if len(parts) == 3 and parts[2] in RESERVED_WORKFLOWS:
+            if len(parts) == 3 and parts[2].lower() in RESERVED_WORKFLOWS:
                 findings.append(("reserved-workflow", path, f"workflow `{parts[2]}` is human-reserved"))
                 continue
             if status == "D":

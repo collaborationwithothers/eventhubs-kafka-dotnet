@@ -3,6 +3,7 @@ import sys
 if sys.platform == 'darwin':
     sys.exit('infra/scripts/tests/test_tools_offline.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/tests/test_tools_offline.py')
 from pathlib import Path
+import copy
 import os
 import re
 import shutil
@@ -67,19 +68,139 @@ class ToolsOfflineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: concurrency must be exactly'):
                 CHECKER['check_workflows'](root)
 
+    def test_combined_shape(self):
+        workflows = ROOT / '.github/workflows'
+        for filename in ('scenario.yml', 'scenario-smoke.yml', 'c14-fencing-smoke.yml', 'k02-cpu-smoke.yml',
+                         'k03-memory-smoke.yml', 'k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml'):
+            doc = CHECKER['load_yaml']((workflows / filename).read_text())
+            CHECKER['check_scenario_dispatch_gate'](doc, filename)
+            jobs = doc['jobs']
+            for case, change, reason in (
+                ('extra job', {'jobs': {**jobs, 'extra': jobs['qualify']}}, 'expected jobs in order'),
+                ('job order', {'jobs': dict(reversed(jobs.items()))}, 'expected jobs in order'),
+                ('missing job', {'jobs': dict(list(jobs.items())[1:])}, 'expected jobs in order'),
+                ('job sequence', {'jobs': list(jobs)}, 'expected jobs in order'),
+                ('workflow env', {'env': {'EXTRA': 'value'}}, 'unexpected workflow keys'),
+                ('workflow name', {'name': 'other'}, 'unexpected workflow name'),
+                ('run title', {'run-name': doc['run-name'][3:]}, 'unexpected workflow name'),
+                ('workflow permissions', {'permissions': {'contents': 'write'}}, 'top-level permissions'),
+            ):
+                with self.subTest(filename=filename, case=case):
+                    with self.assertRaisesRegex(ValueError, '^' + re.escape(filename) + ': ' + reason):
+                        CHECKER['check_scenario_dispatch_gate']({**doc, **change}, filename)
+
+            q, a = 'qualify', 'authorize'
+            workload = 'probe' if filename == 'scenario.yml' else 'smoke'
+            self.assertEqual({'contents': 'read', 'actions': 'read', 'issues': 'read'}, doc['jobs'][q]['permissions'])
+            for step in doc['jobs'][q]['steps']:
+                if step.get('id') != 'preflight':
+                    self.assertNotRegex(str(step).lower(), r'github_token|github[.]token|secrets')
+
+            def step(job, name):
+                return next(item for item in job['steps'] if item.get('id') == name)
+
+            def suppress(job, name):
+                item = step(job, name)
+                item['run'] += ' || true'
+
+            mutations = (
+                (q, 'moving ref', lambda j: step(j, 'checkout')['with'].update(ref='main')),
+                (q, 'target', lambda j: step(j, 'preflight')['env'].update(DISPATCH_INPUTS='{}')),
+                (q, 'grant', lambda j: j['outputs'].update(grant_sha256='${{ steps.preflight.outputs.route_sha256 }}')),
+                (q, 'binding', lambda j: j['outputs'].pop('binding_sha256')),
+                (q, 'artifact', lambda j: step(j, 'upload')['with'].update(path='**')),
+                (q, 'permissions', lambda j: j['permissions'].update({'id-token': 'write'})),
+                (q, 'environment', lambda j: j.update(environment='parchwell-scenarios')),
+                (q, 'extra shell', lambda j: j['steps'].append({'run': 'true'})),
+                (q, 'secret', lambda j: step(j, 'build').update(env={'KEY': '${{ secrets.KEY }}'})),
+                (q, 'token', lambda j: step(j, 'rehearse')['env'].update(TOKEN='${{ github.token }}')),
+                (q, 'timeout', lambda j: j.update({'timeout-minutes': '361'})),
+                (q, 'seal failure', lambda j: step(j, 'seal').update({'continue-on-error': 'true'})),
+                (q, 'step order', lambda j: j['steps'].reverse()),
+                (a, 'download id', lambda j: step(j, 'download')['with'].update({'artifact-ids': '123'})),
+                (a, 'action pin', lambda j: step(j, 'download').update(uses='actions/download-artifact@v4')),
+                (a, 'stage', lambda j: step(j, 'budget').update(run=step(j, 'budget')['run'].replace('--stage authorize', '--stage preflight'))),
+                (a, 'condition', lambda j: j.update({'if': j['if'] + ' || true'})),
+                (a, 'guard', lambda j: suppress(j, 'source')),
+                (a, 'gate failure', lambda j: suppress(j, 'budget')),
+                (workload, 'guard failure', lambda j: suppress(j, 'rehearsal')),
+                (workload, 'proof', lambda j: step(j, 'rehearsal')['env'].update(QUALIFIED_PROOF='none')),
+                (workload, 'destroy', lambda j: step(j, 'destroy').update({'if': 'success()'})),
+            )
+            for job, case, mutate in mutations:
+                with self.subTest(filename=filename, job=job, case=case):
+                    changed = copy.deepcopy(doc)
+                    mutate(changed['jobs'][job])
+                    with self.assertRaisesRegex(ValueError, '^' + re.escape(filename) + ': job ' + job):
+                        CHECKER['check_scenario_dispatch_gate'](changed, filename)
+
+        # Exercise file-level contracts through the directory reader too.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / '.github/workflows/c14-fencing-smoke.yml'
+            path.parent.mkdir(parents=True)
+            original = (workflows / path.name).read_text()
+            for before, after in (('queue: max', 'queue: one'), ('workflow_dispatch:', 'push:'),
+                                  ('--stage preflight', '--stage authorize'), ('V2 ', '')):
+                with self.subTest(case=before):
+                    self.assertIn(before, original)
+                    path.write_text(original.replace(before, after, 1))
+                    with self.assertRaisesRegex(ValueError, '^' + re.escape(path.name) + ':'):
+                        CHECKER['check_workflows'](root)
+
+    def test_combined_smoke_guard_structure(self):
+        filename = 'scenario-smoke.yml'
+        doc = CHECKER['load_yaml']((ROOT / '.github/workflows' / filename).read_text())
+        jobs = doc['jobs']
+        smoke = jobs['smoke']
+        steps = smoke['steps']
+        unnamed = steps[2].copy()
+        del unnamed['name']
+        for case, job in (
+            ('invalid job', []),
+            ('invalid steps', {**smoke, 'steps': 'bad'}),
+            ('missing guard', {**smoke, 'steps': steps[:2]}),
+        ):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: job smoke is missing its rehearsal guard'):
+                    CHECKER['check_scenario_dispatch_gate']({**doc, 'jobs': {**jobs, 'smoke': job}}, filename)
+        for guard in ([], unnamed, {**unnamed, 'name': ['label']}):
+            with self.subTest(guard=guard):
+                job = {**smoke, 'steps': [*steps[:2], guard, *steps[3:]]}
+                with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: job smoke requires a named rehearsal guard'):
+                    CHECKER['check_scenario_dispatch_gate']({**doc, 'jobs': {**jobs, 'smoke': job}}, filename)
+
+    def test_missing_combined_workflow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workflows = root / '.github/workflows'
+            shutil.copytree(ROOT / '.github/workflows', workflows)
+            with patch.object(sys, 'argv', ['check-offline', directory]), patch.dict(
+                    CHECKER, terraform_test_paths=lambda _: None, validate_registry=lambda _: None):
+                for filename in CHECKER['DOWNSTREAM']:
+                    with self.subTest(filename=filename):
+                        path = workflows / filename
+                        path.unlink()
+                        with self.assertRaisesRegex(ValueError, '^' + re.escape(filename) + ': missing combined dispatch workflow'):
+                            CHECKER['main']()
+                        shutil.copyfile(ROOT / '.github/workflows' / filename, path)
+
     def test_scenario_smoke_binding(self):
         original = (ROOT / '.github/workflows/scenario-smoke.yml').read_text()
         raw = '${{ inputs.target }}'
         other = 'c06-static-smoke'
-        flag = ' --target "$SMOKE_TARGET"'
+        flag = ' --target "$TARGET"'
+        gate_mutations = (
+            ('absent target', flag, ''),
+            ('literal target', flag, ' --target ' + other),
+            ('extra flag', flag, flag + ' --scenario C03'),
+            ('constant env', 'TARGET: ' + raw, 'TARGET: ' + other),
+            ('checkout skip', 'id: checkout', 'id: checkout\n        if: false'),
+        )
         compare = 'test "$PARCHWELL_SMOKE_TARGET" = "$REQUESTED_TARGET"'
         mutations = (
             ('constant title', 'Scenario smoke (' + raw + ')', f'Scenario smoke ({other})'),
             ('missing input', '      target:\n', '      other:\n'),
-            ('absent target', flag, ''),
-            ('literal target', flag, ' --target ' + other),
-            ('extra flag', flag, flag + ' --scenario C03'),
-            ('constant env', 'SMOKE_TARGET: ' + raw, 'SMOKE_TARGET: ' + other),
             ('missing output', '      authorized_target: ${{ steps.budget.outputs.authorized_target }}\n', ''),
             ('raw output', '${{ steps.budget.outputs.authorized_target }}', raw),
             ('raw resolve', '${{ needs.authorize.outputs.authorized_target }}', raw),
@@ -95,7 +216,6 @@ class ToolsOfflineTests(unittest.TestCase):
             ('stop without success', " && needs.resolve.result == 'success'", ''),
             ('missing environment', '    environment: parchwell-scenarios\n', ''),
             ('job override', '  authorize:\n', '  authorize:\n    continue-on-error: true\n'),
-            ('checkout skip', 'id: checkout', 'id: checkout\n        if: false'),
             ('resolve output', '${{ steps.dispatch.outputs.target }}', raw),
             ('stop dependency', 'needs: [authorize, resolve, smoke]', 'needs: [authorize, smoke]'),
             ('implicit input', "if: needs.resolve.outputs.rehearsal_scenario != ''", "if: inputs.target != ''"),
@@ -124,6 +244,15 @@ class ToolsOfflineTests(unittest.TestCase):
                 with self.subTest(label=label):
                     path.write_text(original.replace(step, label))
                     CHECKER['check_workflows'](root)
+            for job in ('qualify', 'authorize'):
+                prefix, marker, body = original.partition(f'  {job}:\n')
+                local, _ = body.split('  authorize:\n' if job == 'qualify' else '  resolve:\n', 1)
+                for name, before, after in gate_mutations:
+                    with self.subTest(job=job, case=name):
+                        self.assertIn(before, local)
+                        path.write_text(prefix + marker + body.replace(before, after, 1))
+                        with self.assertRaisesRegex(ValueError, r'^scenario-smoke\.yml: job ' + job):
+                            CHECKER['check_workflows'](root)
             for name, before, after in mutations:
                 with self.subTest(case=name):
                     self.assertIn(before, original)

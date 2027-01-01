@@ -556,7 +556,7 @@ REVIEWERS = {
 AGGREGATE = ".NET verification"
 BUILD = "Build-file gate"
 REQUIRED = {AGGREGATE, "Lifecycle verification", "Codex review gate"}
-REPORTS = {AGGREGATE: {"G2", "G3", "G5", "G6"}, "Mutation runtime qualification": {"G3"}, BUILD: {"G4"}}
+REPORTS = {AGGREGATE: {"G2", "G3", "G5", "G6", "G7"}, "Mutation runtime qualification": {"G3"}, BUILD: {"G4"}}
 
 
 def rules_match(api):
@@ -617,7 +617,7 @@ def reports_clear(api, pr, jobs, admitted, docs_only):
             line = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z +", "", line)
             if not line.startswith("gate-route: G"):
                 continue
-            match = re.fullmatch(r"gate-route: (G[2-6]) REPORT (.+)", line)
+            match = re.fullmatch(r"gate-route: (G[2-7]) REPORT (.+)", line)
             if not match or match[1] in seen:
                 return False
             seen.add(match[1])

@@ -15,11 +15,11 @@ V2 = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'), *(("F06", f"C{i}") fo
 # archive.py checks the same phase independently.
 _NETWORK_STAGES = ('action', 'read', 'judge')
 V3 = {'A05': dict.fromkeys(('C0', 'C1', 'C2'), _NETWORK_STAGES), 'A06': dict.fromkeys(('C0', 'C1'), _NETWORK_STAGES),
-      'D01': dict.fromkeys(('C0', 'C1', 'C2'), ('action',)), 'D03': {}}
+      'D01': dict.fromkeys((f'C{i}' for i in range(6)), ('action',)), 'D03': {}}
 # The files of the runner for D01 and D03, by name (namespace_batch.py). D01 adds each Job's admin.json.
 NAMESPACE_FILES = {
-    'D01': ('d01-outcome.json', *(f'namespace-state-d01-{label}.json' for label in
-                                  ('c0-before', 'c0-after', 'c1-before', 'c1-after', 'c2-before', 'c2-after', 'end'))),
+    'D01': ('d01-outcome.json', *(f'namespace-state-d01-c{i}-{when}.json' for i in range(6) for when in ('before', 'after')),
+            'namespace-state-d01-end.json'),
     'D03': ('d03-outcome.json', *(f'namespace-state-d03-r1-{label}.json' for label in ('start', 'full', 'after', 'clean'))),
 }
 V3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')

@@ -179,14 +179,17 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 
 ### D01 and D03 runner records
 
-`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is three client Jobs. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits.
+`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is six client Jobs, C0 to C5 in number order: C0 to C2 under `loadgen`, then C3 to C5 under `probe`, so that the role grant has the time of three configurations to take effect. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits.
+
+**Data Owner grant.** For a D01 smoke, and only then, the phase script sets the Terraform variable `probe_namespace_owner_enabled` ([ADR-003](../adr/ADR-003.md)). Preparation fails before any Azure login when the supplied variables hold that key with any value other than `false`. Before the D01 part starts, the role output must hold exactly one `Azure Event Hubs Data Owner` assignment, for `probe`, with its `principal_id` and the namespace ID as scope. Otherwise no Job starts, and D01 and every later part get the reason `grant_missing`.
 
 **State before each part.** A part starts only when the namespace state is `matched`, after a wait of at most 120 s. The totals are event hubs and partitions.
 
 | Record label | Expected |
 | --- | --- |
 | `d01-c0-before` | 3 and 68 |
-| `d01-c1-before` | 4 and 69, after the runner creates `d01-partitions` with 1 partition |
+| `d01-c1-before`, `d01-c4-before` | 4 and 69, after the runner creates `d01-partitions` with 1 partition |
+| `d01-c3-before`, `d01-c5-before` | 3 and 68 |
 | `d01-c2-before`, `d01-end`, `d03-r1-start`, `d03-r1-clean` | 3 and 68 |
 | `d03-r1-full` | 5 and 200 |
 | `d03-r1-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
@@ -197,21 +200,34 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 
 **Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
 
-**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version:1`, `run_id`, `source_commit`, `complete` and `reasons`.
+**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version`, `run_id`, `source_commit`, `complete` and `reasons`. The version is 2 for D01 and 1 for D03.
 
-D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `permission_answer`, `security_finding`, `setup`, `deletes` and `configurations`. Each configuration has `configuration_id`, `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
+D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_roles` (the role names of `probe`), `permission_answer`, `permissions`, `security_finding`, `setup` (the create of `d01-partitions` for C1), `probe_setup` (the same for C4), `deletes` and `configurations`. `identity`, `roles` and `permission_answer` cover `loadgen`, C0 to C2. Each configuration has `configuration_id`, `identity`, `control` (the admin record's `control`, or null when the Job's records were not accepted), `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
 
 **Answer of a repeat**, first match wins: `not_attempted` (the Job did not start), `incomplete` (no terminal result, a diagnostic, a failed transfer, or a capture with a nonzero exit code or a false cleanup flag), `succeeded`, `not_supported` (local code -165 or broker code 35), `not_allowed` (broker code 29 or 31), `no_answer` (any other local code, a timeout included) and `other_error`.
 
-**Answer of a configuration**, first match wins: `not_attempted`; `incomplete`; `mixed` with reason `offer_disagrees` when the offer contradicts a repeat; `not_supported` when every repeat is, or when the call is not offered and every repeat is `not_supported` or `no_answer`; the common answer when all five have the same answer and code; `mixed`. `permission_answer` is `incomplete`, `matters` (a `not_allowed`), `unclear` or `not_needed`. `security_finding` is true when a create or increase call succeeded, or the listing changed. `listing_disagrees` is true when Azure's listing differs from what the answers say happened.
+**Answer of a configuration**, first match wins: `not_attempted`; `incomplete`; `mixed` with reason `offer_disagrees` when the offer contradicts a repeat; `not_supported` when every repeat is, or when the call is not offered and every repeat is `not_supported` or `no_answer`; the common answer when all five have the same answer and code; `mixed`. `permission_answer` is `incomplete`, `matters` (a `not_allowed`), `unclear` or `not_needed`, over C0 to C2. `security_finding` is true when a create or increase call of C0 or C1 succeeded, or the listing changed for C0, C1 or C2. A change made by `probe` is not a finding. `listing_disagrees` is true when Azure's listing differs from what the answers say happened.
 
-**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing and `d01-end` is `matched`. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
+**Permissions.** `permissions` has one entry for each call, in call order, with `call` and `answer`. L is the `loadgen` configuration of the call and P the `probe` one. First match wins:
+
+| Answer | Rule |
+| --- | --- |
+| `incomplete` | L or P is `not_attempted` or `incomplete` |
+| `mixed` | L or P is `mixed` |
+| `disputed` | L's or P's `listing_disagrees` is true |
+| `not_needed` | L is `succeeded` |
+| `decides` | P is `succeeded` |
+| `unproven` | P's `control` is not `delivered` |
+| `no_effect` | L and P have the same answer and the same set of codes over their repeats |
+| `changes_error` | anything else |
+
+**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, `d01-end` is `matched` and `reasons` does not hold `unexpected_hub`. A `control` that is not `delivered` does not change it. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
 
 **Null values.** `offered` is null when the offer was not observed, or the Job's records did not transfer or its capture was not accepted. `changed` and `listing_disagrees` are null when the `before` or `after` record has no listing or was not taken. A configuration that is `not_attempted` has all three null.
 
 **Attempt outcomes.** `accepted`, `refused` (the error text holds an HTTP reason phrase and a body in parentheses), `no_answer` (anything else, a time limit included) and `not_made`.
 
-**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected` and `attempt_unanswered`. D01 starts only with 4560 s of the batch time left, and a D03 cycle with 1140 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
+**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected`, `attempt_unanswered` and `grant_missing`. D01 starts only with 8940 s of the batch time left, and a D03 cycle with 1140 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
 
 ### Actions, timing and statistics
 

@@ -1,6 +1,7 @@
 # Approved SHA-pinned external GitHub Actions for non-gate workflows (Gate G7).
 # One owner/repo[/path]@<40-lowercase-hex-sha> entry per line.
 actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
 actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
 actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
 azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
