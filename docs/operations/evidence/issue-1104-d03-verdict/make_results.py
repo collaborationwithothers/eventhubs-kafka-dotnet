@@ -334,7 +334,7 @@ def new_readme(working: str) -> str:
 def check_identifiers(text: str, private: list[str]) -> None:
     for name in private:
         need(name not in text, "R7", "a rendered file holds the namespace or resource group name")
-    need(re.search(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", text) is None, "R7", "a rendered file holds an IPv4 address")
+    need(re.search(r"(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)", text) is None, "R7", "a rendered file holds an IPv4 address")
     for word in ("azurecr", "core.windows.net"):
         need(word not in text, "R7", f"a rendered file holds {word}")
     need(re.search(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", text) is None, "R7", "a rendered file holds a GUID")
@@ -476,7 +476,7 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
     out += [
         "## In plain words", "",
         "A partition is one ordered log inside an event hub, and an event hub is what a Kafka client calls a topic.",
-        "A processing unit is the unit of capacity that a Premium namespace is billed and limited by.",
+        "A processing unit is the unit of capacity that limits a Premium namespace.",
         "An operator who reaches the limit sees the create refused, with a text that names the limit, the current count and "
         "the remedy, which is more processing units.",
         "Partitions count across all event hubs of the namespace, so a small new event hub can fail because of large old ones.",
@@ -648,13 +648,15 @@ class Cases:
     def __init__(self):
         self.count = 0
 
-    def expect(self, name: str, passes: bool, function, *arguments) -> None:
+    def expect(self, name: str, passes: bool, function, *arguments, reason: str = "") -> None:
         self.count += 1
         try:
             function(*arguments)
         except Failure as failure:
             if passes:
                 raise Failure("self-test", f"{name}: {failure}") from None
+            if reason not in str(failure):
+                raise Failure("self-test", f"{name}: failed for another reason: {failure}") from None
             return
         if not passes:
             raise Failure("self-test", f"{name}: accepted")
@@ -687,7 +689,8 @@ def self_test(directory: pathlib.Path) -> int:
     sample = b"synthetic input"
     cases.expect("pinned input", True, check_input, "sample", sample, sha256(sample))
     cases.expect("one byte changed", False, check_input, "sample", sample + b"!", sha256(sample))
-    cases.expect("missing input", False, check_input, "sample", None, sha256(sample))
+    cases.expect("missing input", False, check_input, "sample", None, sha256(sample),
+                 reason="sample is missing")
     for name, old, new in (("capacity 2", r"capacity                                  = 1", "capacity = 2"),
                            ("public access", "public_network_access_enabled             = false",
                             "public_network_access_enabled = true"),
@@ -749,7 +752,7 @@ def self_test(directory: pathlib.Path) -> int:
     cases.expect("fills 99 and 33", False, check_listings, edited(run, swap)["states"])
 
     # R5
-    cases.expect("five accepted", False, check_outcome, edited(run, accept_all))
+    cases.expect("five accepted", False, check_outcome, edited(run, accept_all), reason="'contradicted'")
 
     # R6
     readme = git_show(BASE, "README.md").decode()
@@ -763,6 +766,7 @@ def self_test(directory: pathlib.Path) -> int:
     # R7
     private = private_names(batch)
     for name, value in (("namespace", private[0]), ("resource group", private[1]), ("address", "10.0.0.4"),
+                        ("address before a full stop", "10.0.0.4."),
                         ("registry", "azurecr"), ("storage", "core.windows.net"),
                         ("guid", "01234567-89ab-cdef-0123-456789abcdef")):
         cases.expect(name, False, check_identifiers, f"text {value} text", private)

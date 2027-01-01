@@ -62,11 +62,10 @@ Read on 2027-01-01 with `curl`: Microsoft `includes/event-hubs-tier-limits.md` a
 - The run's attempt, event, ref, creation time, conclusion, run kind and items, read with `GET actions/runs/53138957306`.
 - The artifact expiry, the artifact and job IDs, and the two job windows, from plan section 1.1.
 - The job log line numbers that `check_logs` and `private_names` read.
-- The processing unit count and the Event Hubs management API version (`infra/scripts/phase/namespace_batch.py` line 57).
+- The Event Hubs management API version (`infra/scripts/phase/namespace_batch.py` line 57).
 - The `prove` result, typed from the control action, and `inputs_equal`. The input comparison is a separate step.
 - The approval and decision links.
 - The gap cause, the "not tested" list and the prose of the report and the README row.
-- The count of destroyed resources in the report, which `check_logs` checks in the log.
 
 ## Cases no input can reach
 
