@@ -677,7 +677,14 @@ public sealed class SingleActionCaptureTests
         Assert.Equal(limited, capture.Limit);
         Assert.Equal(limited, snapshot.Diagnostics.Contains("capture_limit", StringComparer.Ordinal));
         Assert.Equal(64, snapshot.Errors.Length);
-        if (!limited) Assert.Equal(1, snapshot.Dropped);
+        Assert.Equal(1, snapshot.Dropped);
+
+        capture.Error(new Error(ErrorCode.Local_Fail, "synthetic follow-up"));
+        var final = capture.Snapshot();
+        Assert.Equal(2, final.Dropped);
+        Assert.Equal(snapshot.Errors, final.Errors);
+        Assert.Equal(limited, capture.Limit);
+        Assert.Equal(limited, final.Diagnostics.Contains("capture_limit", StringComparer.Ordinal));
     }
 
     [Fact]
