@@ -526,9 +526,10 @@ def log_hold(number, reason):
 
 
 COMPARISON_PREFIX = "Queue comparison v1 "
+DETAILED_PREFIX = "Queue comparison v2 "
 
 
-def snapshot_components(snapshot):
+def snapshot_components(snapshot, *, detailed=False):
     """Keep issue and linked comment groups in the same order as the full snapshot."""
     issues = snapshot["issues"]
     groups = [i["comments"] for i in issues] + [snapshot["linked"]]
@@ -541,24 +542,33 @@ def snapshot_components(snapshot):
         "bodies": [[i["body"] for i in issues], [[c["body"] for c in group] for group in groups]],
         "reactions": [[c["reactions"] for c in group] for group in groups],
     }
+    if detailed:
+        # Preserve group boundaries and comment order, including linked decisions.
+        del parts["comment-metadata"]
+        for key in ("id", "created_at", "updated_at", "login", "author_association"):
+            parts["comment-" + key.replace("_", "-")] = [[c[key] for c in group] for group in groups]
     return {name: hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=True,
                                            separators=(",", ":")).encode()).hexdigest()
             for name, value in parts.items()}
 
 
-def comparison_line(snapshot):
+def comparison_line(snapshot, *, detailed=False):
     """Build the optional diagnostic line from the same object as the authority digest."""
-    return COMPARISON_PREFIX + " ".join(f"{k}={v}" for k, v in snapshot_components(snapshot).items())
+    prefix = DETAILED_PREFIX if detailed else COMPARISON_PREFIX
+    parts = snapshot_components(snapshot, detailed=detailed)
+    return prefix + " ".join(f"{k}={v}" for k, v in parts.items())
 
 
 def report_snapshot_difference(number, comments, snapshot):
     # Use only the handoff already selected and validated by queue_handoff.
     lines = [line for line in latest_handoff(comments)["body"].splitlines()
              if line.strip().startswith("Queue comparison")]
-    if len(lines) != 1 or not lines[0].startswith(COMPARISON_PREFIX):
+    if len(lines) != 1 or not lines[0].startswith((COMPARISON_PREFIX, DETAILED_PREFIX)):
         return
-    actual = snapshot_components(snapshot)
-    fields = lines[0].removeprefix(COMPARISON_PREFIX).split(" ")
+    detailed = lines[0].startswith(DETAILED_PREFIX)
+    actual = snapshot_components(snapshot, detailed=detailed)
+    prefix = DETAILED_PREFIX if detailed else COMPARISON_PREFIX
+    fields = lines[0].removeprefix(prefix).split(" ")
     if len(fields) != len(actual):
         return
     changed = []

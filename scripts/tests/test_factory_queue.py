@@ -574,6 +574,41 @@ class ShadowComparison(unittest.TestCase):
         self.api.routes["issues/comments/61/reactions"] = self.api.routes["issues/comments/52/reactions"]
         self.check("comment-metadata,bodies,reactions")
 
+    def test_detailed_metadata_fields(self):
+        line = q.comparison_line(self.snapshot(), detailed=True)
+        self.assertTrue(line.startswith("Queue comparison v2 "))
+        self.record["body"] = self.original + "\n" + line
+        self.check(result="eligible")
+        comment = self.api.routes["issues/43/comments"][0]
+        original = deepcopy(comment)
+        changes = [
+            ("comment-id", dict(id=50)),
+            ("comment-created-at", dict(created_at="2026-12-31T09:59:59Z")),
+            ("comment-updated-at", dict(updated_at="2026-12-31T10:00:01Z")),
+            ("comment-login", dict(user=dict(comment["user"], login="private-marker"))),
+            ("comment-author-association", dict(author_association="OWNER")),
+        ]
+        for name, change in changes:
+            with self.subTest(name=name):
+                comment.update(change)
+                self.check(name)
+                comment.update(original)
+        comment.update(changes[1][1])
+        self.api.routes["issues/comments/61"].update(author_association="COLLABORATOR")
+        self.api.routes["issues/44"]["body"] = "private-marker"
+        self.check("bodies,comment-created-at,comment-author-association")
+        self.api.env["FACTORY_QUEUE_ENABLED"] = "true"
+        self.check()
+
+    def test_detailed_comparison_requires_one_complete_line(self):
+        line = q.comparison_line(self.snapshot(), detailed=True)
+        self.api.routes["issues/43/comments"][0].update(author_association="OWNER")
+        for invalid in (line + "\n" + self.line, line.replace("comment-login=", "private-marker="),
+                        line[:-1], line + " private-marker", line.replace("v2 ", "v1 ")):
+            with self.subTest(invalid=invalid):
+                self.record["body"] = self.original + "\n" + invalid
+                self.check()
+
     def test_stale_component_digest_is_silent_when_full_snapshot_matches(self):
         replacement = "0" if self.line[-1] != "0" else "1"
         self.record["body"] = self.original + "\n" + self.line[:-1] + replacement
