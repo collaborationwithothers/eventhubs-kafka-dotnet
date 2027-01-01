@@ -93,7 +93,8 @@ A stage Job is `<run>-<item lower>-<configuration lower>-<stage>`. Actors and he
 | F06 C6-C8 | seed, action, judge | seed C6 loadgen, C7/C8 enrichment-consumer; action probe |
 | F06 C9-C11 | action, judge | action enrichment-consumer |
 | D01 C0-C2 | action | loadgen |
-| D01 C3-C5 | action | probe |
+| D01 C3 | action; limit (the [limit check](#d01-limit-check)) | probe |
+| D01 C4/C5 | action | probe |
 | A05 C0-C2, A06 C0/C1 | action, read, judge | action loadgen; read probe |
 
 All nonjudge stages have five ordinal slots. Action slots use fresh clients. Helpers construct a fresh client only for an admitted slot. Seed setup uses a separate Job and client under an already authorized Sender identity. For state and DLQ, that identity is enrichment-consumer, which also performs the later narrow Receiver observation; its existing Sender role does not establish Receiver permission.
@@ -135,15 +136,15 @@ The stage's first evidence ConfigMap carries the same bytes under the key `conne
 
 ### Fault records and client report
 
-The run script writes three more closed records for these two items. All of them are in the artifact directory.
+The run script writes three more closed records: the network policy and public address for A05 and A06, and the client report for A05, A06 and D01. All of them are in the artifact directory.
 
 **Network policy (`<job>/network-policy.json`, A05 C1 action).** `schema_version:1`, `mode:"probe_v2_network_policy"`, `run_id`, `source_commit`, `job_name`, `name`, `applied_unix_ms`, `confirmed`, `deleted_unix_ms`, `delete_confirmed`. A time is null when its step did not succeed. `confirmed` means that the read-back had the same name and `spec`. It does not show that the policy was in force.
 
 **Public address (`<job>/public-address.json`, A06 C1 action).** `schema_version:1`, `mode:"probe_v2_public_address"`, `run_id`, `source_commit`, `job_name`, `status` (`resolved` or `failed`), `resolver` (`cloudflare-https`, `google-https`, `cloudflare-tcp`, `google-tcp` or null), `answer_count` and `observed_unix_ms`. `answer_count` counts the answer records of the used response, and is 0 when none was usable. The record holds no address. The pod's `hostAliases` in `pods.json` does. A response is usable when it is at most 65535 bytes, matches the query's ID and question, is a complete response with code 0, and holds a global unicast A record. The first such record is used.
 
-**Client report (`<job>/client-report.json`, every action stage).** `schema_version:1`, `mode:"probe_v2_client_report"`, `synthetic:true`, `run_id`, `scenario_id`, `configuration_id`, `source_commit`, `job_name` and five `repeats`. Each repeat has `repeat`, `result`, `elapsed_ms`, `error`, `client_errors`, `first_error_ms`, `log_lines`, `log_capped` and `brokers`. In an A06 report each repeat also has `client_error_totals`: the entries of the capture with IPv4 addresses in `text` replaced as in `reason`, or null for a repeat without the key. An error has `code`, `is_fatal`, `origin`, `reason` and `observed_elapsed_ms`. `first_error_ms` is the smallest such time in the repeat, or null. A log line is the text after `probe_v2_client_log` and its context fields, in log order. `brokers` lists each `configured` or `learned` broker of the statistics report with `source`, `state`, `connects`, `disconnects`, `tx`, `rx` and `rxbytes`, and is null without a readable report.
+**Client report (`<job>/client-report.json`).** Every action stage of A05, A06 and D01 has one, and so has the [D01 limit stage](#d01-limit-check). It has `schema_version:1`, `mode:"probe_v2_client_report"`, `synthetic:true`, `run_id`, `scenario_id`, `configuration_id`, `source_commit`, `job_name` and five `repeats`. Each repeat has `repeat`, `result`, `elapsed_ms`, `error`, `client_errors`, `first_error_ms`, `log_lines`, `log_capped` and `brokers`. In an A06 report each repeat also has `client_error_totals`: the entries of the capture with IPv4 addresses in `text` replaced as in `reason`, or null for a repeat without the key. An error has `code`, `is_fatal`, `origin`, `reason` and `observed_elapsed_ms`. `first_error_ms` is the smallest such time in the repeat, or null. A log line is the text after `probe_v2_client_log` and its context fields, in log order. `brokers` lists each `configured` or `learned` broker of the statistics report with `source`, `state`, `connects`, `disconnects`, `tx`, `rx` and `rxbytes`, and is null without a readable report.
 
-In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>`, `<public-address>` or `<other-address>`, by the classes above. A log line with a recognised credential or body assignment becomes `[withheld]`. A report that cannot be written fails the batch, and the evidence still goes to the judge.
+In `reason` and `log_lines`, each IPv4 address is replaced by `<private-address>`, `<public-address>` or `<other-address>`, by the classes above. In a D01 report, the Event Hubs namespace name in those two fields is also replaced by `<namespace>`, with case ignored. A05 and A06 reports keep it. A log line with a recognised credential or body assignment becomes `[withheld]`. A report that cannot be written fails the batch. For A05 and A06 the evidence still goes to the judge. D01 has no judge Job: its runner does not accept the records of an `action` Job whose transfer failed, so that configuration is `incomplete`.
 
 | Evidence | Pods artifact, 90 days | Private archive |
 | --- | --- | --- |
@@ -157,7 +158,7 @@ The lasting public copy belongs in the item's result file. Each verdict pull req
 
 ### D01 admin calls
 
-D01 asks what three Kafka admin calls do on Event Hubs. It has one `action` stage per configuration and no judge. C0 to C2 run under `loadgen`. C3 to C5 make the same three calls, in the same order, under `probe`. The capture repeats use the action names `create_topics` (C0, C3), `create_partitions` (C1, C4) and `describe_configs` (C2, C5). Their `requested`, `delivery` and `metadata_partitions` are null.
+D01 asks what three Kafka admin calls do on Event Hubs. It has one `action` stage per configuration and no judge. C3 has a second stage, `limit`, which the [limit check](#d01-limit-check) describes. C0 to C2 run under `loadgen`. C3 to C5 make the same three calls, in the same order, under `probe`. The capture repeats use the action names `create_topics` (C0, C3), `create_partitions` (C1, C4) and `describe_configs` (C2, C5). Their `requested`, `delivery` and `metadata_partitions` are null.
 
 Each of the five repeats uses a fresh producer with the normal producer settings and an admin client on the same handle. It makes one call with a request timeout of 60000 ms, inside a window of 120000 ms. Repeat `r` of C0 or C3 asks for topic `d01-create-r<r>` with 1 partition and replication factor 1. Repeat `r` of C1 or C4 increases `d01-partitions` to `1 + r` partitions. C2 and C5 describe the topic `document-events`. Both changing calls send `ValidateOnly` false. `error` holds the error of the one topic or resource in the reply, and otherwise the call's own error. A reply without exactly one result gives the diagnostic `admin_result_count` and no terminal result.
 
@@ -179,11 +180,34 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 
 **Admin record transfer.** A D01 `action` stage requires exactly one valid admin line between the registration and capture lines, checked against the frozen job record and the pod. The transfer writes it to `<job>/admin.json`. Otherwise it writes the transfer gap `v2_admin_record` and fails.
 
+### D01 limit check
+
+The D01 note in [the blueprint](../blueprint.md) asks to create topics until an error, if CreateTopics works. This is the stage `limit` of C3, under `probe`. It is a stage and not a configuration, so `scenario.yaml` does not change. The [D01 and D03 runner](#d01-and-d03-runner-records) starts it in a batch, and never in a smoke.
+
+Its Job is `<run_id>-d01-c3-limit`, with the producer limits of 1920 s for the process and 1980 s for the Job. The capture uses the action name `create_topics_until_error` and a window of 1800000 ms. The stage builds one producer with the settings of a C3 repeat and `client.id` `<pod>-r1`, and an admin client on its handle. It sends no control message and starts no offer client.
+
+Create `n`, from 1 to 133, asks for topic `d01-limit-<n>` with `n` as three digits, 1 partition, replication factor 1, `ValidateOnly` false and a request timeout of 60000 ms. The creates run one after another and none is repeated. The check ends at the first of:
+
+| `ended_by` | Rule | Capture of repeat 1 |
+| --- | --- | --- |
+| `error` | a create returns an error of any kind, a local one included | that error, or no terminal result when a capture limit was reached |
+| `maximum` | create 133 succeeded | `success` |
+| `time` | more than 1740000 ms of the window are used before the next create | `success` |
+| `incomplete` | a reply without exactly one result, a call that outlives the window, or a client that cannot be built | no terminal result and a diagnostic; a Kafka error from building the client stays the terminal error, as for a D01 action |
+
+A create starts only with its full 60 s left, so the whole check stays inside 30 minutes. Repeats 2 to 5 of the capture are skipped slots with the admission and diagnostic `not_applicable_limit`.
+
+**Limit record.** After the loop and before the capture line, the stage writes one stdout line prefixed `PARCHWELL_PROBE_V2_LIMIT `. The closed JSON is at most 65536 bytes. It has `schema_version:1`, `mode:"probe_v2_limit"`, `synthetic:true`, the identity keys of the admin line from `run_id` to `service_account`, `maximum` (133), `window_ms` (1800000), `request_timeout_ms` (60000), `ended_by`, `creates` and `error`. `creates` has one entry for each create that started, in order, with `number`, `started_ms`, `ended_ms` and `result` (`created`, `error` or `incomplete`). `error` is null unless `ended_by` is `error`. Then it holds `code`, `origin` (`local` or `broker`) and `reason`, cut at 1024 bytes without a broken character. Only the last entry may have a result other than `created`, and it agrees with `ended_by`: `error` for `error`, `created` for `maximum` and `time`, and `created` or `incomplete` for `incomplete`. `creates` is empty only for `incomplete`. A stopping process writes no line. A line that cannot be written changes neither the capture nor the exit code.
+
+The line does not depend on any limit of the capture. When one is reached, such as the 33rd client error or an error text over 1024 bytes, the loop goes on and the capture carries `capture_limit`.
+
+**Limit record transfer.** A `limit` stage requires exactly one valid line between the registration and capture lines, checked against the frozen job record and the pod. Otherwise the transfer writes the gap `v2_limit_record` and fails. The record stays in the memory of the run script and no file of it is written, because `reason` can hold a private name.
+
 ### D01 and D03 runner records
 
-`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is six client Jobs, C0 to C5 in number order: C0 to C2 under `loadgen`, then C3 to C5 under `probe`, so that the role grant has the time of three configurations to take effect. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits.
+`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is six client Jobs, in the order C2, C5, C3, C4, C0, C1: C0 to C2 under `loadgen`, C3 to C5 under `probe`. C3 does not start before 600 s have passed since the D01 part began, so that the role grant can take effect; the runner sleeps for the rest. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits. A batch with D01 ends with the [limit check](#d01-limit-check-in-a-batch).
 
-**Data Owner grant.** For a D01 smoke, and only then, the phase script sets the Terraform variable `probe_namespace_owner_enabled` ([ADR-003](../adr/ADR-003.md)). Preparation fails before any Azure login when the supplied variables hold that key with any value other than `false`. Before the D01 part starts, the role output must hold exactly one `Azure Event Hubs Data Owner` assignment, for `probe`, with its `principal_id` and the namespace ID as scope. Otherwise no Job starts, and D01 and every later part get the reason `grant_missing`.
+**Data Owner grant.** For a `probe-batch-3` smoke or batch with D01, and only then, the phase script sets the Terraform variable `probe_namespace_owner_enabled` ([ADR-003](../adr/ADR-003.md)). Preparation fails before any Azure login when the supplied variables hold that key with any value other than `false`. Before the D01 part starts, the role output must hold exactly one `Azure Event Hubs Data Owner` assignment, for `probe`, with its `principal_id` and the namespace ID as scope. Otherwise no Job starts, and D01 and every later part get the reason `grant_missing`.
 
 **State before each part.** A part starts only when the namespace state is `matched`, after a wait of at most 120 s. The totals are event hubs and partitions.
 
@@ -192,19 +216,20 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 | `d01-c0-before` | 3 and 68 |
 | `d01-c1-before`, `d01-c4-before` | 4 and 69, after the runner creates `d01-partitions` with 1 partition |
 | `d01-c3-before`, `d01-c5-before` | 3 and 68 |
-| `d01-c2-before`, `d01-end`, `d03-r1-start`, `d03-r1-clean` | 3 and 68 |
-| `d03-r1-full` | 5 and 200 |
-| `d03-r1-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
+| `d01-c2-before`, `d01-end`, `d03-r<n>-start`, `d03-r<n>-clean` | 3 and 68 |
+| `d03-r<n>-full` | 5 and 200 |
+| `d03-r<n>-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
+| `d01-limit-before` | 3 and 68 |
 
-`d01-c<n>-after` is taken once, 60 s after the Job ended, with the totals of its `before` record. A `mismatched` record there is a finding. `d03-r1-after` is taken 60 s after the attempt.
+`d01-c<n>-after` is taken once, 60 s after the Job ended, with the totals of its `before` record. A `mismatched` record there is a finding. `d03-r<n>-after` is taken 60 s after the attempt.
 
-**D03 cycle.** A smoke runs one cycle. It creates `d03-r1-a` with 100 partitions and `d03-r1-b` with 32, checks `full`, tries once to create `d03-r1-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`.
+**D03 cycles.** A smoke runs one cycle and a batch five. Cycle `n` creates `d03-r<n>-a` with 100 partitions and `d03-r<n>-b` with 32, checks `full`, tries once to create `d03-r<n>-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`. Before cycles 2 to 5 the runner waits 60 s. When a cycle is not `complete`, the later cycles do not run and get the reason `previous_cycle`, or the reason that stopped the whole batch.
 
-**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
+**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r<1-5>-<a|b|c>`. It knows the hubs `d01-limit-001` to `d01-limit-133` of the limit check and never deletes them: nothing runs after the check, and the destroy step deletes the namespace. A listing with any other hub than those named here and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
 
-**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version`, `run_id`, `source_commit`, `complete` and `reasons`. The version is 2 for D01 and 1 for D03.
+**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version`, `run_id`, `source_commit`, `complete` and `reasons`. The version is 3 for D01 and 1 for D03.
 
-D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_roles` (the role names of `probe`), `permission_answer`, `permissions`, `security_finding`, `setup` (the create of `d01-partitions` for C1), `probe_setup` (the same for C4), `deletes` and `configurations`. `identity`, `roles` and `permission_answer` cover `loadgen`, C0 to C2. Each configuration has `configuration_id`, `identity`, `control` (the admin record's `control`, or null when the Job's records were not accepted), `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
+D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_roles` (the role names of `probe`), `permission_answer`, `permissions`, `security_finding`, `setup` (the create of `d01-partitions` for C1), `probe_setup` (the same for C4), `deletes`, `configurations` (in the order C0 to C5), `run_order` (`C2`, `C5`, `C3`, `C4`, `C0`, `C1`) and `limit_check` (null for a smoke, [see below](#d01-limit-check-in-a-batch)). `identity`, `roles` and `permission_answer` cover `loadgen`, C0 to C2. Each configuration has `configuration_id`, `identity`, `control` (the admin record's `control`, or null when the Job's records were not accepted), `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
 
 **Answer of a repeat**, first match wins: `not_attempted` (the Job did not start), `incomplete` (no terminal result, a diagnostic, a failed transfer, or a capture with a nonzero exit code or a false cleanup flag), `succeeded`, `not_supported` (local code -165 or broker code 35), `not_allowed` (broker code 29 or 31), `no_answer` (any other local code, a timeout included) and `other_error`.
 
@@ -223,13 +248,29 @@ D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_ro
 | `no_effect` | L and P have the same answer and the same set of codes over their repeats |
 | `changes_error` | anything else |
 
-**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, `d01-end` is `matched` and `reasons` does not hold `unexpected_hub`. A `control` that is not `delivered` does not change it. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
+**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, `d01-end` is `matched` and `reasons` does not hold `unexpected_hub`. In a batch, `limit_check.status` must also be `complete` or `not_applicable`. A `control` that is not `delivered` does not change it. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
 
 **Null values.** `offered` is null when the offer was not observed, or the Job's records did not transfer or its capture was not accepted. `changed` and `listing_disagrees` are null when the `before` or `after` record has no listing or was not taken. A configuration that is `not_attempted` has all three null.
 
+#### D01 limit check in a batch
+
+In a batch, the [limit check](#d01-limit-check) runs after the D01 calls, and after D03 when D03 is selected. It needs a `succeeded` answer of C3, no reason that stopped an earlier part, 2400 s of batch time, and `d01-limit-before` `matched` at 3 and 68. 60 s after its Job ended, the runner takes `d01-limit-after` once, with the totals 3 and 68, each plus the number of topics created (plus 0 when that is not known). A check that does not start still has its Job in `phase-status.json`, as `not_attempted` with the reason.
+
+`limit_check` has these keys:
+
+| Key | Value |
+| --- | --- |
+| `status` | First match wins: `not_applicable` when C3 has an answer other than `succeeded`, `not_attempted` and `incomplete`; `not_attempted` when the check's Job did not start; `complete` when the limit record was accepted, `ended_by` is `error`, `maximum` or `time`, `after` has a listing and no listing held an unknown hub; otherwise `incomplete` |
+| `reason` | First match wins: `create_topics_not_working` for `not_applicable`; the reason that stopped an earlier part; `create_topics_unknown` when C3 is `not_attempted` or `incomplete`; `start_cap`; `starting_state`. `reason` is null when the Job started, and also when the Job did not start and none of these reasons applies, such as a failed render |
+| `ended_by`, `creates`, `error` | from the [limit record](#d01-limit-check), with the names in `error.reason` replaced as in every other reason; null, `[]` and null without an accepted record. The capture's exit code does not matter for the check |
+| `created` | the number of `creates` with result `created`; null without an accepted record |
+| `before`, `after` | the state records `d01-limit-before` and `d01-limit-after`, each as `label` and `status` |
+| `listed` | the number of `d01-limit-` hubs in the `after` listing, or null |
+| `listing_disagrees` | whether the names listed differ from the names created, or null when one of the two is not known |
+
 **Attempt outcomes.** `accepted`, `refused` (the error text holds an HTTP reason phrase and a body in parentheses), `no_answer` (anything else, a time limit included) and `not_made`.
 
-**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected`, `attempt_unanswered` and `grant_missing`. D01 starts only with 8940 s of the batch time left, and a D03 cycle with 1140 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
+**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected`, `attempt_unanswered`, `grant_missing` and `previous_cycle`. D01 starts only with 8940 s of the batch time left, a D03 cycle with 1140 s and the limit check with 2400 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
 
 ### Actions, timing and statistics
 

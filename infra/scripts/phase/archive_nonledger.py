@@ -16,12 +16,20 @@ V2 = (('B08','C0'),('B08','C1'),('E01','C0'),('E01','C1'), *(("F06", f"C{i}") fo
 _NETWORK_STAGES = ('action', 'read', 'judge')
 V3 = {'A05': dict.fromkeys(('C0', 'C1', 'C2'), _NETWORK_STAGES), 'A06': dict.fromkeys(('C0', 'C1'), _NETWORK_STAGES),
       'D01': dict.fromkeys((f'C{i}' for i in range(6)), ('action',)), 'D03': {}}
-# The files of the runner for D01 and D03, by name (namespace_batch.py). D01 adds each Job's admin.json.
-NAMESPACE_FILES = {
-    'D01': ('d01-outcome.json', *(f'namespace-state-d01-c{i}-{when}.json' for i in range(6) for when in ('before', 'after')),
-            'namespace-state-d01-end.json'),
-    'D03': ('d03-outcome.json', *(f'namespace-state-d03-r1-{label}.json' for label in ('start', 'full', 'after', 'clean'))),
-}
+# The files of the runner for D01 and D03, by name (namespace_batch.py). D01 adds each action Job's admin.json.
+def namespace_files(item, kind):
+    """A batch adds the two records of the D01 limit check, and runs five D03 cycles where a smoke runs one."""
+    if item == 'D01':
+        limit = ('before', 'after') if kind == 'batch' else ()
+        return ('d01-outcome.json', *(f'namespace-state-d01-c{i}-{when}.json' for i in range(6) for when in ('before', 'after')),
+                'namespace-state-d01-end.json', *(f'namespace-state-d01-limit-{when}.json' for when in limit))
+    if item == 'D03':
+        cycles = range(1, 6 if kind == 'batch' else 2)
+        return ('d03-outcome.json', *(f'namespace-state-d03-r{cycle}-{label}.json'
+                                      for cycle in cycles for label in ('start', 'full', 'after', 'clean')))
+    return ()
+
+
 V3_SELECTIONS = ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03')
 IDLE = (('A02','C0'),('A02','C1'),('A03','C0'),('A03','C1'),('A03','C2'),('A04','C0'),('A04','C1'))
 SEGMENT = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
@@ -198,13 +206,15 @@ def collect(collector, phase, status, containers, artifacts):
             raise ValueError('selection')
         for item in items:
             for config, stages in V3[item].items():
+                if (item, config, kind) == ('D01', 'C3', 'batch'):
+                    stages = (*stages, 'limit')
                 for stage in stages:
                     mode = 'single-action-v2-judge' if stage == 'judge' else 'single-action-v2'
                     u = unit(mode, item, config, None, f'{run}-{item.lower()}-{config.lower()}-{stage}', stage)
                     if stage == 'judge': judge(u, f'{run}/single-action-v2/{item}/{config}/', True)
         # The names come from the frozen phase, so a file that was never written shows as a gap.
         for item in items:
-            names = NAMESPACE_FILES.get(item, ())
+            names = namespace_files(item, kind)
             if item == 'D01':
                 names += tuple(f'{run}-d01-{config.lower()}-action/admin.json' for config in V3[item])
             for name in names:

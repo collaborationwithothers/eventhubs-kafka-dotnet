@@ -25,7 +25,7 @@ The run ID is `<lowercase scenario>-<run id>-<run attempt>`.
 A dispatch of `scenario.yml` with scenario `K03-producer` or `K03-heap-limit` runs `C0` in job `probe` and `C1` in job `full-C3`, and skips job `full-C0`, as K03 does.
 Both jobs set `TF_VAR_k03_producer_topic_enabled` to `true`, so their environment has the `k03-producer` topic.
 The artifacts' names start with `k03-producer-C0` and `k03-producer-C1`, or with `k03-heap-limit-C0` and `k03-heap-limit-C1`.
-Before any Azure step, job `probe` requires a passing [rehearsal](rehearsal.md), "The gate", of the same commit.
+Dispatch once under [ADR-023](../adr/ADR-023.md#rehearsal-gate). Before Azure admission, `authorize` verifies the [rehearsal](rehearsal.md#the-gate) for the selected scenario in this run and attempt. Job `probe` checks the authorized proof before Azure login.
 
 Job `full-C3` has one more cleanup for a network policy that job `C0` left.
 Suppose job `probe` sends no image digests, for example because its runner is lost.
@@ -40,8 +40,7 @@ Two steps before "Stop the cluster at dispatch end" cover both cases:
 
 For this, step `tools` of job `full-C3` also runs for the two scenarios when the workload does not.
 A failure of either step fails the job, and the cluster is still stopped.
-The cleanup also runs when the dispatch failed before any cluster start, for example at the rehearsal gate.
-It may then fail too, because the cluster is not running; this is inferred, not tested.
+A failed rehearsal or authorization skips both Azure jobs, including this cleanup. After admission and route resolution, the fallback can run even if the cluster never started. In that case cleanup may fail (inferred, untested).
 The workflow cannot cover the loss of job `C1`'s own runner.
 A policy can then remain until the next run resets the namespace; Hari accepted this risk for `K03-producer` (plan k03-producer-run, risk R2) and, for one run, for `K03-heap-limit` (plan k03-heap-limit-run, risk R4).
 

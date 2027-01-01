@@ -281,6 +281,28 @@ class RegistryValidationTests(unittest.TestCase):
                 self.assertEqual(1, proc.returncode, (label, proc.stdout, proc.stderr))
                 self.assertTrue(proc.stderr.startswith("scenario-registry: error:"), proc.stderr)
 
+    def test_only_d03_may_have_no_definition(self):
+        for scenario_id, valid in (("D03", True), ("D01", False), ("A05", False), (None, True)):
+            with self.subTest(scenario_id=scenario_id), tempfile.TemporaryDirectory() as tmp:
+                root = _make_scratch_repo(tmp)
+                if scenario_id is not None:
+                    directory = root / "scenarios" / scenario_id
+                    shutil.rmtree(directory, ignore_errors=True)
+                    directory.mkdir(parents=True)
+                    (directory / "expected.yaml").write_text("synthetic\n")
+                else:
+                    self.assertFalse((root / "scenarios/D03").exists())
+                if valid:
+                    registry.validate_registry(root)
+                else:
+                    with self.assertRaisesRegex(registry.RegistryError, f"missing scenarios/{scenario_id}/scenario.yaml"):
+                        registry.validate_registry(root)
+        with self.subTest("D03 with neither file"), tempfile.TemporaryDirectory() as tmp:
+            root = _make_scratch_repo(tmp)
+            (root / "scenarios/D03").mkdir(parents=True)
+            with self.assertRaisesRegex(registry.RegistryError, "missing scenarios/D03/scenario.yaml"):
+                registry.validate_registry(root)
+
 
 class RegistryLoaderParityTests(unittest.TestCase):
     def test_derived_sets_preserve_exact_order_and_membership(self):
@@ -455,7 +477,7 @@ class ResolveDispatchTests(unittest.TestCase):
         cases = [
             {"PARCHWELL_SCENARIO": ""},
             {"PARCHWELL_SCENARIO": "UNKNOWN"},
-            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "batch", "PARCHWELL_BATCH_ITEMS": "D01"},
+            {"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "batch", "PARCHWELL_BATCH_ITEMS": "A05,D01"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_RUN_KIND": "invalid"},
             {"PARCHWELL_SCENARIO": "probe-batch", "PARCHWELL_BATCH_ITEMS": "Z99"},
             {"PARCHWELL_SCENARIO": "probe-batch-2", "PARCHWELL_CAPTURE_AUTHENTICATION_METADATA": "maybe"},
@@ -472,11 +494,12 @@ class ResolveDispatchTests(unittest.TestCase):
                 code, text = self._run(env_vars)
                 self.assertEqual(2, code, env_vars)
                 self.assertEqual("", text)
-        # A D01 smoke is admitted since issue 1104. Only its batch selection stays refused above.
-        code, text = self._run({"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": "smoke",
-                                "PARCHWELL_BATCH_ITEMS": "D01"})
-        self.assertEqual(0, code)
-        self.assertIn("run_batch=true\n", text)
+        # D01 is admitted for both run kinds since issue 1104.
+        for kind in ("smoke", "batch"):
+            code, text = self._run({"PARCHWELL_SCENARIO": "probe-batch-3", "PARCHWELL_RUN_KIND": kind,
+                                    "PARCHWELL_BATCH_ITEMS": "D01"})
+            self.assertEqual(0, code)
+            self.assertIn("run_batch=true\n", text)
 
 
 class AllowFinalTests(unittest.TestCase):

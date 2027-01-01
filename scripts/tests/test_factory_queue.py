@@ -192,7 +192,7 @@ class ChecksAPI:
                                         app=dict(id=15368), status="completed", conclusion="success"))
         self.skip = dict(name="Report docs-only verification skip", status="completed", conclusion="skipped")
         self.jobs[".NET verification"]["steps"] = [self.skip]
-        self.gates = {1: ["G3", "G2", "G5", "G6"], 4: ["G3"], 5: ["G4"]}
+        self.gates = {1: ["G3", "G2", "G5", "G6", "G7"], 4: ["G3"], 5: ["G4"]}
         for i, gates in self.gates.items():
             self.logs[i] = "".join(f"2026-12-31T10:01:00.0000000Z gate-route: {g} REPORT PASS\n" for g in gates)
         self.rules = [
@@ -291,7 +291,7 @@ class VerificationEvidence(unittest.TestCase):
     def test_only_current_approval_clears_routing_outside_admitted_paths(self):
         for status in ("ROUTED-TO-HARI pr=42 head=" + "a" * 40 + " reason=not-approved",
                        "APPROVED pr=42 head=" + "a" * 40 + " review=82"):
-            for gate in ("G5", "G6"):
+            for gate in ("G5", "G6", "G7"):
                 with self.subTest(gate=gate, status=status):
                     api = Synthetic()
                     self.assertTrue(api.clear(admitted=True))

@@ -22,9 +22,10 @@ BATCHES = {
     "probe-batch-3": {"A05": dict.fromkeys(("C0", "C1", "C2"), NETWORK_STAGES),
                       "A06": dict.fromkeys(("C0", "C1"), NETWORK_STAGES),
                       "D01": {**dict.fromkeys(("C0", "C1", "C2"), (("action", "loadgen", 900),)),
-                              **dict.fromkeys(("C3", "C4", "C5"), (("action", "probe", 900),))}, "D03": {}},
+                              "C3": (("action", "probe", 900), ("limit", "probe", 1980)),
+                              **dict.fromkeys(("C4", "C5"), (("action", "probe", 900),))}, "D03": {}},
 }
-# The batch 3 items that namespace_batch.py runs and judges, without a verifier Job. They run as a smoke only.
+# The batch 3 items that namespace_batch.py runs and judges, without a verifier Job.
 NAMESPACE_ITEMS = ("D01", "D03")
 # The configurations whose action stage has a network fault, as scenarios/A05 and A06 declare in network_path.
 NETWORK_PATHS = {("A05", "C1"): "blocked", ("A06", "C1"): "public_address"}
@@ -68,6 +69,13 @@ ADMIN_CALLS = {"C0": "create_topics", "C1": "create_partitions", "C2": "describe
                "C3": "create_topics", "C4": "create_partitions", "C5": "describe_configs"}
 ADMIN_TOPICS = {"C0": "d01-create", "C1": "d01-partitions", "C2": "document-events",
                 "C3": "d01-create", "C4": "d01-partitions", "C5": "document-events"}
+# The D01 limit stage writes one line with every create it made. It is not written to a file.
+LIMIT_MARKER = b"PARCHWELL_PROBE_V2_LIMIT "
+LIMIT_BYTES = 65536
+LIMIT_CONSTANTS = (("maximum", 133), ("window_ms", 1800000), ("request_timeout_ms", 60000))
+# The result that the last create may have for each way the loop can end. Every earlier create is "created".
+LIMIT_LAST_RESULTS = {"error": ("error",), "maximum": ("created",), "time": ("created",),
+                      "incomplete": ("created", "incomplete")}
 CLIENT_LOG = re.compile(r"probe_v2_client_log(?P<capped>_capped)? scenario_id=\S+ run_id=\S+ configuration_id=\S+ "
                         r"stage=\S+ repeat=(?P<repeat>[1-5]) (?P<text>.*)")
 IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9]|\.[0-9])")
@@ -97,6 +105,11 @@ class ConnectionRecordError(ValueError):
 class AdminRecordError(ValueError):
     def __init__(self):
         super().__init__("v2_admin_record")
+
+
+class LimitRecordError(ValueError):
+    def __init__(self):
+        super().__init__("v2_limit_record")
 
 
 def closed(value, keys):
@@ -272,6 +285,46 @@ def admin_record(lines, indexes, expected):
         raise AdminRecordError() from exception
 
 
+def limit_shape(document):
+    if (not closed(document, IDENTITY_KEYS + [key for key, _ in LIMIT_CONSTANTS] + ["ended_by", "creates", "error"])
+            or type(document["schema_version"]) is not int or document["schema_version"] != 1
+            or document["mode"] != "probe_v2_limit" or document["synthetic"] is not True
+            or any(type(document[key]) is not int or document[key] != value for key, value in LIMIT_CONSTANTS)):
+        return False
+    ended_by, creates, error = document["ended_by"], document["creates"], document["error"]
+    maximum = dict(LIMIT_CONSTANTS)["maximum"]
+    if ended_by not in LIMIT_LAST_RESULTS or not isinstance(creates, list) or len(creates) > maximum:
+        return False
+    for number, create in enumerate(creates, 1):
+        results = LIMIT_LAST_RESULTS[ended_by] if number == len(creates) else ("created",)
+        if (not closed(create, "number started_ms ended_ms result") or type(create["number"]) is not int
+                or create["number"] != number or not integer(create["started_ms"]) or not integer(create["ended_ms"])
+                or create["result"] not in results):
+            return False
+    # Only a loop that could not go on may have made no create. A loop that ended by maximum made every one.
+    if not creates and ended_by != "incomplete" or ended_by == "maximum" and len(creates) != maximum:
+        return False
+    if ended_by != "error":
+        return error is None
+    return (closed(error, "code origin reason") and type(error["code"]) is int and error["origin"] in ("local", "broker")
+            and isinstance(error["reason"], str) and len(error["reason"].encode()) <= 1024)
+
+
+def limit_record(lines, indexes, expected):
+    """The one limit line between the registration and capture lines, checked against the frozen record and pod."""
+    try:
+        matches = [(index, line[len(LIMIT_MARKER):].removesuffix(b"\n").removesuffix(b"\r"))
+                   for index, line in enumerate(lines) if line.startswith(LIMIT_MARKER)]
+        if len(matches) != 1 or not indexes["registration.json"] < matches[0][0] < indexes["capture.json"]:
+            raise LimitRecordError()
+        document = decode(matches[0][1], LIMIT_BYTES)
+        if not limit_shape(document) or any(document[k] != v for k, v in expected.items()):
+            raise LimitRecordError()
+        return document
+    except (ValueError, KeyError, TypeError) as exception:
+        raise LimitRecordError() from exception
+
+
 def address_class(value):
     """The class of one IPv4 address, as the connection check of the client names it."""
     first, second = (int(part) for part in value.split(".")[:2])
@@ -285,8 +338,16 @@ def mask_addresses(value):
     return IPV4.sub(lambda match: f"<{address_class(match.group())}-address>", value)
 
 
-def client_report(record, identity, slots, lines):
-    """What the client of one action stage reported, with every IPv4 address replaced by its class."""
+def client_report(record, identity, slots, lines, namespace=None):
+    """What the client of one stage reported, with every IPv4 address replaced by its class.
+
+    A given namespace name is also replaced, with case ignored, in every error reason and log line.
+    """
+    def mask(value):
+        if namespace is not None:
+            value = re.sub(re.escape(namespace), "<namespace>", value, flags=re.IGNORECASE)
+        return mask_addresses(value)
+
     logs, capped = {number: [] for number in range(1, 6)}, set()
     for line in lines:
         if not line.startswith(b"probe_v2_client_log"):
@@ -298,13 +359,13 @@ def client_report(record, identity, slots, lines):
         if match["capped"]:
             capped.add(number)
         else:
-            logs[number].append("[withheld]" if CREDENTIAL.search(match["text"]) else mask_addresses(match["text"]))
+            logs[number].append("[withheld]" if CREDENTIAL.search(match["text"]) else mask(match["text"]))
 
     def error(value):
         if value is None:
             return None
         return {**{key: value[key] for key in ("code", "is_fatal", "origin", "observed_elapsed_ms")},
-                "reason": mask_addresses(value["reason"])}
+                "reason": mask(value["reason"])}
 
     def brokers(rows):
         try:
@@ -406,6 +467,9 @@ class ProbeV2:
         self.batch_3_limits = decode((phase.repo / "docs/operations/probe-v2-batch-3-limits.json").read_bytes(), 65536)
         # The admin record and capture of each D01 job that transferred, by job name.
         self.admin_evidence = {}
+        # The limit record and capture of the D01 limit job, by job name. It is not written to a file, because
+        # its error text can hold a private name.
+        self.limit_evidence = {}
 
     def limits_for(self, item):
         """The runtime limits of one item. The caller takes the item from its own record, never from a capture."""
@@ -424,8 +488,7 @@ class ProbeV2:
         if (kind not in ("smoke", "batch") or any(phase.get(flag, False) is not False for flag in flags)
                 or phase.get("probe_v2_selection") not in BATCH_3_SELECTIONS
                 or not isinstance(items, list) or items != phase["probe_v2_selection"].split(",")
-                or not all(BATCHES["probe-batch-3"][item] or item in NAMESPACE_ITEMS for item in items)
-                or kind == "batch" and any(item in NAMESPACE_ITEMS for item in items)):
+                or not all(BATCHES["probe-batch-3"][item] or item in NAMESPACE_ITEMS for item in items)):
             raise ValueError("v2_smoke_selection")
         return kind, tuple((item, configuration) for item in items for configuration in BATCHES["probe-batch-3"][item])
 
@@ -697,6 +760,9 @@ class ProbeV2:
             if record["stage"] == "action" and record["item"] == "D01":
                 admin = admin_record(lines, indexes, expected)
                 private_json(self.p.artifacts / record["job"] / "admin.json", admin)
+            limit = None
+            if record["stage"] == "limit" and record["item"] == "D01":
+                limit = limit_record(lines, indexes, expected)
             found["pod.json"] = json.dumps(pod, separators=(",", ":")).encode("utf-8")
             decode(found["pod.json"], self.limits["capture"]["MaxPodBytes"])
             capture = found.pop("capture.json")
@@ -704,9 +770,12 @@ class ProbeV2:
                 # The judge reads the connection record. The report is for the published result only, so a
                 # report that cannot be written fails the batch and does not hold back the judge's evidence.
                 found["connection.json"] = connection
+            if connection is not None or record["item"] == "D01" and record["stage"] in ("action", "limit"):
                 try:
+                    namespace = (unwrap(self.p.read("ephemeral-output.json")["eventhubs"])["namespace_name"]
+                                 if record["item"] == "D01" else None)
                     private_json(self.p.artifacts / record["job"] / "client-report.json",
-                                 client_report(record, expected, capture_document["repeats"], lines))
+                                 client_report(record, expected, capture_document["repeats"], lines, namespace))
                 except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError):
                     reported = False
             if len(capture) > CAPTURE_PART_BYTES * CAPTURE_PART_COUNT:
@@ -730,10 +799,13 @@ class ProbeV2:
                 self.p.save_state(state)
                 if admin is not None:
                     self.admin_evidence[record["job"]] = (admin, capture_document)
+                if limit is not None:
+                    self.limit_evidence[record["job"]] = (limit, capture_document)
             return transferred and reported
         except (OSError, ValueError, KeyError, TypeError, UnicodeError, AttributeError) as exception:
             gap = {"job": record["job"], "reason": "v2_connection_record" if isinstance(exception, ConnectionRecordError)
-                   else "v2_admin_record" if isinstance(exception, AdminRecordError) else "v2_evidence_transport"}
+                   else "v2_admin_record" if isinstance(exception, AdminRecordError)
+                   else "v2_limit_record" if isinstance(exception, LimitRecordError) else "v2_evidence_transport"}
             if isinstance(exception, TransferLimit):
                 gap.update(exception.details)
             private_json(self.p.artifacts / record["job"] / "v2-transfer-gap.json", gap)

@@ -71,19 +71,13 @@ The smoke observes four assumptions that no test covers (plan section 7, accepte
 
 ## Rehearsal
 
-`PARCHWELL_SCENARIO=K03 python3 infra/scripts/phase/phase.py rehearse` rehearses this smoke, not a scenario, against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. It shows that the module's sequence, the K03 registration fields, the memory resource rows, the cgroup file parsing and the evidence file work end to end. The runner writes each member host's cgroup files as static text, with `memory.current`, `memory.peak` and the counts of `memory.events` at 0.
-
-It cannot show a memory limit, memory growth, an OOM kill, an `OOMKilled` reason, a managed out-of-memory exit under a limit or the `workload` pool's cgroup files: the members run as host processes with no resource limit, the cgroup files are static, and the emulator writes no `pods.json`. A rehearsal is never evidence about K03.
-
-A rehearsal of K03 is the only rehearsal that runs a smoke. `test_h1_no_smoke_path_remains` in `infra/scripts/phase/tests/test_rehearsal.py` forbids a smoke path for K02 and pins K03 as the only one, until the K03-consumer scenario plan makes `Rehearsal K03` rehearse the scenario.
-
-The paragraphs above describe the rehearsal until pull request 5 of plan k03-run merges. From that pull request, `Rehearsal K03` rehearses the K03-consumer scenario, not this smoke, and its success also satisfies this smoke workflow's gate: `require_rehearsal` of `infra/scripts/phase/phase.py` matches the run title only.
+Job `qualify` runs the [K03 scenario rehearsal](rehearsal.md#the-gate) at the dispatch commit. It does not run this smoke or produce evidence about Azure.
 
 ## Workflow
 
-`.github/workflows/k03-memory-smoke.yml` runs the smoke. It is the [K02 CPU smoke](k02-cpu-smoke.md) workflow with the K03 names. Its only trigger is `workflow_dispatch`, with one input, `confirm_memory_smoke`, a boolean that must be true. Its `guard` step refuses a run that is not on `main`, without the confirmation or with a malformed Azure identifier. Its `smoke` job uses the `parchwell-scenarios` environment, and both jobs run in the `parchwell-ephemeral` concurrency group, so at most one ephemeral environment exists. The `prepare`, `smoke_run` and `collect` steps run `prepare-k03-memory-smoke`, `run-k03-memory-smoke` and `collect-k03-memory-smoke`, and the evidence directory is uploaded as artifact `k03-memory-smoke-<run id>-<attempt>`.
+`.github/workflows/k03-memory-smoke.yml` runs the smoke. It is the [K02 CPU smoke](k02-cpu-smoke.md) workflow with the K03 names. Its only trigger is `workflow_dispatch`, with the authorizing `issue_number` and `confirm_memory_smoke`, a boolean that must be true. Its `guard` step refuses a run that is not on `main`, without the confirmation or with a malformed Azure identifier. Its `smoke` job uses the `parchwell-scenarios` environment, and all jobs run in the `parchwell-ephemeral` concurrency group, so at most one ephemeral environment exists. The `prepare`, `smoke_run` and `collect` steps run `prepare-k03-memory-smoke`, `run-k03-memory-smoke` and `collect-k03-memory-smoke`, and the evidence directory is uploaded as artifact `k03-memory-smoke-<run id>-<attempt>`.
 
-The rehearsal gate runs as step `rehearsal` of the `smoke` job, before any step that installs a tool, logs in or applies infrastructure. It passes only when a `scenario-rehearsal.yml` run titled `Rehearsal K03` concluded `success` on the dispatched commit (`REHEARSAL_GATED` holds K03; [rehearsal](rehearsal.md#the-gate)). What an operator must do: dispatch `scenario-rehearsal.yml` with `scenario` K03 on `main`, wait for `success`, then dispatch this workflow on `main` at the same commit. After any merge to `main` the rehearsal is repeated.
+Dispatch this workflow once on `main` under [ADR-023](../adr/ADR-023.md#rehearsal-gate). Job `authorize` verifies the K03 report from this run and attempt before Azure admission. A later merge leaves the dispatch commit unchanged.
 
 `dispatch-state.py` lists `k03-memory-smoke.yml` in `WORKFLOWS`, so the sweeper waits for a running smoke before it destroys the ephemeral layer. Only a merged workflow on `main` is dispatched, and only as AGENTS.md hard safety rule 8 allows.
 

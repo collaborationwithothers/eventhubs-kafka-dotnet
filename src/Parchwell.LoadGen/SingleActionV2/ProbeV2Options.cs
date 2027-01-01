@@ -85,7 +85,7 @@ internal sealed partial class ProbeV2Options
             !Guid.TryParse(PodUid, out _) || !Guid.TryParse(WorkloadIdentityClientId, out _) ||
             ServiceAccount != stage.Account || JobName != Job(RunId, ScenarioId, ConfigurationId, Stage) ||
             !PodName.StartsWith(JobName + "-", StringComparison.Ordinal) || ScenarioRoot != "/app" || InputRoot != "/run/probe-inputs" ||
-            ProcessLifetimeSeconds != (stage.Action == "produce_one" && stage.WindowMs == 330000 ? 1920 : 840))
+            ProcessLifetimeSeconds != (stage.IsLimitCheck || stage.Action == "produce_one" && stage.WindowMs == 330000 ? 1920 : 840))
             throw new InvalidOperationException("v2_identity");
         if (TestHandlerRefreshPath && (!CaptureAuthenticationMetadata || ScenarioId != "F06" ||
             ConfigurationId == "C6" && !(Stage == "seed" && stage.Account == "loadgen") ||
