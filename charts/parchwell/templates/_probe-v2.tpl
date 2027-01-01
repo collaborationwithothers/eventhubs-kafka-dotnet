@@ -40,6 +40,8 @@
 {{- else if eq $item "D01" -}}
 {{- if not (has $configuration (list "C0" "C1" "C2" "C3" "C4" "C5")) }}{{ fail "probe-v2 configuration mismatch" }}{{ end -}}
 {{- $roles = dict "action" (ternary "probe" "loadgen" (has $configuration (list "C3" "C4" "C5"))) -}}
+{{- /* The topic limit check is a second stage of C3 only. It is not a configuration. */ -}}
+{{- if eq $configuration "C3" }}{{ $_ := set $roles "limit" "probe" }}{{ end -}}
 {{- $own = list "action" -}}
 {{- else -}}{{ fail "probe-v2 item mismatch" }}{{- end -}}
 {{- $role := get $roles $stage -}}
@@ -75,8 +77,8 @@
 {{- else if and (eq $item "F06") (eq $stage "action") (ge $index 6) -}}
 {{- if lt $index 9 }}{{ $dependencies = append $dependencies (printf "%sseed" $prefix) }}{{ else }}{{ $dependencies = $sources }}{{ end -}}
 {{- end -}}
-{{- /* "producer" selects the producer time limits. D01 makes one admin call, so it gets the reader limits. */ -}}
-{{- $producer := and (ne $item "D01") (or (eq $stage "seed") (and (eq $stage "action") (or (ne $item "F06") (lt $index 6)))) -}}
+{{- /* "producer" selects the producer time limits. A D01 action makes one admin call, so it gets the reader limits. Its limit stage makes many. */ -}}
+{{- $producer := or (eq $stage "limit") (and (ne $item "D01") (or (eq $stage "seed") (and (eq $stage "action") (or (ne $item "F06") (lt $index 6))))) -}}
 {{- dict "role" $role "producer" $producer "dependencies" $dependencies | toJson -}}
 {{- end -}}
 

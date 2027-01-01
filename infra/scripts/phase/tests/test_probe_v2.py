@@ -3,6 +3,8 @@ import base64
 import copy
 import hashlib
 import importlib.util
+import contextlib
+import io
 import json
 import os
 import stat
@@ -75,6 +77,17 @@ def admin_record(identity):
 
 def admin_line(identity, **changes):
     return b'PARCHWELL_PROBE_V2_ADMIN ' + json.dumps({**admin_record(identity), **changes}).encode() + b'\n'
+
+
+def limit_document(identity, ended_by='error', count=2):
+    """A valid D01 limit record whose loop made count creates."""
+    creates = [{'number': n, 'started_ms': n, 'ended_ms': n + 1, 'result': 'created'} for n in range(1, count + 1)]
+    error = None
+    if ended_by == 'error':
+        creates[-1]['result'] = 'error'
+        error = {'code': 44, 'origin': 'broker', 'reason': 'synthetic quota'}
+    return {**identity, 'schema_version': 1, 'mode': 'probe_v2_limit', 'maximum': 133, 'window_ms': 1800000,
+            'request_timeout_ms': 60000, 'ended_by': ended_by, 'creates': creates, 'error': error}
 
 
 def pod(record):
@@ -1932,6 +1945,183 @@ class ProbeV2Tests(unittest.TestCase):
         ok, directory, _ = transfer('B08', lambda r, c, i: (r, c))
         self.assertTrue(ok)
         self.assertFalse((directory / 'admin.json').exists())
+
+    def d01_transfer(self, record, lines_for):
+        """Transfer one D01 stage whose log is what lines_for returns. Returns (transferred, artifact directory)."""
+        log, reg, cap = self.evidence(record)
+        identity = registration(record['item'], record['configuration'], record['stage'], record['role'])
+        log.write_bytes(b''.join(lines_for(v2.REGISTRATION_MARKER + reg + b'\n', v2.CAPTURE_MARKER + cap + b'\n', identity)))
+        for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
+            manifest.unlink()
+        directory = self.artifacts / record['job']
+        if (directory / 'v2-transfer-gap.json').exists():
+            (directory / 'v2-transfer-gap.json').unlink()
+        self.subject.limit_evidence.clear()
+        with patch.object(self.p, 'run', return_value=0):
+            return self.subject.transfer(record), directory
+
+    def test_d01_c3_has_the_limit_stage_with_the_producer_deadline(self):
+        self.assertEqual((('action', 'probe', 900), ('limit', 'probe', 1980)), v2.stages('D01', 'C3'))
+        for configuration in ('C0', 'C1', 'C2', 'C4', 'C5'):
+            self.assertEqual(['action'], [stage for stage, _, _ in v2.stages('D01', configuration)], configuration)
+
+    def test_limit_record_is_required_ordered_and_closed(self):
+        record = self.record(stage='limit', item='D01', configuration='C3', role='probe')
+
+        def line(document):
+            return v2.LIMIT_MARKER + json.dumps(document).encode() + b'\n'
+
+        def only(ended_by='error', count=2, change=lambda value: None):
+            def lines(r, c, i):
+                value = limit_document(i, ended_by, count)
+                change(value)
+                return r, line(value), c
+            return lines
+
+        def sized(size):
+            def lines(r, c, i):
+                encoded = json.dumps(limit_document(i)).encode()
+                return r, v2.LIMIT_MARKER + encoded + b' ' * (size - len(encoded)) + b'\n', c
+            return lines
+
+        for name, lines_for in (('error', only()), ('maximum', only('maximum', 133)), ('time', only('time', 4)),
+                                ('incomplete', only('incomplete', 3, lambda v: v['creates'][-1].update(result='incomplete'))),
+                                ('incomplete after a create', only('incomplete', 3)),
+                                ('incomplete without a client', only('incomplete', 0)),
+                                ('a reason of 1024 bytes', only(change=lambda v: v['error'].update(reason='r' * 1024))),
+                                ('65536 bytes', sized(65536))):
+            with self.subTest(accepted=name):
+                ok, directory = self.d01_transfer(record, lines_for)
+                self.assertTrue(ok)
+                document, captured = self.subject.limit_evidence[record['job']]
+                self.assertEqual(('probe_v2_limit', 5), (document['mode'], len(captured['repeats'])))
+                self.assertFalse((directory / 'limit.json').exists())
+
+        def create(index, **values):
+            return lambda v: v['creates'][index].update(values)
+
+        def faulty():
+            yield 'no line', lambda r, c, i: (r, c)
+            yield 'two lines', lambda r, c, i: (r, line(limit_document(i)), line(limit_document(i)), c)
+            yield 'after the capture', lambda r, c, i: (r, c, line(limit_document(i)))
+            yield 'before the registration', lambda r, c, i: (line(limit_document(i)), r, c)
+            yield 'another pod', only(change=lambda v: v.update(pod_uid='other-pod'))
+            yield 'an extra key', only(change=lambda v: v.update(host='synthetic'))
+            yield 'wrong schema version', only(change=lambda v: v.update(schema_version=2))
+            yield 'wrong maximum', only(change=lambda v: v.update(maximum=134))
+            yield 'wrong window', only(change=lambda v: v.update(window_ms=1740000))
+            yield 'wrong timeout', only(change=lambda v: v.update(request_timeout_ms=30000))
+            yield 'unknown end', only(change=lambda v: v.update(ended_by='stopped'))
+            yield 'maximum with 132', only('maximum', 132)
+            yield '134 creates', only('time', 134)
+            yield 'no error for error', only(change=lambda v: v.update(error=None))
+            yield 'an error for time', only('time', 2, lambda v: v.update(error={'code': 1, 'origin': 'local', 'reason': ''}))
+            yield 'a gap in number', only(change=create(1, number=3))
+            yield 'a created entry after an error entry', only('time', 3, create(1, result='error'))
+            yield 'a text time', only(change=create(0, started_ms='1'))
+            yield 'a text end time', only(change=create(0, ended_ms='1'))
+            yield 'another mode', only(change=lambda v: v.update(mode='probe_v2_admin'))
+            yield 'not synthetic', only(change=lambda v: v.update(synthetic=False))
+            yield 'a reason that is not text', only(change=lambda v: v['error'].update(reason=['r']))
+            yield 'an extra error key', only(change=lambda v: v['error'].update(topic='synthetic'))
+            yield 'creates that are not a list', only('incomplete', 0, lambda v: v.update(creates={}))
+            yield 'a boolean number', only(change=create(0, number=True))
+            yield 'a float constant', only(change=lambda v: v.update(maximum=133.0))
+            yield 'a float schema version', only(change=lambda v: v.update(schema_version=1.0))
+            yield 'an extra create key', only(change=create(0, topic='synthetic'))
+            yield 'a text code', only(change=lambda v: v['error'].update(code='44'))
+            yield 'an unknown origin', only(change=lambda v: v['error'].update(origin='construction'))
+            yield 'a reason of 1025 bytes', only(change=lambda v: v['error'].update(reason='r' * 1025))
+            for ended_by in ('time', 'incomplete'):
+                yield ended_by + ' with a last error', only(ended_by, 3, create(-1, result='error'))
+            yield 'maximum with a last error', only('maximum', 133, create(-1, result='error'))
+            for ended_by, count in (('time', 3), ('maximum', 133)):
+                yield ended_by + ' with a last incomplete', only(ended_by, count, create(-1, result='incomplete'))
+            for result in ('created', 'incomplete'):
+                yield 'error with a last ' + result, only(change=create(-1, result=result))
+            for ended_by in ('error', 'maximum', 'time'):
+                yield ended_by + ' without creates', only(ended_by, 2, lambda v: v.update(creates=[]))
+            yield 'not JSON', lambda r, c, i: (r, v2.LIMIT_MARKER + b'{\n', c)
+            yield '65537 bytes', sized(65537)
+
+        for name, lines_for in faulty():
+            with self.subTest(rejected=name):
+                ok, directory = self.d01_transfer(record, lines_for)
+                self.assertFalse(ok)
+                self.assertEqual('v2_limit_record', json.loads((directory / 'v2-transfer-gap.json').read_text())['reason'])
+                self.assertEqual({}, self.subject.limit_evidence)
+                self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+
+    def test_d01_reports_hide_the_namespace(self):
+        ephemeral = self.p.read('ephemeral-output.json')
+        ephemeral['eventhubs']['value']['namespace_name'] = 'pwprivate'
+        self.write(self.private / 'ephemeral-output.json', ephemeral)
+        reason = 'refused by pwprivate and PwPrivate.servicebus.windows.net'
+        masked = 'refused by <namespace> and <namespace>.servicebus.windows.net'
+
+        def lines(r, c, i):
+            captured = json.loads(c[len(v2.CAPTURE_MARKER):])
+            row = {'code': 44, 'is_fatal': False, 'origin': 'broker', 'reason': reason, 'observed_elapsed_ms': 1, 'sequence': 1}
+            captured['repeats'][0].update(error=row, client_errors=[row])
+            log = (f"probe_v2_client_log scenario_id={i['scenario_id']} run_id={RUN} "
+                   f"configuration_id={i['configuration_id']} stage={i['stage']} repeat=1 FAIL {reason}\n").encode()
+            if i['scenario_id'] == 'A05':
+                extra = v2.CONNECTION_MARKER + json.dumps({
+                    **i, 'schema_version': 1, 'mode': 'probe_v2_connection', 'port': 9093, 'resolution': 'failed',
+                    'address_count': 0, 'attempts': []}).encode() + b'\n'
+            elif i['stage'] == 'limit':
+                extra = v2.LIMIT_MARKER + json.dumps({**limit_document(i), 'error': {
+                    'code': 44, 'origin': 'broker', 'reason': reason}}).encode() + b'\n'
+            else:
+                extra = admin_line(i)
+            return r, extra, log, v2.CAPTURE_MARKER + json.dumps(captured).encode() + b'\n'
+
+        # A05 reports stay as they are.
+        for item, stage, configuration, role, expected in (
+                ('D01', 'limit', 'C3', 'probe', masked), ('D01', 'action', 'C3', 'probe', masked),
+                ('A05', 'action', 'C0', 'loadgen', reason)):
+            with self.subTest(item=item, stage=stage):
+                record = self.record(stage=stage, item=item, configuration=configuration, role=role)
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                    ok, directory = self.d01_transfer(record, lines)
+                self.assertTrue(ok)
+                self.assertNotIn('pwprivate', printed.getvalue().lower())
+                self.assertFalse((directory / 'limit.json').exists())
+                report = (directory / 'client-report.json').read_text()
+                self.assertEqual(item == 'A05', 'pwprivate' in report.lower())
+                first = json.loads(report)['repeats'][0]
+                self.assertEqual((expected, expected, ['FAIL ' + expected]),
+                                 (first['error']['reason'], first['client_errors'][0]['reason'], first['log_lines']))
+
+    def test_d01_has_a_client_report(self):
+        def lines(r, c, i):
+            extra = b''
+            if i['stage'] == 'limit':
+                extra = v2.LIMIT_MARKER + json.dumps(limit_document(i)).encode() + b'\n'
+            if i['stage'] == 'action' and i['scenario_id'] == 'D01':
+                extra = admin_line(i)
+            return r, extra, c
+
+        for stage in ('action', 'limit'):
+            with self.subTest(stage=stage):
+                record = self.record(stage=stage, item='D01', configuration='C3', role='probe')
+                ok, directory = self.d01_transfer(record, lines)
+                self.assertTrue(ok)
+                report = json.loads((directory / 'client-report.json').read_text())
+                self.assertEqual({'schema_version', 'mode', 'synthetic', 'run_id', 'scenario_id', 'configuration_id',
+                                  'source_commit', 'job_name', 'repeats'}, set(report))
+                self.assertEqual(('probe_v2_client_report', 'D01', record['job'], 5),
+                                 (report['mode'], report['scenario_id'], report['job_name'], len(report['repeats'])))
+        other = self.record(item='F06', configuration='C0')
+        ok, directory = self.d01_transfer(other, lines)
+        self.assertTrue(ok)
+        self.assertFalse((directory / 'client-report.json').exists())
+        record = self.record(stage='limit', item='D01', configuration='C3', role='probe')
+        (self.artifacts / record['job'] / 'client-report.json').unlink()
+        (self.artifacts / record['job'] / 'client-report.json').mkdir()
+        ok, _ = self.d01_transfer(record, lines)
+        self.assertFalse(ok)
 
     def test_d01_and_d03_run_through_the_namespace_runner(self):
         self.network_phase(('D01', 'D03'))
