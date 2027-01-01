@@ -135,6 +135,8 @@ class Probe:
         # The limit Job: how it ends, the numbers it creates, and the numbers that Azure then lists.
         self.ended_by, self.created, self.listed = 'error', range(1, 98), None
         self.limit_line, self.limit_started, self.skipped = True, [], []
+        # False is what a capture with an exit code of 1 leaves on the Job's record.
+        self.limit_capture_complete = True
 
     def run_stage(self, item, configuration, stage, account, seconds, deadline, skip=None):
         if stage == 'limit':
@@ -182,6 +184,7 @@ class Probe:
         if self.ended_by == 'error':
             error = {'code': 44, 'origin': 'broker', 'reason': f'quota of {NAMESPACE} in {GROUP} {GUID}'}
         self.limit_evidence[record['job']] = ({'ended_by': self.ended_by, 'creates': creates, 'error': error}, {})
+        record['capture_complete'] = self.limit_capture_complete
         return True
 
 
@@ -838,6 +841,38 @@ class NamespaceBatchTests(unittest.TestCase):
         for number in range(1, 6):
             record = self.record(f'd03-r{number}-after')
             self.assertEqual((6, 201), (record['event_hub_count'], record['partition_count']))
+        def fails_in_the_second():
+            send = self.azure.send
+
+            def raising(method, name, body=None):
+                if name == 'd03-r2-b':
+                    raise RuntimeError('synthetic')
+                return send(method, name, body)
+            self.subject.send = raising
+
+        code, outcome = cycles(fails_in_the_second)
+        self.assertEqual((1, [[], [], ['previous_cycle'], ['previous_cycle'], ['previous_cycle']]),
+                         (code, [c['reasons'] for c in outcome['cycles']]))
+
+        def fails_at_the_second_start():
+            send, run = self.azure.send, self.p.run
+
+            def listing(args, seconds, output=None, maximum=None):
+                if self.azure.commands.count(('delete', 'd03-r1-a')):
+                    if (self.p.artifacts / 'namespace-state-d03-r1-clean.json').exists():
+                        raise RuntimeError('synthetic')
+                return run(args, seconds, output=output, maximum=maximum)
+            self.p.run = listing
+
+        # A cycle that raised before any record keeps no reason, because the cycle before it was complete.
+        code, outcome = cycles(fails_at_the_second_start)
+        self.assertEqual([[], [], ['previous_cycle'], ['previous_cycle'], ['previous_cycle']],
+                         [c['reasons'] for c in outcome['cycles']])
+        self.assertEqual('not_taken', outcome['cycles'][1]['start']['status'])
+        # A stop is the only reason of every cycle that it held back.
+        code, outcome = cycles(lambda: self.azure.hubs.update({'other': 1}))
+        self.assertEqual([['unexpected_hub', 'starting_state']] + [['unexpected_hub']] * 4,
+                         [c['reasons'] for c in outcome['cycles']])
         code, outcome = cycles(kind='smoke')
         self.assertEqual((0, [1]), (code, [c['cycle'] for c in outcome['cycles']]))
 
@@ -885,6 +920,15 @@ class NamespaceBatchTests(unittest.TestCase):
                 self.assertNotIn('limit', [job[2] for job in self.probe.jobs])
                 self.assertEqual((None, [], None, None), tuple(check[key] for key in ('ended_by', 'creates', 'error', 'created')))
                 self.assertEqual(status == 'not_applicable', self.outcome('D01')['complete'])
+                if reason == 'starting_state':
+                    self.assertIn('starting_state', self.outcome('D01')['reasons'])
+        with self.subTest('C3 refused, then a stop in C4'):
+            self.fresh()
+            self.probe.answers['C3'] = [error(29)] * 5
+            self.probe.during['C3'] = lambda: self.azure.replies.update({('put', 'd01-partitions'): (1, b'', REFUSED)})
+            self.batch_run()
+            check = self.outcome('D01')['limit_check']
+            self.assertEqual(('not_applicable', 'create_topics_not_working'), (check['status'], check['reason']))
         for seconds, starts in ((2399, False), (2400, True)):
             with self.subTest(seconds=seconds):
                 self.fresh()
@@ -894,6 +938,7 @@ class NamespaceBatchTests(unittest.TestCase):
                 self.subject.bind()
                 self.subject.run_limit(outcome, self.clock[0] + seconds)
                 self.assertEqual(None if starts else 'start_cap', outcome['limit_check']['reason'])
+                self.assertEqual([] if starts else ['start_cap'], outcome['reasons'])
                 self.assertEqual(starts, self.subject.limit_started)
 
     def test_limit_check_outcomes(self):
@@ -907,6 +952,19 @@ class NamespaceBatchTests(unittest.TestCase):
         def probe(**values):
             return lambda: [setattr(self.probe, key, value) for key, value in values.items()]
 
+        def timed():
+            observe = self.subject.observe
+
+            def recorded(label, hubs, partitions, *wait):
+                self.observed[label] = (self.clock[0], wait)
+                return observe(label, hubs, partitions, *wait)
+            self.subject.observe = recorded
+            self.probe.during['limit'] = lambda: self.observed.update(limit=self.clock[0])
+
+        self.observed = {}
+        check(timed)
+        self.assertEqual((self.observed['limit'] + 60, (0,)), self.observed['d01-limit-after'])
+
         code, complete, value = check()
         self.assertEqual((0, True, 'complete', None, 'error', 97, 97, False),
                          (code, complete, *(value[key] for key in ('status', 'reason', 'ended_by', 'created', 'listed',
@@ -917,7 +975,12 @@ class NamespaceBatchTests(unittest.TestCase):
         record = self.record('d01-limit-after')
         self.assertEqual(('matched', 100, 165), (record['status'], record['event_hub_count'], record['partition_count']))
         self.assertFalse([name for method, name in self.azure.commands if name.startswith('d01-limit-')])
-        # The capture of the limit Job is not read, so an exit code of 1 changes nothing. The fake capture is empty.
+        # The capture of the limit Job is not judged, so an exit code of 1 changes nothing.
+        code, complete, value = check(probe(limit_capture_complete=False))
+        self.assertEqual((0, True, 'complete', 97), (code, complete, value['status'], value['created']))
+        # The names are compared and not only their number.
+        code, complete, value = check(probe(listed=range(2, 99)))
+        self.assertEqual((97, 97, True), (value['created'], value['listed'], value['listing_disagrees']))
         code, complete, value = check(probe(listed=range(1, 99)))
         self.assertEqual((0, True, 'complete', 97, 98, True),
                          (code, complete, *(value[key] for key in ('status', 'created', 'listed', 'listing_disagrees'))))
@@ -945,6 +1008,39 @@ class NamespaceBatchTests(unittest.TestCase):
             with self.subTest(name):
                 code, complete, value = check(arrange)
                 self.assertEqual((1, False, 'incomplete'), (code, complete, value['status']))
+                if name == 'a failed transfer':
+                    self.assertEqual((None, 97, None), (value['created'], value['listed'], value['listing_disagrees']))
+                if name == 'an unknown hub':
+                    self.assertIn('unexpected_hub', self.outcome('D01')['reasons'])
+        with self.subTest('a safety stop in the limit Job'):
+            check(lambda: self.probe.during.update(limit=lambda: self.p.status.update(safety_stop=True)))
+            self.assertIn('safety_stop', self.outcome('D01')['reasons'])
+
+    def test_limit_check_needs_every_earlier_listing(self):
+        for name, first in (('an unknown hub', {**BASELINE, 'other': 1}),
+                            ('a baseline hub missing', {'document-events': 32, 'document-state': 32})):
+            with self.subTest(name):
+                self.fresh()
+                run, listings = self.p.run, [first]
+
+                def once(args, seconds, output=None, maximum=None):
+                    if self.azure.commands.count(('delete', 'd01-partitions')) < 2 or not listings:
+                        return run(args, seconds, output=output, maximum=maximum)
+                    # The first listing after the D01 part and its end record is the first of d01-limit-before.
+                    if not (self.p.artifacts / 'namespace-state-d01-end.json').exists():
+                        return run(args, seconds, output=output, maximum=maximum)
+                    output.write_bytes(json.dumps(
+                        [{'name': n, 'partitions': p} for n, p in listings.pop().items()]).encode())
+                    return 0
+
+                self.p.run = once
+                self.assertEqual(1, self.batch_run(['D01']))
+                d01 = self.outcome('D01')
+                self.assertEqual(('matched', 'not_attempted', 'starting_state'),
+                                 tuple(d01['limit_check'][key] if key != 'before' else d01['limit_check'][key]['status']
+                                       for key in ('before', 'status', 'reason')))
+                self.assertEqual([('C3', 'starting_state')], self.probe.skipped)
+                self.assertIn('unexpected_hub', d01['reasons'])
 
     def test_permissions_table(self):
         def entry(answer, code, disagrees=False, control=None):

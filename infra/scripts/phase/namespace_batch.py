@@ -506,7 +506,9 @@ class NamespaceBatch:
             add(reasons, reason)
         else:
             check["before"] = self.observe("d01-limit-before", len(BASELINE), 68)
+            # An earlier listing of the wait can hold an unknown hub although the last one matches.
             if self.unexpected:
+                reason = "starting_state"
                 self.stop_for("unexpected_hub", reasons)
             if check["before"]["status"] != "matched":
                 reason = "starting_state"
@@ -624,7 +626,12 @@ class NamespaceBatch:
         return matched and cycle["attempt"]["outcome"] in ("accepted", "refused") and not cycle["reasons"]
 
     def finish_d03(self, outcome):
+        previous = None
         for cycle in outcome["cycles"]:
+            # An exception in a cycle leaves the later ones, which did not run, without a reason.
+            if previous is not None and not self.cycle_complete(previous) and not cycle["reasons"]:
+                add(cycle["reasons"], "previous_cycle")
+            previous = cycle
             if self.cycle_complete(cycle):
                 cycle["status"] = "complete"
             for reason in cycle["reasons"]:
