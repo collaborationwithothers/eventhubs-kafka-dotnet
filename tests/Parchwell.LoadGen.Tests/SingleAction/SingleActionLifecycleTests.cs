@@ -92,6 +92,31 @@ public sealed class SingleActionLifecycleTests
     }
 
     [Fact]
+    public async Task Given_PostDeliveryErrorBursts_When_HostEnds_Then_EachRepeatCountsItsOwnOmissionAndCompletes()
+    {
+        using var fixture = new Fixture("error_burst");
+        int exit = await SingleActionHost.RunAsync(hostFactory: () => fixture.Host);
+        Assert.Equal(0, exit);
+        Assert.Equal(5, fixture.NativeClients.Count);
+        Assert.All(fixture.NativeClients, native => Assert.Equal(1, native.DisposeCalls));
+        using JsonDocument capture = JsonDocument.Parse(fixture.Publication.Capture!);
+        var repeats = capture.RootElement.GetProperty("repeats");
+        Assert.Equal(5, repeats.GetArrayLength());
+        Assert.All(repeats.EnumerateArray(), repeat =>
+        {
+            Assert.True(repeat.GetProperty("terminal").GetBoolean());
+            Assert.Equal("success", repeat.GetProperty("result").GetString());
+            Assert.Equal(64, repeat.GetProperty("client_errors").GetArrayLength());
+            Assert.Equal(1, repeat.GetProperty("client_errors_dropped").GetInt64());
+            Assert.DoesNotContain(repeat.GetProperty("diagnostics").EnumerateArray(), diagnostic => diagnostic.GetString() == "capture_limit");
+        });
+        using JsonDocument completion = JsonDocument.Parse(fixture.Publication.Completion!);
+        Assert.Equal(5, completion.RootElement.GetProperty("repeats_attempted").GetInt32());
+        Assert.Equal(0, completion.RootElement.GetProperty("handler_exit_code").GetInt32());
+        Assert.True(completion.RootElement.GetProperty("cleanup_completed").GetBoolean());
+    }
+
+    [Fact]
     public async Task Given_BrokerDenial_When_AllCaptureAndCleanupSucceed_Then_StillPublishesCompletion()
     {
         using var fixture = new Fixture("broker");
@@ -263,7 +288,8 @@ public sealed class SingleActionLifecycleTests
                 native.LogOnCleanup = failure is "log_cap" or "client_cleanup_logs";
                 native.FirstRule = firstRule;
                 native.BrokerError = failure == "broker";
-                native.OverflowAfterDelivery = failure == "capture_limit";
+                native.StatisticsOverflowAfterDelivery = failure == "capture_limit";
+                native.ErrorBurstAfterDelivery = failure == "error_burst";
                 NativeClients.Add(native);
                 native.Ordinal = NativeClients.Count;
                 Events.Add("client-" + NativeClients.Count);
@@ -329,7 +355,7 @@ public sealed class SingleActionLifecycleTests
         internal SingleActionCapture Capture = null!;
         internal int ProduceCalls, DisposeCalls;
         internal int Ordinal;
-        internal bool ThrowCleanup, BrokerError, OverflowAfterDelivery, FirstRule, LogOnCleanup;
+        internal bool ThrowCleanup, BrokerError, StatisticsOverflowAfterDelivery, ErrorBurstAfterDelivery, FirstRule, LogOnCleanup;
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name == "Produce")
@@ -345,7 +371,9 @@ public sealed class SingleActionLifecycleTests
                     return null;
                 }
                 ((Action<DeliveryReport<byte[], byte[]>>)args[2]!)(new() { Error = new Error(BrokerError ? ErrorCode.TopicAuthorizationFailed : ErrorCode.NoError) });
-                if (OverflowAfterDelivery)
+                if (StatisticsOverflowAfterDelivery)
+                    for (int index = 0; index < 65; index++) Capture.Statistics("{}");
+                if (ErrorBurstAfterDelivery)
                     for (int index = 0; index < 65; index++) Capture.Error(new Error(ErrorCode.Local_Fail));
                 return null;
             }

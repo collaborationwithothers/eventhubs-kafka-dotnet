@@ -19,6 +19,7 @@ public sealed class SingleActionHandlerTests
     private static readonly string[] SuccessfulProcessEvents=["candidate","stop","dispose","receipt"], DiagnosticProcessEvents=["candidate","stop","dispose"], CaptureFileReasons=["p3_capture_file"];
     [Theory]
     [InlineData("missing")][InlineData("\"0\"")][InlineData("null")][InlineData("0.5")][InlineData("9223372036854775808")]
+    [InlineData("0,\"client_errors_dropped\":0")]
     public async Task Given_MalformedDroppedCount_When_HandlerRuns_Then_FiveP3SlotsAndNoReceipt(string raw)
     {
         var fixture=await HandlerFixture.CreateAsync();
@@ -32,6 +33,127 @@ public sealed class SingleActionHandlerTests
         Assert.All(candidate.Repeats,r=>{Assert.Equal("invalid",r.Status);Assert.Equal(CaptureFileReasons,r.Reasons);Assert.Null(r.OutcomeClass);});
         fixture.Completion.MarkReturned(fixture.Options,1,CancellationToken.None,CancellationToken.None);Assert.False(fixture.Completion.TryGetBlobReceipt(out _,out _,out _));
     }
+    private static SingleActionRepeat WithSample(SingleActionRepeat repeat, int rows, long dropped) => repeat with
+    {
+        ClientErrors = Enumerable.Repeat(new SingleActionClientError(-1, false, "broker", "synthetic", 1), rows).ToArray(),
+        ClientErrorsDropped = dropped
+    };
+
+    private static async Task<SingleActionCandidate> JudgeCaptureAsync(HandlerFixture fixture, SingleActionCapture capture, string status)
+    {
+        byte[] raw = SingleActionWire.Write(capture, 134217728);
+        fixture.Store.Files[fixture.CaptureName] = raw.ToArray();
+        Assert.Equal(status == "complete_valid" ? 0 : 1, await fixture.Handler.ExecuteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(raw, fixture.Store.Files[fixture.CaptureName]);
+        var candidate = SingleActionCandidateCodec.Read(fixture.Store.Files[fixture.Prefix + "candidate.json"]);
+        Assert.Equal(status, candidate.Status);
+        Assert.Equal(5, candidate.Repeats.Length);
+        return candidate;
+    }
+
+    [Theory]
+    [InlineData("B01", "C0")]
+    [InlineData("C08", "C1")]
+    public async Task Given_FullErrorSamples_When_HandlerRuns_Then_ExactTerminalOutcomesSurvive(string item, string configuration)
+    {
+        var fixture = await HandlerFixture.CreateAsync(item: item, configuration: configuration);
+        var capture = SingleActionWire.Read<SingleActionCapture>(fixture.Store.Files[fixture.CaptureName], 134217728);
+        long[] counts = [0, 1, 2, long.MaxValue - 1, long.MaxValue];
+        for (int i = 0; i < capture.Repeats.Length; i++)
+        {
+            var repeat = WithSample(capture.Repeats[i], 64, counts[i]);
+            capture.Repeats[i] = item == "B01" ? repeat : repeat with
+            {
+                Result = SingleActionFixture.Json("\"error\""),
+                Error = SingleActionFixture.Json("""{"code":29,"is_fatal":true,"origin":"broker","reason":"synthetic fatal"}""")
+            };
+        }
+        var candidate = await JudgeCaptureAsync(fixture, capture, "complete_valid");
+        var expected = item == "B01" ? new SingleActionOutcome("success", null, null, null) : new SingleActionOutcome("error", 29, true, "broker");
+        Assert.True(candidate.Deterministic);
+        Assert.Equal(expected, candidate.OutcomeClass);
+        Assert.All(candidate.Repeats, r =>
+        {
+            Assert.Equal("complete_valid", r.Status);
+            Assert.Empty(r.Reasons);
+            Assert.Equal(expected, r.OutcomeClass);
+        });
+    }
+
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(63, -1)]
+    [InlineData(64, -1)]
+    [InlineData(0, 1)]
+    [InlineData(63, 1)]
+    [InlineData(65, 1)]
+    public async Task Given_InconsistentSample_When_HandlerRuns_Then_RejectAtOwningBoundary(int rows, long dropped)
+    {
+        var fixture = await HandlerFixture.CreateAsync();
+        var capture = SingleActionWire.Read<SingleActionCapture>(fixture.Store.Files[fixture.CaptureName], 134217728);
+        capture.Repeats[0] = WithSample(capture.Repeats[0], rows, dropped);
+        var candidate = await JudgeCaptureAsync(fixture, capture, "invalid");
+        if (rows == 65)
+        {
+            Assert.All(candidate.Repeats, r => { Assert.Equal("invalid", r.Status); Assert.Equal(CaptureFileReasons, r.Reasons); });
+            return;
+        }
+        AssertInvalidOutcome(candidate);
+    }
+
+    [Fact]
+    public async Task Given_WindowSilenceWithDroppedErrors_When_HandlerRuns_Then_RejectOutcome()
+    {
+        var fixture = await HandlerFixture.CreateAsync(item: "C08", configuration: "C1");
+        var capture = SingleActionWire.Read<SingleActionCapture>(fixture.Store.Files[fixture.CaptureName], 134217728);
+        var repeat = WithSample(capture.Repeats[0], 64, 1);
+        var silence = SingleActionFixture.NoOutcomeRepeat(action: repeat.Action);
+        string native = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(silence.Statistics[0].RawBase64))
+            .Replace(silence.ClientId, repeat.ClientId, StringComparison.Ordinal);
+        capture.Repeats[0] = repeat with
+        {
+            Result = silence.Result, ElapsedMs = silence.ElapsedMs, TerminalUnixMs = silence.TerminalUnixMs,
+            Statistics = [silence.Statistics[0] with { RawBase64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(native)) }]
+        };
+        AssertInvalidOutcome(await JudgeCaptureAsync(fixture, capture, "invalid"));
+    }
+
+    private static void AssertInvalidOutcome(SingleActionCandidate candidate)
+    {
+        Assert.Equal("invalid", candidate.Repeats[0].Status);
+        Assert.Equal("p7_outcome_record", Assert.Single(candidate.Repeats[0].Reasons));
+        Assert.Null(candidate.Repeats[0].OutcomeClass);
+        Assert.All(candidate.Repeats[1..], r => Assert.Equal("complete_valid", r.Status));
+    }
+
+    [Theory]
+    [InlineData("terminal")]
+    [InlineData("statistics")]
+    [InlineData("completion")]
+    public async Task Given_DroppedErrors_When_EvidenceIsMissing_Then_StillIncomplete(string missing)
+    {
+        var fixture = await HandlerFixture.CreateAsync();
+        var capture = SingleActionWire.Read<SingleActionCapture>(fixture.Store.Files[fixture.CaptureName], 134217728);
+        var repeat = WithSample(capture.Repeats[0], 64, 1);
+        if (missing == "completion")
+            fixture.Store.Files[fixture.CompletionName] = SingleActionWire.Write(SingleActionFixture.Completion() with { HandlerExitCode = 1 }, 65536);
+        else
+            repeat = repeat with { Statistics = [] };
+        if (missing == "terminal")
+            repeat = repeat with { Terminal = false, TerminalUnixMs = null, ElapsedMs = 330000, Result = SingleActionFixture.Json("null") };
+        capture.Repeats[0] = repeat;
+        var candidate = await JudgeCaptureAsync(fixture, capture, "incomplete");
+        Assert.Equal("incomplete", candidate.Repeats[0].Status);
+        if (missing == "completion")
+            Assert.All(candidate.Repeats, r => { Assert.Equal("incomplete", r.Status); Assert.Equal("p2_completion", Assert.Single(r.Reasons)); });
+        else
+        {
+            string[] reasons = missing == "terminal" ? ["p4_no_terminal_outcome", "p6_broker_count"] : ["p6_broker_count"];
+            Assert.Equal(reasons, candidate.Repeats[0].Reasons);
+            Assert.All(candidate.Repeats[1..], r => Assert.Equal("complete_valid", r.Status));
+        }
+    }
+
     [Theory]
     [InlineData("C08","C1")][InlineData("F04","C2")]
     public async Task Given_CommittedWindowRuleWithFiveNoOutcomes_When_HandlerRuns_Then_ValidDeterministicCandidateAndReceipt(string item,string configuration)
