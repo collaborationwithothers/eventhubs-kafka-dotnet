@@ -15,7 +15,7 @@ internal sealed class SingleActionCapture(SingleActionHostOptions options, TimeP
     private readonly List<SingleActionStatistics> _statistics = [];
     private readonly List<string> _diagnostics = [];
     private int _statisticsSequence;
-    private int _errorCallbacks;
+    private int _admittedErrors;
     private long _errorsDropped;
     private readonly TaskCompletionSource<(Error Error, long Elapsed, long Unix)> _producerOutcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _statisticsCallbacks;
@@ -50,20 +50,24 @@ internal sealed class SingleActionCapture(SingleActionHostOptions options, TimeP
         long unix = clock.GetUtcNow().ToUnixTimeMilliseconds();
         lock (_gate)
         {
-            if (terminalRule == "first_error_callback_or_delivery" && _errorCallbacks >= options.MaxClientErrors)
+            bool firstError = terminalRule == "first_error_callback_or_delivery";
+            bool omitted = _admittedErrors >= options.MaxClientErrors;
+            if (omitted)
             {
-                if (_errorsDropped < long.MaxValue) _errorsDropped++;
-                return;
+                if (_errorsDropped == long.MaxValue) { MarkLimit(); return; }
+                _errorsDropped++;
+                if (firstError) return;
             }
             if (_limit) return;
             if (Encoding.UTF8.GetByteCount(error.Reason) > options.MaxErrorBytes) { MarkLimit(); return; }
-            if (_errorCallbacks >= options.MaxClientErrors) { MarkLimit(); return; }
-            if (!EnqueueLocked(() =>
+            if (!omitted)
             {
-                _errors.Add(new((int)error.Code, error.IsFatal, Origin(error), error.Reason, elapsed));
-            })) return;
-            _errorCallbacks++;
-            if (terminalRule == "first_error_callback_or_delivery") _producerOutcome.TrySetResult((error, elapsed, unix));
+                if (!EnqueueLocked(() =>
+                    _errors.Add(new((int)error.Code, error.IsFatal, Origin(error), error.Reason, elapsed)))) return;
+                _admittedErrors++;
+                if (firstError) _producerOutcome.TrySetResult((error, elapsed, unix));
+            }
+            // A fatal observation can still win the race with assignment after the sample fills.
             if (error.IsFatal) { _fatalError ??= error; _fatalObservation ??= (elapsed, unix, ++_terminalSequence); }
         }
     }
@@ -118,7 +122,7 @@ internal sealed class SingleActionCapture(SingleActionHostOptions options, TimeP
     {
         lock (_gate)
         {
-            if (_limit || _errorCallbacks != 0 || _errorsDropped != 0 ||
+            if (_limit || _admittedErrors != 0 || _errorsDropped != 0 ||
                 subscription && _assignmentObservation is { } assignment && assignment.Elapsed <= windowMs) return false;
             observe();
             return true;

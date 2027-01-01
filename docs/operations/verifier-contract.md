@@ -14,7 +14,7 @@ The new mode reads captured evidence without constructing a Kafka client. Its [w
 4. Terminal outcome with timestamp and no capture-limit gap, accepted under parent Enforced check 4 and the selected terminal rule: otherwise incomplete, `p4_no_terminal_outcome`.
 5. Full resolved settings key/value equality, including each client ID and the omission union: otherwise invalid, `p5_configuration_fidelity`.
 6. A parsed native report emitted at or after terminal outcome and a recorded broker count: otherwise incomplete, `p6_broker_count`.
-7. A success/error/no-outcome record and `client_errors_dropped` accepted under parent Enforced check 7, including exact assigned-read marker matching: otherwise invalid, `p7_outcome_record`.
+7. A success/error/no-outcome record and `client_errors_dropped` accepted under parent Enforced check 7 as amended by the [client error sampling rule](single-action-contract.md#capture-envelopes), including exact assigned-read marker matching: otherwise invalid, `p7_outcome_record`.
 8. Configuration is invalid if any slot is invalid, complete_valid only if all five are complete, and incomplete otherwise.
 9. Determinism is true for five complete equal classes, false for complete unequal classes and null otherwise. Publish an aggregate class only when true.
 10. Apply the [factory single-action evidence exception](../agents/factory-scenarios.md#evidence-pack); do not serialize ledger totals for these candidates.
