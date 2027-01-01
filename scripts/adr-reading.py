@@ -49,12 +49,19 @@ def parse_args(argv):
         epilog="Exit codes: 0 success, 1 no file changed, 2 usage error or unknown revision, 3 git or table failure.",
         allow_abbrev=False,
     )
-    parser.add_argument("--comparison", required=True, metavar="REV", help="revision the change is compared with")
+    parser.add_argument("--comparison", metavar="REV", help="revision the change is compared with")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--reviewed", metavar="REV", help="commit that holds the change")
     mode.add_argument("--staged", action="store_true", help="the change is the staged index")
+    mode.add_argument("--paths-stdin", action="store_true", help="read repository-relative paths from stdin")
     parser.add_argument("--main-rev", default=DEFAULT_MAIN_REV, metavar="REV", help=f"source of the table and records (default: {DEFAULT_MAIN_REV})")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.paths_stdin:
+        if args.comparison is not None:
+            raise Failure(2, "--comparison cannot be used with --paths-stdin")
+    elif args.comparison is None:
+        raise Failure(2, "the following arguments are required: --comparison")
+    return args
 
 
 def git(args, root=None, stdin=None):
@@ -264,15 +271,68 @@ def select(changed, texts, records, record_rows, path_rows):
     return listed, [row for row in path_rows if row[0] in covered]
 
 
-def render(args):
+def validate_stdin_path(path):
+    if (
+        not path
+        or "\0" in path
+        or "\r" in path
+        or path.startswith("/")
+        or path.endswith("/")
+        or "//" in path
+        or "\\" in path
+        or any(segment in (".", "..") for segment in path.split("/"))
+    ):
+        raise Failure(2, f"invalid path: {path!r}")
+
+
+def paths_from_stdin(root, main_sha, raw_stdin):
+    """Read repository-relative paths from stdin and resolve existing blobs at main_sha."""
+    try:
+        text = raw_stdin.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Failure(2, "stdin is not valid UTF-8") from None
+    paths = []
+    seen = set()
+    for raw_line in text.split("\n"):
+        line = raw_line[:-1] if raw_line.endswith("\r") else raw_line
+        if not line.strip():
+            continue
+        validate_stdin_path(line)
+        if line not in seen:
+            seen.add(line)
+            paths.append(line)
+    if not paths:
+        raise Failure(1, "no file changed")
+    changed = {path: (None, None) for path in paths}
+    sorted_paths = sorted(paths)
+    chunk_size = 500
+    for start in range(0, len(sorted_paths), chunk_size):
+        chunk = sorted_paths[start:start + chunk_size]
+        listed = git(["ls-tree", "-z", "--full-tree", main_sha, "--", *chunk], root)
+        for entry in listed.split(b"\0"):
+            if not entry:
+                continue
+            info, raw_path = entry.split(b"\t", 1)
+            mode, kind, blob = info.decode("ascii").split(" ")
+            path = raw_path.decode("utf-8", "surrogateescape")
+            if path in changed and kind == "blob" and mode != GITLINK_MODE:
+                changed[path] = (blob, None)
+    return changed
+
+
+def render(args, raw_stdin=None):
     root = os.fsdecode(git(["rev-parse", "--show-toplevel"]).rstrip(b"\n"))
-    comparison = commit_id(root, args.comparison, "--comparison")
-    reviewed = None if args.staged else commit_id(root, args.reviewed, "--reviewed")
     main_sha = commit_id(root, args.main_rev, "--main-rev")
 
-    changed = changed_files(root, comparison, reviewed)
-    if not changed:
-        raise Failure(1, "no file changed")
+    if args.paths_stdin:
+        data = sys.stdin.buffer.read() if raw_stdin is None else raw_stdin
+        changed = paths_from_stdin(root, main_sha, data)
+    else:
+        comparison = commit_id(root, args.comparison, "--comparison")
+        reviewed = None if args.staged else commit_id(root, args.reviewed, "--reviewed")
+        changed = changed_files(root, comparison, reviewed)
+        if not changed:
+            raise Failure(1, "no file changed")
     table_id, records = main_files(root, main_sha)
     changed_ids = [blob for sides in changed.values() for blob in sides if blob]
     blobs = read_blobs(root, [table_id, *records.values(), *changed_ids])

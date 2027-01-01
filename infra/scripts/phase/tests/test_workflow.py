@@ -1251,8 +1251,8 @@ class B10AbruptWorkflowTests(unittest.TestCase):
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'df9b80f8b37cab295b15f073d09b39b11ca9f317ec8b9623e1e5b5144f66f3c9',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        # Issues #1132 and #1135 add factory-queue and workflow-gate checks to verification.
-        '.github/workflows/dotnet-verification.yml': '3650b6b59e01261b6a78193e403f9826415b72929af0c5374b5f5939004b102d',
+        # Issues #1132, #1135, and #1131 add factory-queue, workflow-gate, and plan-preflight tests to verification.
+        '.github/workflows/dotnet-verification.yml': '6f5fb31c2d5ca84228f225b453608eb73576d9968492d9c8ed5c678a92640cd5',
         '.github/workflows/scenario.yml': '48e919c2d4b6730536716c4a18ef18876cfd96c3e43d54e535f9bccf899bbecb',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '5a91d60506b06df99e1db8515630e56a1680f03879f6002753bba252d02ff0a4',
