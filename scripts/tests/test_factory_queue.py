@@ -574,6 +574,11 @@ class ShadowComparison(unittest.TestCase):
         self.api.routes["issues/comments/61/reactions"] = self.api.routes["issues/comments/52/reactions"]
         self.check("comment-metadata,bodies,reactions")
 
+    def test_stale_component_digest_is_silent_when_full_snapshot_matches(self):
+        replacement = "0" if self.line[-1] != "0" else "1"
+        self.record["body"] = self.original + "\n" + self.line[:-1] + replacement
+        self.check(result="eligible")
+
     def test_comparison_never_authorizes_or_blocks(self):
         self.record["body"] = self.original + "\n" + self.line.replace("labels=", "private-marker=")
         self.check(result="eligible")
