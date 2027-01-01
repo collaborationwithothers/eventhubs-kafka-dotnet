@@ -43,7 +43,7 @@ FIXES = {
     "binding-parents": OPS_FIX,
     "binding-pull-request": OPS_FIX,
     "api-error": OPS_FIX,
-    "usage": "run as gate-route.py --gate <G2, G3, G4, G5 or G6> -- <gate command> on a merge_group, pull_request, "
+    "usage": "run as gate-route.py --gate <G2, G3, G4, G5, G6 or G7> -- <gate command> on a merge_group, pull_request, "
              "push or workflow_dispatch event",
 }
 
@@ -361,7 +361,7 @@ class RulePointerTests(unittest.TestCase):
     """Every rule pointer of the gate scripts names a file and a section heading that exist."""
 
     SCRIPTS = ("check-verifier-tests", "build-file-gate", "mutation-gate-inputs", "codex-review-gate",
-               "gate-route", "azure-trigger-gate", "check-tests", "plan-scope-gate")
+               "gate-route", "azure-trigger-gate", "check-tests", "plan-scope-gate", "workflow-gate")
     # The docs checker's one target pair, held here as a literal (scripts/docs-rules.mjs rulePointers).
     DOCS_CHECKER = ("docs/engineering/documentation-checks.md", "Contract")
     # Literal copies of the code lists of plan section 3.3 for the scripts that define no code list.
@@ -405,6 +405,7 @@ class RulePointerTests(unittest.TestCase):
         expected["codex-review-gate"] = set(self.modules["codex-review-gate"].FAILURE_ORDER) | {"usage"}
         expected["build-file-gate"] = set(self.modules["build-file-gate"].FINDING_NAMES) | {"error"}
         expected["plan-scope-gate"] = set(self.modules["plan-scope-gate"].FAILURE_NAMES) | {"usage", "error"}
+        expected["workflow-gate"] = set(self.modules["workflow-gate"].FAILURE_NAMES) | {"usage", "error"}
         for name, module in self.modules.items():
             with self.subTest(script=name):
                 self.assertEqual(expected[name], set(module.RULE_POINTERS))
@@ -445,6 +446,23 @@ class SummaryTests(GateRouteTest):
             self.route("merge_group", 0, extra_env={"GITHUB_STEP_SUMMARY": str(summary)})
             self.assertTrue(summary.read_text().endswith("gate-route: G3 PASS\n"))
 
+    def test_gate_route_g7_end_to_end(self):
+        self.assertRoute(
+            self.route("merge_group", 1, gate="G7"),
+            1,
+            f"G7 FAIL pr={NUMBER} head={H} reason=not-approved",
+        )
+        self.assertRoute(
+            self.route("merge_group", 1, FakeGitHub(reviews=[review(HARI, "APPROVED")]), gate="G7"),
+            0,
+            f"G7 APPROVED pr={NUMBER} head={H} review=11",
+        )
+        self.assertRoute(
+            self.route("pull_request", 1, gate="G7"),
+            0,
+            f"G7 REPORT ROUTED-TO-HARI pr={NUMBER} head={H} reason=not-approved",
+        )
+
 
 class WorkflowContractTests(unittest.TestCase):
     def job_steps(self):
@@ -478,6 +496,9 @@ class WorkflowContractTests(unittest.TestCase):
         "test_check_tests.py",
         "test_plan_scope_gate.py",
     )
+    PYYAML_GATE_TEST_FILES = (
+        "test_workflow_gate.py",
+    )
     REQUIRED_GATES = (
         ("dotnet-verification", "--gate G3 "),
         ("mutation-qualification", "--gate G3 "),
@@ -485,6 +506,7 @@ class WorkflowContractTests(unittest.TestCase):
         ("build-file-gate", "--gate G4 "),
         ("dotnet-verification", "--gate G5 "),
         ("dotnet-verification", "--gate G6 "),
+        ("dotnet-verification", "--gate G7 "),
     )
     AGGREGATE_STEPS = ("Download verification reports", "Check every test project passed")
     AGGREGATE_RUN = (
@@ -540,6 +562,15 @@ class WorkflowContractTests(unittest.TestCase):
             found.extend(f"R5 {name}: {line.strip()}" for line in holding if line != exact)
             if len(holding) != 1:
                 found.append(f"R5 {name}: {len(holding)} lines")
+        for name in self.PYYAML_GATE_TEST_FILES:
+            holding = [line for line in lines if f"-p {name}" in line]
+            exact = (
+                f'          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m unittest discover '
+                f'-s scripts/tests -p {name} -v\n'
+            )
+            found.extend(f"R5 {name}: {line.strip()}" for line in holding if line != exact)
+            if len(holding) != 1:
+                found.append(f"R5 {name}: {len(holding)} lines")
         steps = jobs.get("dotnet-verification", [])
         gate_at = [i for i, step in enumerate(steps) if "scripts/gate-route.py" in step]
         if gate_at:
@@ -580,7 +611,9 @@ class WorkflowContractTests(unittest.TestCase):
             "          GH_TOKEN: ${{ github.token }}\n"
             "        run: python3 -I scripts/gate-route.py --gate G6 -- python3 -I scripts/plan-scope-gate.py check\n"
         )
+        seventh_gate_start = "      - name: Check non-gate workflows\n"
         first_aggregate = "      - name: Download verification reports\n"
+        seventh_gate = text[text.index(seventh_gate_start) : text.index(first_aggregate)]
         after_aggregate = "      - name: Test the verifier test gate\n"
         job_end = "  lifecycle-verification:\n"
         aggregate = text[text.index(first_aggregate) : text.index(after_aggregate)]
@@ -608,11 +641,12 @@ class WorkflowContractTests(unittest.TestCase):
             "M11": [(mutation_job, mutation_job.replace(isolated_gate, unisolated_gate))],
             "M12": [(fifth_gate, "")],
             "M13": [(sixth_gate, "")],
+            "M14": [(seventh_gate, "")],
         }, text
 
     def test_gate_rules_reject_mutants(self):
         mutants, text = self.mutants()
-        self.assertEqual(len(mutants), 13)
+        self.assertEqual(len(mutants), 14)
         for name, edits in mutants.items():
             with self.subTest(mutant=name):
                 mutated = text
