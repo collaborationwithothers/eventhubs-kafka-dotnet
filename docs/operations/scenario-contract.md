@@ -124,6 +124,8 @@ A05 (a blocked path to port 9093, and port 9092) and A06 (the namespace name res
 
 Every other field is the same in all five rows: `produce_one`, `LoadGenProducer`, `loadgen`, `document-events`, partition mode `explicit`, partition 0, value kind `marker`, window 330000 ms, key rule `item_unique` and read rule `delivery_location`. The rest of each file follows F06.
 
+The two A06 rows also carry `reconnect_backoff_ms: 2000`, after `network_path`, and the A06 action stage sets `reconnect.backoff.ms` to it. A refused client that reconnects at the librdkafka default of 100 wears out the public path before the later repeats use it ([issue 1103](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103)). The loader rejects the field on every other item's rows, and rejects an A06 row without that plain integer. It is not an override, because the baseline does not emit the setting.
+
 A05 and A06 declare their fault in `network_path`, because `fault.live` knows only `none` and `throttling`. Both worker images package their definitions. Their expected outcomes are in `scenarios/A05/expected.yaml` and `scenarios/A06/expected.yaml`. The declaration alone admits no run.
 
 ## D01 definition

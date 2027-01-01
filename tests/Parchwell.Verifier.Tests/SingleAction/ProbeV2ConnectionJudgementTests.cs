@@ -222,6 +222,16 @@ public sealed class ProbeV2ConnectionJudgementTests
             (row.Action,row.Account,row.Topic,row.PartitionMode,row.Partition,row.ValueKind,row.KeyRule,row.WindowMs,row.BootstrapPort,row.NetworkPath));
     }
 
+    // Only the A06 action client sets reconnect.backoff.ms, so no other stage may be expected to.
+    [Theory]
+    [InlineData("A05","C0","action",null)][InlineData("A05","C0","read",null)]
+    [InlineData("A05","C1","action",null)][InlineData("A05","C1","read",null)]
+    [InlineData("A05","C2","action",null)][InlineData("A05","C2","read",null)]
+    [InlineData("A06","C0","action",2000)][InlineData("A06","C0","read",null)]
+    [InlineData("A06","C1","action",2000)][InlineData("A06","C1","read",null)]
+    public void Given_NetworkStage_When_MatrixIsRead_Then_OnlyA06ActionHasReconnectBackoff(string item,string configuration,string stage,int? backoff) =>
+        Assert.Equal(backoff,ProbeV2Matrix.For(item,configuration,stage).ReconnectBackoffMs);
+
     [Theory]
     [InlineData("A05","C2","connected")][InlineData("A05","C2","timed_out")]
     [InlineData("A06","C1","refused")][InlineData("A06","C1","timed_out")]

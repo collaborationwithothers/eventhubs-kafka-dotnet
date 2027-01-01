@@ -99,6 +99,27 @@ public sealed class ProbeV2DefinitionTests
         await Reject(item, yaml[..position] + after + yaml[(position + before.Length)..], "probe_v2_literal");
     }
 
+    [Theory]
+    [InlineData("A06", "C0", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: 1999\n")]
+    [InlineData("A06", "C0", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: 2001\n")]
+    [InlineData("A06", "C0", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: '2000'\n")]
+    [InlineData("A06", "C0", "      reconnect_backoff_ms: 2000\n", "")]
+    [InlineData("A06", "C1", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: 1999\n")]
+    [InlineData("A06", "C1", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: 2001\n")]
+    [InlineData("A06", "C1", "      reconnect_backoff_ms: 2000\n", "      reconnect_backoff_ms: '2000'\n")]
+    [InlineData("A06", "C1", "      reconnect_backoff_ms: 2000\n", "")]
+    [InlineData("A05", "C0", "      network_path: private\n", "      network_path: private\n      reconnect_backoff_ms: 2000\n")]
+    [InlineData("B08", "C0", "      read_rule: delivery_location\n", "      read_rule: delivery_location\n      reconnect_backoff_ms: 2000\n")]
+    public async Task Given_ReconnectBackoff_When_Changed_Then_RejectsLiteral(string item, string configuration, string before, string after)
+    {
+        var yaml = Text(item);
+        var row = yaml.IndexOf("    " + configuration + ":\n      action:", StringComparison.Ordinal);
+        var position = yaml.IndexOf(before, row, StringComparison.Ordinal);
+        var next = yaml.IndexOf("\n    C", row + 1, StringComparison.Ordinal);
+        Assert.True(row >= 0 && position >= 0 && (next < 0 || position < next));
+        await Reject(item, yaml[..position] + after + yaml[(position + before.Length)..], "probe_v2_literal");
+    }
+
     // The hashes are of the expected outcomes that Hari approved on issue 1103: plan sections 3.2 and 3.3, with the
     // untestable, no_verdict_when and precedence texts of plan check comment 8233425388. The limits and sources of
     // A06 are those of section 3.3 of the a06-steady-path plan, approved in comment 8280850110 on issue 1103. The
@@ -237,7 +258,8 @@ public sealed class ProbeV2DefinitionTests
                 ("A06", 1) => (9093, "public_address"),
                 _ => (9093, "private"),
             };
-            return new("produce_one", KafkaClientRole.LoadGenProducer, "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location", network.Port, network.Path);
+            return new("produce_one", KafkaClientRole.LoadGenProducer, "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location", network.Port, network.Path)
+                { ReconnectBackoffMs = item == "A06" ? 2000 : null };
         }
         (string Account, string Topic, bool Produce)[] matrix =
         [

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
@@ -18,6 +19,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
     private IReadOnlyDictionary<string, string>? adminSettings;
     private ProbeV2Control? control;
     private readonly ProbeV2LimitState limitState = new();
+    // From the declared row of the action stage. Null keeps the librdkafka default.
+    private int? reconnectBackoffMs;
 
     internal async Task ExecuteAsync(ResolvedScenario scenario, TextWriter output, TextWriter logs, CancellationToken token)
     {
@@ -25,8 +28,15 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         ResolvedRoleConfiguration resolved = scenario.Configurations[options.ConfigurationId].Roles[stage.Role];
         // The declared port applies to the measured action only, so that a read-back stays on the normal port.
         if (options.Stage == "action")
-            resolved = WithBootstrapPort(resolved, scenario.Definition.ProbeV2!.Configurations[options.ConfigurationId].BootstrapPort);
+        {
+            ProbeV2Configuration declared = scenario.Definition.ProbeV2!.Configurations[options.ConfigurationId];
+            resolved = WithBootstrapPort(resolved, declared.BootstrapPort);
+            reconnectBackoffMs = declared.ReconnectBackoffMs;
+        }
         await WriteAsync(output, "PARCHWELL_PROBE_V2_REGISTRATION ", ProbeV2Wire.Registration(options), options.Limits.MaxRegistrationBytes, token).ConfigureAwait(false);
+        // A06's refused repeats can wear out the public path, so its connection is checked before any Kafka client exists (issue 1103).
+        bool checkConnectionFirst = options.ScenarioId == "A06";
+        if (checkConnectionFirst) await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
         // Before the first repeat, so that the record shows whether the grant was in force when the calls began.
         if (stage.NeedsControl) await SendControlAsync(resolved, token).ConfigureAwait(false);
         for (int repeat = 1; repeat <= 5; repeat++)
@@ -46,8 +56,8 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         }
         if (stage.IsAdminCall) await WriteAdminRecordAsync(stage, output, logs, token).ConfigureAwait(false);
         if (stage.IsLimitCheck) await WriteLimitRecordAsync(output, logs, token).ConfigureAwait(false);
-        // After the last repeat, so that the check cannot act on a measured first connection.
-        await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
+        // For A05, after the last repeat, so that the check cannot act on a measured first connection.
+        if (!checkConnectionFirst) await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
     }
     // Changes the port alone, so that the client's recorded settings and the connection check show the same one.
     private static ResolvedRoleConfiguration WithBootstrapPort(ResolvedRoleConfiguration resolved, int port)
@@ -209,6 +219,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
         }
         var settings = resolved.Settings.ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal);
         settings["client.id"] = clientId;
+        if (reconnectBackoffMs is int backoff) settings["reconnect.backoff.ms"] = backoff.ToString(CultureInfo.InvariantCulture);
         if (options.NativeAuthentication.Length != 0) settings = ProbeV2NativeAuthentication.Apply(options, settings);
         string[] omitted = resolved.Omissions.Select(value => value.Key).Concat(resolved.ScenarioOmissions.Select(value => value.Key))
             .Where(key => options.NativeAuthentication.Length == 0 || !settings.ContainsKey(key))

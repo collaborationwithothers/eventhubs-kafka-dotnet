@@ -232,6 +232,46 @@ public sealed class ProbeV2ConnectionCheckTests
         Assert.Equal([port], tried);
     }
 
+    // A06 checks before any client exists; A05 checks after its fifth repeat.
+    [Theory]
+    [InlineData("A06", "C0", 0)]
+    [InlineData("A06", "C1", 0)]
+    [InlineData("A05", "C1", 5)]
+    public async Task Given_NetworkItem_When_WorkerRuns_Then_TheCheckHasItsPlace(string item, string configuration, int clientsBefore)
+    {
+        var builtAtConnect = new List<int>();
+        string output = await ProbeV2LifecycleTests.RunForOutputAsync(item, configuration, events =>
+            new(Resolves("10.0.0.4"), (_, _) =>
+            {
+                builtAtConnect.Add(events.Count(value => value.StartsWith("client-", StringComparison.Ordinal)));
+                return Task.CompletedTask;
+            }, TimeProvider.System));
+        Assert.Equal([clientsBefore], builtAtConnect);
+        string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["PARCHWELL_PROBE_V2_REGISTRATION", "PARCHWELL_PROBE_V2_CONNECTION", "PARCHWELL_PROBE_V2_CAPTURE"],
+            lines.Select(line => line[..line.IndexOf(' ', StringComparison.Ordinal)]));
+    }
+
+    [Fact]
+    public async Task Given_FailingCheck_When_A06Runs_Then_TheRepeatsStillRun()
+    {
+        var check = new ProbeV2ConnectionCheck(Resolves("10.0.0.4"), (_, _) => Task.CompletedTask, new ThrowingClock());
+        (string output, string logs) = await ProbeV2LifecycleTests.RunForOutputAndLogsAsync("A06", "C1", check);
+        string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["PARCHWELL_PROBE_V2_REGISTRATION", "PARCHWELL_PROBE_V2_CAPTURE"],
+            lines.Select(line => line[..line.IndexOf(' ', StringComparison.Ordinal)]));
+        using JsonDocument capture = JsonDocument.Parse(lines[1][(lines[1].IndexOf(' ', StringComparison.Ordinal) + 1)..]);
+        Assert.Equal(["required", "required", "required", "required", "required"],
+            capture.RootElement.GetProperty("repeats").EnumerateArray().Select(repeat => repeat.GetProperty("admission").GetString()));
+        Assert.Single(logs.Split('\n'), line => line.StartsWith("probe_v2_connection_check_failed:", StringComparison.Ordinal));
+    }
+
+    // Fails inside the check, outside its own catch blocks.
+    private sealed class ThrowingClock : TimeProvider
+    {
+        public override long GetTimestamp() => throw new InvalidOperationException("synthetic_clock");
+    }
+
     // These cases call the worker's check alone, so the item is set directly on the options.
     [Theory]
     [InlineData("A05", 1)]

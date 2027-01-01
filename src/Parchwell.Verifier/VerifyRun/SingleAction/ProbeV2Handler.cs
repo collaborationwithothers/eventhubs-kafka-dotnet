@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
 using Parchwell.Kafka.Configuration;
@@ -139,8 +140,10 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
                 if (repeat.Admission == "required" && repeat.ClientId is not null)
                 {
                     var resolved = resolver.Resolve(scenario,repeat.ClientId,key.Configuration,matrix.Role);
-                    settings = SingleActionConfigurationJudgement.V2ExpectedSettings(matrix,
-                        resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal));
+                    var expected = resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal);
+                    // Not a resolved setting: the A06 client adds it, and the value here is the judge's own.
+                    if (matrix.ReconnectBackoffMs is int backoff) expected["reconnect.backoff.ms"] = backoff.ToString(CultureInfo.InvariantCulture);
+                    settings = SingleActionConfigurationJudgement.V2ExpectedSettings(matrix,expected);
                     omissions = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key));
                 }
                 var projection = SingleActionRepeatJudgement.JudgeV2Slot(options,value,repeat,settings,omissions);

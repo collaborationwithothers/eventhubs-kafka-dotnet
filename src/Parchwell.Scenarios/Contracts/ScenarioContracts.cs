@@ -164,7 +164,11 @@ public sealed record ProbeV2Definition(ImmutableDictionary<string, ProbeV2Config
 /// <summary>One probe action with its fixed identity, location, value and network rules.</summary>
 public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, string ServiceAccount, string Topic,
     string PartitionMode, int? Partition, string ValueKind, int WindowMs, string KeyRule, string ReadRule,
-    int BootstrapPort, string NetworkPath);
+    int BootstrapPort, string NetworkPath)
+{
+    /// <summary>The <c>reconnect.backoff.ms</c> the client of the action stage sets. Holds 2000 for A06 and is null for every other item, whose client keeps the librdkafka default.</summary>
+    public int? ReconnectBackoffMs { get; init; }
+}
 
 /// <summary>The validated idle-observation declaration of A02, A03 or A04, with its fixed timing literals; owning checks are in scenario-contract.md, "Idle observation declarations".</summary>
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);

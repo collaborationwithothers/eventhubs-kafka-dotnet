@@ -199,6 +199,33 @@ public sealed class ProbeV2HandlerTests
         if (delta is 1 or -2) Assert.Contains("v2_controls",candidate.Diagnostics);
     }
 
+    private static ProbeV2Repeat WithBackoff(ProbeV2Repeat row,string? value)
+    {
+        var settings = row.Settings.ToDictionary(x => x.Key,x => x.Value,StringComparer.Ordinal);
+        if (value is null) settings.Remove("reconnect.backoff.ms"); else settings["reconnect.backoff.ms"] = value;
+        return row with { Settings = settings };
+    }
+
+    [Theory]
+    [InlineData("A06","C0","action","2000",true)]
+    [InlineData("A06","C1","action","2000",true)]
+    [InlineData("A06","C0","action","100",false)]
+    [InlineData("A06","C0","action",null,false)]
+    [InlineData("A06","C1","action","100",false)]
+    [InlineData("A06","C1","action",null,false)]
+    [InlineData("A06","C1","read","2000",false)]
+    [InlineData("A05","C1","action","2000",false)]
+    public async Task Given_ReconnectBackoff_When_Judged_Then_OnlyTheDeclaredValueIsAccepted(string item,string configuration,string stage,string? value,bool accepted)
+    {
+        var fixture = await Fixture.CreateAsync(configuration,item: item);
+        string path = $"/run/probe-inputs/run1-{item.ToLowerInvariant()}-{configuration.ToLowerInvariant()}-{stage}/capture.json";
+        var capture = ProbeV2Wire.Read<ProbeV2CaptureFile>(fixture.Inputs.Files[path],2097152);
+        fixture.Inputs.Files[path] = ProbeV2Wire.Write(capture with { Repeats = capture.Repeats.Select(row => row.Repeat == 3 ? WithBackoff(row,value) : row).ToArray() },2097152);
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat => Assert.Equal(!accepted && repeat.Repeat == 3,repeat.Reasons.Contains("v2_configuration",StringComparer.Ordinal)));
+        if (!accepted) Assert.Equal("invalid",candidate.Repeats[2].Status);
+    }
+
     private const string A06Action = "/run/probe-inputs/run1-a06-c1-action/";
 
     private static async Task<Fixture> A06Async(string runKind = "smoke")
@@ -432,6 +459,9 @@ public sealed class ProbeV2HandlerTests
                     return row with { Settings = resolved.Settings.ToDictionary(x => x.Key,x => x.Value.Value,StringComparer.Ordinal),
                         OmittedKeys = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
                 }).ToArray();
+                // The A06 action client adds this one setting to the resolved ones.
+                if (item == "A06" && evidence.Stage == "action")
+                    rows = rows.Select(row => WithBackoff(row,"2000")).ToArray();
                 if (capturedPort is int port && evidence.Stage == "action")
                     rows = rows.Select(row =>
                     {

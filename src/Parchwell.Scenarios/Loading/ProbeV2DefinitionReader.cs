@@ -43,11 +43,12 @@ internal static class ProbeV2DefinitionReader
             !expected.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(definition.Configurations.Keys))
             validation.Error(configurations, "probe_v2.configurations", "probe_v2_configurations", "Configurations must equal the fixed matrix.");
 
-        var rowFields = IsNetworkItem(definition.Id) ? NetworkRowFields : RowFields;
+        string[] itemFields = IsNetworkItem(definition.Id) ? NetworkRowFields : RowFields;
         foreach (var (id, input) in configurations.Fields)
         {
             if (!expected.TryGetValue(id, out var literal)) continue;
             var path = "probe_v2.configurations." + id;
+            string[] rowFields = literal.ReconnectBackoffMs is null ? itemFields : [.. itemFields, "reconnect_backoff_ms"];
             if (input is not MapNode row || !ExactKeys(row, rowFields))
             {
                 validation.Error(input, path, "probe_v2_literal", "The row must contain exactly the fixed fields.");
@@ -70,6 +71,8 @@ internal static class ProbeV2DefinitionReader
                 Check("bootstrap_port", Integer(row, "bootstrap_port") == literal.BootstrapPort);
                 Check("network_path", Text(row, "network_path") == literal.NetworkPath);
             }
+            if (literal.ReconnectBackoffMs is int backoff)
+                Check("reconnect_backoff_ms", Integer(row, "reconnect_backoff_ms") == backoff);
             continue;
 
             void Check(string field, bool valid)
@@ -152,7 +155,11 @@ internal static class ProbeV2DefinitionReader
             for (int i = 0; i < network.Length; i++)
                 rows["C" + i.ToString(CultureInfo.InvariantCulture)] = new("produce_one", KafkaClientRole.LoadGenProducer,
                     "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location",
-                    network[i].Port, network[i].Path);
+                    network[i].Port, network[i].Path)
+                {
+                    // A refused A06 client that reconnects at the default rate wears out the public path (issue 1103).
+                    ReconnectBackoffMs = item == "A06" ? 2000 : null
+                };
         }
         return rows.ToImmutable();
     }
