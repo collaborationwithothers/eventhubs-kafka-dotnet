@@ -34,7 +34,7 @@ internal sealed class ProbeV2Worker(ProbeV2Options options, ProbeV2SessionFactor
             reconnectBackoffMs = declared.ReconnectBackoffMs;
         }
         await WriteAsync(output, "PARCHWELL_PROBE_V2_REGISTRATION ", ProbeV2Wire.Registration(options), options.Limits.MaxRegistrationBytes, token).ConfigureAwait(false);
-        // A06's refused repeats can wear out the public path, so its connection is checked before any Kafka client exists (issue 1103).
+        // A06's connection is checked before any Kafka client exists, because its refused repeats are inferred to wear out the public path (issue 1103).
         bool checkConnectionFirst = options.ScenarioId == "A06";
         if (checkConnectionFirst) await ObserveConnectionAsync(resolved, output, logs, token).ConfigureAwait(false);
         // Before the first repeat, so that the record shows whether the grant was in force when the calls began.

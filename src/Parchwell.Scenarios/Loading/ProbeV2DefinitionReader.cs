@@ -157,7 +157,7 @@ internal static class ProbeV2DefinitionReader
                     "loadgen", "document-events", "explicit", 0, "marker", 330000, "item_unique", "delivery_location",
                     network[i].Port, network[i].Path)
                 {
-                    // A refused A06 client that reconnects at the default rate wears out the public path (issue 1103).
+                    // Slows a refused A06 client. Inferred, not shown: at the default rate its connections wear out the public path (issue 1103).
                     ReconnectBackoffMs = item == "A06" ? 2000 : null
                 };
         }
