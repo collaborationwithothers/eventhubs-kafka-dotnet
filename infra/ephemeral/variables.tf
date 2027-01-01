@@ -78,7 +78,7 @@ variable "probe_namespace_data_roles" {
 variable "probe_namespace_owner_enabled" {
   type        = bool
   default     = false
-  description = "Grant probe Azure Event Hubs Data Owner on the namespace, the test-only D01 exception of ADR-003. Only the phase script sets it, for a D01 smoke."
+  description = "Grant probe Azure Event Hubs Data Owner on the namespace, the test-only D01 exception of ADR-003. Only the phase script sets it, for a probe-batch-3 smoke or batch with D01."
 }
 
 variable "archive_smoke_enabled" {

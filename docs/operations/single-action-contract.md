@@ -180,7 +180,7 @@ Each of the five repeats uses a fresh producer with the normal producer settings
 
 ### D01 limit check
 
-The D01 note in [the blueprint](../blueprint.md) asks to create topics until an error, if CreateTopics works. This is the stage `limit` of C3, under `probe`. It is a stage and not a configuration, so `scenario.yaml` does not change. The D01 and D03 runner does not start it yet.
+The D01 note in [the blueprint](../blueprint.md) asks to create topics until an error, if CreateTopics works. This is the stage `limit` of C3, under `probe`. It is a stage and not a configuration, so `scenario.yaml` does not change. The [D01 and D03 runner](#d01-and-d03-runner-records) starts it in a batch, and never in a smoke.
 
 Its Job is `<run_id>-d01-c3-limit`, with the producer limits of 1920 s for the process and 1980 s for the Job. The capture uses the action name `create_topics_until_error` and a window of 1800000 ms. The stage builds one producer with the settings of a C3 repeat and `client.id` `<pod>-r1`, and an admin client on its handle. It sends no control message and starts no offer client.
 
@@ -203,9 +203,9 @@ The line does not depend on any limit of the capture. When one is reached, such 
 
 ### D01 and D03 runner records
 
-`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is six client Jobs, C0 to C5 in number order: C0 to C2 under `loadgen`, then C3 to C5 under `probe`, so that the role grant has the time of three configurations to take effect. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits.
+`infra/scripts/phase/namespace_batch.py` runs and judges D01 and D03. No verifier Job runs for them. D01 is six client Jobs, in the order C2, C5, C3, C4, C0, C1: C0 to C2 under `loadgen`, C3 to C5 under `probe`. C3 does not start before 600 s have passed since the D01 part began, so that the role grant can take effect; the runner sleeps for the rest. D03 is Azure calls only. D01 runs first, because both use up the same namespace limits. A batch with D01 ends with the [limit check](#d01-limit-check-in-a-batch).
 
-**Data Owner grant.** For a D01 smoke, and only then, the phase script sets the Terraform variable `probe_namespace_owner_enabled` ([ADR-003](../adr/ADR-003.md)). Preparation fails before any Azure login when the supplied variables hold that key with any value other than `false`. Before the D01 part starts, the role output must hold exactly one `Azure Event Hubs Data Owner` assignment, for `probe`, with its `principal_id` and the namespace ID as scope. Otherwise no Job starts, and D01 and every later part get the reason `grant_missing`.
+**Data Owner grant.** For a `probe-batch-3` smoke or batch with D01, and only then, the phase script sets the Terraform variable `probe_namespace_owner_enabled` ([ADR-003](../adr/ADR-003.md)). Preparation fails before any Azure login when the supplied variables hold that key with any value other than `false`. Before the D01 part starts, the role output must hold exactly one `Azure Event Hubs Data Owner` assignment, for `probe`, with its `principal_id` and the namespace ID as scope. Otherwise no Job starts, and D01 and every later part get the reason `grant_missing`.
 
 **State before each part.** A part starts only when the namespace state is `matched`, after a wait of at most 120 s. The totals are event hubs and partitions.
 
@@ -214,19 +214,20 @@ The line does not depend on any limit of the capture. When one is reached, such 
 | `d01-c0-before` | 3 and 68 |
 | `d01-c1-before`, `d01-c4-before` | 4 and 69, after the runner creates `d01-partitions` with 1 partition |
 | `d01-c3-before`, `d01-c5-before` | 3 and 68 |
-| `d01-c2-before`, `d01-end`, `d03-r1-start`, `d03-r1-clean` | 3 and 68 |
-| `d03-r1-full` | 5 and 200 |
-| `d03-r1-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
+| `d01-c2-before`, `d01-end`, `d03-r<n>-start`, `d03-r<n>-clean` | 3 and 68 |
+| `d03-r<n>-full` | 5 and 200 |
+| `d03-r<n>-after` | 6 and 201 when the attempt was accepted, otherwise 5 and 200 |
+| `d01-limit-before` | 3 and 68 |
 
-`d01-c<n>-after` is taken once, 60 s after the Job ended, with the totals of its `before` record. A `mismatched` record there is a finding. `d03-r1-after` is taken 60 s after the attempt.
+`d01-c<n>-after` is taken once, 60 s after the Job ended, with the totals of its `before` record. A `mismatched` record there is a finding. `d03-r<n>-after` is taken 60 s after the attempt.
 
-**D03 cycle.** A smoke runs one cycle. It creates `d03-r1-a` with 100 partitions and `d03-r1-b` with 32, checks `full`, tries once to create `d03-r1-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`.
+**D03 cycles.** A smoke runs one cycle and a batch five. Cycle `n` creates `d03-r<n>-a` with 100 partitions and `d03-r<n>-b` with 32, checks `full`, tries once to create `d03-r<n>-c` with 1 partition, checks `after`, deletes the hubs it tried to create in the order c, b, a, and checks `clean`. The attempt is never repeated. It is not made unless `full` is `matched`. Before cycles 2 to 5 the runner waits 60 s. When a cycle is not `complete`, the later cycles do not run and get the reason `previous_cycle`, or the reason that stopped the whole batch.
 
-**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r1-a` to `d03-r1-c`. A listing with any other hub than those and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
+**Deletes.** The runner deletes only hubs named `d01-create-r1` to `d01-create-r5`, `d01-partitions` or `d03-r<1-5>-<a|b|c>`. It knows the hubs `d01-limit-001` to `d01-limit-133` of the limit check and never deletes them: nothing runs after the check, and the destroy step deletes the namespace. A listing with any other hub than those named here and `document-events`, `document-state` and `document-events-dlq`, or without one of those three, stops every later create and delete. This holds for every listing of a wait, so a reason `unexpected_hub` can stand beside a state record that shows only the last, expected listing.
 
-**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version`, `run_id`, `source_commit`, `complete` and `reasons`. The version is 2 for D01 and 1 for D03.
+**Outcome files.** `d01-outcome.json` (`mode:"d01_admin_outcome"`) and `d03-outcome.json` (`mode:"d03_partition_outcome"`) go to the artifact directory, and the same bytes to the candidate directory. A selected item always has its file. Both have `schema_version`, `run_id`, `source_commit`, `complete` and `reasons`. The version is 3 for D01 and 1 for D03.
 
-D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_roles` (the role names of `probe`), `permission_answer`, `permissions`, `security_finding`, `setup` (the create of `d01-partitions` for C1), `probe_setup` (the same for C4), `deletes` and `configurations`. `identity`, `roles` and `permission_answer` cover `loadgen`, C0 to C2. Each configuration has `configuration_id`, `identity`, `control` (the admin record's `control`, or null when the Job's records were not accepted), `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
+D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_roles` (the role names of `probe`), `permission_answer`, `permissions`, `security_finding`, `setup` (the create of `d01-partitions` for C1), `probe_setup` (the same for C4), `deletes`, `configurations` (in the order C0 to C5), `run_order` (`C2`, `C5`, `C3`, `C4`, `C0`, `C1`) and `limit_check` (null for a smoke, [see below](#d01-limit-check-in-a-batch)). `identity`, `roles` and `permission_answer` cover `loadgen`, C0 to C2. Each configuration has `configuration_id`, `identity`, `control` (the admin record's `control`, or null when the Job's records were not accepted), `call`, `target`, `offered`, `answer`, `changed`, `listing_disagrees`, `before`, `after` and five `repeats` with `repeat`, `answer`, `code`, `origin` and `reason`. D03 adds `cycles`, each with `cycle`, `status`, `reasons`, `fill`, `attempt`, `deletes`, `start`, `full`, `after` and `clean`. `setup`, `fill`, `attempt` and `deletes` record each create or delete as `name`, `partitions`, `outcome`, `status_text`, `code` and `message`. A part that did not run keeps every key: its state record is `not_taken`, its attempt `not_made`, its repeat `not_attempted`.
 
 **Answer of a repeat**, first match wins: `not_attempted` (the Job did not start), `incomplete` (no terminal result, a diagnostic, a failed transfer, or a capture with a nonzero exit code or a false cleanup flag), `succeeded`, `not_supported` (local code -165 or broker code 35), `not_allowed` (broker code 29 or 31), `no_answer` (any other local code, a timeout included) and `other_error`.
 
@@ -245,13 +246,29 @@ D01 adds `identity` (`loadgen`), `roles` (that identity's role names), `probe_ro
 | `no_effect` | L and P have the same answer and the same set of codes over their repeats |
 | `changes_error` | anything else |
 
-**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, `d01-end` is `matched` and `reasons` does not hold `unexpected_hub`. A `control` that is not `delivered` does not change it. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
+**Complete.** D01 is `complete` when no configuration is `not_attempted` or `incomplete`, every `after` record has a listing, `d01-end` is `matched` and `reasons` does not hold `unexpected_hub`. In a batch, `limit_check.status` must also be `complete` or `not_applicable`. A `control` that is not `delivered` does not change it. A D03 cycle is `complete` when `start`, `full`, `after` and `clean` are `matched` and the attempt is `accepted` or `refused`. D03 is `complete` when every cycle is, and its `reasons` are those of its cycles. `offer_disagrees` goes into D01's `reasons` and does not change `complete`. `reasons` can be empty while `complete` is false, because an `incomplete` configuration has no reason name. Read `complete`, not `reasons`, to decide whether an item finished.
 
 **Null values.** `offered` is null when the offer was not observed, or the Job's records did not transfer or its capture was not accepted. `changed` and `listing_disagrees` are null when the `before` or `after` record has no listing or was not taken. A configuration that is `not_attempted` has all three null.
 
+#### D01 limit check in a batch
+
+In a batch, the [limit check](#d01-limit-check) runs after the D01 calls, and after D03 when D03 is selected. It needs a `succeeded` answer of C3, no reason that stopped an earlier part, 2400 s of batch time, and `d01-limit-before` `matched` at 3 and 68. 60 s after its Job ended, the runner takes `d01-limit-after` once, with the totals 3 and 68, each plus the number of topics created (plus 0 when that is not known). A check that does not start still has its Job in `phase-status.json`, as `not_attempted` with the reason.
+
+`limit_check` has these keys:
+
+| Key | Value |
+| --- | --- |
+| `status` | First match wins: `not_applicable` when C3 has an answer other than `succeeded`, `not_attempted` and `incomplete`; `not_attempted` when the check's Job did not start; `complete` when the limit record was accepted, `ended_by` is `error`, `maximum` or `time`, `after` has a listing and no listing held an unknown hub; otherwise `incomplete` |
+| `reason` | First match wins: `create_topics_not_working` for `not_applicable`; the reason that stopped an earlier part; `create_topics_unknown` when C3 is `not_attempted` or `incomplete`; `start_cap`; `starting_state`. `reason` is null when the Job started, and also when the Job did not start and none of these reasons applies, such as a failed render |
+| `ended_by`, `creates`, `error` | from the [limit record](#d01-limit-check), with the names in `error.reason` replaced as in every other reason; null, `[]` and null without an accepted record. The capture's exit code does not matter for the check |
+| `created` | the number of `creates` with result `created`; null without an accepted record |
+| `before`, `after` | the state records `d01-limit-before` and `d01-limit-after`, each as `label` and `status` |
+| `listed` | the number of `d01-limit-` hubs in the `after` listing, or null |
+| `listing_disagrees` | whether the names listed differ from the names created, or null when one of the two is not known |
+
 **Attempt outcomes.** `accepted`, `refused` (the error text holds an HTTP reason phrase and a body in parentheses), `no_answer` (anything else, a time limit included) and `not_made`.
 
-**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected`, `attempt_unanswered` and `grant_missing`. D01 starts only with 8940 s of the batch time left, and a D03 cycle with 1140 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
+**Reasons and limits.** `start_cap`, `starting_state`, `target_setup_failed`, `safety_stop`, `unexpected_hub`, `offer_disagrees`, `fill_failed`, `not_full`, `not_clean`, `after_unexpected`, `attempt_unanswered`, `grant_missing` and `previous_cycle`. D01 starts only with 8940 s of the batch time left, a D03 cycle with 1140 s and the limit check with 2400 s. Each Azure command stops after 60 s. In every `reason`, `message` and `status_text`, the namespace name, the resource group and every GUID are replaced, and the text is cut at 1024 bytes. The error text of each `az rest` command is kept in a private file and never printed. The step exits 0 only when each selected outcome is `complete` and `security_finding` is false.
 
 ### Actions, timing and statistics
 

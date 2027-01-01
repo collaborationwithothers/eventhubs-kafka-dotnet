@@ -40,8 +40,7 @@ def selections():
                     for subset in itertools.combinations(ITEMS[batch], size):
                         yield batch, kind, ','.join(subset), *DEFAULT
         for selector in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
-            if kind == 'smoke' or selector.startswith('A'):
-                yield THIRD, kind, selector, *DEFAULT
+            yield THIRD, kind, selector, *DEFAULT
 
 
 def expected_jobs(items, controls, native):
@@ -55,7 +54,7 @@ def expected_jobs(items, controls, native):
             ('B08', range(2), normal), ('E01', range(2), 'seed seedread action read judge'),
             ('F06', range(6), normal), ('F06', range(6, 9), 'seed action judge'),
             ('F06', range(9, 12), 'action judge'),
-            ('A05', range(3), normal), ('A06', range(2), normal), ('D01', range(6), 'action')):
+            ('A05', range(3), normal), ('A06', range(2), normal), ('D01', (2, 5, 3, 4, 0, 1), 'action')):
         if item not in items:
             continue
         for number in numbers:
@@ -172,7 +171,8 @@ class LaterMixin:
                      and args[3] in ('delete', 'put'), 'unexpected direct process')
         name = args[5].split('?')[0].rsplit('/', 1)[1]
         self.require(('D01' in self.items and name == 'd01-partitions') or
-                     ('D03' in self.items and name in ('d03-r1-a', 'd03-r1-b', 'd03-r1-c')), 'unexpected namespace target')
+                     ('D03' in self.items and name in [f'd03-r{number}-{suffix}' for number in range(1, 6 if self.kind == 'batch' else 2)
+                                                       for suffix in 'abc']), 'unexpected namespace target')
         self.changes.append((args[3], name))
         code = 0
         if args[3] == 'delete':
@@ -501,9 +501,15 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         state = phase.Phase().state()
         self.assertIs(False, state['safety_stop'])
         self.assertEqual(expected, self.jobs)
+        modes = state['modes']
+        # A D01 batch also records the limit Job. Its synthetic CreateTopics is not supported, so it never starts.
+        if self.batch == THIRD and self.kind == 'batch' and 'D01' in self.items:
+            modes, limit = modes[:-1], modes[-1]
+            self.assertEqual(('D01', 'C3', 'limit', 'not_attempted', None, 'create_topics_not_working'),
+                             tuple(limit[k] for k in ('item', 'configuration', 'stage', 'outcome', 'apply', 'reason')))
         key = 'mode' if self.batch == FIRST else 'stage'
-        self.assertEqual(expected, [(m['item'], m['configuration'], m[key]) for m in state['modes']])
-        for mode in state['modes']:
+        self.assertEqual(expected, [(m['item'], m['configuration'], m[key]) for m in modes])
+        for mode in modes:
             self.assertEqual(('complete', 0, 0, 0),
                              tuple(mode[k] for k in ('outcome', 'apply', 'wait', 'collect')), mode['job'])
             if self.batch == FIRST and self.kind == 'smoke':
@@ -552,9 +558,11 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         changes = []
         if 'D01' in self.items:
             changes.extend([('put', 'd01-partitions'), ('delete', 'd01-partitions')] * 2)
+        cycles = range(1, 6 if self.kind == 'batch' else 2)
         if 'D03' in self.items:
-            changes.extend(('put', 'd03-r1-' + suffix) for suffix in 'abc')
-            changes.extend(('delete', 'd03-r1-' + suffix) for suffix in 'cba')
+            for number in cycles:
+                changes.extend(('put', f'd03-r{number}-{suffix}') for suffix in 'abc')
+                changes.extend(('delete', f'd03-r{number}-{suffix}') for suffix in 'cba')
         self.assertEqual(changes, self.changes)
         names = {item.lower() + '-outcome.json' for item in self.items}
         self.assertEqual(names, {p.name for p in self.candidates.iterdir()})
@@ -567,14 +575,16 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
             self.assertEqual([], outcome['reasons'], name)
             if name == 'd01-outcome.json':
                 self.assertIs(False, outcome['security_finding'])
+                check = outcome['limit_check']
+                self.assertEqual('not_applicable' if self.kind == 'batch' else None, check and check['status'])
                 for number in range(6):
                     for suffix in ('wait', 'pods'):
                         path = self.private / 'probe-v2' / f'{self.run_id}-d01-c{number}-action-{suffix}.json'
                         self.assertTrue(json.loads(path.read_bytes()), path.name)
             else:
-                cycle, = outcome['cycles']
-                self.assertEqual(('complete', 'refused', 'matched'),
-                                 (cycle['status'], cycle['attempt']['outcome'], cycle['clean']['status']))
+                self.assertEqual([('complete', 'refused', 'matched')] * len(cycles),
+                                 [(cycle['status'], cycle['attempt']['outcome'], cycle['clean']['status'])
+                                  for cycle in outcome['cycles']])
 
     def test_missing_parent(self):
         self.private = self.root
@@ -611,17 +621,16 @@ class ProbeSelections(FirstMixin, LaterMixin, unittest.TestCase):
         for flags in [(True, False, False), (True, True, False), (True, False, True)]:
             expected.add((SECOND, 'smoke', CONTROLS, *flags))
         for selector in network + namespace:
-            expected.add((THIRD, 'smoke', selector, *DEFAULT))
-        for selector in network:
-            expected.add((THIRD, 'batch', selector, *DEFAULT))
+            for kind in ('smoke', 'batch'):
+                expected.add((THIRD, kind, selector, *DEFAULT))
         cases = [method.case for method in vars(type(self)).values() if hasattr(method, 'case')]
         self.assertCountEqual(expected, cases)
         counts = Counter(case[:2] for case in cases)
-        for batch, sizes in [(FIRST, (64, 64)), (SECOND, (4, 8)), (THIRD, (6, 3))]:
+        for batch, sizes in [(FIRST, (64, 64)), (SECOND, (4, 8)), (THIRD, (6, 6))]:
             actual = counts[batch, 'smoke'], counts[batch, 'batch']
             self.assertEqual(sizes, actual)
             print(f'{batch}: smoke={actual[0]}, batch={actual[1]}')
-        self.assertEqual(149, len(cases))
+        self.assertEqual(152, len(cases))
 
 
 def register(case, reject=False):
@@ -646,6 +655,6 @@ def register(case, reject=False):
 for selection in selections():
     register(selection)
 for boundary in [(FIRST, 'smoke', 'B03,B01', *DEFAULT), (FIRST, 'smoke', 'B01,B01', *DEFAULT),
-                 (SECOND, 'smoke', CONTROLS, True, True, True), (THIRD, 'batch', 'D01,D03', *DEFAULT),
+                 (SECOND, 'smoke', CONTROLS, True, True, True), (THIRD, 'batch', 'A05,D01', *DEFAULT),
                  (THIRD, 'smoke', 'all', *DEFAULT)]:
     register(boundary, reject=True)

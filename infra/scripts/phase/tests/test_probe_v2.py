@@ -2177,7 +2177,7 @@ class ProbeV2Tests(unittest.TestCase):
                 output.write_text(f'kind: Job\n  name: "{name}"\n  activeDeadlineSeconds: 900\n')
             elif args[1] == 'apply':
                 modes.append(stat.S_IMODE((self.private / 'probe-v2').stat().st_mode) if (self.private / 'probe-v2').is_dir() else None)
-                applied.append(f'C{len(applied)}')
+                applied.append(('C2', 'C5', 'C3', 'C4', 'C0', 'C1')[len(applied)])
             elif args[1:3] == ['get', 'job']:
                 self.write(output, {'status': {'conditions': [{'type': 'Complete', 'status': 'True'}]}})
             elif args[1:3] == ['get', 'pods']:
@@ -2206,7 +2206,7 @@ class ProbeV2Tests(unittest.TestCase):
              patch.object(self.p, 'run', side_effect=command), patch.object(self.p, 'sleep'):
             code = self.subject.run_batch()
         self.assertEqual([], unwritable)
-        self.assertEqual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5'], applied)
+        self.assertEqual(['C2', 'C5', 'C3', 'C4', 'C0', 'C1'], applied)
         self.assertEqual([0o700] * 6, modes)
         self.assertEqual([('complete', 0, 0, True)] * 6,
                          [tuple(record[k] for k in ('outcome', 'wait', 'collect', 'capture_complete')) for record in self.p.state()['modes']])
@@ -2235,10 +2235,12 @@ class ProbeV2Tests(unittest.TestCase):
             self.assertEqual(('smoke', (('A05', 'C0'), ('A05', 'C1'))), self.subject.selection(frozen))
             for change in ({'run_kind': 'unknown'}, {'capture_authentication_metadata': True}, {'test_handler_refresh_path': True},
                            {'test_native_authentication': True}, {'items': ['A05', 'D01'], 'probe_v2_selection': 'A05,D01'},
-                           {'items': ['D01']}, {'run_kind': 'batch', 'items': ['D03'], 'probe_v2_selection': 'D03'}):
+                           {'items': ['D01']}):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
                     self.subject.selection({**frozen, **change})
-            self.assertEqual(('smoke', ()), self.subject.selection({**frozen, 'items': ['D03'], 'probe_v2_selection': 'D03'}))
+            for kind in ('smoke', 'batch'):
+                self.assertEqual((kind, ()), self.subject.selection(
+                    {**frozen, 'run_kind': kind, 'items': ['D03'], 'probe_v2_selection': 'D03'}))
         with patch.dict(v2.BATCHES['probe-batch-3'], {'A05': {}}), self.assertRaisesRegex(ValueError, 'v2_smoke_selection'):
             self.subject.selection(frozen)
 

@@ -849,9 +849,9 @@ class WorkflowTests(unittest.TestCase):
                 })
                 self.assertEqual(expected == 0, code == 0 and outputs.get('run_batch_stop') == 'true')
 
-        # D01 and D03 run as a smoke only. Their batch selections are refused when the dispatch is resolved, and
-        # again by the batch and stop commands, before any Azure login.
-        for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
+        # Every batch 3 selection is admitted for both run kinds. Any other selection is refused when the dispatch
+        # is resolved, and again by the batch and stop commands, before any Azure login.
+        for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'A05,D01'):
             for kind in ('smoke', 'batch'):
                 with self.subTest(items=items, kind=kind), tempfile.TemporaryDirectory() as temporary:
                     output, environment = Path(temporary) / 'output', Path(temporary) / 'environment'
@@ -859,7 +859,7 @@ class WorkflowTests(unittest.TestCase):
                                PARCHWELL_CAPTURE_AUTHENTICATION_METADATA='false', RUNNER_TEMP=temporary,
                                GITHUB_OUTPUT=str(output), GITHUB_ENV=str(environment),
                                PARCHWELL_CLUSTER_RESOURCE_ID='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/g/providers/Microsoft.ContainerService/managedClusters/c')
-                    admitted = items.startswith('A0') or kind == 'smoke'
+                    admitted = items != 'A05,D01'
                     code, outputs, stderr = self.resolve_dispatch({
                         'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                         'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
@@ -903,14 +903,14 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual('skipped', outcomes['azure_session'])
 
     def test_probe_batch_3_routes_to_batch_and_stops_only_the_six_selections(self):
-        # Issue 1103 admitted A05 and A06, and issue 1104 admitted D01 and D03 as a smoke only.
+        # Issue 1103 admitted A05 and A06, and issue 1104 admitted D01 and D03.
         for kind in ('smoke', 'batch'):
             for items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03', 'all', 'A05,D01'):
                 code, outputs, stderr = self.resolve_dispatch({
                     'PARCHWELL_SCENARIO': 'probe-batch-3', 'PARCHWELL_RUN_KIND': kind,
                     'PARCHWELL_BATCH_ITEMS': items, 'PARCHWELL_CAPTURE_AUTHENTICATION_METADATA': 'false',
                 })
-                if items in ('A05', 'A06', 'A05,A06') or kind == 'smoke' and items in ('D01', 'D03', 'D01,D03'):
+                if items in ('A05', 'A06', 'A05,A06', 'D01', 'D03', 'D01,D03'):
                     self.assertEqual(0, code, (kind, items, stderr))
                     self.assertEqual(('true', 'true', 'false', 'false', 'false'), (
                         outputs['run_batch'], outputs['run_batch_stop'],

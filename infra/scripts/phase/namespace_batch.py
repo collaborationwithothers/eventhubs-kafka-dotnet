@@ -2,8 +2,9 @@
 
 D01 asks what three Kafka admin calls do on Event Hubs. A client Job makes the calls, and this script
 compares the client's answers with Azure's own listing. D03 asks whether one processing unit takes more
-than 200 partitions. This script asks Azure itself and no Kafka client runs. Both items use up the same
-namespace limits, so they run one after the other, and each part starts from a checked namespace state.
+than 200 partitions. This script asks Azure itself and no Kafka client runs. A batch also runs the D01 limit
+check, in which a client Job creates topics until something stops it. All parts use up the same namespace limits,
+so they run one after the other, and each part starts from a checked namespace state.
 """
 from http import HTTPStatus
 import importlib.util
@@ -32,11 +33,21 @@ command_spec.loader.exec_module(command_module)
 # The event hubs of infra/ephemeral/eventhubs.tf. This script never changes or deletes them.
 BASELINE = frozenset(("document-events", "document-state", "document-events-dlq"))
 # The only event hubs that this script, or a D01 call, may create, and so the only ones it may delete.
-TEST_HUB = re.compile(r"d01-create-r[1-5]|d01-partitions|d03-r1-[abc]")
-# Worst case seconds of the whole D01 part and of one D03 cycle, from the limits of its steps.
+# The limit check creates d01-limit-001 to d01-limit-133. The runner never deletes them.
+LIMIT_HUB = "d01-limit-"
+TEST_HUB = re.compile(r"d01-create-r[1-5]|d01-partitions|d01-limit-(?:00[1-9]|0[1-9][0-9]|1[0-2][0-9]|13[0-3])"
+                      r"|d03-r[1-5]-[abc]")
+# Worst case seconds of the whole D01 part, of one D03 cycle and of the limit check, from the limits of their steps.
 D01_SECONDS = 8940
 D03_SECONDS = 1140
+LIMIT_SECONDS = 2400
 D01_JOB_SECONDS = 900
+LIMIT_JOB_SECONDS = 1980
+D03_CYCLES = 5
+# C3 to C5 run under probe, whose role assignment Microsoft says may take up to 10 minutes. C2 and C5 run first,
+# and C3 does not start before this much of the D01 part has passed. So probe creates topics before loadgen tries.
+ROLE_WAIT_SECONDS = 600
+RUN_ORDER = (2, 5, 3, 4, 0, 1)
 # The time an Azure listing gets to show a change before it is judged. No record shows the real delay.
 SETTLE_SECONDS = 60
 STATE_WAIT_SECONDS = 120
@@ -50,8 +61,9 @@ TARGETS = ("d01-create", "d01-partitions", "document-events")
 IDENTITIES = ("loadgen", "probe")
 # Azure Event Hubs Data Owner, which only probe may hold, and only at the namespace (ADR-003).
 OWNER_ROLE = "Azure Event Hubs Data Owner"
-FILLS = (("d03-r1-a", 100), ("d03-r1-b", 32))
-ATTEMPT = ("d03-r1-c", 1)
+# The hubs of one D03 cycle: two fills to 200 partitions, then one more.
+FILLS = (("a", 100), ("b", 32))
+ATTEMPT = ("c", 1)
 # Azure CLI prints a failed request as the HTTP reason phrase and the body in parentheses (azure-cli 2.94.1,
 # util.py send_raw_request). Only a real reason phrase counts, so a lost connection is not read as a refusal.
 PHRASES = sorted((status.phrase for status in HTTPStatus if status >= 400), key=len, reverse=True)
@@ -89,6 +101,26 @@ def not_taken(label):
 def add(reasons, reason):
     if reason not in reasons:
         reasons.append(reason)
+
+
+def limit_check():
+    """The limit check of a batch before it has run. Its status is set when the outcome is finished."""
+    return {"status": "not_attempted", "reason": None, "ended_by": None, "creates": [], "error": None, "created": None,
+            "before": not_taken("d01-limit-before"), "after": not_taken("d01-limit-after"), "listed": None,
+            "listing_disagrees": None}
+
+
+def limit_status(check, third, started, unexpected):
+    """The status of the limit check from C3's answer and what was recorded. First match wins."""
+    if third not in ("succeeded", "not_attempted", "incomplete"):
+        return "not_applicable"
+    if not started:
+        return "not_attempted"
+    # A record that was not accepted leaves ended_by null.
+    if (check["ended_by"] in ("error", "maximum", "time") and check["after"]["status"] in ("matched", "mismatched")
+            and not unexpected):
+        return "complete"
+    return "incomplete"
 
 
 def repeat_entry(number, answer, error=None):
@@ -191,6 +223,8 @@ class NamespaceBatch:
         self.hubs = None
         self.private_names = ()
         self.sent = 0
+        # Set when the limit check's Job was applied.
+        self.limit_started = False
 
     # Text, state and Azure commands.
 
@@ -314,11 +348,16 @@ class NamespaceBatch:
                            "before": not_taken(f"d01-c{index}-before"), "after": not_taken(f"d01-c{index}-after"),
                            "repeats": [repeat_entry(number, "not_attempted") for number in range(1, 6)]}
                           for index, (identity, call, target) in enumerate(calls)]
-        return {"schema_version": 2, "mode": "d01_admin_outcome", "run_id": run, "source_commit": commit,
+        return {"schema_version": 3, "mode": "d01_admin_outcome", "run_id": run, "source_commit": commit,
                 "complete": False, "reasons": [], "identity": "loadgen", "roles": [], "probe_roles": [],
                 "permission_answer": "incomplete", "permissions": [{"call": call, "answer": "incomplete"} for call in CALLS],
                 "security_finding": False, "setup": attempt("d01-partitions", 1),
-                "probe_setup": attempt("d01-partitions", 1), "deletes": [], "configurations": configurations}
+                "probe_setup": attempt("d01-partitions", 1), "deletes": [], "configurations": configurations,
+                "run_order": [f"C{index}" for index in RUN_ORDER],
+                "limit_check": limit_check() if self.batch() else None}
+
+    def batch(self):
+        return self.p.read("phase.json")["run_kind"] == "batch"
 
     def stop_for(self, reason, reasons):
         self.stop = self.stop or reason
@@ -337,11 +376,16 @@ class NamespaceBatch:
         if not self.time_left(end, D01_SECONDS):
             add(reasons, "start_cap")
             return
-        for index, entry in enumerate(outcome["configurations"]):
+        began = time.monotonic()
+        for index in RUN_ORDER:
             if self.stop:
                 add(reasons, self.stop)
                 return
-            self.run_configuration(outcome, index, entry, end)
+            if index == 3:
+                wait = began + ROLE_WAIT_SECONDS - time.monotonic()
+                if wait > 0:
+                    self.p.sleep(wait)
+            self.run_configuration(outcome, index, outcome["configurations"][index], end)
         if self.stop:
             add(reasons, self.stop)
             return
@@ -392,19 +436,21 @@ class NamespaceBatch:
             add(reasons, "offer_disagrees")
         if not self.stop:
             for hub in [hub["name"] for hub in self.hubs or [] if hub["name"] not in BASELINE]:
-                self.delete(hub, outcome["deletes"])
+                if not hub.startswith(LIMIT_HUB):
+                    self.delete(hub, outcome["deletes"])
 
-    def judge(self, entry, record, deadline):
-        """Fill the repeats and the offer of one configuration from its transferred records."""
-        if record["outcome"] == "not_attempted":
-            return
+    def transfer(self, record, deadline):
         previous = self.p.command_deadline
         self.p.command_deadline = deadline
         try:
-            if not self.probe.transfer(record):
-                return
+            return self.probe.transfer(record)
         finally:
             self.p.command_deadline = previous
+
+    def judge(self, entry, record, deadline):
+        """Fill the repeats and the offer of one configuration from its transferred records."""
+        if record["outcome"] == "not_attempted" or not self.transfer(record, deadline):
+            return
         # A capture with a handler or cleanup failure transfers for diagnosis only. It is not accepted evidence.
         if record.get("capture_complete") is not True:
             return
@@ -432,30 +478,109 @@ class NamespaceBatch:
         outcome["security_finding"] = (
             any(entry["changed"] is True for entry in loadgen)
             or any(repeat["answer"] == "succeeded" for entry in loadgen[:2] for repeat in entry["repeats"]))
+        check = outcome["limit_check"]
+        if check is not None:
+            check["status"] = limit_status(check, answers[3], self.limit_started, self.unexpected)
         outcome["complete"] = (not set(answers) & {"not_attempted", "incomplete"} and end_status == "matched"
                                and "unexpected_hub" not in outcome["reasons"]
-                               and all(entry["after"]["status"] in ("matched", "mismatched") for entry in configurations))
+                               and all(entry["after"]["status"] in ("matched", "mismatched") for entry in configurations)
+                               and (check is None or check["status"] in ("complete", "not_applicable")))
+
+    # The D01 limit check.
+
+    def run_limit(self, outcome, end):
+        """Create topics through Kafka until an error, 133 topics or 30 minutes. It runs after every other part."""
+        check, reasons = outcome["limit_check"], outcome["reasons"]
+        third = outcome["configurations"][3]["answer"]
+        if self.p.state().get("safety_stop"):
+            self.stop = self.stop or "safety_stop"
+        reason = None
+        if third not in ("succeeded", "not_attempted", "incomplete"):
+            reason = "create_topics_not_working"
+        elif self.stop:
+            reason = self.stop
+        elif third != "succeeded":
+            reason = "create_topics_unknown"
+        elif not self.time_left(end, LIMIT_SECONDS):
+            reason = "start_cap"
+            add(reasons, reason)
+        else:
+            check["before"] = self.observe("d01-limit-before", len(BASELINE), 68)
+            # An earlier listing of the wait can hold an unknown hub although the last one matches.
+            if self.unexpected:
+                reason = "starting_state"
+                self.stop_for("unexpected_hub", reasons)
+            if check["before"]["status"] != "matched":
+                reason = "starting_state"
+                self.stop_for(reason, reasons)
+        check["reason"] = reason
+        deadline = min(end, time.monotonic() + LIMIT_JOB_SECONDS + 120)
+        # A check that does not start still gets its job record, with the reason.
+        record = self.probe.run_stage("D01", "C3", "limit", "probe", LIMIT_JOB_SECONDS, deadline, skip=reason)
+        if record["apply"] is None:
+            return
+        self.limit_started = True
+        self.judge_limit(check, record, deadline)
+        if self.p.state().get("safety_stop"):
+            self.stop_for("safety_stop", reasons)
+        self.p.sleep(SETTLE_SECONDS)
+        created = None if check["created"] is None else {
+            f"{LIMIT_HUB}{create['number']:03d}" for create in check["creates"] if create["result"] == "created"}
+        expected = len(created or ())
+        check["after"] = self.observe("d01-limit-after", len(BASELINE) + expected, 68 + expected, 0)
+        if self.unexpected:
+            self.stop_for("unexpected_hub", reasons)
+        if self.hubs is not None:
+            listed = {hub["name"] for hub in self.hubs if hub["name"].startswith(LIMIT_HUB)}
+            check["listed"] = len(listed)
+            if created is not None:
+                check["listing_disagrees"] = listed != created
+
+    def judge_limit(self, check, record, deadline):
+        """Fill the check from the limit line. The capture's exit code does not matter for it."""
+        if record["outcome"] == "not_attempted" or not self.transfer(record, deadline):
+            return
+        line, _ = self.probe.limit_evidence[record["job"]]
+        error = line["error"]
+        if error is not None:
+            error = {"code": error["code"], "origin": error["origin"], "reason": self.safe(error["reason"])}
+        check.update(ended_by=line["ended_by"], creates=line["creates"], error=error,
+                     created=sum(create["result"] == "created" for create in line["creates"]))
 
     # D03.
 
     def d03_outcome(self, run, commit):
-        cycle = {"cycle": 1, "status": "incomplete", "reasons": [], "fill": [attempt(*fill) for fill in FILLS],
-                 "attempt": attempt(*ATTEMPT), "deletes": [],
-                 **{key: not_taken(f"d03-r1-{key}") for key in ("start", "full", "after", "clean")}}
+        cycles = []
+        for number in range(1, (D03_CYCLES if self.batch() else 1) + 1):
+            hub = f"d03-r{number}-"
+            cycles.append({"cycle": number, "status": "incomplete", "reasons": [],
+                           "fill": [attempt(hub + suffix, partitions) for suffix, partitions in FILLS],
+                           "attempt": attempt(hub + ATTEMPT[0], ATTEMPT[1]), "deletes": [],
+                           **{key: not_taken(hub + key) for key in ("start", "full", "after", "clean")}})
         return {"schema_version": 1, "mode": "d03_partition_outcome", "run_id": run, "source_commit": commit,
-                "complete": False, "reasons": [], "cycles": [cycle]}
+                "complete": False, "reasons": [], "cycles": cycles}
 
     def run_d03(self, outcome, end):
-        cycle = outcome["cycles"][0]
+        previous = None
+        for cycle in outcome["cycles"]:
+            if self.stop:
+                add(cycle["reasons"], self.stop)
+            elif previous is not None and not self.cycle_complete(previous):
+                add(cycle["reasons"], "previous_cycle")
+            else:
+                if previous is not None:
+                    self.p.sleep(SETTLE_SECONDS)
+                self.run_cycle(cycle, end)
+            previous = cycle
+
+    def run_cycle(self, cycle, end):
         reasons = cycle["reasons"]
-        if self.stop:
-            add(reasons, self.stop)
-            return
+        label = f"d03-r{cycle['cycle']}-"
         self.bind()
         if not self.time_left(end, D03_SECONDS):
             add(reasons, "start_cap")
             return
-        cycle["start"] = self.observe("d03-r1-start", 3, 68)
+        cycle["start"] = self.observe(label + "start", 3, 68)
         if self.unexpected:
             self.stop_for("unexpected_hub", reasons)
         if cycle["start"]["status"] != "matched":
@@ -466,7 +591,7 @@ class NamespaceBatch:
         if not (self.create(first) and self.create(second)):
             add(reasons, "fill_failed")
         else:
-            cycle["full"] = self.observe("d03-r1-full", 5, 200)
+            cycle["full"] = self.observe(label + "full", 5, 200)
             if cycle["full"]["status"] != "matched":
                 add(reasons, "not_full")
             elif not self.unexpected:
@@ -477,7 +602,7 @@ class NamespaceBatch:
             for entry in (cycle["attempt"], second, first):
                 if entry["outcome"] != "not_made":
                     self.delete(entry["name"], cycle["deletes"])
-        cycle["clean"] = self.observe("d03-r1-clean", 3, 68)
+        cycle["clean"] = self.observe(label + "clean", 3, 68)
         if self.unexpected:
             self.stop_for("unexpected_hub", reasons)
         if cycle["clean"]["status"] != "matched":
@@ -491,14 +616,23 @@ class NamespaceBatch:
             add(cycle["reasons"], "attempt_unanswered")
         hubs, partitions = (6, 201) if entry["outcome"] == "accepted" else (5, 200)
         self.p.sleep(SETTLE_SECONDS)
-        cycle["after"] = self.observe("d03-r1-after", hubs, partitions)
+        cycle["after"] = self.observe(f"d03-r{cycle['cycle']}-after", hubs, partitions)
         if cycle["after"]["status"] != "matched":
             add(cycle["reasons"], "after_unexpected")
 
+    @staticmethod
+    def cycle_complete(cycle):
+        matched = all(cycle[key]["status"] == "matched" for key in ("start", "full", "after", "clean"))
+        return matched and cycle["attempt"]["outcome"] in ("accepted", "refused") and not cycle["reasons"]
+
     def finish_d03(self, outcome):
+        previous = None
         for cycle in outcome["cycles"]:
-            matched = all(cycle[key]["status"] == "matched" for key in ("start", "full", "after", "clean"))
-            if matched and cycle["attempt"]["outcome"] in ("accepted", "refused") and not cycle["reasons"]:
+            # An exception in a cycle leaves the later ones, which did not run, without a reason.
+            if previous is not None and not self.cycle_complete(previous) and not cycle["reasons"]:
+                add(cycle["reasons"], "previous_cycle")
+            previous = cycle
+            if self.cycle_complete(cycle):
                 cycle["status"] = "complete"
             for reason in cycle["reasons"]:
                 add(outcome["reasons"], reason)
@@ -519,15 +653,19 @@ class NamespaceBatch:
         parts = {"D01": (self.d01_outcome, self.run_d01, self.finish_d01, "d01-outcome.json"),
                  "D03": (self.d03_outcome, self.run_d03, self.finish_d03, "d03-outcome.json")}
         selected = [(item, parts[item][0](phase["run_id"], phase["source_commit"])) for item in parts if item in items]
+        steps = [(item, parts[item][1], outcome) for item, outcome in selected]
+        # The limit check fills the namespace and leaves it so, and therefore runs after every other part.
+        steps += [("D01 limit check", self.run_limit, outcome) for item, outcome in selected
+                  if item == "D01" and outcome["limit_check"] is not None]
         previous = self.p.command_deadline
         self.p.command_deadline = end
         passed = True
         try:
-            for item, outcome in selected:
+            for name, step, outcome in steps:
                 try:
-                    parts[item][1](outcome, end)
+                    step(outcome, end)
                 except Exception as exception:  # The text of an exception can hold a private name.
-                    print(f"namespace batch {item} failed: {type(exception).__name__}", flush=True)
+                    print(f"namespace batch {name} failed: {type(exception).__name__}", flush=True)
                     passed = False
         finally:
             self.p.command_deadline = previous
