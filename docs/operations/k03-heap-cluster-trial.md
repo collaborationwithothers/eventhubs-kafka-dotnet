@@ -21,8 +21,7 @@ The module is `infra/scripts/phase/k03_heap_cluster_trial.py`, and `phase.py` ru
 ## Workflow
 
 `.github/workflows/k03-heap-cluster-trial.yml` is the [producer smoke](k03-producer-smoke.md#workflow) workflow with the names, commands and scenario of this trial.
-It runs only on `workflow_dispatch` from `main`, with the input `confirm_heap_cluster_trial` set to true.
-It passes its rehearsal gate only when a run titled `Rehearsal K03-heap-limit` passed for the same commit.
+An authorized trial uses one manual dispatch from `main` with the authorizing `issue_number` and `confirm_heap_cluster_trial` set to true. Under [ADR-023](../adr/ADR-023.md#rehearsal-gate), `authorize` verifies this attempt's rehearsal report before Azure admission.
 Its job applies and destroys the ephemeral environment, and the `stop` job stops the cluster.
 The evidence is the artifact `k03-heap-cluster-trial-<run id>-<attempt>`, kept for 90 days.
 The sweeper waits while a run is active.
@@ -104,6 +103,5 @@ With none saved, the outcome is `unsettled`.
 ## Rehearsal
 
 This trial no longer has a rehearsal of its own.
-The workflow's gate still asks for a run titled `Rehearsal K03-heap-limit`.
-From plan k03-heap-limit-run, that run rehearses the [`K03-heap-limit` scenario](rehearsal.md#the-k03-heap-limit-rehearsal), not this trial's module.
+Job `qualify` rehearses the [`K03-heap-limit` scenario](rehearsal.md#the-k03-heap-limit-rehearsal) at the dispatch commit.
 No further trial run is approved (plan k03-heap-limit-run, section 4.5).
