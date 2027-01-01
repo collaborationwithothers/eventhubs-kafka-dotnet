@@ -625,12 +625,34 @@ class InventoryIntegrationTests(unittest.TestCase):
     def test_v2_actor_error_limit_follows_the_unit_item(self):
         class Collector:
             def __init__(self): self.native_existing, self.accepted, self.unavailable = {}, [], []
-            def projected_runner(self, name, value): self.accepted.append(name)
+            def projected_runner(self, name, value):
+                self.accepted.append(name)
+                self.capture = json.loads(value)['metadata']['capture']
             def unavailable_projection(self, name): self.unavailable.append(name)
             def gap(self, *args, **kwargs): raise AssertionError(args)
-        for item, count, accepted in (('B08', 8, True), ('B08', 9, False), ('A05', 32, True), ('A05', 33, False)):
-            with self.subTest(item=item, count=count), tempfile.TemporaryDirectory() as temporary:
+
+        def check(identity, payload, accepted):
+            item, job, pod = identity['scenario_id'], identity['job_name'], identity['pod_name']
+            with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
+                raw = root/'probe-v2'/'raw'/job
+                raw.mkdir(parents=True)
+                (raw/f'{pod}.containers.loadgen.log').write_bytes(b'PARCHWELL_PROBE_V2_REGISTRATION '+encoded(identity)
+                    + b'\nPARCHWELL_PROBE_V2_CAPTURE '+payload+b'\n')
+                (root/job).mkdir()
+                (root/job/'collection-status.json').write_bytes(encoded({'complete':True, 'gaps':[]}))
+                collector = Collector()
+                a.check_v2_actor_logs(collector, {'run_id':'probe-42-1', 'source_commit':'a'*40},
+                    {'modes':[{'job':job, 'role':'loadgen', 'stage':'action', 'configuration':'C0'}]},
+                    [{'mode':'single-action-v2', 'state':'started', 'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'item':item}],
+                    root, root)
+                self.assertEqual((int(accepted), int(not accepted)), (len(collector.accepted), len(collector.unavailable)))
+
+                if accepted:
+                    self.assertEqual(json.loads(payload), collector.capture)
+
+        for item, count, accepted in (('B08', 8, True), ('B08', 9, False), ('A05', 32, True), ('A05', 33, False)):
+            with self.subTest(item=item, count=count):
                 job, pod = 'probe-42-1-unit-c0-action', 'probe-42-1-unit-c0-action-pod'
                 identity = {'schema_version':2, 'mode':'single-action-v2', 'synthetic':True, 'run_id':'probe-42-1',
                             'scenario_id':item, 'configuration_id':'C0', 'stage':'action', 'source_commit':'a'*40,
@@ -644,18 +666,17 @@ class InventoryIntegrationTests(unittest.TestCase):
                             'client_errors':errors if n == 1 else [], 'statistics':[], 'diagnostics':[]} for n in range(1, 6)]
                 captured = {**identity, 'managed_version':'2.16.0', 'native_version':'2.16.0', 'repeats':repeats,
                             'handler_exit_code':0, 'cleanup_completed':True, 'host_cleanup_completed':True}
-                raw = root/'probe-v2'/'raw'/job
-                raw.mkdir(parents=True)
-                (raw/f'{pod}.containers.loadgen.log').write_bytes(b'PARCHWELL_PROBE_V2_REGISTRATION '+encoded(identity)
-                    + b'\nPARCHWELL_PROBE_V2_CAPTURE '+encoded(captured)+b'\n')
-                (root/job).mkdir()
-                (root/job/'collection-status.json').write_bytes(encoded({'complete':True, 'gaps':[]}))
-                collector = Collector()
-                a.check_v2_actor_logs(collector, {'run_id':'probe-42-1', 'source_commit':'a'*40},
-                    {'modes':[{'job':job, 'role':'loadgen', 'stage':'action', 'configuration':'C0'}]},
-                    [{'mode':'single-action-v2', 'state':'started', 'job_name':job, 'pod_name':pod, 'pod_uid':'uid', 'item':item}],
-                    root, root)
-                self.assertEqual((int(accepted), int(not accepted)), (len(collector.accepted), len(collector.unavailable)))
+                check(identity, encoded(captured), accepted)
+
+        spec = importlib.util.spec_from_file_location('probe_fixtures', Path(__file__).with_name('test_probe_v2.py'))
+        fixtures = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixtures)
+        for item, capacity in (('B08', 8), ('D01', 32)):
+            identity = {**fixtures.registration(item), 'run_id': 'probe-42-1', 'pod_uid': 'uid',
+                        'job_name': f'probe-42-1-{item.lower()}-c0-action', 'pod_name': f'probe-42-1-{item.lower()}-c0-action-pod'}
+            for case, payload, accepted in fixtures.dropped_error_cases(identity, capacity):
+                with self.subTest(item=item, case=case):
+                    check(identity, payload, accepted)
 
     def test_batch_3_namespace_records_are_archived(self):
         d01 = ['d01-outcome.json'] + [f'namespace-state-d01-{label}.json' for label in

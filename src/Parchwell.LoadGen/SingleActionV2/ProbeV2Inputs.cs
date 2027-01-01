@@ -70,7 +70,7 @@ internal sealed partial class ProbeV2Inputs(ProbeV2Options options, TimeProvider
         try
         {
             ProbeV2Registration registration = ProbeV2Wire.Read<ProbeV2Registration>(await BytesAsync(job, "registration.json", options.Limits.MaxRegistrationBytes, token).ConfigureAwait(false), options.Limits.MaxRegistrationBytes);
-            ProbeV2CaptureFile value = ProbeV2Wire.Read<ProbeV2CaptureFile>(await BytesAsync(job, "capture.json", options.Limits.MaxCaptureBytes, token).ConfigureAwait(false), options.Limits.MaxCaptureBytes);
+            ProbeV2CaptureFile value = ProbeV2Wire.ReadCapture(await BytesAsync(job, "capture.json", options.Limits.MaxCaptureBytes, token).ConfigureAwait(false), options.Limits.MaxCaptureBytes, options.ScenarioId);
             ProbeV2Pod pod = ProbeV2Wire.Read<ProbeV2Pod>(await BytesAsync(job, "pod.json", options.Limits.MaxPodBytes, token).ConfigureAwait(false), options.Limits.MaxPodBytes);
             string account = ProbeV2Stage.For(options.ScenarioId, configuration, stage).Account;
             if (registration.SchemaVersion != 2 || registration.Mode != "single-action-v2" || !registration.Synthetic ||

@@ -383,6 +383,8 @@ def client_report(record, identity, slots, lines, namespace=None):
                         "error": terminal, "client_errors": reported, "first_error_ms": min(times, default=None),
                         "log_lines": logs[slot["repeat"]], "log_capped": slot["repeat"] in capped,
                         "brokers": brokers(slot["statistics"])})
+        if "client_errors_dropped" in slot:
+            repeats[-1]["client_errors_dropped"] = slot["client_errors_dropped"]
         if identity["scenario_id"] == "A06":
             totals = slot.get("client_error_totals")
             repeats[-1]["client_error_totals"] = None if totals is None else [
@@ -673,21 +675,27 @@ class ProbeV2:
                 and integer(value["first_elapsed_ms"]) and integer(value["last_elapsed_ms"]))
 
         for ordinal, slot in enumerate(document["repeats"], 1):
-            # An attempted repeat of the A06 action stage, and no other, counts its errors by text.
-            counted = (item == "A06" and document["stage"] == "action"
-                       and isinstance(slot, dict) and slot.get("admission") == "required")
-            if counted:
+            if not isinstance(slot, dict) or not isinstance(slot.get("client_errors"), list):
+                return False
+            attempted = slot.get("admission") == "required"
+            expected = keys
+            if attempted and len(slot["client_errors"]) == errors:
+                expected += " client_errors_dropped"
+                if not integer(slot.get("client_errors_dropped")):
+                    return False
+            if attempted and item == "A06" and document["stage"] == "action":
+                expected += " client_error_totals"
                 totals = slot.get("client_error_totals")
                 if not isinstance(totals, list) or len(totals) > 16 or not all(total(value) for value in totals):
                     return False
-            if (not closed(slot, keys + " client_error_totals" if counted else keys) or type(slot["repeat"]) is not int or slot["repeat"] != ordinal or not text(slot["admission"])
+            if (not closed(slot, expected) or type(slot["repeat"]) is not int or slot["repeat"] != ordinal or not text(slot["admission"])
                     or slot["client_id"] is not None and not text(slot["client_id"]) or not text(slot["action"]) or type(slot["terminal"]) is not bool
                     or not integer(slot["elapsed_ms"]) or slot["terminal_unix_ms"] is not None and not integer(slot["terminal_unix_ms"])
                     or not isinstance(slot["settings"], dict) or len(slot["settings"]) > 128 or any(not text(k) or not isinstance(v, str) for k, v in slot["settings"].items())
                     or not strings(slot["omitted_keys"]) or not strings(slot["diagnostics"]) or len(slot["diagnostics"]) > 100
                     or slot["metadata_partitions"] is not None and (not isinstance(slot["metadata_partitions"], list) or any(not integer(v) for v in slot["metadata_partitions"]))
                     or slot["result"] is not None and not text(slot["result"]) or not error(slot["error"])
-                    or not isinstance(slot["client_errors"], list) or len(slot["client_errors"]) > errors or any(v is None or not error(v) for v in slot["client_errors"])
+                    or len(slot["client_errors"]) > errors or any(v is None or not error(v) for v in slot["client_errors"])
                     or not isinstance(slot["statistics"], list) or len(slot["statistics"]) > 1):
                 return False
             for report in slot["statistics"]:

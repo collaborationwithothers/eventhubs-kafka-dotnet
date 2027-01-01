@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Parchwell.Verifier.Common.SingleAction;
 
@@ -24,7 +25,16 @@ internal sealed record ProbeV2Repeat(int Repeat, string Admission, string? Clien
     int[]? MetadataPartitions, ProbeV2Requested? Requested, ProbeV2Delivery? Delivery,
     ProbeV2ReadObservation ReadObservation, string? Result, ProbeV2Error? Error,
     IReadOnlyList<ProbeV2Error> ClientErrors, IReadOnlyList<ProbeV2Statistics> Statistics, IReadOnlyList<string> Diagnostics,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProbeV2ErrorTotal>? ClientErrorTotals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProbeV2ErrorTotal>? ClientErrorTotals = null)
+{
+    // A missing key leaves this unset. An explicit null is never a count.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClientErrorsDropped
+    {
+        get;
+        init => field = value is >= 0 ? value : throw new JsonException("v2_error_count");
+    }
+}
 internal sealed record ProbeV2Pod(int SchemaVersion, string JobName, string PodName, string PodUid, string ServiceAccount,
     string OwnerKind, string OwnerName, string ImageDigest);
 
@@ -37,6 +47,9 @@ internal sealed record ProbeV2Connection(int SchemaVersion, string Mode, bool Sy
 
 internal static class ProbeV2Wire
 {
+    internal static bool ValidDropCount(ProbeV2Repeat repeat, int capacity) =>
+        repeat.ClientErrorsDropped.HasValue == (repeat.Admission == "required" && repeat.ClientErrors.Count == capacity);
+
     internal static T Read<T>(ReadOnlyMemory<byte> bytes, long maximum) where T : class => SingleActionWire.Read<T>(bytes, maximum);
     internal static byte[] Write<T>(T value, long maximum) => SingleActionWire.Write(value, maximum);
 }
