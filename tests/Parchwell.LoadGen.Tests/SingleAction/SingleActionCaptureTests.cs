@@ -162,16 +162,19 @@ public sealed class SingleActionCaptureTests
     }
 
     [Fact]
-    public async Task Given_ErrorLimitBeforeDelivery_When_Capturing_Then_StopsWithoutWaitingForActionWindow()
+    public async Task Given_FullErrorSampleWithoutDelivery_When_Capturing_Then_WaitsForActionWindow()
     {
         var fixture = new Fixture();
         fixture.Native.NoDelivery = true;
         fixture.Native.ProduceErrors = 65;
         var repeat = await fixture.RunAsync(Action("produce_one", 330000));
         Assert.False(repeat.Terminal);
-        Assert.Equal(0, repeat.ElapsedMs);
-        Assert.Contains("capture_limit", repeat.Diagnostics);
+        Assert.Null(repeat.Result);
+        Assert.Equal(330000, repeat.ElapsedMs);
+        Assert.Contains("action_window_elapsed", repeat.Diagnostics);
+        Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
         Assert.Equal(64, repeat.ClientErrors.Count);
+        Assert.Equal(1, repeat.ClientErrorsDropped);
         Assert.Equal(1, fixture.Native.DisposeCalls);
     }
 
@@ -195,7 +198,7 @@ public sealed class SingleActionCaptureTests
     [InlineData("C1", "client_errors")]
     [InlineData("C3", "statistics")]
     [InlineData("C3", "client_errors")]
-    public async Task Given_F04ProduceSuccessBeforeCallbackOverflow_When_Capturing_Then_PreservesMeasuredSuccessAndCaptureLimit(string configuration, string overflow)
+    public async Task Given_F04ProduceSuccessBeforeCallbackOverflow_When_Capturing_Then_OnlyStatisticsOverflowLimitsMeasuredSuccess(string configuration, string overflow)
     {
         var fixture = new Fixture();
         fixture.Options.ConfigurationId = configuration;
@@ -215,7 +218,9 @@ public sealed class SingleActionCaptureTests
         Assert.Null(repeat.Matched);
         Assert.Equal(7, repeat.ElapsedMs);
         Assert.Equal(7, repeat.TerminalUnixMs);
-        Assert.Contains("capture_limit", repeat.Diagnostics);
+        if (overflow == "statistics") Assert.Contains("capture_limit", repeat.Diagnostics);
+        else Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
+        Assert.Equal(overflow == "client_errors" ? 1 : 0, repeat.ClientErrorsDropped);
         Assert.Equal(overflow == "statistics" ? 64 : 0, repeat.Statistics.Count);
         Assert.Equal(overflow == "client_errors" ? 64 : 0, repeat.ClientErrors.Count);
         Assert.Equal(1, fixture.Native.ProduceCalls);
@@ -245,17 +250,19 @@ public sealed class SingleActionCaptureTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Given_CallbackLimitAndDeliveryBeforeWorkerResumes_When_Capturing_Then_PreservesOnlyDeliveryObservedBeforeLimit(bool deliveryFirst)
+    public async Task Given_ErrorBurstAndDeliveryBeforeWorkerResumes_When_Capturing_Then_PreservesDeliveryInEitherOrder(bool deliveryFirst)
     {
         var fixture = new Fixture();
         fixture.Native.ProduceErrors = deliveryFirst ? 0 : 65;
         fixture.Native.ErrorsAfterDelivery = deliveryFirst ? 65 : 0;
         var repeat = await fixture.RunAsync(Action("produce_one", 330000));
-        Assert.Equal(deliveryFirst, repeat.Terminal);
-        Assert.Equal(deliveryFirst ? "success" : null, repeat.Result);
+        Assert.True(repeat.Terminal);
+        Assert.Equal("success", repeat.Result);
         Assert.Null(repeat.Error);
-        Assert.Equal(deliveryFirst ? 0 : null, repeat.TerminalUnixMs);
-        Assert.Contains("capture_limit", repeat.Diagnostics);
+        Assert.Equal(0, repeat.ElapsedMs);
+        Assert.Equal(0, repeat.TerminalUnixMs);
+        Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
+        Assert.Equal(1, repeat.ClientErrorsDropped);
         Assert.Equal(64, repeat.ClientErrors.Count);
         Assert.Equal(1, fixture.Native.ProduceCalls);
         Assert.Equal(1, fixture.Native.DisposeCalls);
@@ -358,7 +365,7 @@ public sealed class SingleActionCaptureTests
     [Theory]
     [InlineData("errors", 63, false)]
     [InlineData("errors", 64, false)]
-    [InlineData("errors", 65, true)]
+    [InlineData("errors", 65, false)]
     [InlineData("reports", 63, false)]
     [InlineData("reports", 64, false)]
     [InlineData("reports", 65, true)]
@@ -374,7 +381,7 @@ public sealed class SingleActionCaptureTests
     [InlineData("diagnostic_bytes", 2047, false)]
     [InlineData("diagnostic_bytes", 2048, false)]
     [InlineData("diagnostic_bytes", 2049, true)]
-    public void Given_BoundedRawCallbacks_When_LimitIsCrossed_Then_MarksIncompleteWithoutTruncation(string kind, int count, bool limited)
+    public void Given_BoundedRawCallbacks_When_Capturing_Then_OnlyIndependentLimitsMarkIncomplete(string kind, int count, bool limited)
     {
         var fixture = new Fixture();
         var capture = new SingleActionCapture(fixture.Options, fixture.Clock, 0, new(100));
@@ -594,15 +601,149 @@ public sealed class SingleActionCaptureTests
         Assert.Equal(dropped, json.RootElement.GetProperty("client_errors_dropped").GetInt64());
     }
 
-    [Fact]
-    public async Task Given_StandardErrorOverflow_When_Capturing_Then_StillLimitsAndNeverCountsDroppedErrors()
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(63, 0, 63, 0)]
+    [InlineData(64, 0, 64, 0)]
+    [InlineData(65, 0, 64, 1)]
+    [InlineData(66, 0, 64, 2)]
+    [InlineData(5800, 0, 64, 5736)]
+    [InlineData(0, 65, 64, 1)]
+    [InlineData(65, 65, 64, 66)]
+    public async Task Given_StandardErrorBurst_When_Delivered_Then_KeepsOrderedPrefixAndCountsEachOmission(
+        int before, int after, int recorded, long dropped)
     {
         var fixture = new Fixture();
-        fixture.Native.ProduceErrors = 65;
+        fixture.Native.ActionElapsed = 7;
+        fixture.Native.BeforeDelivery = () => EmitErrors(fixture.Native.Capture, before);
+        fixture.Native.AfterDelivery = () => EmitErrors(fixture.Native.Capture, after, before);
         var repeat = await fixture.RunAsync(Action("produce_one", 330000));
+        Assert.True(repeat.Terminal);
+        Assert.Equal("success", repeat.Result);
+        Assert.Null(repeat.Error);
+        Assert.Equal(7, repeat.ElapsedMs);
+        Assert.Equal(7, repeat.TerminalUnixMs);
+        Assert.Equal(20007, fixture.Clock.Milliseconds);
+        Assert.Equal(recorded, repeat.ClientErrors.Count);
+        Assert.Equal(Enumerable.Range(0, recorded).Select(index =>
+            new SingleActionClientError((int)ErrorCode.Local_Fail, false, "local", $"synthetic {index}", 7)), repeat.ClientErrors);
+        Assert.Equal(dropped, repeat.ClientErrorsDropped);
+        Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
+        Assert.Equal(1, fixture.Native.DisposeCalls);
+
+        fixture.Native.BeforeDelivery = fixture.Native.AfterDelivery = null;
+        var next = await fixture.RunAsync(Action("produce_one", 330000));
+        Assert.Empty(next.ClientErrors);
+        Assert.Equal(0, next.ClientErrorsDropped);
+    }
+
+    private static void EmitErrors(SingleActionCapture capture, int count, int start = 0)
+    {
+        for (int index = 0; index < count; index++)
+            capture.Error(new Error(ErrorCode.Local_Fail, $"synthetic {start + index}"));
+    }
+
+    [Theory]
+    [InlineData("standard")]
+    [InlineData(WindowRule)]
+    [InlineData(FirstRule)]
+    public void Given_LastRepresentableDrop_When_AnotherErrorArrives_Then_FailsClosedWithoutWrapping(string rule)
+    {
+        var fixture = new Fixture();
+        var capture = new SingleActionCapture(fixture.Options, fixture.Clock, 0, new(100), rule);
+        EmitErrors(capture, 64);
+        typeof(SingleActionCapture).GetField("_errorsDropped", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(capture, long.MaxValue - 1);
+        capture.Error(new Error(ErrorCode.Local_Fail));
+        Assert.Equal(long.MaxValue, capture.Snapshot().Dropped);
+        Assert.False(capture.Limit);
+        capture.Error(new Error(ErrorCode.Local_Fail));
+        Assert.True(capture.Limit);
+        Assert.Contains("capture_limit", capture.Snapshot().Diagnostics);
+        Assert.Equal(long.MaxValue, capture.Snapshot().Dropped);
+    }
+
+    [Theory]
+    [InlineData(4095, false)]
+    [InlineData(4096, false)]
+    [InlineData(4097, true)]
+    public void Given_FullErrorSample_When_NextReasonArrives_Then_StillChecksItsSize(int bytes, bool limited)
+    {
+        var fixture = new Fixture();
+        var capture = new SingleActionCapture(fixture.Options, fixture.Clock, 0, new(100));
+        EmitErrors(capture, 64);
+        capture.Error(new Error(ErrorCode.Local_Fail, new string('x', bytes)));
+        var snapshot = capture.Snapshot();
+        Assert.Equal(limited, capture.Limit);
+        Assert.Equal(limited, snapshot.Diagnostics.Contains("capture_limit", StringComparer.Ordinal));
+        Assert.Equal(64, snapshot.Errors.Length);
+        Assert.Equal(1, snapshot.Dropped);
+
+        capture.Error(new Error(ErrorCode.Local_Fail, "synthetic follow-up"));
+        var final = capture.Snapshot();
+        Assert.Equal(2, final.Dropped);
+        Assert.Equal(snapshot.Errors, final.Errors);
+        Assert.Equal(limited, capture.Limit);
+        Assert.Equal(limited, final.Diagnostics.Contains("capture_limit", StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Given_FullErrorSample_When_StatisticsOverflow_Then_StillMarksCaptureLimit()
+    {
+        var fixture = new Fixture();
+        var capture = new SingleActionCapture(fixture.Options, fixture.Clock, 0, new(100));
+        EmitErrors(capture, 65);
+        for (int index = 0; index < 64; index++) capture.Statistics("{}");
+        Assert.False(capture.Limit);
+        capture.Statistics("{}");
+        Assert.True(capture.Limit);
+        var snapshot = capture.Snapshot();
+        Assert.Contains("capture_limit", snapshot.Diagnostics);
+        Assert.Equal(64, snapshot.Statistics.Length);
+        Assert.Equal(64, snapshot.Errors.Length);
+        Assert.Equal(1, snapshot.Dropped);
+    }
+
+    [Theory]
+    [InlineData(true, "error")]
+    [InlineData(false, "success")]
+    public async Task Given_FullErrorSample_When_FatalAndAssignmentArriveTogether_Then_FirstObservationWins(bool fatalFirst, string result)
+    {
+        var fixture = new Fixture();
+        fixture.Native.OnFirstPoll = () =>
+        {
+            EmitErrors(fixture.Native.Capture, 64);
+            fixture.Clock.Milliseconds = 7;
+        };
+        fixture.Native.AssignOnPoll = true;
+        fixture.Native.FatalOnPoll = true;
+        fixture.Native.FatalBeforeAssignment = fatalFirst;
+        var repeat = await fixture.RunAsync(Action("subscribe", 120000) with { TerminalRule = WindowRule });
+        Assert.True(repeat.Terminal);
+        Assert.Equal(7, repeat.ElapsedMs);
+        Assert.Equal(7, repeat.TerminalUnixMs);
+        Assert.Equal(result, repeat.Result);
+        if (fatalFirst) Assert.Equal(new SingleActionError((int)ErrorCode.Local_Fatal, true, "local", "synthetic fatal"), repeat.Error);
+        else Assert.Null(repeat.Error);
         Assert.Equal(64, repeat.ClientErrors.Count);
-        Assert.Equal(0, repeat.ClientErrorsDropped);
-        Assert.Contains("capture_limit", repeat.Diagnostics);
+        Assert.All(repeat.ClientErrors, row => Assert.False(row.IsFatal));
+        Assert.Equal(1, repeat.ClientErrorsDropped);
+        Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
+    }
+
+    [Fact]
+    public async Task Given_NonfatalBurst_When_WindowRuleExpires_Then_NeverClassifiesSilence()
+    {
+        var fixture = new Fixture();
+        fixture.Native.OnFirstPoll = () => EmitErrors(fixture.Native.Capture, 65);
+        var repeat = await fixture.RunAsync(Action("subscribe", 120000) with { TerminalRule = WindowRule });
+        Assert.False(repeat.Terminal);
+        Assert.Null(repeat.Result);
+        Assert.Null(repeat.TerminalUnixMs);
+        Assert.Equal(120000, repeat.ElapsedMs);
+        Assert.Equal(64, repeat.ClientErrors.Count);
+        Assert.Equal(1, repeat.ClientErrorsDropped);
+        Assert.DoesNotContain("capture_limit", repeat.Diagnostics);
     }
 
     [Fact]

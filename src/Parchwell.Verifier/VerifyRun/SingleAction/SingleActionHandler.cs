@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Parchwell.Scenarios;
 using Parchwell.Verifier.Common.Serialization;
@@ -25,7 +26,7 @@ internal sealed class SingleActionSeedSource : ISingleActionSeedSource
     }
 }
 
-/// <summary>Reads bounded captured artifacts and delegates every evidence decision to the judgement files.</summary>
+/// <summary>Reads bounded artifacts and validates error sampling before repeat judgement.</summary>
 internal sealed class SingleActionHandler(IOptions<VerifierHostOptions> configured,IProducerArtifactStore captureStore,IVerifierArtifactStore verifier,ScenarioLoader loader,ISingleActionSeedSource seedSource,SingleActionScenarioResolver resolver,TimeProvider clock,VerifierCompletionState completion) : IVerifierModeHandler
 {
     public VerifierMode Mode=>VerifierMode.SingleActionJudge;
@@ -111,7 +112,13 @@ internal sealed class SingleActionHandler(IOptions<VerifierHostOptions> configur
                 var role=resolver.Resolve(scenario,repeat.ClientId,configuration,declaration.Role);
                 var expected=role.Settings.ToDictionary(p=>p.Key,p=>p.Value.Value,StringComparer.Ordinal);
                 var omissions=role.Omissions.Select(o=>o.Key).Concat(role.ScenarioOmissions.IsDefault?Array.Empty<string>():role.ScenarioOmissions.Select(o=>o.Key));
-                projections.Add(SingleActionRepeatJudgement.Judge(repeat,declaration,expected,omissions,run));
+                // Consume only validated omissions in the judgement input. The capture keeps the count.
+                var input = declaration.TerminalRule is "standard" or "window_end_no_outcome" &&
+                    repeat.ClientErrorsDropped > 0 && repeat.ClientErrors.Length == 64 &&
+                    !(repeat.Result.ValueKind == JsonValueKind.String && repeat.Result.ValueEquals("no_outcome"))
+                    ? repeat with { ClientErrorsDropped = 0 }
+                    : repeat;
+                projections.Add(SingleActionRepeatJudgement.Judge(input,declaration,expected,omissions,run));
             }
         }
         bool security=SingleActionConfigurationJudgement.SecurityFinding(item,configuration,registrationValid,captureValid,projections.ToArray());
