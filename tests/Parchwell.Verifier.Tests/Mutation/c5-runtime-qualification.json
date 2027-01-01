@@ -126,7 +126,7 @@
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
-    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "981d616c004dca5d9a3ca581aceca98d0dcdbc650a0f55e3d0558b03e9f58b78",
+    "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "228625e37a7320dfd77884ad6e2331deeca495554379595d153fe26d3a5ec67d",
     "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3c3cce3dea0a3ec02f700cd519b9a0ecd9414b96e146d2a5e0a3d2efe3b2bc2b",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "034c6f758cb46ac63d0179be13c8e486f7772626769f780d5bb910f5707a6080",
     "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0e3b3b18061524f355c29dcfd5eb1c88c454e28362da48ff0e72bac9e6673e7b",
@@ -2932,7 +2932,7 @@
           "scenarios/A06/scenario.yaml": {
             "basis": [
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "4ab69e6b7387de9827a07c92e7c727d98a9e92f752da177d4a49ea923882baff"
           },
@@ -3045,7 +3045,7 @@
               "C09 run definition (issue 1066, items/1066/plan-c09-run.md): shared inputs only; no verifier target changes.",
               "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "227a3546c78637b2141751bc071766a3ed05bd2e8c465e991d2aab931d24ba36"
           },
@@ -3076,9 +3076,9 @@
               "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed.",
               "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed by this pull request",
               "D01 owner client (#1104): the definition reader gains three D01 rows under the probe identity. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
-            "current_sha256": "981d616c004dca5d9a3ca581aceca98d0dcdbc650a0f55e3d0558b03e9f58b78"
+            "current_sha256": "228625e37a7320dfd77884ad6e2331deeca495554379595d153fe26d3a5ec67d"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -3255,14 +3255,14 @@
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "2a1680a5ba2579a1132b5efa09cc384b4be5ee9786e2f1e75564fc0e5e6faa7f"
           },
@@ -3515,7 +3515,7 @@
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "d9d57987168f29444ffd4c043a79842b3e85fdbd5369a87b7f4b5da6e2365ffb"
           },
@@ -3542,7 +3542,7 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
           },
@@ -4144,7 +4144,7 @@
           "scenarios/A06/scenario.yaml": {
             "basis": [
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "4ab69e6b7387de9827a07c92e7c727d98a9e92f752da177d4a49ea923882baff"
           },
@@ -4257,7 +4257,7 @@
               "C09 run definition (issue 1066, items/1066/plan-c09-run.md): shared inputs only; no verifier target changes.",
               "H02 run definition (issue 1078, items/1078/plan-h02-run.md): shared inputs only; no verifier target changes.",
               "Pull request a05a06-scenarios (#1103): items/1103/plan-a05-a06.md requirements S1 to S4 add the A05 and A06 scenario definitions, two loader rows and two packaging lines. No mutation target changes.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "227a3546c78637b2141751bc071766a3ed05bd2e8c465e991d2aab931d24ba36"
           },
@@ -4288,9 +4288,9 @@
               "Cold review round 1 of a05a06-scenarios (#1103): only a comment in ProbeV2DefinitionReader.cs changed.",
               "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed by this pull request",
               "D01 owner client (#1104): the definition reader gains three D01 rows under the probe identity. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
-            "current_sha256": "981d616c004dca5d9a3ca581aceca98d0dcdbc650a0f55e3d0558b03e9f58b78"
+            "current_sha256": "228625e37a7320dfd77884ad6e2331deeca495554379595d153fe26d3a5ec67d"
           },
           "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
             "basis": [
@@ -4467,14 +4467,14 @@
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "2a1680a5ba2579a1132b5efa09cc384b4be5ee9786e2f1e75564fc0e5e6faa7f"
           },
@@ -4727,7 +4727,7 @@
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "d9d57987168f29444ffd4c043a79842b3e85fdbd5369a87b7f4b5da6e2365ffb"
           },
@@ -4754,7 +4754,7 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
           },
@@ -5325,13 +5325,13 @@
         "shared_inputs": {
           "scenarios/A06/scenario.yaml": {
             "basis": [
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "4ab69e6b7387de9827a07c92e7c727d98a9e92f752da177d4a49ea923882baff"
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "227a3546c78637b2141751bc071766a3ed05bd2e8c465e991d2aab931d24ba36"
           },
@@ -5339,9 +5339,9 @@
             "basis": [
               "d01-admin-client (#1104): the D01 rows in the definition reader and a controller setting in the shared mock fixture; no mutation target changed by this pull request",
               "D01 owner client (#1104): the definition reader gains three D01 rows under the probe identity. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
-            "current_sha256": "981d616c004dca5d9a3ca581aceca98d0dcdbc650a0f55e3d0558b03e9f58b78"
+            "current_sha256": "228625e37a7320dfd77884ad6e2331deeca495554379595d153fe26d3a5ec67d"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": {
             "basis": [
@@ -5352,13 +5352,13 @@
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
             "basis": [
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "2a1680a5ba2579a1132b5efa09cc384b4be5ee9786e2f1e75564fc0e5e6faa7f"
           },
@@ -5377,7 +5377,7 @@
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "d9d57987168f29444ffd4c043a79842b3e85fdbd5369a87b7f4b5da6e2365ffb"
           },
@@ -5402,7 +5402,7 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 retry setting, connection-check order and judge expectation change shared inputs; no mutation target changes. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
             ],
             "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
           },
