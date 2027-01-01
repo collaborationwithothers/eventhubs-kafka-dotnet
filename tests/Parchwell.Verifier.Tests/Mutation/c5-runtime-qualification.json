@@ -403,7 +403,7 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": "711f0400a9fc072ab29b774dec889514df685db4c913f49d78e5b77f72a38abd",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "bb65d43a7b79aa6db14583c9eee86db56a826d849173f7b20c3ce99dc62a61a3",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
@@ -3545,9 +3545,10 @@
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
               "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "bb65d43a7b79aa6db14583c9eee86db56a826d849173f7b20c3ce99dc62a61a3"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -4760,9 +4761,10 @@
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
               "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "bb65d43a7b79aa6db14583c9eee86db56a826d849173f7b20c3ce99dc62a61a3"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -5411,9 +5413,10 @@
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
               "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "bb65d43a7b79aa6db14583c9eee86db56a826d849173f7b20c3ce99dc62a61a3"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": {
             "basis": [
