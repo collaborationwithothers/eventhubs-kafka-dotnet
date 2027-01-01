@@ -2,7 +2,12 @@
 
 This plan publishes the one Azure batch run of D03 (200 partitions for each processing unit) and D01 (three Kafka admin calls). Two pull requests, each labelled `verdict`, each add a report, its data, a generator with its receipt, and one README row. The approved rules give `confirmed` for D03 and `contradicted` for D01; both verdicts and both merges are Hari's.
 
-Revision: 1. Base commit: `main` at `06558ef42cfd1c1b9e189495db31e7f16d4ddfcd`, which is also the commit that ran ("run head"). Every repository citation is read there. Plan branch `claude/1104-plan`. "Batch plan" means `items/1104/plan-d01-d03-batch.md` at `6cfd01dbc89d29ab21fc9c20b08c322b0b7e8714`.
+Revision: 2. Changes since revision 1 (`b4c9d18ed49d6936c615a340d199d0de7956db15`), all from its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8282779570):
+- Finding 1: the D01 data file no longer says that the run did not capture the client versions (3.2, 13 (b)).
+- Finding 2: 1.2 quotes the whole C0 log line, and the six pod GUIDs that R7 lets through are checked against a second file (R2, R7, 13 (e)).
+- P2-1 to P2-4: the `azure_cli` value, more self-test cases, and two words in the reports. The reading list gains `archive.py`.
+
+Base commit: `main` at `06558ef42cfd1c1b9e189495db31e7f16d4ddfcd`, which is also the commit that ran ("run head"). Every repository citation is read there. Plan branch `claude/1104-plan`. "Batch plan" means `items/1104/plan-d01-d03-batch.md` at `6cfd01dbc89d29ab21fc9c20b08c322b0b7e8714`.
 
 **Read this first.**
 - The evidence is complete for both items. No second run is needed, and none is allowed (1.1).
@@ -72,7 +77,7 @@ With colour escapes stripped, `batch.log` holds: line 1486 `probe_namespace_owne
 - **Identities** (`infra/ephemeral/identity.tf` lines 3, 6 and 28). `loadgen`: Azure Event Hubs Data Sender on `document-events`. `probe`: Azure Event Hubs Data Owner on the namespace, and Data Receiver on `document-events`. The control message of C3, C4 and C5 was delivered.
 - **Order.** C2, C5, C3, C4, C0, C1. So `probe` succeeded first and `loadgen` failed afterwards, on the same namespace.
 - **A difference between the identities besides the role.** The C0 to C2 pods ran on node `aks-loadgen-12846443-vmss00002i`, the C3 to C5 and limit pods on `aks-workload-29100019-vmss00002i`. DescribeConfigs worked from both.
-- **C0 log.** One line in each repeat: `Disconnected: connection reset by peer (after <n>ms in state UP)`, n 188, 64, 25, 120, 77. No other D01 repeat has a log line, and none has a client error.
+- **C0 log.** One line in each repeat: `FAIL [thrd:sasl_ssl://<namespace>.servicebus.windows.net:9093/0]: sasl_ssl://<namespace>.servicebus.windows.net:9093/0: Disconnected: connection reset by peer (after <n>ms in state UP)`, with `<namespace>` as the report writes it, and n 188, 64, 25, 120, 77. No other D01 repeat has a log line, and none has a client error.
 - **Offer.** Each of the six `action` Jobs recorded the same offer: CreateTopics versions 0 to 7, CreatePartitions 0 to 1 and DescribeConfigs 0 to 2.
 - **DescribeConfigs** returned the same four entries in all ten repeats: `retention.ms` `604800000`, `cleanup.policy` `delete`, `message.timestamp.type` `LogAppendTime`, `message.timestamp.difference.max.ms` `7776000000`.
 - **Judge.** `permissions`: `decides`, `decides`, `not_needed`. `permission_answer` is `unclear`: it speaks about the `loadgen` errors alone. `security_finding` false.
@@ -189,7 +194,7 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Tw
 | `validity` | both | the outcome's `complete` and `reasons`; D01 also, for each of the seven Jobs, its pod JSON path, `node`, `phase`, `reason`, `exit_code`, `restart_count`, start, finish, and `pod_log` null; D03 `pods` `"not_applicable"` |
 | `archive` | both | `archive_complete` false, the six `gaps` as the receipt gives them, `expected_objects` 73, `verified_objects` 73, the manifest's SHA-256, `gaps_of_this_item` (D03 0, D01 6), `gap_cause` `"not known"`, and `publication_decision`: D01 the URL of approval 8276970858, D03 the URL of Hari's approval of this plan |
 | `environment` | both | `namespace_sku` `"Premium"`, `processing_units` 1, `region` `"uksouth"`, `public_network_access_enabled` false; D01 also `node_size` `"Standard_D4ds_v5"` and `node_size_source` `"inferred from infra/cluster/aks.tf at the run head; not captured by the run"`; D03 `node_size` `"not_applicable"` |
-| `versions` | both | D01 `confluent_kafka` `"2.16.0"`, `librdkafka` `"2.16.0"`, `versions_source` `"Directory.Packages.props and src/Parchwell.LoadGen/packages.lock.json at the run head; not captured by the run"`, and the loadgen image digest from the manifest; D03 `azure_cli` and `event_hubs_api_version` `"2024-01-01"` |
+| `versions` | both | D01 `confluent_kafka` `"2.16.0"`, `librdkafka` `"2.16.0"`, `versions_source` `"Directory.Packages.props and src/Parchwell.LoadGen/packages.lock.json at the run head; the run recorded the versions in its private capture, not in a public artifact"`, and the loadgen image digest from the manifest; D03 `azure_cli` `"2.94.1"`, from `transport_versions` of the manifest, and `event_hubs_api_version` `"2024-01-01"` |
 | `timings` | both | the two job windows of 1.1 |
 | `mutation_acceptance` | both | `fast` and `full`, each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator`, `summary_zip_sha256`; `full` also `prove` and `source`; `inputs_equal` true; `judge_covered` false |
 | `not_tested` | both | the items of the report's "Not tested", as strings |
@@ -211,7 +216,7 @@ In run 53138957306 a Premium namespace with one processing unit held exactly 200
 
 Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line. Then these sections, in this order. Each says at least what is listed.
 
-1. `## In plain words`. One sentence each on what a partition and a processing unit are. What an operator sees: a create fails at once with a text that names the limit, the current count and the remedy, more processing units. Partitions count across all event hubs of the namespace, so a small new event hub can fail because of large old ones.
+1. `## In plain words`. One sentence each on what a partition and a processing unit are. What an operator sees: a create is refused with a text that names the limit, the current count and the remedy, more processing units. Partitions count across all event hubs of the namespace, so a small new event hub can fail because of large old ones.
 2. `## What was tested`. One cycle, step by step: 3 hubs with 68 partitions, fills of 100 and 32, the attempt, the listing about 60 s later, the deletes. Five cycles, one after another, on one namespace. The expected outcome was approved before the run, and was written after one unpublished smoke cycle.
 3. `## What Microsoft says`. S3 of section 9.
 4. `## Results by cycle`. For each cycle: the listing before, the attempt, Azure's answer with its timestamp, the listing after. The full refusal text once, as `d03-outcome.json` holds it.
@@ -238,14 +243,14 @@ In run 53138957306 on Event Hubs Premium, an identity with Azure Event Hubs Data
 Then an empty line and ``Proposed verdict: `contradicted`.`` on its own line. Then these sections, in this order. Each says at least what is listed.
 
 1. `## In plain words`. One sentence each on the admin client, an event hub as a Kafka topic, and the two roles. What a developer sees: with too little permission CreateTopics looks like a network fault and CreatePartitions like a server fault. Neither text mentions permission.
-2. `## What was tested`. The six configurations with identity, role, scope and call; five repeats, each with a fresh client; the run order and why it separates time from permission; the control message. The expected outcome was approved before the run, and was written after two unpublished smokes with the same calls.
+2. `## What was tested`. The six configurations with identity, role, scope and call; five repeats, each with a fresh client; the run order and why it separates time from permission; the synthetic control message. The expected outcome was approved before the run, and was written after two unpublished smokes with the same calls.
 3. `## What Microsoft says`. S1 and S2 of section 9: the two pages disagree, and the configuration page says it twice. The report says that it tested CreatePartitions, and that the partitions page writes `AlterTopics`.
 4. `## Results by call`. Table T1; the C0 log line; the offered versions; the four DescribeConfigs entries.
 5. `## Permission`. `H_permission` holds. Two things are kept apart. The error texts: neither says not supported, and neither says not allowed. The comparison: the same calls worked for the other identity on the same namespace, so the service does support them technically. Then the limits: the identities differ in role and in scope, and ran on different nodes; the minimum permission is not shown; that the reset connection is how the service rejects the call is an inference from the log line.
 6. `## Limit check`. 97 creates, 100 event hubs and 165 partitions listed, the error of create 98, and the time. It says that the first error ended the check, before 133 topics and 30 minutes. It says that create 98 would have been event hub 101, and that Microsoft documents 100 for one processing unit (S3). It says that the two are consistent, that the error names no limit, and that the check therefore does not prove that limit. It links the [D05 report](../D05/2026-10-27.md), which stays `untestable`.
 7. `## Hypotheses`. All three, each with its question and `holds_when` quoted from `expected.yaml`, the values read and the outcome; that `H_permission` does not select the verdict.
 8. `## Run validity and evidence`. Completion; T2; the broker counts with this definition: "The count is the number of `learned` or `configured` brokers in state `UP` in the statistics report that `client-report.json` uses. It is a lower bound: a connection opened and closed between reports may be unseen."; that C0 shows two connection attempts and one disconnect; that no independent check compared the client's settings with the baseline; that the runner script judged the item (ADR-019 link); that ADR-012 counts do not apply and are absent, not zero; the seven Jobs with pod JSON paths; that no public pod log exists and the client reports hold the errors and log lines; links to artifacts and job logs with their expiry; cleanup. The archive: false, six gaps, cause not known, batch plan 1.2's inference labelled as one, that this pack does not claim complete retained evidence, that the judge does not read the affected index, and approval 8276970858 point 5.
-9. `## Environment, versions and mutation acceptance`. As for D03, with node size and client versions stated as read from the repository.
+9. `## Environment, versions and mutation acceptance`. As for D03, with node size and client versions stated as read from the repository, and that the run recorded the versions only in its private capture.
 10. `## Not tested`. Any role between the two; Data Owner on a smaller scope; DeleteTopics and AlterConfigs; other client libraries; another tier; whether Microsoft supports the calls. It ends with: Terraform remains the way this project creates topics (ADR-002 link).
 11. `## Sources`.
 
@@ -267,7 +272,7 @@ Each applies to both pull requests, for the item of that pull request, unless it
 - **R2 Validity.** The generator fails WHEN any of these is false:
   - the outcome file is byte-equal in both artifacts, and has the run ID and the run head;
   - every run file has the run ID and the run head, and every `admin.json` and `client-report.json` its Job's name;
-  - D01: `security_finding` is false, `run_order` is C2, C5, C3, C4, C0, C1, and the seven pods ended as 1.2 states;
+  - D01: `security_finding` is false, `run_order` is C2, C5, C3, C4, C0, C1, the seven pods ended as 1.2 states, and the `pod_uid` of each `admin.json` equals `metadata.uid` in the `pods.json` of its Job;
   - the receipt and the manifest have the values of 1.3, with exactly the six gaps;
   - D03: the manifest lists 21 D03 files as `verified`.
 - **R3 Assessment.** The generator applies `expected.yaml` itself. The first case that applies gives the result.
@@ -277,7 +282,7 @@ Each applies to both pull requests, for the item of that pull request, unless it
 - **R4 Independent sources.** The generator fails WHEN a listing does not hold exactly the hubs and partitions that 1.2 states for its label; WHEN, for D01, the `code`, `origin` and `reason` of a repeat in the outcome differ from `error` in that Job's `client-report.json`, or an answer is `succeeded` while the report's `result` is not `success`; or WHEN the limit check's `error` differs from the limit Job's client report, or the `d01-limit-` hubs listed are not `001` to `created`.
 - **R5 Outcome.** The generator holds T1, T2, the limit check, the offers, the entries, the broker counts and the D03 facts of 1.2 as typed constants. WHEN a recomputed value differs, or R3 does not give `confirmed` for D03, or `contradicted` with three times `holds` for D01, THEN it fails naming the value. The literal texts of section 3 assume this outcome.
 - **R6 README.** WHEN README.md at the base commit does not hold exactly one line that starts `| <ID> |`, or it is not `| D03 | Namespace partition quota | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |` or `| D01 | Kafka topic management APIs | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |`, THEN it fails. In write mode, WHEN the working file holds neither the old nor the new row exactly once, THEN it fails.
-- **R7 Identifiers.** WHEN a rendered results file holds the namespace name or the resource group name, both read from `batch.log` lines 1624 and 1627, an IPv4 address, `azurecr`, `core.windows.net`, or a GUID other than the `pod_uid` of an `admin.json`, THEN the generator fails. WHEN, for D01, an error text in a client report is not one of the three of 1.2, or a log line does not match in full the C0 line with `<namespace>` as host, THEN it fails. Before the D01 files are committed, the session also reads every error text and log line of the seven client reports itself and records the result in the receipt. WHEN it finds an identifier, THEN it commits nothing and hands off to Hari.
+- **R7 Identifiers.** WHEN a rendered results file holds the namespace name or the resource group name, both read from `batch.log` lines 1624 and 1627, an IPv4 address, `azurecr`, `core.windows.net`, or a GUID other than the six `pod_uid` values that R2 checked, THEN the generator fails. WHEN, for D01, an error text in a client report is not one of the three of 1.2, or a log line does not match in full the C0 line of 1.2, n being digits, THEN it fails. Before the D01 files are committed, the session also reads every error text and log line of the seven client reports itself and records the result in the receipt. WHEN it finds an identifier, THEN it commits nothing and hands off to Hari.
 - **R8 Mutation cover.** The pair is that of 1.4 while `input_maps` at both its commits equals `input_maps` at `origin/main`. The session compares them when it starts and again before it marks the pull request ready. WHEN they differ, or Hari answers Q2 with no, THEN it uses the newest `fast` and `full` pair that a `## Control action` records with `prove` `equivalent`, both on one commit, whose inputs equal those of `origin/main`; the run, commit, counts and hashes in the files follow from it. WHEN there is no such pair, THEN the pull request does not open or is not marked ready, and the session hands off (section 11). WHEN a summary lacks `measurement_complete` true, `break_passed` true or an empty `incomplete_reasons`, or names another `suite` or commit, THEN the generator fails.
 - **R9 Pull request.** The description follows the template and docs/agents/pull-requests.md rule 7. "Least sure about" lists at least: for D03, Hari's answer to Q1; for D01, that the identities differ in role, scope and node, that the limit check's error names no limit, and the unknown cause of the archive gaps. The session applies the label `verdict` when it creates the pull request and leaves the merge to Hari.
 
@@ -299,25 +304,27 @@ Each applies to both pull requests, for the item of that pull request, unless it
 | R1 | both | the log lines with `capacity` 2; with `public_network_access_enabled` true; without `Destroy complete! Resources: 41 destroyed.`; without `aks_stopped`; `expected.yaml` with one byte changed | fails, each |
 | R2 | both | the outcome of one artifact with one byte changed; a run file with another `run_id`; with `source_commit` `f99bb8f1fbe351720942df7e3221b6f68dcecf18` | fails, each |
 | R2 | both | a receipt with five gaps; with seven; with `archive_complete` true; a manifest with 72 verified objects; with one byte changed | fails, each |
-| R2 | D01 | `security_finding` true; `run_order` C0 to C5; exit code 137; restart count 1; a client report with another `job_name` | fails, each |
+| R2 | D01 | `security_finding` true; `run_order` C0 to C5; exit code 137; restart count 1; a client report with another `job_name`; an `admin.json` whose `pod_uid` differs from its `pods.json` | fails, each |
 | R2 | D03 | a manifest in which one D03 file is not `verified` | fails |
 | R3 | D03 | this run * | `confirmed`; `holds` |
 | R3 | D03 | all five attempts `accepted`, each `after` 6 and 201 * | `contradicted`; `contradicted` |
-| R3 | D03 | `complete` false *; four cycles *; cycle 3 alone accepted *; the message of cycle 2 `Quota exceeded.` *; `full` of cycle 4 with 199 partitions *; cycle 4 refused but `after` 6 and 201 * | no verdict, `undecided`, each |
+| R3 | D03 | `complete` false *; four cycles *; cycle 3 alone accepted *; the message of cycle 2 `Quota exceeded.` *; `full` of cycle 4 with 199 partitions *; with 201 *; cycle 4 refused but `after` 6 and 201 * | no verdict, `undecided`, each |
 | R3 | D01 | this run * | `contradicted`; three times `holds` |
 | R3 | D01 | C3 `other_error`, control `delivered`, unchanged *; the same for C3 and C4 * | `contradicted` with `H_create_topics` `contradicted`; `confirmed` with both `contradicted` |
 | R3 | D01 | C3 `other_error` with control `failed` *; C3 `other_error` with `changed` true *; C3 `listing_disagrees` true *; C4 `mixed` * | no verdict, that hypothesis `undecided`, each |
 | R3 | D01 | `complete` false * | no verdict, all three `undecided` |
 | R3 | D01 | `permissions` for CreateTopics `not_needed` *; `unproven` * | `contradicted` each, with `H_permission` `contradicted`; `undecided` |
+| R3 | D01 | `permissions` for CreatePartitions `no_effect` *; `changes_error` * | `contradicted`, with `H_permission` `contradicted`, each |
 | R4 | both | all listings of this run * | accepted |
 | R4 | D03 | `d03-r2-full` with fills of 99 and 33 partitions | fails, although the total is 200 |
 | R4 | D01 | a repeat whose `reason` differs from its client report; C4's `after` with `d01-partitions` at 5; the limit listing without `d01-limit-050` and with `d01-limit-098` | fails, each |
+| R4 | D01 | C1 repeat 1 `code` -2; its `origin` `local`; C3 repeat 1 `succeeded` with `result` `error` in its client report; `limit_check.error.code` 43 with 44 in the limit Job's client report | fails, each |
 | R5 | D01 | C0 repeat 1 `elapsed_ms` 799, 800, 801 | fails, accepted, fails |
 | R5 | D01 | `created` 96 with 96 listed; C2 repeat 1 with one broker `UP`; one config entry changed | fails, each |
 | R5 | D03 | five `accepted` cycles as above | fails, because R3 gives `contradicted` |
 | R6 | both | a README without the row; with two; with one byte changed | fails, each |
 | R6 | both | a working row that is the old text; the new text; another text | accepted; accepted; fails |
-| R7 | both | a rendered file with the namespace name; the resource group name; `10.0.0.4`; a GUID outside `pod_uid` | fails, each |
+| R7 | both | a rendered file with the namespace name; the resource group name; `10.0.0.4`; `azurecr`; `core.windows.net`; a GUID outside `pod_uid` | fails, each |
 | R7 | D01 | the texts of this run *; a fourth error text; a C0 log line with a word added at its end | accepted; fails; fails |
 | R8 | both | a summary with `break_passed` false; with `measurement_complete` false; with `incomplete_reasons` `["x"]`; `suite` `fast` in the `full` place; another commit | fails, each |
 
@@ -383,7 +390,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 - Stricter: R4 and R5 fail on any other outcome, because the pinned text assumes this one. R7 turns the check by hand that decision 8280819302 asks for into a generator check as well, and keeps the reading by hand.
 - Broader: `admin.json` is published, for the offered versions, the entries and the requested partition counts, which `recorded_only` of `expected.yaml` names.
 - Added to the results' limits: the two identities ran on different nodes. `expected.yaml` does not say so.
-- Narrower: no public pod log is linked, by approval 8276970858 point 5. Client versions and node size are read from the repository, because the run did not capture them.
+- Narrower: no public pod log is linked, by approval 8276970858 point 5. Client versions and node size are read from the repository, because no public artifact of the run holds them.
 - No qualifier of either `expected.yaml` `limits` is dropped (3.3, 3.4).
 
 (c) **Tests that depend on something not on `main` or in the pull request.** The run's artifacts and logs, read and hashed (1.1). Nothing else.
@@ -402,7 +409,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 | Mutation acceptance, docs/agents/factory-scenarios.md "Evidence pack"; docs/operations/verifier-mutation.md "Full-suite check before publication" | 1.4. The two commits are held until Q2 is answered |
 | Pod logs, docs/agents/factory-scenarios.md "Evidence pack" | D01: approval 8276970858 point 5. D03 has no pod |
 
-(e) **Where each check's inputs come from.** R1: downloaded bytes against constants of this plan; the summaries against 1.4, or against the control action of R8. R2: run files against constants; one artifact against the other. R3: run files against rules fixed from `expected.yaml`, whose hash R1 checks. R4: the judge's outcome against two other sources, the client's own report and Azure's listing; the hub names and counts are constants of this plan. R5: constants of this plan. R6: constants against the base commit. R7: the rendered text against names read from `batch.log`, whose hash is a constant, and against fixed patterns. R8: `git` objects at commits that this plan or a control action names, and at `main`. No check takes its rule or expected value from the data it judges. `created` in R4's limit case comes from the client's record and is compared with Azure's listing.
+(e) **Where each check's inputs come from.** R1: downloaded bytes against constants of this plan; the summaries against 1.4, or against the control action of R8. R2: run files against constants; one artifact against the other. R3: run files against rules fixed from `expected.yaml`, whose hash R1 checks. R4: the judge's outcome against two other sources, the client's own report and Azure's listing; the hub names and counts are constants of this plan. R5: constants of this plan. R6: constants against the base commit. R7: the rendered text against names read from `batch.log`, whose hash is a constant, and against fixed patterns, the C0 log line of 1.2 among them. The GUIDs it lets through are the six `pod_uid` values, each checked by R2 against the `pods.json` of its Job. Every other GUID fails, as the R7 case shows. R8: `git` objects at commits that this plan or a control action names, and at `main`. Apart from those six GUIDs, no check takes its rule or expected value from the data it judges. `created` in R4's limit case comes from the client's record and is compared with Azure's listing.
 
 (f) `none`: no rule text moves.
 
@@ -455,6 +462,7 @@ section infra/scripts/phase/namespace_batch.py lines 28-71
 section infra/scripts/phase/namespace_batch.py lines 106-205
 section infra/scripts/phase/namespace_batch.py lines 611-641
 section infra/scripts/phase/archive_pack.py symbol verify_pack
+section infra/scripts/phase/archive.py symbol verify_controls
 section infra/ephemeral/identity.tf lines 1-30
 section infra/cluster/aks.tf lines 33-52
 section src/Parchwell.LoadGen/packages.lock.json lines 30-40
