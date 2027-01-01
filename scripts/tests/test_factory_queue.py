@@ -519,6 +519,92 @@ class Synthetic(ChecksAPI):
         return q.Scan(self, self.env, 42, self.pr["head"]["sha"], lambda: self.now).run(self.get("pulls/42"))
 
 
+class ShadowComparison(unittest.TestCase):
+    def setUp(self):
+        self.api = Synthetic()
+        self.api.env["FACTORY_QUEUE_ENABLED"] = "false"
+        self.record = self.api.comments[0]
+        self.original = self.record["body"]
+        self.line = q.comparison_line(self.snapshot())
+        self.record["body"] += "\n" + self.line
+
+    def snapshot(self):
+        return dict(issues=[q.issue_snapshot(self.api, n, 52)[0] for n in (43, 44)],
+                    linked=[q.authority_comment(self.api, self.api.routes["issues/comments/61"], 52)])
+
+    def check(self, differences=None, result="hold"):
+        output = StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            self.assertEqual(result, self.api.scan())
+        self.assertEqual([], self.api.writes)
+        expected = ["factory-queue: pr=42 paths=True reviews=True checks=True"]
+        if differences:
+            expected.append("factory-queue: pr=42 snapshot_differences=" + differences)
+        if result == "hold":
+            expected.append("factory-queue: pr=42 hold_reason=snapshot-mismatch")
+        self.assertEqual(expected, output.getvalue().splitlines())
+
+    def test_each_component_and_combined_changes(self):
+        routes = self.api.routes
+        changes = [
+            ("issue-fields", lambda: routes["issues/44"].update(updated_at="2026-12-31T10:01:00Z")),
+            ("labels", lambda: routes["issues/43"]["labels"].append(dict(name="private-marker"))),
+            ("events", lambda: routes["issues/44/events"][0].update(id=800)),
+            ("comment-metadata", lambda: routes["issues/43/comments"][0].update(author_association="OWNER")),
+            ("bodies", lambda: routes["issues/43/comments"][0].update(body="private-marker")),
+            ("reactions", lambda: routes["issues/comments/52/reactions"][0].update(id=81)),
+        ]
+        original = deepcopy(routes)
+        for name, change in changes:
+            with self.subTest(name=name):
+                change()
+                self.check(name)
+                routes.update(deepcopy(original))
+        for _, change in changes:
+            change()
+        self.check("issue-fields,labels,events,comment-metadata,bodies,reactions")
+
+    def test_linked_comments_and_parent_bodies(self):
+        linked = self.api.routes["issues/comments/61"]
+        linked["body"] += " private-marker"
+        self.check("bodies")
+        linked["author_association"] = "COLLABORATOR"
+        self.check("comment-metadata,bodies")
+        linked["body"] += "\n" + q.scope.THUMBS_UP_LINE
+        self.api.routes["issues/comments/61/reactions"] = self.api.routes["issues/comments/52/reactions"]
+        self.check("comment-metadata,bodies,reactions")
+
+    def test_comparison_never_authorizes_or_blocks(self):
+        self.record["body"] = self.original + "\n" + self.line.replace("labels=", "private-marker=")
+        self.check(result="eligible")
+        self.api.routes["issues/44"]["body"] = "private-marker"
+        self.record["body"] = self.original + "\n" + q.comparison_line(self.snapshot())
+        self.check()
+        self.record["body"] = self.original + "\n" + self.line
+        self.check("bodies")
+        self.api.env["FACTORY_QUEUE_ENABLED"] = "true"
+        self.check()
+        self.api.env["FACTORY_QUEUE_TRIAL_PR"] = "99"
+        self.check()
+
+    def test_only_comparison_on_current_trusted_handoff(self):
+        self.api.routes["issues/44"]["body"] = "private-marker"
+        self.api.comments.append(dict(self.record, id=72, body=self.original))
+        self.api.comments.append(dict(self.record, id=73, author_association="NONE"))
+        self.check()
+        self.api.comments[1]["body"] += "\n" + self.line
+        self.check("bodies")
+
+    def test_malformed_comparison_is_silent(self):
+        self.api.routes["issues/44"]["body"] = "private-marker"
+        for line in (self.line + "\n" + self.line, self.line.replace("v1 ", "v2 "),
+                     self.line + " private-marker", self.line.replace("labels=", "events="),
+                     self.line[:-1] + "X", self.line[:-1]):
+            with self.subTest(line=line):
+                self.record["body"] = self.original + "\n" + line
+                self.check()
+
+
 class HoldDiagnostics(unittest.TestCase):
     def assert_hold(self, api, reason):
         output = StringIO()

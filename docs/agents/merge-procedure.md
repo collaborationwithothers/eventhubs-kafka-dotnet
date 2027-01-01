@@ -59,6 +59,10 @@ For [unattended entry on every path](https://github.com/collaborationwithothers/
 
 Before reservation and again before submission, verify the reaction evidence and fetch the pinned commit and plan file from this repository, including for direct approvals. Check the commit SHA, file path and plan reading list. Hold on missing, mismatched or unreadable evidence.
 
+For [shadow diagnosis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1132#issuecomment-8287690059), the implementing session may add one standalone `Queue comparison v1 ` line to the same handoff when publishing it. Generate the line with `comparison_line(snapshot)` in [factory-queue.py](../../scripts/factory-queue.py) using the exact object hashed above. Keep the authority JSON unchanged. Publish only the generated field names and digests on this line.
+
+With queue writes disabled, a full snapshot mismatch still holds the PR. If the line is valid, the log names differing components in `snapshot_differences`. Issue fields cover number and update time. Bodies include issue and comment text. Comment metadata excludes bodies and reactions. Labels, events and reactions are compared separately. Missing or malformed comparison data adds no detail. Never use these diagnostics to authorize entry.
+
 Use only the newest trusted handoff for the pull request by creation time then ID. Independently reread and compare every field, including parent and linked authority, against current GitHub data and the unique approved plan link in the PR body, even for unprotected paths. Missing or edited handoffs, duplicate or ambiguous data, incomplete reads and changed or withdrawn authority block reservation and submission. Never fall back to an older record. The implementing tool must reassess and supply a fresh handoff. A reservation already made requires manual reconciliation.
 
 ## Merge queue REST procedure
