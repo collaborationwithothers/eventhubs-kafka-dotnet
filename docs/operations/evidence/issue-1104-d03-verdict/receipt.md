@@ -1,7 +1,6 @@
 # D03 evidence pack: how it was produced
 
-Draft. The results files are not built yet, because no mutation pair covers `main`.
-The sections marked "Not yet done" are filled when the pair is recorded.
+The generator `make_results.py` builds `results/D03/2027-01-01.json`, `results/D03/2027-01-01.md` and the D03 row of README.md.
 
 ## Authority
 
@@ -19,6 +18,8 @@ The inputs are not committed. Artifacts came from `GET actions/artifacts/<id>/zi
 | `probe-batch-archive-53138957306-1.zip` | artifact 18405490578 | `28963948d90a606786338a09a485b26e0d867a5c5a288c7797b8e6ced9d93edf` |
 | `batch.log` | job 164552316826 | `6208dfbec693ec2758d439d5218d6dc4e679f53235249c90962686b64e296fa0` |
 | `stop.log` | job 164579890540 | `74069ddb48b43ba78ae1001973dba63cd8c4eec84eb3cebaf4ee18fd5867d89f` |
+| `mutation-fast.zip` | artifact 18412779483 | `1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80` |
+| `mutation-full.zip` | artifact 18420597489 | `f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0` |
 
 `scenarios/D03/expected.yaml` is read from the run head `06558ef42cfd1c1b9e189495db31e7f16d4ddfcd` with `git show`. The README row is compared with the same commit.
 
@@ -27,11 +28,16 @@ The inputs are not committed. Artifacts came from `GET actions/artifacts/<id>/zi
 `G=docs/operations/evidence/issue-1104-d03-verdict/make_results.py`
 
 ```
+$ python3 -I $G --inputs "$IN"
+wrote results/D03/2027-01-01.json
+wrote results/D03/2027-01-01.md
+wrote README.md
+$ python3 -I $G --check --inputs "$IN"
+PASS check
 $ python3 -I $G --self-test --inputs "$IN"
 PASS self-test: 48 predicate checks
+$ python3 -m json.tool results/D03/2027-01-01.json > /dev/null   # exit 0
 ```
-
-Write mode and `--check`: Not yet done. Write mode prints `FAIL R8: no mutation pair is recorded; see MUTATION_PAIR`.
 
 ## Archive
 
@@ -43,7 +49,9 @@ Write mode and `--check`: Not yet done. Write mode prints `FAIL R8: no mutation 
 
 ## Mutation evidence
 
-Not yet done. The pair of plan section 1.4 stopped covering `main` when [#1184](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/1184) merged. The generator takes the new pair from `MUTATION_PAIR` and reads `mutation-fast.zip` and `mutation-full.zip` from the inputs directory.
+[Control action 8289259113](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8289259113) records the pair: `fast` run 53161229687 and `full` run 53168295059, both attempt 1 on `9162c07cd9f5e495638846c5af1f658560d592d4`, with `prove` `equivalent`. The pair of plan section 1.4 stopped covering `main` when [#1184](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/1184) merged.
+
+`c5_runtime.input_maps` was compared between `9162c07` and `origin/main` at `f9d9d5b38e72b1ff6396ccb10d3ab152f8dd68c3` on 2027-01-01: equal, 448 shared inputs and 40 targets (requirement R8). The comparison before the pull request is marked ready is recorded in the pull request.
 
 ## Sources read
 
@@ -55,7 +63,7 @@ Read on 2027-01-01 with `curl`: Microsoft `includes/event-hubs-tier-limits.md` a
 - The artifact expiry, the artifact and job IDs, and the two job windows, from plan section 1.1.
 - The job log line numbers that `check_logs` and `private_names` read.
 - The processing unit count and the Event Hubs management API version (`infra/scripts/phase/namespace_batch.py` line 57).
-- The `prove` result and `inputs_equal`, once a pair is recorded. The input comparison is a separate step.
+- The `prove` result, typed from the control action, and `inputs_equal`. The input comparison is a separate step.
 - The approval and decision links.
 - The gap cause, the "not tested" list and the prose of the report and the README row.
 - The count of destroyed resources in the report, which `check_logs` checks in the log.

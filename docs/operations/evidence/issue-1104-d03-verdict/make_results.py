@@ -48,7 +48,14 @@ MANIFEST_SHA256 = "61f5664976db054564f3028c2050c9d668e74248ef7aced48541a18e65017
 # `main` commit, whose inputs equal those of `main`, are recorded with `prove` `equivalent`. While it
 # is None, the generator writes nothing. Each suite needs: run, commit, summary_zip_sha256; `full`
 # also prove and source. The summaries are read from mutation-fast.zip and mutation-full.zip.
-MUTATION_PAIR: dict | None = None
+# Recorded by control action 8289259113.
+MUTATION_PAIR: dict | None = {
+    "fast": {"run": "53161229687", "commit": "9162c07cd9f5e495638846c5af1f658560d592d4",
+             "summary_zip_sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"},
+    "full": {"run": "53168295059", "commit": "9162c07cd9f5e495638846c5af1f658560d592d4",
+             "summary_zip_sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0",
+             "prove": {"status": "equivalent"}, "source": f"{REPOSITORY}/issues/1104#issuecomment-8289259113"},
+}
 
 APPROVAL = f"{REPOSITORY}/issues/1104#issuecomment-8284626537"
 BATCH_APPROVAL = f"{REPOSITORY}/issues/1104#issuecomment-8276970858"

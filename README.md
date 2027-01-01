@@ -48,7 +48,7 @@ The workload is synthetic. It models Parchwell, a fictional UK legal SaaS compan
 | C19 | Noisy tenant effects | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | D01 | Kafka topic management APIs | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | D02 | Adding partitions | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
-| D03 | Namespace partition quota | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
+| D03 | Namespace partition quota | On a Premium namespace with one processing unit that held exactly 200 partitions, Azure refused one more event hub with one partition in all five cycles. The error was `Conflict` with the code `MessagingGatewayForbidden`, and its text names the maximum of 200 partitions per processing unit. Azure's own listing still showed 200 partitions afterwards. The attempts were Azure management calls: no Kafka client took part, and two or more processing units were not tested. | confirmed | [Report](results/D03/2027-01-01.md) |
 | D04 | Trace: brokered connection quota | Not run: requires connection counts beyond build scale. | untestable | [Report](results/D04/2026-10-27.md) |
 | D05 | Trace: event hub quota | Not run: documentation trace only. | untestable | [Report](results/D05/2026-10-27.md) |
 | E01 | Tombstone handling | A produce with a null value read back as null, and a produce with an empty value read back as empty, in all five repeats each, after a non-null seed on the same key and partition. Only transport on one partition was tested; compaction, retention and deletion were not. | confirmed | [Report](results/E01/2026-11-01.md) |
