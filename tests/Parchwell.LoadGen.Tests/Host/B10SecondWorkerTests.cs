@@ -111,7 +111,7 @@ public sealed class B10SecondWorkerTests
     [InlineData("C1", "incomplete")]
     public async Task Given_UnusablePredecessor_When_SecondWorkerRuns_Then_FailsBeforeRegistrationOrProducerConstruction(string phase, string change)
     {
-        using var fixture = new Fixture(phase);
+        using var fixture = new Fixture(phase, change);
         Assert.Equal(0, await fixture.RunAsync(second: false));
         ProducerRunContext first = Assert.Single(fixture.Store.Registrations);
         if (change == "missing") fixture.Store.Objects.Clear();
@@ -131,6 +131,47 @@ public sealed class B10SecondWorkerTests
         Assert.DoesNotContain("register:pod-second", fixture.Store.Events);
         Assert.DoesNotContain("producer:pod-second", fixture.Store.Events);
         Assert.DoesNotContain(fixture.Store.Objects.Keys, path => path.Contains("/pod-second/", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0", "missing", 1, "setup phase=C0 case=missing worker=pod-first exit=1 milestones=none")]
+    [InlineData("C1", "incomplete", 7, "setup phase=C1 case=incomplete worker=pod-first exit=7 milestones=register,producer",
+        "register:pod-first", "producer:pod-first", "read:synthetic-private", "complete:pod-second")]
+    [InlineData("C0", "failed", -1, "setup phase=C0 case=failed worker=pod-first exit=-1 milestones=publish,complete,publish",
+        "publish:pod-first", "complete:pod-first", "publish:pod-first")]
+    [InlineData("C1", "ambiguous", 2, "setup phase=C1 case=ambiguous worker=pod-first exit=2 milestones=producer",
+        "discover", "read:pod-first", "register:pod-first:extra", "producer:pod-first")]
+    public async Task Given_FirstWorkerFailure_When_SettingUpPredecessor_Then_ReportsOnlyObservedMilestones(
+        string phase, string change, int exit, string expected, params string[] events)
+    {
+        using var fixture = new Fixture(phase, change);
+        bool secondStarted = false;
+        var failure = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(async () =>
+        {
+            await fixture.RunSetupAsync(() =>
+            {
+                fixture.Store.Events.AddRange(events);
+                return Task.FromResult(exit);
+            });
+            secondStarted = true;
+        });
+
+        Assert.Equal(expected, failure.Message);
+        Assert.False(secondStarted);
+    }
+
+    [Fact]
+    public async Task Given_FirstWorkerException_When_SettingUpPredecessor_Then_PropagatesOriginalException()
+    {
+        using var fixture = new Fixture("C0", "missing");
+        var expected = new InvalidOperationException("synthetic-throw");
+        bool secondStarted = false;
+        Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await fixture.RunSetupAsync(() => throw expected);
+            secondStarted = true;
+        }));
+        Assert.False(secondStarted);
     }
 
     [Fact]
@@ -162,11 +203,34 @@ public sealed class B10SecondWorkerTests
         return (sources.Sum(source => source.Length) + index.LongLength, index);
     }
 
-    internal sealed class Fixture(string phase) : IDisposable
+    internal sealed class Fixture(string phase, string? predecessorCase = null) : IDisposable
     {
         private readonly string _output = Path.Combine(Path.GetTempPath(), "b10-workers-" + Guid.NewGuid().ToString("N"));
         public MemoryStore Store { get; } = new();
         public List<TimeoutProducer> Producers { get; } = [];
+
+        public async Task<int> RunSetupAsync(Func<Task<int>> run)
+        {
+            int exit = await run();
+            if (exit == 0) return exit;
+
+            var milestones = new List<string>();
+            foreach (string entry in Store.Events)
+            {
+                switch (entry)
+                {
+                    case "register:pod-first": milestones.Add("register"); break;
+                    case "producer:pod-first": milestones.Add("producer"); break;
+                    case "publish:pod-first": milestones.Add("publish"); break;
+                    case "complete:pod-first": milestones.Add("complete"); break;
+                }
+            }
+
+            string progress = milestones.Count == 0 ? "none" : string.Join(',', milestones);
+            Assert.Fail(FormattableString.Invariant($"setup phase={phase} case={predecessorCase} worker=pod-first exit={exit} milestones={progress}"));
+            return exit;
+        }
+
         public async Task<int> RunAsync(bool second)
         {
             string pod = second ? "pod-second" : "pod-first";
@@ -216,7 +280,10 @@ public sealed class B10SecondWorkerTests
                         return producer;
                     });
             }, new RecordingTelemetryRegistration().Register);
-            return await Program.RunAsync([], hostFactory: () => host);
+            Task<int> RunHostAsync() => Program.RunAsync([], hostFactory: () => host);
+            return !second && predecessorCase is not null
+                ? await RunSetupAsync(RunHostAsync)
+                : await RunHostAsync();
         }
         public void Dispose() { if (Directory.Exists(_output)) Directory.Delete(_output, recursive: true); }
     }
