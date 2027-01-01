@@ -1,8 +1,17 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`b7f6aeb393794dd495ca01972109eec6c81834d3`), for its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8277314114):
+- Finding 1: two pull requests. The expected outcome goes first and alone, labelled `verdict`, as #768 did. Without that, a required check could block the merge.
+- Finding 2: the rate text says "not up to 20 times a second", so the SHA-256 of 3.3 changed.
+- Finding 3: gate point 5 also needs at least 240 refusals in each repeat.
+- Finding 4: one comment line of `probe_v2.py` joins the scope.
+- P2-1, the old reason for the order, and the reading list are applied.
+
+Findings 1 to 3 change the scope, a scientific text and a gate, so this revision gets a new check.
 
 # Plan: keep the A06 network path working for all five repeats
 
-The A06 batch run ended as "untestable", because our refused client wore out the public path before we checked it. This plan checks the connection first, and makes the client retry about once a second instead of about 20 times a second. One pull request does both. One new Azure run then gives the evidence for the A06 verdict.
+The A06 batch run ended as "untestable", because our refused client wore out the public path before we checked it. This plan checks the connection first, and makes the client retry about once a second instead of up to 20 times a second. Two pull requests do that. One new Azure run then gives the evidence for the A06 verdict.
 
 **Read this first.**
 - **Moving the check alone is not enough.** It would give `confirmed`, but repeats 2 to 5 would again mostly meet a dead path, and their errors would not show a refusal.
@@ -34,7 +43,7 @@ The issue's `Acceptance criteria`, quoted and numbered by this plan:
 
 A05 is published, so criteria 3 and 4 are done. This plan serves A06: criterion 1 by C0 in the same run, 2 by the client report (unchanged), 5 by 3.2 and the gate of section 8, 8 by section 5, 9 by section 8, and 10 by Q1. Criteria 6 and 7 bind the verdict plan.
 
-Goal. After the pull request merges and the run ends, the evidence for the A06 verdict exists, or the reason why it does not is recorded.
+Goal. After both pull requests merge and the run ends, the evidence for the A06 verdict exists, or the reason why it does not is recorded.
 
 Authority, in creation order (`python3 scripts/decision-log.py --issue 1103 --issue 1099`, 2027-01-01, exit 0):
 - The issue body.
@@ -83,24 +92,29 @@ The run budget is a `Dispatch extra budget:` line in the approval (section 8).
 
 ## 2. Scope
 
-One pull request, `a06-steady-path`. The declaration, the client and the judge change together, because the judge refuses a client whose settings it does not expect.
+Two pull requests, in this order. Each is green on its own, and no A06 run starts between them.
 
-Files allowed to change:
-- `scenarios/A06/scenario.yaml`, `scenarios/A06/expected.yaml`.
+**Pull request 1, `a06-expected`, labelled `verdict`.** The label goes on when it is opened. AGENTS.md "Code Review Rules" makes any edit of an existing `expected.yaml` a P0 outside a pull request with that label. Precedent: [#768](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/768). It proposes no verdict. Its description says so, links this plan and its approval, and says that the hypotheses and verdict rules keep every word. Files allowed to change:
+- `scenarios/A06/expected.yaml`, as 3.3 gives it.
+- `tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs`: the SHA-256 of the A06 row, and the comment above it, which names where the text was approved.
+
+**Pull request 2, `a06-steady-path`,** after the first has merged. The declaration, the client and the judge change together, because the judge refuses a client whose settings it does not expect. Files allowed to change:
+- `scenarios/A06/scenario.yaml`.
 - `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs`, `src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs`.
 - `src/Parchwell.LoadGen/SingleActionV2/ProbeV2Worker.cs`, `src/Parchwell.LoadGen/SingleActionV2/ProbeV2ConnectionCheck.cs` (comments only).
 - `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs`, `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs`.
 - `tests/Parchwell.Scenarios.Tests/ProbeV2DefinitionTests.cs`, `tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2ConnectionCheckTests.cs`, `tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2LifecycleTests.cs`, `tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs`, `tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs`.
 - `docs/operations/scenario-contract.md`, `docs/operations/single-action-contract.md`.
+- `infra/scripts/phase/probe_v2.py`: the comment on line 59 only.
 - `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, by `renew` only.
 
-Paths that must not change: everything under `.github/`, `charts/`, `infra/`, `results/`, `docs/adr/` and `src/Parchwell.Kafka/`; `docs/blueprint.md`; every other folder under `scenarios/`; both limits files (`docs/operations/probe-v2-runtime-limits.json`, `docs/operations/probe-v2-batch-3-limits.json`); and the mutation targets `SingleActionRepeatJudgement.cs` and `SingleActionConfigurationJudgement.cs`.
+Paths that neither may change: everything under `.github/`, `charts/`, `results/`, `docs/adr/` and `src/Parchwell.Kafka/`; everything under `infra/` except that one comment; `docs/blueprint.md`; every other folder under `scenarios/`; both limits files (`docs/operations/probe-v2-runtime-limits.json`, `docs/operations/probe-v2-batch-3-limits.json`); and the mutation targets `SingleActionRepeatJudgement.cs` and `SingleActionConfigurationJudgement.cs`.
 
-Size: 16 files and 180 to 320 changed lines (estimate of 2027-01-01, from a trial that changed 95 lines in 10 files without the new tests and documents).
+Size: 2 files and about 10 changed lines in the first, 16 files and 180 to 320 changed lines in the second (estimate of 2027-01-01, from a trial that changed 95 lines in 10 files without the new tests and documents).
 
 **Order with other open work.** Neither #1104 nor #1161 is a predecessor.
-- The [d01-d03-batch plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8264160256) also changes `ProbeV2Worker.cs`, `ProbeV2DefinitionTests.cs` and both contract documents. The [evidence-limits plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8259679970) also changes `ProbeV2Handler.cs`, `ProbeV2HandlerTests.cs`, `ProbeV2LifecycleTests.cs`, `single-action-contract.md` and the qualification file. This plan does not touch `probe_v2.py`.
-- Preferred merge order: the two pull requests of #1104, then this one, then pull requests 2 and 3 of #1161. None waits for another that is not ready. Whichever merges later takes `main` in, runs its acceptance commands again and, where it changes a mutation input, runs `renew` again.
+- The [d01-d03-batch plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8264160256) also changes `ProbeV2Worker.cs`, `ProbeV2DefinitionTests.cs`, `probe_v2.py` and both contract documents. The [evidence-limits plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8259679970) also changes `ProbeV2Handler.cs`, `ProbeV2HandlerTests.cs`, `ProbeV2LifecycleTests.cs`, `probe_v2.py`, `single-action-contract.md` and the qualification file.
+- Preferred merge order: the two pull requests of #1104, then the two of this plan, then pull requests 2 and 3 of #1161. None waits for another that is not ready. Whichever merges later takes `main` in, runs its acceptance commands again and, where it changes a mutation input, runs `renew` again.
 
 ## 3. External contracts
 
@@ -118,6 +132,8 @@ The value is not a scenario override. `ScenarioResolver` can only replace a key 
 
 For A06, the `action` stage resolves the host and tries the addresses after the registration line and before the first Kafka client is built. For A05 it stays after the fifth repeat. The record, its line, its place between the registration and capture lines, its limits and its reader do not change. A check that fails or writes no line changes no repeat, as today; the transfer then refuses the stage with `v2_connection_record`, as today.
 
+The check ran last "so that the check cannot act on a measured first connection" (`ProbeV2Worker.cs` line 42). For A06 that protection is given up: the first repeat of C0 and of C1 now follows one name lookup and one TCP connection from the same pod, which sends no byte and is closed. Both configurations have it, so they stay comparable. In the smoke and the last run the first repeat had nothing before it, and it was refused like the later ones that reached the service.
+
 ### 3.3 The expected outcome
 
 `scenarios/A06/expected.yaml` changes in exactly these places. Every other byte stays.
@@ -132,10 +148,10 @@ becomes these two lines:
 
 ```text
 - The connection record shows one resolution and one TCP attempt for each address, before the first repeat, from the same process as the Kafka clients.
-- In C0 and C1 the producer sets reconnect.backoff.ms to 2000. The librdkafka default is 100. A refused client then tries to connect about once a second, not about 20 times a second. The number of errors therefore does not describe a client with the default.
+- In C0 and C1 the producer sets reconnect.backoff.ms to 2000. The librdkafka default is 100. A refused client then tries to connect about once a second, not up to 20 times a second. The number of errors therefore does not describe a client with the default.
 ```
 
-At the end of `sources`, before `results:`, these lines are added:
+At the end of `sources`, which is the end of the file, these lines are added:
 
 ```text
 - url: https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_conf.c
@@ -143,7 +159,7 @@ At the end of `sources`, before `results:`, these lines are added:
   read_date: '2027-01-01'
 ```
 
-SHA-256 of the file: `6e3395d669b902f2c05501716cb683336240f3ac93cfa3f6a0f6d48220246d7a` after the change, `4540c2520af0e07e17ca6cdc08d67984bc2eee65c737a5fa273476085e79b749` before it.
+SHA-256 of the file: `f539fa55e4d35d055e9b8f7dbba8edea109fe6dcf08bf4dd75fe28a89a104e09` after the change, `4540c2520af0e07e17ca6cdc08d67984bc2eee65c737a5fa273476085e79b749` before it.
 
 ### 3.4 What the A06 result will say
 
@@ -151,13 +167,15 @@ The verdict plan adds to what the a06-error-totals plan, section 3.4, already re
 
 ## 4. Requirements
 
+S-6 belongs to pull request 1, and every other requirement to pull request 2.
+
 - **S-1.** WHEN the loader reads A06 THEN both rows carry `reconnect_backoff_ms` 2000 (3.1, point 1). WHEN the key is missing, has another value or is quoted, or another item has it, THEN loading fails with `probe_v2_literal`.
 - **S-2.** WHEN an A06 `action` stage builds a client THEN its settings hold `reconnect.backoff.ms` `2000`. WHEN any other stage or item builds one THEN the key is absent.
 - **S-3.** WHEN an A06 `action` stage runs THEN the connection check ends before the first client is built. WHEN an A05 `action` stage runs THEN it starts after the fifth repeat.
 - **S-4.** WHEN the A06 check throws or cannot write its line THEN all five repeats still run, and the exit code is what it is today.
 - **S-5.** WHEN the judge reads an A06 `action` repeat THEN it applies 3.1, point 2.
 - **S-6.** WHEN `expected.yaml` is read THEN its SHA-256 is that of 3.3.
-- **S-7.** The documents state the change once each. `scenario-contract.md`, the A05 and A06 paragraphs after line 115: A06 rows have `reconnect_backoff_ms`, and why. `single-action-contract.md` "Connection record and namespace state": the check starts before the first repeat for A06 and after the five repeats for A05. The comments in `ProbeV2Worker.cs` line 42 and `ProbeV2ConnectionCheck.cs` lines 20 and 21 stay true.
+- **S-7.** The documents state the change once each. `scenario-contract.md`, the A05 and A06 paragraphs after line 115: A06 rows have `reconnect_backoff_ms`, and why. `single-action-contract.md` "Connection record and namespace state": the check starts before the first repeat for A06 and after the five repeats for A05. The comments in `ProbeV2Worker.cs` line 42, `ProbeV2ConnectionCheck.cs` lines 20 and 21, and `probe_v2.py` line 59 are corrected, so that each is true for both items.
 
 **Standing fixture rule.** When an existing test's fixture is rejected by a new check, the implementer does exactly one of:
 - (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises;
@@ -168,7 +186,7 @@ This never permits removing a case, loosening an assertion or changing a check. 
 ## 5. Invariants and safety rules
 
 - No agent session holds Azure credentials or dispatches a workflow, except the control session's dispatches of section 8.
-- Public access stays off. No DNS record, private endpoint, Terraform file, workflow, chart or run script changes. The alias stays in one pod's own specification.
+- Public access stays off. No DNS record, private endpoint, Terraform file, workflow or chart changes, and no run script changes what it does. The alias stays in one pod's own specification.
 - No hypothesis, `holds_when`, `contradicted_when`, `verdict` or `precedence` text changes.
 - C0 and C1 have the same Kafka settings, so the network path stays the only difference between them.
 - No other item's client, capture or judgement changes. A05 is published and keeps its order.
@@ -191,7 +209,7 @@ The S-4 test may use another injected failure that leaves `CheckAsync` by an exc
 
 ## 7. Acceptance commands
 
-Run on Linux from the repository root with full git history.
+Run on Linux from the repository root with full git history. A-1, A-4 and A-5 apply to both pull requests, A-2 to the first and A-3 to the second.
 
 - **A-1**: `./scripts/verify-dotnet.sh`. Evidence: exit 0. The hosted `.NET verification` check is the gate for it.
 - **A-2**: `sha256sum scenarios/A06/expected.yaml`. Evidence: the value of 3.3.
@@ -201,7 +219,7 @@ Run on Linux from the repository root with full git history.
 
 **Tried on `bfb0d1253b45b282a15cc41f6450710ab98854a3`, 2027-01-01,** in a scratch clone with a trial of 3.1 to 3.3. The base commit differs from it only in documents (#1178), none of which this plan changes:
 - All 924 tests of `Parchwell.Scenarios.Tests` pass, and all 2110 `SingleAction` tests of `Parchwell.Verifier.Tests`, after the fixture changes named in section 4. All 435 `SingleActionV2` tests of `Parchwell.LoadGen.Tests` pass.
-- A-2 gives the value of 3.3. A-3: `renew` accepted six files, and `check` gave `qualified`. It needs full history; in a shallow clone it reports `missing_measurement`.
+- A-2 gives the value of 3.3. Pull request 1 alone was tried with that exact text: all 924 tests of `Parchwell.Scenarios.Tests` pass. The trial of both together had an earlier wording of one line of `expected.yaml`, with its own SHA-256. A-3: `renew` accepted six files, and `check` gave `qualified`. It needs full history; in a shallow clone it reports `missing_measurement`.
 - A-1 was run only in the parts above. A-4 and A-5 were traced. The new tests were traced against their wrong implementations, not written.
 - **The setting, with a real client.** librdkafka 2.16.0 (Python package `confluent-kafka` 2.16.0) against a local server that answers SaslAuthenticate with code 29 and closes:
 
@@ -220,8 +238,8 @@ Each is on `main`, dispatched by the control session and recorded in a `## Contr
 
 | | Run | When | Cap | Exhaustion action |
 |---|---|---|---|---|
-| 1 | `verifier-c5-mutation.yml`, `suite: fast`. No Azure | After the pull request merges, because it changes mutation inputs | 1; failed jobs re-run at most four times, for lost shards only | open a fix issue and hand off to Hari; no publication |
-| 2 | `scenario.yml`: `issue_number` `1103`, `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, and the three boolean inputs `capture_authentication_metadata`, `test_handler_refresh_path` and `test_native_authentication` `false`, which is their default. Uses `parchwell-scenarios` | After the merge, after run 1 has passed, after the reading of the diff, and after the last D01/D03 batch run (below) | 1 | no second dispatch; hand off to Hari with the evidence |
+| 1 | `verifier-c5-mutation.yml`, `suite: fast`. No Azure | After pull request 2 merges, because it changes mutation inputs | 1; failed jobs re-run at most four times, for lost shards only | open a fix issue and hand off to Hari; no publication |
+| 2 | `scenario.yml`: `issue_number` `1103`, `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, and the three boolean inputs `capture_authentication_metadata`, `test_handler_refresh_path` and `test_native_authentication` `false`, which is their default. Uses `parchwell-scenarios` | After both merges, after run 1 has passed, after the reading of the diff, and after the last D01/D03 batch run (below) | 1 | no second dispatch; hand off to Hari with the evidence |
 
 A passing run of the same workflow and suite on a later `main` commit serves as run 1 when it covers this change.
 
@@ -242,7 +260,11 @@ The gate counts runs by workflow, scenario and run kind, whatever their issue or
 2. No candidate has `security_finding` true, and no A06 C1 repeat has `result` `success` in `client-report.json`. The control session tells Hari at once when either fails, and also when the C1 report or candidate is missing.
 3. `public-address.json` has `status` `resolved`.
 4. When a C1 repeat has an entry with code 29 whose text contains "SASL authentication error", the connection record has a `connected` attempt. That answer arrives over an open connection, so otherwise the two disagree.
-5. **New: the path worked in every repeat, to its end.** Each of the five C1 repeats has, in `client_error_totals`, an entry with code 29 whose text contains "SASL authentication error" and whose `last_elapsed_ms` is at least 270000. The send ends at about 300000 ms, and a connection attempt that gets no answer takes 30000 ms. In the last run only repeat 1 would pass this point.
+5. **New: the path worked for most of every repeat, and near its end.** In `client_error_totals` of each of the five C1 repeats, take the entries with code 29 whose text contains "SASL authentication error". Their `count` values add up to at least 240, and the latest `last_elapsed_ms` is at least 270000.
+   - **240:** at one attempt a second, a repeat makes about 320 attempts in its 300 s send and the 20 s after it (estimate of 2027-01-01). So at least three quarters of them were answered.
+   - **270000:** the send ends at about 300000 ms, and an attempt that gets no answer takes 30000 ms.
+   - **Assumption:** librdkafka holds back no identical errors here. Its source can do that for 30 s (`rdkafka_broker.c` lines 633 to 672). The trial of section 7 raised 31 such errors for 31 connections at this setting, and the last run shows none held back. If it did, the count would be too low, and the gate would stop good evidence, not pass bad evidence.
+   - In the last run only repeat 1 would pass. Repeat 4, with one answer, would fail on the count alone.
 
 **Repeat timeline** (bounds from `docs/operations/probe-v2-runtime-limits.json` and `ProbeV2Stage.cs`; only the place of the check is new).
 
@@ -301,6 +323,7 @@ Settled by run 53027935513, so no longer assumed: a refused client ends its send
 (b) **Stricter or broader than the authority.**
 - Broader: a second A06 batch run. Approval 8253059294 allowed one, and hands the next step to Hari (Q2).
 - Broader: a client setting differs from the default. The a06-error-totals plan said: "The retry rate is part of what A06 observes, so the harness does not slow it." This plan reverses that for A06, because the rate destroyed the path the item is about (Q1).
+- Different: for A06 the check no longer runs last (3.2).
 - Stricter: gate point 5. It can stop evidence that the judge calls `confirmed`. It changes no verdict.
 - No acceptance criterion loses a condition.
 
@@ -317,7 +340,8 @@ Settled by run 53027935513, so no longer assumed: a refused client ends its send
 | Dispatch budget gate | Section 8, "Budget" |
 | Mutation qualification in `.NET verification` | Section 7, A-3: the trial was accepted |
 | Mutation run on `main` | Section 8, run 1. No mutation target changes |
-| Merge gates G2 to G6 | `expected.yaml` is class H1 and `src/Parchwell.Verifier*/` is class H4 (docs/agents/factory-merge-autonomy.md). Hari reviews and merges this pull request. A failing gate goes to him and passes with his approving review (`scripts/gate-route.py`) |
+| `Codex review gate`, required on the merge group | `scripts/codex-review-gate.py` fails on a standing P0 and reads no label or approval. AGENTS.md line 121 makes the edit of `expected.yaml` a P0 only outside a `verdict`-labelled pull request, so pull request 1 carries the label and nothing else. Pull request 2 does not touch that file. #768 merged this way |
+| Merge gates G2 to G6 | `expected.yaml` and every `verdict` pull request are class H1, and `src/Parchwell.Verifier*/` is class H4 (docs/agents/factory-merge-autonomy.md). Hari reviews and merges both pull requests. A failing gate goes to him and passes with his approving review (`scripts/gate-route.py`) |
 | Worker images | Both project files already package `scenarios/A06/scenario.yaml` |
 
 (e) **Where each check's inputs come from.**
@@ -344,7 +368,7 @@ librdkafka files read with `curl`, Azure pages with the web-fetch agent, all on 
 **Q1. Do you approve the slower retry setting for A06 and the new text of its expected outcome (3.1 and 3.3)?** Recommended: yes.
 - **What you gain.** Each of the five repeats can show the service's refusal, not a dead path.
 - **What you give up.** The result no longer describes how often a client with the default setting retries. It still gives the error codes, the texts and the time to the first error.
-- **Is this changing the expectation to pass?** No. The hypotheses and the verdict rules keep every word. But it is a change after a run was seen, so it is yours to make.
+- **Is this changing the expectation to pass?** No. The hypotheses and the verdict rules keep every word. But it is a change after a run was seen, so it is yours to make. You merge it first and alone, as the pull request `a06-expected` with the label `verdict`. It proposes no verdict.
 - **The other choice** is to move the check and keep the default setting. That needs no setting and no verifier change. The verdict would then likely be `confirmed`, but four of five repeats would likely again meet a dead path, and the result would have to say so.
 
 **Q2. Do you approve one more A06 batch run without a new smoke, about GBP 1.33 to 1.89 and 73 minutes?** Recommended: yes. It starts after the D01 and D03 batch. A smoke would cost the same and could not be published.
@@ -361,6 +385,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 base 087f22e96771950b065836af81f130c609bbd505
 change scenarios/A06/scenario.yaml
 change scenarios/A06/expected.yaml
+change infra/scripts/phase/probe_v2.py
 change src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs
 change src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs
 change src/Parchwell.LoadGen/SingleActionV2/ProbeV2Worker.cs
@@ -399,6 +424,14 @@ section tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs lines
 section tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs lines 205-230
 section infra/scripts/phase/probe_v2.py symbol connection_record
 section infra/scripts/phase/probe_v2.py symbol ProbeV2.capture_shape
+section infra/scripts/phase/probe_v2.py lines 57-62
+section src/Parchwell.LoadGen/Parchwell.LoadGen.csproj lines 20-30
+section src/Parchwell.Verifier/Parchwell.Verifier.csproj lines 1-60
+section scripts/verify-dotnet.sh lines 1-40
+section scripts/codex-review-gate.py lines 1-40
+section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2CaptureTests.cs lines 68-89
+section tests/Parchwell.LoadGen.Tests/SingleActionV2/ProbeV2CaptureTests.cs lines 95-116
+section AGENTS.md heading Code Review Rules
 section infra/scripts/phase/registry.py lines 225-240
 section charts/parchwell/scenario-registry.json lines 645-712
 section scripts/dispatch-budget-gate.py symbol read_grants
