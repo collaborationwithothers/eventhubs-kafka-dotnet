@@ -35,7 +35,7 @@ wrote README.md
 $ python3 -I $G --check --inputs "$IN"
 PASS check
 $ python3 -I $G --self-test --inputs "$IN"
-PASS self-test: 48 predicate checks
+PASS self-test: 49 predicate checks
 $ python3 -m json.tool results/D03/2027-01-01.json > /dev/null   # exit 0
 ```
 
