@@ -547,6 +547,14 @@ def check_prove(prove: dict) -> None:
     need(prove["status"] == "equivalent", "R9", "prove did not report equivalent")
 
 
+def check_pair(p1: dict) -> None:
+    """The two P1 runs share one commit, and without `differs` it is the run head."""
+    need(p1["fast"]["commit"] == p1["full"]["commit"], "R9", "the P1 runs measured different commits")
+    if not p1["differs"]:
+        need(p1["fast"] == {"commit": JUDGING_FAST["commit"], "summary_zip_sha256": JUDGING_FAST["summary_zip_sha256"]},
+             "R9", "P1 names another `fast` run and no differing input")
+
+
 def summary_facts(directory: pathlib.Path, name: str, suite: str, pin: dict) -> dict:
     data = check_input(name, read_file(directory, name), pin["summary_zip_sha256"])
     summary = json.loads(open_zip(data)["summary.json"])
@@ -562,6 +570,7 @@ def mutation_facts(directory: pathlib.Path) -> dict:
     judging = summary_facts(directory, "mutation-fast.zip", "fast", JUDGING_FAST)
     if P1 is None:
         return {"judging": judging, "fast": judging, "full": None, "differs": []}
+    check_pair(P1)
     differs = P1["differs"]
     fast = judging
     if differs:
@@ -1296,6 +1305,12 @@ def self_test(directory: pathlib.Path | None) -> int:
                           ("other commit", {"commit": "b" * 40}), ("not complete", {"measurement_complete": False}),
                           ("incomplete reasons", {"incomplete_reasons": ["x"]})):
         cases.fails(f"R9 {label}", "R9", lambda change=change: check_summary({**sample_summary(), **change}, "full", "a" * 40))
+    run_fast = {k: JUDGING_FAST[k] for k in ("commit", "summary_zip_sha256")}
+    later = {"commit": "b" * 40, "summary_zip_sha256": "0" * 64}
+    cases.passes("R9 pair", lambda: check_pair({"fast": run_fast, "full": run_fast, "differs": []}))
+    cases.passes("R9 replacement pair", lambda: check_pair({"fast": later, "full": later, "differs": ["src/x.cs"]}))
+    cases.fails("R9 two commits", "R9", lambda: check_pair({"fast": run_fast, "full": later, "differs": ["src/x.cs"]}))
+    cases.fails("R9 later pair without differs", "R9", lambda: check_pair({"fast": later, "full": later, "differs": []}))
     cases.fails("R9 not equivalent", "R9", lambda: check_prove({"status": "not_equivalent"}))
 
     # 3.6 rounding

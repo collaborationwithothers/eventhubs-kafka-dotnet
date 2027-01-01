@@ -37,7 +37,7 @@ $ python3 -I $G --check --inputs "$IN"
 FAIL R9: P1 is not recorded; the files match, and they are a draft
 
 $ python3 -I $G --self-test --inputs "$IN"
-PASS self-test: 107 predicate checks
+PASS self-test: 111 predicate checks
 ```
 
 The self-test starts each case from this run's values, so it needs `--inputs`. It also renders both files with made-up mutation facts. It does not call `mutation_facts`, which checks the summary files against their pins. No self-test case covers that function.
@@ -76,7 +76,7 @@ Read on 2027-01-01 with `curl`. Each file at a pinned version has the SHA-256 th
 - The job log line numbers that `check_logs` reads.
 - The processing unit count, the node size and its source text.
 - The run kind `batch` and the item `A06` in the data file.
-- The client setting's default of 100.
+- The client setting in the data file: the value 2000, its default of 100 and its configurations. The generator pins `scenario.yaml` by hash and does not compare these values with it.
 - The earlier run 53027935513, its outcome and the reason the report gives for it.
 - The approval date and the decision links.
 - The gap causes, the "not tested" list, the public address scope text, `dns_changed` and the prose of the report, the README row and the blueprint line.
