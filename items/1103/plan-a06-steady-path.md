@@ -11,7 +11,7 @@ The A06 batch run ended as "untestable", because our refused client wore out the
 - **No hypothesis, verdict rule or precedence changes.** `scenarios/A06/expected.yaml` changes in its limits and sources only.
 - **The run must wait its turn.** The budget gate would otherwise take one of the two runs planned for D01 and D03 (section 8).
 
-Base commit: `main` at `bfb0d1253b45b282a15cc41f6450710ab98854a3`. Every repository citation is read at that commit. Plan branch: `claude/1103-plan`.
+Base commit: `main` at `087f22e96771950b065836af81f130c609bbd505`. Every repository citation is read at that commit. Plan branch: `claude/1103-plan`.
 
 ## 1. Goal and authority
 
@@ -199,7 +199,7 @@ Run on Linux from the repository root with full git history.
 - **A-4**: `npm run check:docs`. Evidence: each warning is fixed or explained.
 - **A-5**: `git diff --name-only <merge base> <head>`. Evidence: only files of section 2.
 
-**Tried on the base commit, 2027-01-01,** in a scratch clone with a trial of 3.1 to 3.3:
+**Tried on `bfb0d1253b45b282a15cc41f6450710ab98854a3`, 2027-01-01,** in a scratch clone with a trial of 3.1 to 3.3. The base commit differs from it only in documents (#1178), none of which this plan changes:
 - All 924 tests of `Parchwell.Scenarios.Tests` pass, and all 2110 `SingleAction` tests of `Parchwell.Verifier.Tests`, after the fixture changes named in section 4. All 435 `SingleActionV2` tests of `Parchwell.LoadGen.Tests` pass.
 - A-2 gives the value of 3.3. A-3: `renew` accepted six files, and `check` gave `qualified`. It needs full history; in a shallow clone it reports `missing_measurement`.
 - A-1 was run only in the parts above. A-4 and A-5 were traced. The new tests were traced against their wrong implementations, not written.
@@ -221,11 +221,13 @@ Each is on `main`, dispatched by the control session and recorded in a `## Contr
 | | Run | When | Cap | Exhaustion action |
 |---|---|---|---|---|
 | 1 | `verifier-c5-mutation.yml`, `suite: fast`. No Azure | After the pull request merges, because it changes mutation inputs | 1; failed jobs re-run at most four times, for lost shards only | open a fix issue and hand off to Hari; no publication |
-| 2 | `scenario.yml`: `issue_number` `1103`, `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, every other input at its default. Uses `parchwell-scenarios` | After the merge, after run 1 has passed, after the reading of the diff, and after the last D01/D03 batch run (below) | 1 | no second dispatch; hand off to Hari with the evidence |
+| 2 | `scenario.yml`: `issue_number` `1103`, `scenario` `probe-batch-3`, `run_kind` `batch`, `items` `A06`, and the three boolean inputs `capture_authentication_metadata`, `test_handler_refresh_path` and `test_native_authentication` `false`, which is their default. Uses `parchwell-scenarios` | After the merge, after run 1 has passed, after the reading of the diff, and after the last D01/D03 batch run (below) | 1 | no second dispatch; hand off to Hari with the evidence |
 
 A passing run of the same workflow and suite on a later `main` commit serves as run 1 when it covers this change.
 
-**Reading of the diff, before run 2.** The control session reads `git diff 6dbb2e043c4d4ee3c0ff0279a7c0a3ba0cf8f809 <commit of run 2>` over `src`, `infra`, `charts`, `scenarios`, `.github/workflows/scenario.yml` and the two limits files. That is the commit of the last A06 run, which passed gate points 1 to 3 below. For each changed file on the A06 route it records why the change cannot give a wrong result. When it cannot say that for a file, run 2 does not start, and it hands off to Hari.
+**Reading of the diff, before run 2.** The control session reads `git diff 6dbb2e043c4d4ee3c0ff0279a7c0a3ba0cf8f809 <commit of run 2>` over `src`, `infra`, `charts`, `scenarios`, `.github/workflows/scenario.yml` and the two limits files. That is the commit of the last A06 run, which passed gate points 1 to 3 below. For each changed file on the A06 route it records why the change cannot give a wrong result. When it cannot say that for a file, run 2 does not start, and it hands off to Hari. These paths are the experiment inputs and dependencies for docs/agents/factory-control.md "Scenario workflow dispatch", "Separate smoke and science". A change outside them needs no reading, and no merge is held for this run.
+
+**Rehearsal.** None. `scenario-registry.json` has `rehearsal` false for A06, so `qualify` only checks authority and budget. A failed or refused run is never re-run: any retry is a fresh dispatch that Hari has approved.
 
 **Budget.** The approval carries this line on its own, outside a code block and without the backticks: `Dispatch extra budget: workflow=scenario.yml scenario=probe-batch-3 run_kind=batch runs=1`.
 
@@ -356,7 +358,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 ## 12. Reading list
 
 ```reading-list
-base bfb0d1253b45b282a15cc41f6450710ab98854a3
+base 087f22e96771950b065836af81f130c609bbd505
 change scenarios/A06/scenario.yaml
 change scenarios/A06/expected.yaml
 change src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs
@@ -416,6 +418,7 @@ section docs/blueprint.md lines 339-345
 section docs/blueprint.md line 442
 section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory-control.md heading Scenario workflow dispatch
+section docs/adr/ADR-023.md heading Rehearsal gate
 section docs/agents/factory-merge-autonomy.md lines 60-80
 section scripts/decision-log.py lines 1-20
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 2690-2740
