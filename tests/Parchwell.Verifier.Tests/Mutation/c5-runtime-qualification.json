@@ -239,7 +239,7 @@
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "5e1169f92d57ff78587f9e20f1b1a2f6750bbae673a1b80721fd77d830a12dda",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "04aff2eb81a44c3484fd3d9a438da7923d54c8725721e0babb1caa2a21f68cda",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionScenarioResolver.cs": "3c3ee661f083232f05a4bd4d4dad2eb870c7f1cb6a57b1f9537e6cb022bbb77e",
     "src/Parchwell.Verifier/VerifyRun/Storage/BlobLedgerArtifactSource.cs": "33a412d197586445cb00f9a9b19e2d3efd91cac8727df96cc313296109402957",
     "src/Parchwell.Verifier/VerifyRun/Storage/ILedgerArtifactSource.cs": "fe80ebf52231a21f79bfe34530dfd8faa4400e5f4c3108c764c10403c2dd7c78",
@@ -414,7 +414,7 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2StatisticsBudgetTests.cs": "482c19c6964277855646a628d6af6971d0a34bc760309fb303ca61120ba03880",
     "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionConfigurationJudgementTests.cs": "188a85e867716b20d510c8f975cebf59788ed24081b70f6146daebbaf124242b",
     "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionFixture.cs": "582489eda6d7141aa704809aa87d6b15f32f5fb8848a54d64e1e2b5161a78819",
-    "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": "723983ffe9e66cee2806626fadb68142ad232e3c31cbf52606a6b8d17e6102ad",
+    "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": "56f5376387a4eb4ae6e04790765800ede90fc89689c1458f295689f97127e227",
     "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHostOptionsTests.cs": "a9ebce86a294115f9f4b5c84929352a485f2f45e2b5c84e454cf63cf773b4753",
     "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionJudgementBoundaryAuditTests.cs": "a8d185d54289797e8a520ae364cfd7445b15c69b498d438f0b7fb4ad4fb71915",
     "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionRepeatJudgementTests.cs": "a6fef5bf6a8251dacf1316ada0db7defc6d394ccde95502b0350e5b894ec5f29",
@@ -3274,6 +3274,12 @@
             ],
             "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "04aff2eb81a44c3484fd3d9a438da7923d54c8725721e0babb1caa2a21f68cda"
+          },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -3544,6 +3550,12 @@
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
             ],
             "current_sha256": "c0e1f32c4cb85a63672d019504e3c02f3f1af3117962d59d7c94c3943beab12d"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "56f5376387a4eb4ae6e04790765800ede90fc89689c1458f295689f97127e227"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [
@@ -4467,6 +4479,12 @@
             ],
             "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "04aff2eb81a44c3484fd3d9a438da7923d54c8725721e0babb1caa2a21f68cda"
+          },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -4737,6 +4755,12 @@
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured."
             ],
             "current_sha256": "c0e1f32c4cb85a63672d019504e3c02f3f1af3117962d59d7c94c3943beab12d"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "56f5376387a4eb4ae6e04790765800ede90fc89689c1458f295689f97127e227"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [
@@ -5310,6 +5334,12 @@
             ],
             "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
           },
+          "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "04aff2eb81a44c3484fd3d9a438da7923d54c8725721e0babb1caa2a21f68cda"
+          },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ConnectionJudgementTests.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103): test cases added after A05A06_S for the per-attempt check and the network matrix rows. The runtime effect is not measured."
@@ -5339,6 +5369,12 @@
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate."
             ],
             "current_sha256": "19ca1f671fa123c0f1fefbb7395a6c1cf78aa4ea1f85aee1a964ed4f784921bb"
+          },
+          "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": {
+            "basis": [
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
+            ],
+            "current_sha256": "56f5376387a4eb4ae6e04790765800ede90fc89689c1458f295689f97127e227"
           },
           "tests/fixtures/ProbeV2MockCluster.cs": {
             "basis": [
