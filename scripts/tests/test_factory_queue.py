@@ -5,6 +5,7 @@ import base64
 import hashlib
 import importlib.util
 import json
+import sys
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -526,6 +527,9 @@ class ShadowDecisions(unittest.TestCase):
         self.record = self.api.comments[0]
         self.item = q.queue_handoff(self.api.pr, self.api.comments)
         self.plan = self.api.routes["issues/43/comments"][0]
+        self.other = dict(self.plan, id=74, body="private-marker", author_association="NONE")
+        self.api.routes["issues/43/comments"].append(self.other)
+        self.api.routes["issues/43"]["comments"] += 1
         self.parent = dict(self.plan, id=73, body="private-marker")
         self.api.routes["issues/44/comments"].append(self.parent)
         self.api.routes["issues/44"]["comments"] = 1
@@ -565,11 +569,20 @@ class ShadowDecisions(unittest.TestCase):
         self.plan["author_association"] = "NONE"
         self.check_hold("trust=disagree approval=disagree")
 
+    def test_same_count_different_trusted_ids(self):
+        self.plan["author_association"] = "NONE"
+        self.other["author_association"] = "MEMBER"
+        self.check_hold("trust=disagree approval=disagree")
+
     def test_approval_rechecked_and_failed_read_silent(self):
+        def failed_read(*args):
+            print("private-marker", file=sys.stderr)
+            raise q.Error("private-marker")
+
         self.plan["author_association"] = "OWNER"
         with patch.object(q, "current_approval", return_value=False):
             self.check_hold("trust=agree approval=disagree")
-        with patch.object(q, "current_approval", side_effect=q.Error("private-marker")):
+        with patch.object(q, "current_approval", side_effect=failed_read):
             self.check_hold()
 
     def test_no_supplemental_reads_outside_scoped_shadow_mismatch(self):
@@ -580,7 +593,13 @@ class ShadowDecisions(unittest.TestCase):
                          self.line.replace("pass", "fail")):
                 self.record["body"] = self.original + "\n" + line
                 self.check_hold()
+            self.record["body"] = self.original.replace(self.item["snapshot"], "[") + "\n" + self.line
+            self.check_hold()
             self.record["body"] = self.original + "\n" + self.line
+            body = self.api.pr["body"]
+            self.api.pr["body"] = body.replace("items/43/", "items/45/").replace("issues/43#", "issues/45#")
+            self.check_hold()
+            self.api.pr["body"] = body
             self.parent["body"] += " changed"
             self.check_hold(differences="bodies,comment-author-association")
             self.parent["body"] = "private-marker"

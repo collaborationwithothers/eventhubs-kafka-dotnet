@@ -597,8 +597,10 @@ def decision_line(item, by_number):
 def report_decisions(api, pr, comments, item, plan_link, by_number):
     lines = [line for line in latest_handoff(comments)["body"].splitlines()
              if line.strip().startswith("Queue decisions")]
-    pattern = rf"Queue decisions v1 snapshot={item['snapshot']} trust=[0-9a-f]{{64}} approval=pass"
-    if len(lines) != 1 or not re.fullmatch(pattern, lines[0]) or plan_link[2] not in by_number:
+    if len(lines) != 1 or plan_link[2] not in by_number:
+        return
+    match = re.fullmatch(r"Queue decisions v1 snapshot=([0-9a-f]{64}) trust=[0-9a-f]{64} approval=pass", lines[0])
+    if not match or match[1] != item["snapshot"]:
         return
     trust = "agree" if lines[0] == decision_line(item, by_number) else "disagree"
     try:
