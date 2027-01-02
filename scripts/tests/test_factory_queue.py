@@ -520,6 +520,135 @@ class Synthetic(ChecksAPI):
         return q.Scan(self, self.env, 42, self.pr["head"]["sha"], lambda: self.now).run(self.get("pulls/42"))
 
 
+class VersionedAuthority(unittest.TestCase):
+    def prepare(self):
+        a = Synthetic()
+        original = a.comments[0]
+        line = q.authority_v2_line(a, a.pr, a.comments)
+        self.assertTrue(line.startswith("Queue authority v2 "))
+        a.comments.append(dict(original, id=72, body=q.ISSUES_URL + "43\n" + line))
+        return a
+
+    def test_same_trust_different_association_requires_new_handoff(self):
+        a = self.prepare()
+        a.env["FACTORY_QUEUE_ENABLED"] = "false"
+        a.routes["issues/43/comments"][0]["author_association"] = "OWNER"
+        a.routes["issues/comments/61"]["author_association"] = "COLLABORATOR"
+        self.assertFalse(q.authority(a, a.pr, a.comments[:1]))
+        with patch.object(q, "report_stable", side_effect=AssertionError):
+            self.assertEqual("eligible", a.scan())
+        self.assertEqual([], a.writes)
+        a.env["FACTORY_QUEUE_ENABLED"] = "true"
+        with patch.object(q, "current_approval", wraps=q.current_approval) as check:
+            self.assertEqual("pending", a.scan())
+            self.assertEqual(4, check.call_count)
+        self.assertEqual([RESERVE, PUT, PENDING], a.writes)
+
+    def test_record_shape_and_no_fallback(self):
+        a = self.prepare()
+        latest = a.comments[-1]
+        body = latest["body"]
+        v1 = a.comments[0]["body"]
+        item = q.queue_handoff(a.pr, a.comments)
+        for invalid in (body.replace("v2 ", "v1 "), v1.replace("v1 ", "v2 "),
+                        body.replace("v2 ", "v3 "), body + "\n" + v1,
+                        body.replace('"pr":42', '"pr":42,"pr":42'), body.replace("issues/43", "issues/44"),
+                        body.replace('"approval":52', '"approval":52,"extra":0')):
+            latest["body"] = invalid
+            self.assertIsNone(q.queue_handoff(a.pr, a.comments))
+            self.assertEqual("hold", a.scan())
+        for key in ("snapshot", "identity_snapshot"):
+            for bad in (None, 0, "A" * 64, "a" * 63, "z" * 64):
+                latest["body"] = q.ISSUES_URL + "43\nQueue authority v2 " + json.dumps(
+                    {**item, key: bad}, separators=(",", ":"))
+                self.assertIsNone(q.queue_handoff(a.pr, a.comments))
+        latest["body"] = body
+        self.assertIsNone(q.queue_handoff(a.pr, [dict(latest, id=0)]))
+        with self.assertRaises(q.scope.ApiError):
+            q.queue_handoff(a.pr, [dict(latest, id=True)])
+        latest["updated_at"] = "2026-12-31T10:00:01Z"
+        self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+
+    def test_v2_requires_trusted_author_and_bound_digest(self):
+        a = self.prepare()
+        original, record = a.comments
+        item = q.queue_handoff(a.pr, a.comments)
+        diagnostic = q.stable_line(a, a.pr, [original])
+        self.assertFalse(q.authority(a, a.pr, [dict(record, author_association="NONE")]))
+        self.assertFalse(q.authority(a, a.pr, [dict(record, user=dict(record["user"], id=123))]))
+        for old, new in ((item["snapshot"], "0" * 64),
+                         (item["identity_snapshot"], diagnostic.split("comparison=")[1]),
+                         (item["identity_snapshot"], "a" * 64)):
+            forged = record["body"].replace(old, new) + "\n" + diagnostic
+            self.assertFalse(q.authority(a, a.pr, [dict(record, body=forged)], shadow=True))
+        self.assertEqual([], a.writes)
+
+    def test_generation_requires_fresh_v1_and_two_matching_approved_reads(self):
+        a = self.prepare()
+        for pr, comments in ((a.pr, a.comments), (a.pr, []), (dict(a.pr, body=""), a.comments[:1])):
+            with self.assertRaises(q.Error):
+                q.authority_v2_line(a, pr, comments)
+        a.comments.pop()
+        with patch.object(q, "current_approval", side_effect=[True, False]), self.assertRaises(q.Error):
+            q.authority_v2_line(a, a.pr, a.comments)
+        a.routes["issues/43/comments"][0]["author_association"] = "OWNER"
+        with self.assertRaises(q.Error):
+            q.authority_v2_line(a, a.pr, a.comments)
+
+    def test_second_read_drift_and_approval_loss(self):
+        a = self.prepare()
+        for field in (0, 1):
+            first = q.checked_sample(a, a.pr, dict(q.queue_handoff(a.pr, a.comments[:1]), authority_version=2),
+                                     q.scope.extract_plan_link(a.pr["body"], q.REPO)[0])
+            second = list(first)
+            second[field] = "0" * 64
+            with patch.object(q, "checked_sample", side_effect=[first, tuple(second)]):
+                self.assertEqual("hold", a.scan())
+        with patch.object(q, "current_approval", side_effect=[True, False]):
+            self.assertEqual("hold", a.scan())
+        self.assertEqual([], a.writes)
+
+    def test_evidence_changes_block_both_checkpoints(self):
+        def change_user(a, **fields):
+            c = a.routes["issues/43/comments"][0]
+            c["user"] = dict(c["user"], **fields)
+
+        for change in (lambda a: change_user(a, id=123),
+                       lambda a: change_user(a, type="Bot"),
+                       lambda a: change_user(a, login="other"),
+                       lambda a: change_user(a, id=None),
+                       lambda a: a.routes["issues/43/comments"][0].update(author_association="NONE"),
+                       lambda a: a.routes["issues/43/comments"][1].update(body="withdrawn"),
+                       lambda a: a.routes["issues/44"].update(body="changed"),
+                       lambda a: a.routes["issues/comments/61"].update(body="## Decision\nchanged"),
+                       lambda a: a.routes["issues/comments/52/reactions"].clear(),
+                       lambda a: a.routes["commits/" + J].update(sha=H)):
+            a = self.prepare()
+            change(a)
+            self.assertEqual("hold", a.scan())
+            self.assertEqual([], a.writes)
+            a = self.prepare()
+            a.after_reservation = lambda: change(a)
+            with self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([RESERVE], a.writes)
+
+    def test_raw_drift_and_replacement_after_reservation_require_reconciliation(self):
+        for change in (lambda a: a.routes["issues/43/comments"][0].update(author_association="OWNER"),
+                       lambda a: a.comments[1].update(id=73),
+                       lambda a: a.comments[1].update(author_association="OWNER"),
+                       lambda a: a.comments[1].update(body=a.comments[1]["body"] + "\nreplacement"),
+                       lambda a: a.comments.pop(1)):
+            a = self.prepare()
+            a.after_reservation = lambda: change(a)
+            with self.assertRaises(q.Error):
+                a.scan()
+            with self.assertRaises(q.Error):
+                a.scan()
+            self.assertEqual([RESERVE], a.writes)
+
+
 class ShadowDecisions(unittest.TestCase):
     def setUp(self):
         self.api = Synthetic()

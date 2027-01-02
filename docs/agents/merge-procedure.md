@@ -41,13 +41,13 @@ A stranded `submitting` comment, conflicting records or an uncertain write requi
 
 ### Authority record
 
-Refresh under [Authority reads](factory.md#authority-reads). Confirm the current authorized plan, required confirmations and absence of superseding instructions. Only then publish one unedited PR handoff comment from trusted `haripraghash-bot` under AGENTS.md GOVERNANCE "Handoffs". Link the pull request, recorded head and checks. Include the full implementing issue URL (`https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/43` in this synthetic example) and one standalone line with the exact prefix `Queue authority v1 ` and compact JSON. Publish only the identifiers and digest for the snapshot. Synthetic placeholders H, J and D stand for full values.
+Refresh under [Authority reads](factory.md#authority-reads). Confirm the current authorized plan, required confirmations and absence of superseding instructions. Only then publish one unedited PR handoff comment from trusted `haripraghash-bot` under AGENTS.md GOVERNANCE "Handoffs". Link the pull request, recorded head and checks. Include the full implementing issue URL (`https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/43` in this synthetic example) and one standalone authority line with compact JSON. For the original format use the exact prefix `Queue authority v1 `. Publish only the identifiers and digest for the snapshot. Synthetic placeholders H, J and D stand for full values.
 
 ```text
 Queue authority v1 {"pr":42,"head":"H","issue":43,"parents":[],"linked":[],"plan":"J","pointer":51,"approval":52,"snapshot":"D"}
 ```
 
-Use exactly these keys. Use positive decimal integers for pull request and implementing issue numbers, parent issue numbers, externally adopted decision comment IDs (`linked`), current plan comment ID (`pointer`) and approval comment ID (standing approval uses the check ID). Sort both arrays numerically and remove duplicates. Use full lowercase commit SHAs for `head` and `plan`.
+For v1 use exactly these keys. Use positive decimal integers for pull request and implementing issue numbers, parent issue numbers, externally adopted decision comment IDs (`linked`), current plan comment ID (`pointer`) and approval comment ID (standing approval uses the check ID). Sort both arrays numerically and remove duplicates. Use full lowercase commit SHAs for `head` and `plan`.
 
 Compute `snapshot` as the lowercase SHA-256 hex digest of the refreshed object serialized with Python `json.dumps(obj, sort_keys=True, ensure_ascii=True, separators=(',', ':'))`, UTF-8, no final newline. Use exact REST values across all pages.
 
@@ -58,6 +58,12 @@ Compute `snapshot` as the lowercase SHA-256 hex digest of the refreshed object s
 For [unattended entry on every path](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1132#issuecomment-8259985117), include Hari's current +1 reaction IDs on the selected bot-authored `## Approval` even without a confirmation line. At least one must be dated at or after that approval's latest edit. If the reaction changes, refresh the handoff. Standing and control approvals retain their own rules.
 
 Before reservation and again before submission, verify the reaction evidence and fetch the pinned commit and plan file from this repository, including for direct approvals. Check the commit SHA, file path and plan reading list. Hold on missing, mismatched or unreadable evidence.
+
+For [version two](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1132#issuecomment-8303576056), prepare a fresh v1 candidate locally as the newest trusted handoff. Generate `authority_v2_line(api, pr, comments)` from [factory-queue.py](../../scripts/factory-queue.py) and replace the local v1 line before publishing a new unedited handoff. Publish only the `Queue authority v2 ` line with the same fields plus `identity_snapshot`. Stop if generation fails. Never copy a shadow diagnostic into the authority record.
+
+The generator requires two approved reads matching the manual raw snapshot. It computes `stable_digest` with the v1 fields plus the numeric tag `authority_version=2`. This binds the full record and snapshot, replacing only each comment's author association with its GitHub user ID, account type and trust decision. Login stays in the snapshot. Both digests use lowercase SHA-256 hex.
+
+For v2 the queue requires the same identity digest across readers. Each reader must reproduce both digests on consecutive reads with fresh trust, confirmation and approval checks. The queue also requires its own raw snapshot and selected handoff to remain unchanged across reservation. Missing or inconsistent evidence blocks entry. V1 still requires raw equality across readers. The following diagnostics apply only to v1.
 
 For [shadow diagnosis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1132#issuecomment-8287690059), the implementing session may add one standalone `Queue comparison v1 ` line to the same handoff when publishing it. Generate the line with `comparison_line(snapshot)` in [factory-queue.py](../../scripts/factory-queue.py) using the exact object hashed above. Keep the authority JSON unchanged. Publish only the generated field names and digests on this line.
 
