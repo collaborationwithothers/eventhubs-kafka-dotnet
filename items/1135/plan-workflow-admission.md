@@ -3,12 +3,14 @@
 This plan defines the remaining work of issue #1135 as an ordered two-pull-request set (`PR 3a: workflow-scope-gate` and `PR 3b: workflow-admission`) under `docs/agents/factory.md` ("Item lifecycle" step 3, "Split by scope"). `PR 3a` aligns Gate G6 (`scripts/plan-scope-gate.py`) and Gate G7 (`scripts/workflow-gate.py`) on `main` to recognize class `A5` non-gate `.github/workflows/*.yml` files and the `verifier-c5-*.yml`/`*.yaml` reserved glob while holding `A5` in `scripts/factory-queue.py`. Once `PR 3a` lands on `main`, `PR 3b` admits class `A5` to the closed list of agent-mergeable paths under `docs/agents/factory-merge-autonomy.md`, updates `.github/CODEOWNERS`, `scripts/factory-queue.py` (`REVIEWERS` and `A5` admission), governance docs, overview diagrams, and startup read budgets, and prepares Hari's post-merge `main-protection` ruleset update.
 
 Base commit on `main`: `4f9043704189f38f8c5a62424e4b5c1442755370`
-Revision: r2
+Revision: r3
 
-### Changes since r1
+### Changes since r2
 
-- Renamed `## 10. Deployment assumptions and live facts` to `## 10. Deployment assumptions` and `## 11. Plan-check questions (a) to (f)` to `## 11. Plan-check questions` to match the canonical section names verified by `scripts/plan-preflight.py` on `origin/main` (`4f9043704189f38f8c5a62424e4b5c1442755370`).
-- Read and cited all 19 applicable ADRs reported by `scripts/adr-reading.py` in `## 12. Sources` (`ADR-001`, `ADR-003` to `ADR-007`, `ADR-010` to `ADR-012`, `ADR-014` to `ADR-023`).
+- Fixed Blocking Finding 1 from plan check `8304882430`: shortened the `AGENTS.md` line 50 wording by referencing `docs/agents/factory-implementation.md` "Ruleset" for the human-reserved workflow list, and aligned `R8`, `T8`, Acceptance command 5, and Question `(d)` item 5 with the pre-existing `docs:agents-size` warning on `AGENTS.md` (`14378` bytes on `main` vs `agentsMaxBytes = 14085` in `scripts/docs-rules.mjs`).
+- Fixed Blocking Finding 2 from plan check `8304882430`: added `docs/agents/factory-planning.md` and `.agents/skills/implement-plan/SKILL.md` to PR 3b `Scope`, `E6`, `docs/engineering/startup-budgets.md` measurement, and `Reading list`; extended `E6` item 4 to update `docs/agents/factory.md` lines 70 and 129; updated `E6` items 1 and 3 to replace stale `/.*/` / `#1145` references in `docs/agents/factory-implementation.md` and `docs/agents/factory-merge-autonomy.md` (G1, G4, G6, G7 rows) and document G7's `verifier-c5-*.yml`/`*.yaml` glob check.
+- Fixed Blocking Finding 3 from plan check `8304882430`: replaced `/.github/workflows/*` with `/.github/workflows/**` in `E6` item 5's `git check-ignore` expansion for `docs/agents/factory-control.md` (closing the `.github/workflows/sub.yml/a.yml` leak), documented the `-v` `!`-prefix / `-q` exit-1 unmatched rule, and updated `R8`, `T8`, and Acceptance command 6 to account for both case-variants and invalid `.yml` basenames rejected by Gate G7.
+- Addressed both non-blocking findings from plan check `8304882430`: removed internal line-number/code-line pins from `E2`, `E3`, and `E5`, and separated protected (`H2`, closed set) vs planned non-protected paths in `Scope`.
 
 ## 1. Goal and authority
 
@@ -49,7 +51,7 @@ Splitting into `PR 3a` (`workflow-scope-gate`) and `PR 3b` (`workflow-admission`
 
 ### Pull request 3a: `workflow-scope-gate` (must merge to `main` before PR 3b opens)
 
-Files allowed to change:
+Protected paths (`H2`, closed set):
 1. `scripts/plan-scope-gate.py`
 2. `scripts/workflow-gate.py`
 3. `scripts/factory-queue.py`
@@ -57,36 +59,42 @@ Files allowed to change:
 5. `scripts/tests/test_workflow_gate.py`
 6. `scripts/tests/test_factory_queue.py`
 
+Planned non-protected paths: none.
+
 ### Pull request 3b: `workflow-admission` (opened only after PR 3a merges to `main` and `.NET verification` passes on PR 3a's merge commit)
 
-Files allowed to change:
+Protected paths (`H2`, closed set):
 1. `.github/CODEOWNERS`
 2. `AGENTS.md`
 3. `.agents/skills/control-session/SKILL.md`
-4. `docs/adr/ADR-018.md`
-5. `docs/agents/factory.md`
-6. `docs/agents/factory-control.md`
-7. `docs/agents/factory-implementation.md`
-8. `docs/agents/factory-merge-autonomy.md`
-9. `docs/agents/merge-procedure.md`
-10. `docs/engineering/startup-budgets.md`
-11. `docs/operations/factory-overview/generate-diagrams.py`
-12. `docs/operations/factory-overview/03-guardrails.svg`
-13. `docs/operations/factory-overview/receipt.md`
-14. `scripts/factory-queue.py`
-15. `scripts/tests/test_factory_queue.py`
+4. `.agents/skills/implement-plan/SKILL.md`
+5. `docs/adr/ADR-018.md`
+6. `docs/agents/factory.md`
+7. `docs/agents/factory-control.md`
+8. `docs/agents/factory-implementation.md`
+9. `docs/agents/factory-merge-autonomy.md`
+10. `docs/agents/factory-planning.md`
+11. `docs/agents/merge-procedure.md`
+12. `docs/engineering/startup-budgets.md`
+13. `scripts/factory-queue.py`
+14. `scripts/tests/test_factory_queue.py`
+
+Planned non-protected paths:
+15. `docs/operations/factory-overview/generate-diagrams.py`
+16. `docs/operations/factory-overview/03-guardrails.svg`
+17. `docs/operations/factory-overview/receipt.md`
 
 ### Paths that must not change
 
 - `.github/workflows/` (no workflow file is edited or added by PR 3a or PR 3b; `.github/workflows/dotnet-verification.yml` already runs G6, G7, `test_plan_scope_gate.py`, `test_workflow_gate.py`, `test_factory_queue.py`, and `startup-bytes.py`).
-- `scripts/gate-route.py`, `scripts/workflow-action-allowlist.txt`, `scripts/azure-trigger-gate.py`, `scripts/codex-review-gate.py`, `scripts/docs-skip-gate.py`, `scripts/startup-bytes.py`.
+- `scripts/gate-route.py`, `scripts/workflow-action-allowlist.txt`, `scripts/azure-trigger-gate.py`, `scripts/codex-review-gate.py`, `scripts/docs-skip-gate.py`, `scripts/docs-rules.mjs`, `scripts/startup-bytes.py`.
 - `src/`, `tests/`, `charts/`, `infra/`, `scenarios/`, `results/`, `docs/blueprint.md`, `docs/agents/history.md`, `docs/operations/factory-overview/01-system-today.svg`, `docs/operations/factory-overview/02-lifecycle-today.svg`, `docs/operations/factory-overview/04-state-and-context.svg`, `docs/operations/factory-overview/05-azure-run.svg`, `docs/operations/factory-overview/06-target-state.svg`.
 - `scripts/factory-baseline.py` (historical measurement tool; not part of merge enforcement).
 
 ### Size estimate (labelled estimate under AGENTS.md hard safety rule 11)
 
 - **PR 3a (`workflow-scope-gate`):** Estimate (basis: diff scope against `4f9043704189f38f8c5a62424e4b5c1442755370`, 2027-01-02): 6 files, approximately +170 / -20 lines (about 45 production lines across 3 scripts and 125 test lines across 3 test files).
-- **PR 3b (`workflow-admission`):** Estimate (basis: comparison with PR #1149 `admit-gated-classes` + `factory-queue.py` `REVIEWERS` update and diagram regeneration, 2027-01-02): 15 files, approximately +150 / -80 lines (plus regenerated `03-guardrails.svg` text lines).
+- **PR 3b (`workflow-admission`):** Estimate (basis: comparison with PR #1149 `admit-gated-classes` + `factory-queue.py` `REVIEWERS` update, startup docs sync, and diagram regeneration, 2027-01-02): 17 files, approximately +165 / -90 lines (plus regenerated `03-guardrails.svg` text lines).
 
 ## 3. External contracts
 
@@ -122,13 +130,13 @@ Files allowed to change:
 
 1. `RESERVED_WORKFLOWS` keeps all 10 exact lowercase names unchanged.
 2. Add `RESERVED_WORKFLOW_GLOBS = ("verifier-c5-*.yml", "verifier-c5-*.yaml")` and helper `is_reserved_workflow(basename)` returning `True` when `basename.lower() in RESERVED_WORKFLOWS` or `any(fnmatch.fnmatchcase(basename.lower(), pat) for pat in RESERVED_WORKFLOW_GLOBS)`.
-3. In `main()` (line 1241), replace `parts[2].lower() in RESERVED_WORKFLOWS` with `is_reserved_workflow(parts[2])`.
+3. Top-level workflow reservation in `scripts/workflow-gate.py` checks `is_reserved_workflow(basename)` so any added, modified, or deleted `verifier-c5-*.yml` or `verifier-c5-*.yaml` (case-insensitive) emits `reserved-workflow` and exits `1`.
 4. `FAILURE_NAMES` and `RULE_POINTERS` in `scripts/workflow-gate.py` do not change.
 
 ### E3. Temporary fail-closed `A5` hold in `scripts/factory-queue.py` (PR 3a only)
 
-1. In `paths_allowed()` (line 158), change `if any(kind.startswith("H") for kind in classes):` to `if any(kind.startswith("H") or kind == "A5" for kind in classes):` so `factory-queue.py` continues returning `(False, False)` for any PR touching `A5` until PR 3b updates `REVIEWERS` and Hari updates live `main-protection`.
-2. `REVIEWERS` (lines 816 to 822) does NOT change in PR 3a; it stays equal to the live `11 + 6` ruleset on `main`.
+1. In `paths_allowed()`, treat class `"A5"` as held alongside `"H*"` classes so `paths_allowed()` continues returning `(False, False)` for any PR touching `A5` until PR 3b updates `REVIEWERS` and Hari updates live `main-protection`.
+2. `REVIEWERS` does NOT change in PR 3a; it stays equal to the live `11 + 6` ruleset on `main`.
 
 ### E4. Two-team required-reviewer patterns and `.github/CODEOWNERS` (PR 3b)
 
@@ -201,14 +209,15 @@ Files allowed to change:
 
 ### E5. `scripts/factory-queue.py` admission activation (PR 3b)
 
-1. In `paths_allowed()` (line 158), restore `if any(kind.startswith("H") for kind in classes): return False, False` so `A5` becomes an admitted class (`admitted = True`), requiring cross-vendor Claude or Antigravity commit trailers, `FACTORY_QUEUE_ADMITTED == "true"`, and `G7 REPORT PASS` (already checked by `REPORTS[AGGREGATE]` line 826 and `reports_clear()` line 894).
-2. Update `REVIEWERS` (lines 816 to 822) to the exact 12-pattern list for `20044389` and 14-pattern list for `21369301` in `E4` above. Until Hari updates the live `main-protection` ruleset to match, `rules_match(api)` returns `False` and fails closed.
+1. In `paths_allowed()`, lift the temporary `A5` hold from `E3` so only `"H*"` classes return `(False, False)` and `A5` becomes an admitted class (`admitted = True`), requiring cross-vendor Claude or Antigravity commit trailers, `FACTORY_QUEUE_ADMITTED == "true"`, and `G7 REPORT PASS` (already checked by `REPORTS` and `reports_clear()`).
+2. Update `REVIEWERS` to the exact 12-pattern list for `20044389` and 14-pattern list for `21369301` in `E4` above. Until Hari updates the live `main-protection` ruleset to match, `rules_match(api)` returns `False` and fails closed.
 
 ### E6. Class `A5` governance, "Kinds only G1 covers", control-session check-ignore, and overview updates (PR 3b)
 
 1. **`docs/agents/factory-merge-autonomy.md`:**
+   - Gate `G1`, `G4`, and `G6` rows (condition-2 wording): replace stale `/.*/` citations for `.github/workflows/dotnet-verification.yml` with `/.github/workflows/dotnet-verification.yml` (protected by `repo-owners-gates`, class `H2`) alongside `/scripts/` (protected by `repo-owners`, class `H2`).
    - Gate `G6` row: update `A1 to A4` to `A1 to A5` and cite both `921a852bcabc43a3ccff4009a57412e11592bfa3` (issue #1133) and PR 3a's merged `main` commit SHA.
-   - Gate `G7` row: change "Meets the bar now" from `Implemented in ...` to `Yes.`, citing PR #1170 (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e`, `.NET verification` push run `53138834826`) and PR 3a's merged `main` commit SHA for `verifier-c5-*.yml`/`*.yaml` glob parity, noting `.github/workflows/dotnet-verification.yml` stays protected by `repo-owners-gates` and `/scripts/` by `repo-owners` (condition 2).
+   - Gate `G7` row: add `verifier-c5-*.yml` and `verifier-c5-*.yaml` (case-insensitive) to "What it rejects" alongside the 10 named human-reserved workflows; change "Meets the bar now" from `Implemented in ...` to `Yes.`, citing PR #1170 (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e`, `.NET verification` push run `53138834826`) and PR 3a's merged `main` commit SHA for `verifier-c5-*.yml`/`*.yaml` glob parity, noting `.github/workflows/dotnet-verification.yml` stays protected by `repo-owners-gates` and `/scripts/` by `repo-owners` (condition 2).
    - Class `H2` row: replace bare `/.*/` with `/.*/`, `!/.github/workflows/*.yml`, `/.github/workflows/b10-offline-image.yml`, `/.github/workflows/cleanup-wip-branches.yml`, `/.github/workflows/docs-advisory.yml`, `/.github/workflows/dotnet-verification.yml`, `/.github/workflows/factory-queue.yml`, `/.github/workflows/sweeper.yml`, `/.github/workflows/verifier-c5-*.yml`, `/.github/workflows/wait-timer-test.yml` so `H2` pattern matching in `docs/agents/factory-control.md` item 5 excludes non-gate `*.yml` workflows while keeping all 10 human-reserved workflows, `verifier-c5-*.yml`, non-`.yml` files, nested paths, and all other root dot-folders in `H2`.
    - New class row `A5`: `| A5 Non-gate workflows | /.github/workflows/*.yml | Admitted under issue #1135 (agent-mergeable once the live ruleset matches docs/agents/factory-implementation.md "Ruleset"; H2 first-match precedence keeps human-reserved workflows, verifier-c5-*.yml, non-.yml files, and nested paths under .github/workflows/ with Hari). Gated by G1, G6, and G7 |` (with backticks around patterns matching rows A1 to A4).
    - "Kinds only G1 covers" table: add four `A5` rows accepted by name with Hari's approval of this plan and merge of PR 3b:
@@ -218,27 +227,29 @@ Files allowed to change:
      4. `A5` | Deletion of a non-gate workflow file under `.github/workflows/*.yml`
    - Admission paragraph (line 87): record class `A5` admission under issue #1135 with `G1` (`a01793ee6d0b6e70fd9d4ce65631a4dd4fb98490`), `G6` (`921a852bcabc43a3ccff4009a57412e11592bfa3` and PR 3a's `main` commit SHA), and `G7` (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e` and PR 3a's `main` commit SHA), using `repo-owners` (12 patterns) and `repo-owners-gates` (14 patterns), active once a live read of `main-protection` and both teams confirms the new settings; update Control-session plan approval and Standing Approval sentence from `A1 to A4` to `A1 to A5` (noting plans that authorize a new Azure workflow run remain reserved under `docs/agents/factory-control.md` item 4).
 2. **`AGENTS.md` (GOVERNANCE Hard safety rule 8, line 50):**
-   - Update the opening two sentences from blanket `.github/workflows/` human merge to: human-reserved workflows (`b10-offline-image.yml`, `cleanup-wip-branches.yml`, `docs-advisory.yml`, `dotnet-verification.yml`, `factory-queue.yml`, `sweeper.yml`, `verifier-c5-*.yml`, `wait-timer-test.yml`), non-`.yml` files, and nested paths under `.github/workflows/` remain Hari-only (`docs/agents/factory-implementation.md` "Ruleset"); non-gate `workflow_dispatch`-only `.github/workflows/*.yml` workflows (class `A5`) are agent-mergeable under gates G1, G6, and G7 once the live ruleset matches (`docs/agents/factory-merge-autonomy.md` "Merge autonomy").
+   - Update the opening two sentences concisely (avoiding repeating the 8 reserved workflow filenames in `AGENTS.md`) to state: human-reserved workflows, non-`.yml` files, and nested paths under `.github/workflows/` stay Hari-only (`docs/agents/factory-implementation.md` "Ruleset"); non-gate `workflow_dispatch`-only `.github/workflows/*.yml` workflows (class `A5`) are agent-mergeable under gates G1, G6, and G7 once the live ruleset matches (`docs/agents/factory-merge-autonomy.md` "Merge autonomy").
    - Preserve verbatim every trigger, `factory-queue.yml`, `dotnet-verification.yml`, `docs-advisory.yml`, `main`-only dispatch, and `parchwell-scenarios` rule in rule 8. Do not move any rule text out of `AGENTS.md`.
 3. **`docs/agents/factory-implementation.md`:**
    - Line 15 ("Deterministic rules"): update `A1 to A4` to `A1 to A5` and add `, and rejects unsafe or reserved workflow changes under .github/workflows/ (G7 there)`.
-   - Line 33 ("Ruleset" row "Required reviewers"): update `repo-owners` to the exact 12 patterns of `E4`, `repo-owners-gates` to the exact 14 patterns of `E4`, update `17 Hari-only patterns` to `26 patterns (12 and 14, each within the 15-pattern limit)`, and add `A5` (`/.github/workflows/*.yml` outside human-reserved workflows, issue #1135, gated by `G1`, `G6`, and `G7`, effective once a live read of `main-protection` and both teams confirms the new settings) to the closed list.
-4. **`docs/agents/factory.md` ("Modes of work", lines 44 to 47):**
-   - Update the admitted row to `classes A1 to A5`, adding non-gate `/.github/workflows/*.yml` gated by `G1`, `G6`, and `G7` (issues #1133 and #1135).
-   - Clarify the Hari-only row dot-folders entry as `dot folders (human-reserved workflows, CODEOWNERS, tool pins, skills, agent definitions)`.
-   - Update line 47 to `classes A1 to A5` (`A1 to A4` under #1133/#1145; `A5` under #1135 once live `main-protection` and both teams match).
+   - Line 33 ("Ruleset" row "Required reviewers"): update `repo-owners` to the exact 12 patterns of `E4`, `repo-owners-gates` to the exact 14 patterns of `E4`, update `17 Hari-only patterns` to `26 patterns (12 and 14, each within the 15-pattern limit)`, replace stale `effective once follow-up issue #1145 lands on main` with `active since issues #1133 and #1145` for `A1` to `A4`, add `A5` (`/.github/workflows/*.yml` outside human-reserved workflows, issue #1135, gated by `G1`, `G6`, and `G7`, effective once a live read of `main-protection` and both teams confirms the new settings) to the closed list, and update the `/.*/` sentence to state that `/.*/` covers every root dot-folder (`.github`, `.agents`, `.claude`, `.codex`, `.config`) except top-level `.github/workflows/*.yml`, while `repo-owners-gates` keeps the human-reserved workflows protected.
+4. **`docs/agents/factory.md`:**
+   - Lines 44 to 47 ("Modes of work"): update the admitted row to `classes A1 to A5`, adding non-gate `/.github/workflows/*.yml` gated by `G1`, `G6`, and `G7` (issues #1133 and #1135); clarify the Hari-only row dot-folders entry as `dot folders (human-reserved workflows, CODEOWNERS, tool pins, skills, agent definitions)`; update line 47 to `classes A1 to A5` (`A1 to A4` active since #1133/#1145; `A5` active once a live read of `main-protection` and both teams matches).
+   - Line 70 (`Hari's reserved boundary` clause `(e)`): update `A1` to `A4` to `A1` to `A5`.
+   - Line 129 (`Item lifecycle` step 3, `Approval and execution`): update Gate G6 Route A's bot-authored `## Approval` `+1` reaction rule from `admitted classes A1 to A4` to `admitted classes A1 to A5`.
 5. **`docs/agents/factory-control.md` ("Plan approval", lines 20 and 35) and `.agents/skills/control-session/SKILL.md` (line 24):**
    - Update `rows A1 to A4` / `classes A1 to A4` to `rows A1 to A5` / `classes A1 to A5`.
-   - In `docs/agents/factory-control.md` line 35, update the `git check-ignore` note to require `git -c core.ignorecase=false check-ignore --no-index -v` and expand both `/docs/` -> `/docs/*` AND `/.*/` followed by `!/.github/workflows/*.yml` -> `/.*/`, `!/.github/`, `/.github/*`, `!/.github/workflows/`, `/.github/workflows/*`, `!/.github/workflows/*.yml` (in both `H1 to H4` and `repo-owners`), because `git check-ignore` cannot re-include files inside a directory excluded by `/.*/`.
+   - In `docs/agents/factory-control.md` line 35, update the `git check-ignore` note to require `git -c core.ignorecase=false check-ignore --no-index -v`, expand `/docs/` -> `/docs/*`, and expand `/.*/` followed by `!/.github/workflows/*.yml` to `/.*/`, `!/.github/`, `/.github/*`, `!/.github/workflows/`, `/.github/workflows/**`, `!/.github/workflows/*.yml` (in both `H1 to H4` and `repo-owners`, using `/**` rather than `/*` so nested paths such as `.github/workflows/sub.yml/a.yml` remain matched), and explicitly state that a `!`-prefixed pattern line from `-v` (matching exit `1` from `git -c core.ignorecase=false check-ignore --no-index -q`) means the path is unmatched rather than reserved.
 6. **`docs/agents/merge-procedure.md` ("Merge rule", lines 10 to 11):**
-   - Update `classes A1 to A4` to `classes A1 to A5` (`A1 to A4` under #1133/#1145; `A5` under #1135 once live `main-protection` and both teams match) and add `and passes gate G7 for class A5` alongside `passes gate G6`.
+   - Update `classes A1 to A4` to `classes A1 to A5` (`A1 to A4` active since #1133 and #1145; `A5` active once a live read of `main-protection` and both human-only teams matches that row) and add `and passes gate G7 for class A5` alongside `passes gate G6`.
 7. **`docs/adr/ADR-018.md` ("Consequences", line 24):**
    - Update `classes A1 to A4, admitted under issue #1133` to `classes A1 to A5, admitted under issues #1133 and #1135` and cite `gates G6 and G7`.
 8. **`docs/operations/factory-overview/generate-diagrams.py`, `03-guardrails.svg`, and `receipt.md`:**
    - In `generate-diagrams.py` `d03()`: line 208 `"Hari-only paths; runs from outside"` -> `"Gate workflows Hari-only; runs from outside"`, line 222 `"governance, skills, workflows, builds"` -> `"governance, skills, gate workflows, builds"`. Run `python3 docs/operations/factory-overview/generate-diagrams.py` twice and confirm only `03-guardrails.svg` changes and the second run is a no-op.
    - In `receipt.md`: update row 90 to `classes A1 to A5` (citing issues #1133 and #1135) and append an `#1135, workflow-admission` bullet to `## Amendments` noting the two updated labels in `generate-diagrams.py` and regenerated `03-guardrails.svg`.
-9. **`docs/engineering/startup-budgets.md`:**
-   - Update every affected cell budget to the exact byte count reported by `python3 -I scripts/startup-bytes.py measure --rev HEAD` so `python3 -I scripts/startup-bytes.py check --rev HEAD` prints `startup-bytes: PASS 15 cells` and exits `0`.
+9. **`docs/agents/factory-planning.md` (line 23) and `.agents/skills/implement-plan/SKILL.md` (line 19):**
+   - Update `A1` to `A4` -> `A1` to `A5` in `docs/agents/factory-planning.md` ("Contract-grade plans and plan-check subagents", `Scope` definition and Gate G6 changed-file notice) and `.agents/skills/implement-plan/SKILL.md` (step 2 stop-rule Gate G6 notice).
+10. **`docs/engineering/startup-budgets.md`:**
+    - Update every affected cell budget (covering all 7 modified startup files: `AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-planning.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `.agents/skills/control-session/SKILL.md`, and `.agents/skills/implement-plan/SKILL.md`) to the exact byte count reported by `python3 -I scripts/startup-bytes.py measure --rev HEAD` so `python3 -I scripts/startup-bytes.py check --rev HEAD` prints `startup-bytes: PASS 15 cells` and exits `0`.
 
 ## 4. Enforced checks
 
@@ -271,11 +282,11 @@ Files allowed to change:
 
 - **R6:** WHEN `PR 3b` is opened, THEN `PR 3a` is already merged on `main` with a passing `.NET verification` run on its `main` merge commit, and `docs/agents/factory-merge-autonomy.md` records the exact `main` commit SHAs of `G1` (`a01793ee6d0b6e70fd9d4ce65631a4dd4fb98490`), `G6` (`921a852bcabc43a3ccff4009a57412e11592bfa3` and `PR 3a`'s merge commit SHA), and `G7` (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e` and `PR 3a`'s merge commit SHA).
 - **R7:** WHEN `scripts/factory-queue.py` runs after PR 3b, THEN `REVIEWERS` equals the exact 12-pattern `20044389` list and 14-pattern `21369301` list in `E4`, `rules_match()` returns `False` on the old `11 + 6` ruleset (failing closed until Hari updates live `main-protection`) and `True` on the new `12 + 14` ruleset, and `paths_allowed()` returns `(True, True)` for cross-vendor Claude/Antigravity PRs touching `A5` when `FACTORY_QUEUE_ADMITTED=true` and `(False, True)` or `(False, False)` for Codex trailers, `FACTORY_QUEUE_ADMITTED!=true`, reserved workflows, or non-`.yml` workflows.
-- **R8:** WHEN `.github/CODEOWNERS`, `AGENTS.md`, `.agents/skills/control-session/SKILL.md`, `docs/adr/ADR-018.md`, `docs/agents/factory.md`, `docs/agents/factory-control.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-merge-autonomy.md`, `docs/agents/merge-procedure.md`, `docs/operations/factory-overview/generate-diagrams.py`, `docs/operations/factory-overview/03-guardrails.svg`, `docs/operations/factory-overview/receipt.md`, and `docs/engineering/startup-budgets.md` are updated per `E4` and `E6`, THEN:
-  - `git -c core.ignorecase=false check-ignore --no-index` parity across all tracked paths plus synthetic edge cases shows zero under-protected mismatches between (`repo-owners` expanded union `repo-owners-gates`), `.github/CODEOWNERS`, and `scripts/plan-scope-gate.py` `classify_path`;
+- **R8:** WHEN `.github/CODEOWNERS`, `AGENTS.md`, `.agents/skills/control-session/SKILL.md`, `.agents/skills/implement-plan/SKILL.md`, `docs/adr/ADR-018.md`, `docs/agents/factory.md`, `docs/agents/factory-control.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-merge-autonomy.md`, `docs/agents/factory-planning.md`, `docs/agents/merge-procedure.md`, `docs/operations/factory-overview/generate-diagrams.py`, `docs/operations/factory-overview/03-guardrails.svg`, `docs/operations/factory-overview/receipt.md`, and `docs/engineering/startup-budgets.md` are updated per `E4` and `E6`, THEN:
+  - `git -c core.ignorecase=false check-ignore --no-index` parity (using the `/.github/workflows/**` expansion of `E6` item 5) across all tracked paths plus synthetic edge cases (including `.github/workflows/sub.yml/a.yml`) shows zero under-protected mismatches between (`repo-owners` expanded union `repo-owners-gates`), `.github/CODEOWNERS`, and `scripts/plan-scope-gate.py` `classify_path`, with only reserved-workflow case-variants (such as `.github/workflows/SWEEPER.yml`) and top-level invalid `.yml` basenames (such as `.github/workflows/-bad.yml`, `.github/workflows/.yml`, `.github/workflows/$FOO.yml`) strictly more conservative in `classify_path` (`H2`) and rejected by Gate G7;
   - `python3 -I scripts/startup-bytes.py check --rev HEAD` prints `startup-bytes: PASS 15 cells` and exits `0`;
   - `python3 docs/operations/factory-overview/generate-diagrams.py` is idempotent and changes only `03-guardrails.svg`;
-  - `npm run test:docs` passes and `npm run check:docs` produces zero warnings in changed files;
+  - `npm run test:docs` passes and `npm run check:docs` produces zero warnings in changed files other than the pre-existing `docs:agents-size` warning on `AGENTS.md` (`14378` bytes on `main` vs `agentsMaxBytes = 14085` in `scripts/docs-rules.mjs`);
   - every changed Markdown file contains zero non-ASCII bytes.
 
 ### Standing fixture rule (Plan rule 2)
@@ -291,7 +302,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
 - **Hard safety rules 8 and 9:** Neither PR 3a nor PR 3b changes any workflow file under `.github/workflows/`. All existing workflow triggers (`dotnet-verification.yml`, `docs-advisory.yml`, `factory-queue.yml`, `sweeper.yml`, Azure workflows) remain unchanged.
 - **AC2 and AC5 independence:** Every CI verification gate workflow (`dotnet-verification.yml`, `docs-advisory.yml`), mutation and offline-image workflow (`verifier-c5-*.yml`, `b10-offline-image.yml`), merge-enqueue workflow (`factory-queue.yml`), scheduled cleanup workflow (`sweeper.yml`), and utility workflow (`cleanup-wip-branches.yml`, `wait-timer-test.yml`) remains protected by human-only team `repo-owners-gates` (`id: 21369301`, containing only `haripraghash`), and every gate script (`scripts/`) remains protected by human-only team `repo-owners` (`id: 20044389`, containing only `haripraghash`). No pull request can modify any workflow or script judging its own merge eligibility without Hari's approval.
 - **Fail-closed sequencing:** Between PR 3a and PR 3b, `factory-queue.py` holds `A5` explicitly (`E3`) while live `main-protection` still holds `/.*/`. Between PR 3b and Hari's live ruleset edit, `factory-queue.py` `rules_match()` returns `False` (`E5`) and holds all queue writes until live `main-protection` matches `12 + 14` patterns.
-- **No moved startup rules (Question (f)):** PR 3b updates existing rule text in place in `AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, and `.agents/skills/control-session/SKILL.md`. No rule text is deleted from a startup file and relocated to a non-startup file.
+- **No moved startup rules (Question (f)):** PR 3b updates existing rule text in place in `AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-planning.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `.agents/skills/control-session/SKILL.md`, and `.agents/skills/implement-plan/SKILL.md`. No rule text is deleted from a startup file and relocated to a non-startup file.
 
 ## 7. Test map
 
@@ -311,7 +322,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
 |---|---|---|---|---|---|
 | T6 | R7, E4, E5 | `scripts/tests/test_factory_queue.py`: `test_clock_and_current_checks` (updated fixture) + `test_a5_admission_and_reviewer_patterns` | `ChecksAPI.rules` with `12 + 14` patterns; old `11 + 6` ruleset; `A5` PR (`.github/workflows/scenario.yml`) with Claude/Antigravity/Codex trailers, `FACTORY_QUEUE_ADMITTED` true/false, `G7 REPORT PASS` vs `G7 REPORT ROUTED-TO-HARI`; reserved workflow (`dotnet-verification.yml`, `verifier-c5-new.yml`) and non-`.yml` (`foo.yaml`); assert `len(REVIEWERS[20044389]) == 12 <= 15` and `len(REVIEWERS[21369301]) == 14 <= 15` | Old `11 + 6` ruleset -> `rules_match` `False` (`"hold"`); new `12 + 14` ruleset + Claude/Antigravity + `FACTORY_QUEUE_ADMITTED=true` + `G7 REPORT PASS` -> `"eligible"`/`"pending"`; Codex or `FACTORY_QUEUE_ADMITTED=false` or `G7 REPORT ROUTED-TO-HARI` or reserved/non-`.yml` -> `"hold"` | Leaving `REVIEWERS` at `11 + 6`, exceeding 15 patterns per team, allowing Codex on `A5`, or allowing `G7 REPORT ROUTED-TO-HARI` on `A5` |
 | T7 | R8, E4 | `scripts/tests/test_factory_queue.py`: `test_codeowners_matches_reviewers_union` | Parse `.github/CODEOWNERS` and compare owned/un-owned patterns against `q.REVIEWERS[20044389]` and `q.REVIEWERS[21369301]` | Exact parity: every owned pattern in `CODEOWNERS` equals the non-negated patterns of both teams, every un-owned pattern equals the negated patterns of `repo-owners`, and all 8 reserved workflow patterns appear after `/.github/workflows/*.yml` | Forgetting a reserved workflow in `.github/CODEOWNERS` or placing `/.github/workflows/*.yml` after the reserved workflows (which would un-own them in CODEOWNERS) |
-| T8 | R8, E6 | Offline parity + startup-bytes + diagrams + docs checks (Acceptance commands below) | All tracked paths on `HEAD` + synthetic workflow paths; `scripts/startup-bytes.py check --rev HEAD`; `generate-diagrams.py` run twice; `npm run test:docs` & `npm run check:docs`; ASCII byte check | 0 under-protected mismatches; `startup-bytes: PASS 15 cells`; second diagram run leaves `git diff` empty and only `03-guardrails.svg` changed; 0 doc test failures and 0 warnings in changed files; 0 non-ASCII bytes | Stale `startup-budgets.md` byte counts, stale `03-guardrails.svg` label, broken Markdown links, or non-ASCII punctuation |
+| T8 | R8, E6 | Offline parity + startup-bytes + diagrams + docs checks (Acceptance commands below) | All tracked paths on `HEAD` + synthetic workflow paths (including `.github/workflows/sub.yml/a.yml`, `SWEEPER.yml`, `-bad.yml`, `.yml`, `$FOO.yml`); `scripts/startup-bytes.py check --rev HEAD`; `generate-diagrams.py` run twice; `npm run test:docs` & `npm run check:docs`; ASCII byte check | 0 under-protected mismatches (only case-variants and invalid `.yml` basenames strictly more conservative as `H2` and rejected by G7); `startup-bytes: PASS 15 cells`; second diagram run leaves `git diff` empty and only `03-guardrails.svg` changed; 0 doc test failures and 0 warnings in changed files other than the pre-existing `docs:agents-size` warning on `AGENTS.md`; 0 non-ASCII bytes | Stale `startup-budgets.md` byte counts, stale `03-guardrails.svg` label, `/.github/workflows/*` leaking `.github/workflows/sub.yml/a.yml`, broken Markdown links, or non-ASCII punctuation |
 
 ## 8. Acceptance commands
 
@@ -328,8 +339,8 @@ Removing any existing test case, loosening any assertion, or changing any gate c
 2. `python3 -I -m unittest discover -s scripts/tests -p test_plan_scope_gate.py -v && python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v && python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v` -> all tests pass (exit `0`).
 3. `python3 -I scripts/startup-bytes.py check --rev HEAD` -> prints `startup-bytes: PASS 15 cells` and exits `0`.
 4. `python3 docs/operations/factory-overview/generate-diagrams.py && git status --short docs/operations/factory-overview/` -> after running twice, only `generate-diagrams.py`, `03-guardrails.svg`, and `receipt.md` are modified, and the second run introduces zero diff.
-5. `npm run test:docs && npm run check:docs` -> `test:docs` exits `0` with zero failures; `check:docs` reports zero warnings in any file changed by PR 3b.
-6. Offline `git -c core.ignorecase=false check-ignore --no-index` parity script over all tracked files + synthetic edge cases (comparing `repo-owners` expanded union `repo-owners-gates` against `scripts/plan-scope-gate.py` `classify_path`) -> 0 under-protected mismatches (only case-variants such as `.github/workflows/SWEEPER.yml` are strictly more conservative in `classify_path` as `H2` and also rejected by Gate G7).
+5. `npm run test:docs && npm run check:docs` -> `test:docs` exits `0` with zero failures; `check:docs` reports zero warnings in any file changed by PR 3b other than the pre-existing `docs:agents-size` warning on `AGENTS.md` (`14378` bytes on `main` vs `agentsMaxBytes = 14085` in `scripts/docs-rules.mjs`).
+6. Offline `git -c core.ignorecase=false check-ignore --no-index` parity script (using the `/.github/workflows/**` expansion of `E6` item 5) over all tracked files + synthetic edge cases including `.github/workflows/sub.yml/a.yml` (comparing `repo-owners` expanded union `repo-owners-gates` against `scripts/plan-scope-gate.py` `classify_path`) -> 0 under-protected mismatches (only reserved-workflow case-variants such as `.github/workflows/SWEEPER.yml` and top-level invalid `.yml` basenames such as `.github/workflows/-bad.yml`, `.github/workflows/.yml`, and `.github/workflows/$FOO.yml` are strictly more conservative in `classify_path` as `H2` and also rejected by Gate G7 with `reserved-workflow` or `unreadable-workflow`).
 7. ASCII byte check over all changed files (`python3 -I -c ...`) -> 0 non-ASCII bytes in every changed file.
 
 ## 9. Deferred work
@@ -369,7 +380,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
 
 ## 11. Plan-check questions
 
-- **(a) Effort scaling with an unknown number:** None. PR 3a modifies 6 fixed files; PR 3b modifies 15 fixed files; post-merge confirmation makes 3 fixed GitHub REST reads.
+- **(a) Effort scaling with an unknown number:** None. PR 3a modifies 6 fixed files; PR 3b modifies 17 fixed files; post-merge confirmation makes 3 fixed GitHub REST reads.
 - **(b) Stricter or broader than approved authority:**
   - Issue #1135 `Outcome` and `Acceptance criteria` (amended by decisions `8277306188`, `8277315861`, `8278670251`) ask for branch protection keeping all CI/mutation/offline-image/merge-enqueue/scheduled workflows on human-only teams while permitting agent merges on non-gate manual-dispatch workflows passing Gate G7.
   - Five deliberate alignments go slightly beyond bare workflow YAML admission and serve the outcome directly:
@@ -389,11 +400,12 @@ Removing any existing test case, loosening any assertion, or changing any gate c
      - `dotnet-verification` Gate G6 (`scripts/gate-route.py --gate G6 -- python3 -I scripts/plan-scope-gate.py check`, lines 282 to 285) and `Test the plan scope gate` (lines 336 to 337): neither PR 3a nor PR 3b modifies any `A1`-`A5` path, so G6 returns PASS on both PRs; PR 3a extends `test_plan_scope_gate.py` (`T1`-`T3`) so the test step passes. Accepted.
      - `dotnet-verification` Gate G7 (`scripts/gate-route.py --gate G7 ... scripts/workflow-gate.py check`, lines 286 to 299) and `Test the workflow gate` (lines 338 to 341): neither PR 3a nor PR 3b touches `.github/workflows/`, so G7 returns `PASS no workflow files changed`; PR 3a extends `test_workflow_gate.py` (`T4`) so the test step passes. Accepted.
      - `Test the gate routing` (`scripts/tests/test_gate_route.py`, line 351): `RulePointerTests` (`scripts/tests/test_gate_route.py` lines 364 and 408) checks `FAILURE_NAMES` and `RULE_POINTERS`; neither PR changes `FAILURE_NAMES` or `RULE_POINTERS`. Accepted.
-     - `Check startup read budgets` (`scripts/startup-bytes.py check --rev HEAD`, lines 384 to 385) and `Test the startup read budget script` (lines 386 to 387): PR 3a touches no file in `docs/engineering/startup-budgets.md`; PR 3b updates all affected cell budgets in `docs/engineering/startup-budgets.md` (`R8`, `T8`). Accepted.
+     - `Test the repository settings` (`scripts/tests/test_repository_settings.py`, line 347): checks the 7 settings-reading scripts; neither PR edits any of those 7 scripts or `scripts/repository.json`. Accepted.
+     - `Check startup read budgets` (`scripts/startup-bytes.py check --rev HEAD`, lines 384 to 385) and `Test the startup read budget script` (lines 386 to 387): PR 3a touches no file in `docs/engineering/startup-budgets.md`; PR 3b updates all affected cell budgets in `docs/engineering/startup-budgets.md` across all 7 modified startup files (`R8`, `T8`). Accepted.
      - `Test factory queue` (`scripts/tests/test_factory_queue.py`, lines 400 to 401): PR 3a adds `T5` (passing against `11 + 6` `REVIEWERS`); PR 3b updates `ChecksAPI.rules` and adds `T6` and `T7` (passing against `12 + 14` `REVIEWERS`). Accepted.
   3. `Lifecycle verification` (`.github/workflows/dotnet-verification.yml` lines 411 to 497): neither PR touches `infra/`, `charts/`, or `scenarios/`. Accepted.
   4. `Codex review gate` (`.github/workflows/dotnet-verification.yml` lines 498 to 516): unchanged; both PRs request Codex code and security review. Accepted.
-  5. `.github/workflows/docs-advisory.yml` (lines 1 to 23, `npm run test:docs` and `npm run check:docs`): advisory; verified in PR 3b acceptance command 5 (`R8`, `T8`). Accepted.
+  5. `.github/workflows/docs-advisory.yml` (lines 1 to 23, `npm run test:docs` and `npm run check:docs`) + `scripts/docs-rules.mjs` (lines 6 to 7, 82 to 89): advisory; `AGENTS.md` on `main` (`4f9043704189f38f8c5a62424e4b5c1442755370`) is already `14378` bytes (`> agentsMaxBytes = 14085`), so `check:docs` emits the pre-existing `docs:agents-size` warning on `AGENTS.md` and zero other warnings on changed files (`R8`, `T8`, Acceptance command 5). Accepted.
   6. `scripts/tests/test_docs_skip_gate.py` (lines 251 to 312): neither PR changes `.github/workflows/dotnet-verification.yml`. Accepted.
 - **(e) Input sources for every check added or changed:**
   - `scripts/plan-scope-gate.py` (`classify_path`, `ADMITTED_CLASSES`, `H2_RESERVED_WORKFLOWS`, `H2_RESERVED_WORKFLOW_GLOBS`, `A5_WORKFLOW_BASENAME_RE`):
@@ -405,15 +417,18 @@ Removing any existing test case, loosening any assertion, or changing any gate c
   - `scripts/factory-queue.py` (`paths_allowed`, `REVIEWERS`):
     - Independent sources: fixed `REVIEWERS` dict in `scripts/factory-queue.py` and `scope.classify_path` in `scripts/plan-scope-gate.py` (both class H2 Hari-only paths checked out at `github.workflow_sha` on `main`).
     - Data judged: GitHub REST `rules/branches/main` response and `pulls/{number}/files` list. No expected ruleset pattern or class rule is read from the judged PR.
-- **(f) Rule text moved out of startup files (`docs/agents/plan-check-moved-rules.md`):** `none`. Every edited startup file (`AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `.agents/skills/control-session/SKILL.md`) updates its existing rule text in place and deletes no rule for relocation outside startup files.
+  - `docs/agents/factory-control.md` (`Plan approval` condition 5 `git check-ignore` check):
+    - Independent sources: `H1` to `H4`, `repo-owners` (expanded with `/.github/workflows/**`), `repo-owners-gates`, and `A1` to `A5` patterns read from `docs/agents/factory-merge-autonomy.md` and `docs/agents/factory-implementation.md` on `main`.
+    - Data judged: the plan's allowed file paths. No pattern is read from the judged plan.
+- **(f) Rule text moved out of startup files (`docs/agents/plan-check-moved-rules.md`):** `none`. Every edited startup file (`AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-planning.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `.agents/skills/control-session/SKILL.md`, `.agents/skills/implement-plan/SKILL.md`) updates its existing rule text in place and deletes no rule for relocation outside startup files.
 
 ## 12. Sources
 
-1. Repository governance and design files on `main` at `4f9043704189f38f8c5a62424e4b5c1442755370`: `AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-merge-autonomy.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `docs/agents/merge-procedure.md`, `docs/agents/plan-check-moved-rules.md`, `docs/adr/ADR-018.md`, `docs/engineering/startup-budgets.md`, `.agents/skills/control-session/SKILL.md`, `.github/CODEOWNERS`, `.github/workflows/dotnet-verification.yml`, `.github/workflows/docs-advisory.yml`, `.github/workflows/factory-queue.yml`, `docs/operations/factory-overview/receipt.md`, `docs/operations/factory-overview/generate-diagrams.py`, `scripts/plan-scope-gate.py`, `scripts/workflow-gate.py`, `scripts/factory-queue.py`, `scripts/startup-bytes.py`, `scripts/tests/test_plan_scope_gate.py`, `scripts/tests/test_workflow_gate.py`, `scripts/tests/test_factory_queue.py`, `scripts/tests/test_gate_route.py`, `scripts/tests/test_docs_skip_gate.py`.
+1. Repository governance and design files on `main` at `4f9043704189f38f8c5a62424e4b5c1442755370`: `AGENTS.md`, `docs/agents/factory.md`, `docs/agents/factory-merge-autonomy.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-planning.md`, `docs/agents/factory-control.md`, `docs/agents/merge-procedure.md`, `docs/agents/plan-check-moved-rules.md`, `docs/adr/ADR-018.md`, `docs/engineering/startup-budgets.md`, `.agents/skills/control-session/SKILL.md`, `.agents/skills/implement-plan/SKILL.md`, `.github/CODEOWNERS`, `.github/workflows/dotnet-verification.yml`, `.github/workflows/docs-advisory.yml`, `.github/workflows/factory-queue.yml`, `docs/operations/factory-overview/receipt.md`, `docs/operations/factory-overview/generate-diagrams.py`, `scripts/plan-scope-gate.py`, `scripts/workflow-gate.py`, `scripts/factory-queue.py`, `scripts/startup-bytes.py`, `scripts/docs-rules.mjs`, `scripts/repository.json`, `scripts/tests/test_plan_scope_gate.py`, `scripts/tests/test_workflow_gate.py`, `scripts/tests/test_factory_queue.py`, `scripts/tests/test_gate_route.py`, `scripts/tests/test_docs_skip_gate.py`, `scripts/tests/test_repository_settings.py`.
 2. GitHub Repository Rulesets `required_reviewers` `file_patterns` (`fnmatch` sequential evaluation with `!` negation) and `CODEOWNERS` syntax (no `!` negation; un-owned later lines override earlier lines): verified via `search_web` (`domain: docs.github.com`, `2027-01-02`).
 3. Precedent admission PR and decision: issue #1133 `items/1133/plan-gated-class-admission.md` (`44d893cbe1a123fda8e90426a4f04f06ed52938c`), decision `8235953693`, and PR #1149.
 4. Issue #1135 authorities (`8235067382`, `8235877267`, `8276846838`, `8277306188`, `8277315861`, `8278670251`) and PR #1170 (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e`, run `53138834826`).
-5. Applicable ADRs verified via `scripts/adr-reading.py --paths-stdin --main-rev 4f9043704189f38f8c5a62424e4b5c1442755370`: `ADR-014` (`expected.yaml` remains protected in `repo-owners-gates` and `.github/CODEOWNERS`), `ADR-018` (updated in PR 3b for classes `A1` to `A5` under gates `G6` and `G7`), `ADR-020` (workflow-owned infrastructure lifecycle preserved), `ADR-023` (pre-environment `authorize` dispatch-budget gate preserved and enforced by Gate `G7`), and untouched scenario, harness, and infrastructure records `ADR-001`, `ADR-003`, `ADR-004`, `ADR-005`, `ADR-006`, `ADR-007`, `ADR-010`, `ADR-011`, `ADR-012`, `ADR-015`, `ADR-016`, `ADR-017`, `ADR-019`, `ADR-021`, and `ADR-022`.
+5. Applicable ADRs verified via `scripts/adr-reading.py --paths-stdin --main-rev 4f9043704189f38f8c5a62424e4b5c1442755370`: `ADR-014` (`expected.yaml` remains protected in `repo-owners-gates` and `.github/CODEOWNERS`), `ADR-018` (updated in PR 3b for classes `A1` to `A5` under gates `G6` and `G7`), `ADR-020` (workflow-owned infrastructure lifecycle preserved), `ADR-023` (pre-environment `authorize` dispatch-budget gate preserved and enforced by Gate `G7`), and untouched scenario, harness, and infrastructure records `ADR-001`, `ADR-003`, `ADR-004`, `ADR-005`, `ADR-006`, `ADR-007`, `ADR-010`, `ADR-011`, `ADR-012`, `ADR-015`, `ADR-016`, `ADR-017`, `ADR-019`, `ADR-021`, `ADR-022`, and `ADR-024`.
 
 ## Reading list
 
@@ -428,11 +443,13 @@ change scripts/tests/test_factory_queue.py
 change .github/CODEOWNERS
 change AGENTS.md
 change .agents/skills/control-session/SKILL.md
+change .agents/skills/implement-plan/SKILL.md
 change docs/adr/ADR-018.md
 change docs/agents/factory.md
 change docs/agents/factory-control.md
 change docs/agents/factory-implementation.md
 change docs/agents/factory-merge-autonomy.md
+change docs/agents/factory-planning.md
 change docs/agents/merge-procedure.md
 change docs/engineering/startup-budgets.md
 change docs/operations/factory-overview/generate-diagrams.py
@@ -455,13 +472,16 @@ section scripts/tests/test_factory_queue.py lines 1412-1477
 section .github/CODEOWNERS lines 1-22
 section AGENTS.md heading Hard safety rules
 section .agents/skills/control-session/SKILL.md heading Act or ask
+section .agents/skills/implement-plan/SKILL.md lines 16-25
 section docs/adr/ADR-018.md lines 21-28
 section docs/agents/factory.md heading Modes of work
+section docs/agents/factory.md heading Act or ask
 section docs/agents/factory.md heading Item lifecycle
 section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory-implementation.md heading Escalation
 section docs/agents/factory-implementation.md heading Ruleset
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
+section docs/agents/factory-planning.md lines 20-27
 section docs/agents/merge-procedure.md heading Merge rule
 section docs/engineering/startup-budgets.md lines 1-30
 section docs/operations/factory-overview/generate-diagrams.py symbol d03
@@ -485,10 +505,13 @@ section docs/blueprint.md lines 1-25
 section scripts/adr-reading.py lines 1-25
 section scripts/azure-trigger-gate.py lines 1-25
 section scripts/codex-review-gate.py lines 1-25
+section scripts/docs-rules.mjs lines 1-15
+section scripts/docs-rules.mjs lines 75-95
 section scripts/docs-skip-gate.py lines 1-25
 section scripts/factory-baseline.py lines 1-25
 section scripts/gate-route.py lines 1-25
 section scripts/plan-preflight.py lines 1-25
+section scripts/repository.json lines 1-5
 section scripts/startup-bytes.py lines 1-25
 section Directory.Build.props lines 1-5
 section Directory.Packages.props lines 1-5
@@ -496,6 +519,7 @@ section README.md lines 1-5
 section scripts/workflow-action-allowlist.txt lines 1-8
 section scripts/tests/test_docs_skip_gate.py lines 251-312
 section scripts/tests/test_gate_route.py lines 360-415
+section scripts/tests/test_repository_settings.py lines 30-42
 section scripts/tests/test_startup_bytes.py lines 1-25
 section docs/operations/factory-overview/01-system-today.svg lines 1-5
 section docs/operations/factory-overview/02-lifecycle-today.svg lines 1-5
