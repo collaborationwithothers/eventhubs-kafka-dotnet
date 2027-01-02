@@ -610,6 +610,30 @@ class ShadowDecisions(unittest.TestCase):
             self.check_hold("trust=agree approval=agree")
             read.assert_not_called()
 
+    def test_identity_validation_without_raw_comparison(self):
+        for change in (dict(login=" "), dict(login=None), dict(type="Unknown"),
+                       dict(id=True), dict(id=0), dict(association=""), dict(association=None)):
+            with self.subTest(change=change):
+                self.parent["user"] = dict(self.plan["user"], **change)
+                self.parent["author_association"] = change.get("association", "MEMBER")
+                authors = {}
+                snapshot, _ = q.read_snapshot(self.api, self.item, authors)
+                with self.assertRaises(q.Error):
+                    q.stable_digest(self.item, snapshot, authors)
+
+    def test_second_scheduled_read_changes_only_user_id(self):
+        self.add_stable()
+        self.plan["author_association"] = "OWNER"
+        read = q.checked_sample
+
+        def drift(*args):
+            self.other["user"] = dict(self.other["user"], id=123)
+            return read(*args)
+
+        with patch.object(q, "checked_sample", side_effect=drift) as second:
+            self.check_hold("trust=agree approval=agree")
+            second.assert_called_once()
+
     def test_invalid_manual_identity(self):
         for user in (dict(login=" "), dict(login=None), dict(type="Unknown"), dict(id=-1)):
             self.parent["user"] = dict(self.plan["user"], **user)
