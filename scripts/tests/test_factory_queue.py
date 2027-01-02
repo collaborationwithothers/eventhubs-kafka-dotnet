@@ -552,7 +552,7 @@ class ShadowDecisions(unittest.TestCase):
         self.record["body"] = self.original + "\n" + self.line
         self.assertTrue(q.authority(self.api, self.api.pr, self.api.comments))
 
-    def check_hold(self, decisions=None, differences="comment-author-association"):
+    def check_hold(self, decisions=None, differences="comment-author-association", *, stable=None):
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(output):
             self.assertEqual("hold", self.api.scan())
@@ -562,8 +562,156 @@ class ShadowDecisions(unittest.TestCase):
             expected.append("factory-queue: pr=42 snapshot_differences=" + differences)
         if decisions:
             expected.append("factory-queue: pr=42 " + decisions)
+        if stable:
+            expected.append("factory-queue: pr=42 stable=" + stable)
         expected.append("factory-queue: pr=42 hold_reason=snapshot-mismatch")
         self.assertEqual(expected, output.getvalue().splitlines())
+
+    def stable(self):
+        return q.stable_line(self.api, self.api.pr, self.api.comments)
+
+    def add_stable(self):
+        line = self.stable()
+        self.assertRegex(line, r"^Queue stable v1 snapshot=[0-9a-f]{64} comparison=[0-9a-f]{64}$")
+        self.record["body"] += "\n" + line
+        return line
+
+    def test_stable_comparison_binds_each_author_and_still_holds(self):
+        self.add_stable()
+        self.assertEqual("eligible", self.api.scan())
+        self.assertEqual([], self.api.writes)
+        self.plan["author_association"] = "OWNER"
+        self.parent["author_association"] = "COLLABORATOR"
+        self.api.routes["issues/comments/61"]["author_association"] = "OWNER"
+        agreed = "trust=agree approval=agree"
+        self.check_hold(agreed, stable="agree")
+        for comment in (self.parent, self.other):
+            user = comment["user"]
+            for field, value in (("id", 123), ("type", "Bot")):
+                with self.subTest(comment=comment["id"], field=field):
+                    comment["user"] = dict(user, **{field: value})
+                    self.check_hold(agreed, stable="disagree")
+            comment["user"] = user
+        self.parent["author_association"] = "NONE"
+        self.check_hold("trust=disagree approval=agree")
+
+    def test_parent_plan_and_untrusted_or_stale_stable_line(self):
+        self.item.update(issue=44, parents=[43])
+        self.api.routes["issues/44"]["body"] = "Parent items: #43"
+        self.api.routes["issues/43"]["body"] = "Synthetic parent"
+        self.prepare_handoff()
+        body = self.record["body"]
+        self.add_stable()
+        self.plan["author_association"] = "OWNER"
+        self.check_hold("trust=agree approval=agree", stable="agree")
+        self.api.comments.append(dict(self.record, id=79, body=body))
+        self.api.comments.append(dict(self.record, id=80, author_association="NONE"))
+        with patch.object(q, "checked_sample") as read:
+            self.check_hold("trust=agree approval=agree")
+            read.assert_not_called()
+
+    def test_invalid_manual_identity(self):
+        for user in (dict(login=" "), dict(login=None), dict(type="Unknown"), dict(id=-1)):
+            self.parent["user"] = dict(self.plan["user"], **user)
+            with self.assertRaises(q.Error):
+                self.stable()
+        self.parent["user"] = self.plan["user"]
+        self.parent["author_association"] = ""
+        with self.assertRaises(q.Error):
+            self.stable()
+
+    def test_stable_projection_preserves_fields_and_trust(self):
+        def sample():
+            authors = {}
+            snapshot, _ = q.read_snapshot(self.api, self.item, authors)
+            raw = q.digest(snapshot)
+            projected = q.stable_digest(self.item, snapshot, authors)
+            self.assertEqual(raw, q.digest(snapshot))
+            return projected
+
+        original = sample()
+        self.parent["author_association"] = "OWNER"
+        self.assertEqual(original, sample())
+        self.parent["author_association"] = "NONE"
+        self.assertNotEqual(original, sample())
+        self.parent["author_association"] = "MEMBER"
+        self.parent["user"] = dict(self.parent["user"], login="private-marker")
+        self.assertNotEqual(original, sample())
+        self.parent["user"] = self.plan["user"]
+        self.assertEqual(original, sample())
+        authors = {}
+        snapshot, _ = q.read_snapshot(self.api, self.item, authors)
+        self.assertNotEqual(original, q.stable_digest(dict(self.item, pr=84), snapshot, authors))
+        for row in [snapshot["linked"][0], snapshot["issues"][0]["comments"][0]]:
+            comment = authors[id(row)]
+            for field, value in (("id", 123), ("type", "Bot")):
+                alternate = dict(comment, user=dict(comment["user"], **{field: value}))
+                self.assertNotEqual(original, q.stable_digest(self.item, snapshot, {**authors, id(row): alternate}))
+        for row in [*snapshot["issues"], *snapshot["linked"], *snapshot["issues"][0]["comments"]]:
+            for key in row.keys() - {"author_association"}:
+                value = row[key]
+                row[key] = [] if key == "comments" else "changed"
+                with self.subTest(key=key):
+                    self.assertNotEqual(original, q.stable_digest(self.item, snapshot, authors))
+                row[key] = value
+
+    def test_stable_missing_identity_and_invalid_baselines(self):
+        body = self.record["body"]
+        line = self.add_stable()
+        self.plan["author_association"] = "OWNER"
+        for user in (dict(id=True), dict(id=0), dict(type="")):
+            old = self.parent["user"]
+            self.parent["user"] = dict(old, **user)
+            self.check_hold("trust=agree approval=agree")
+            self.parent["user"] = old
+        for invalid in (line + "\n" + line, line + " private-marker", line[:-1],
+                        line.replace(self.item["snapshot"], "0" * 64)):
+            self.record["body"] = body + "\n" + invalid
+            with patch.object(q, "checked_sample") as read:
+                self.check_hold("trust=agree approval=agree")
+                read.assert_not_called()
+
+    def test_same_reader_drift_or_failed_recheck_never_agrees(self):
+        self.add_stable()
+        self.plan["author_association"] = "OWNER"
+        read = q.checked_sample
+
+        def drift(*args):
+            self.plan["author_association"] = "COLLABORATOR"
+            return read(*args)
+
+        with patch.object(q, "checked_sample", side_effect=drift):
+            self.check_hold("trust=agree approval=agree")
+        with patch.object(q, "current_approval", side_effect=[True, False]):
+            self.check_hold("trust=agree approval=agree")
+        with patch.object(q, "current_approval", return_value=False), patch.object(q, "checked_sample") as second:
+            self.check_hold("trust=agree approval=disagree")
+            second.assert_not_called()
+        with patch.object(q, "checked_sample", side_effect=q.Error("private-marker")):
+            self.check_hold("trust=agree approval=agree")
+        self.api.env["FACTORY_QUEUE_ENABLED"] = "true"
+        with patch.object(q, "checked_sample") as read:
+            self.check_hold(differences=None)
+            read.assert_not_called()
+
+    def test_manual_baseline_requires_two_complete_matching_approved_reads(self):
+        with self.assertRaises(q.Error):
+            q.stable_line(self.api, self.api.pr, [])
+        with self.assertRaises(q.Error):
+            q.stable_line(self.api, dict(self.api.pr, body=""), self.api.comments)
+        sample = q.checked_sample(self.api, self.api.pr, self.item, q.scope.extract_plan_link(
+            self.api.pr["body"], q.REPO)[0])
+        for second in (("a" * 64, sample[1]), (sample[0], "b" * 64)):
+            with patch.object(q, "checked_sample", side_effect=[sample, second]), self.assertRaises(q.Error):
+                self.stable()
+        with patch.object(q, "current_approval", side_effect=[True, False]), self.assertRaises(q.Error):
+            self.stable()
+        self.parent["author_association"] = "OWNER"
+        with self.assertRaises(q.Error):
+            self.stable()
+        self.api.routes["issues/44"]["labels"] = []
+        with self.assertRaises(q.Error):
+            self.stable()
 
     def test_association_change_and_loss_of_trust(self):
         self.plan["author_association"] = "OWNER"
