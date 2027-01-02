@@ -770,7 +770,8 @@ def blueprint_line(run: dict) -> str:
         "- Detection: authentication failures at bootstrap, not connection failures; `AZMSVnetConnectionEvents`. Measured in A06 "
         "with five fresh producers in one pod: a TCP connection to the public address succeeded, and each producer reported "
         f"`{REFUSAL}` after {between(n['first'])} ms ([report](../results/A06/2027-01-01.md)). Each also reported "
-        f"`{BROKERS_DOWN}`, the text that a blocked path gives too (A05). The run did not read `AZMSVnetConnectionEvents`."
+        f"`{BROKERS_DOWN}`, the text that a blocked path gives too (A05). "
+        "The producers' reconnect setting was slower than the default. The run did not read `AZMSVnetConnectionEvents`."
     )
 
 

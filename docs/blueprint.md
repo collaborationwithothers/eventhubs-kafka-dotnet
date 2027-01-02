@@ -341,7 +341,7 @@ Each entry links to the inventory items that test it. Detection queries are in s
 **FM-07: Private DNS resolves the public address.**
 - Trigger: missing VNet link, zone group, or a custom DNS forwarder misconfiguration, with public access disabled.
 - Blast radius: every client in the affected network.
-- Detection: authentication failures at bootstrap, not connection failures; `AZMSVnetConnectionEvents`. Measured in A06 with five fresh producers in one pod: a TCP connection to the public address succeeded, and each producer reported `SASL authentication error: The request was rejected by firewall checks.` after 18 to 526 ms ([report](../results/A06/2027-01-01.md)). Each also reported `1/1 brokers are down`, the text that a blocked path gives too (A05). The run did not read `AZMSVnetConnectionEvents`.
+- Detection: authentication failures at bootstrap, not connection failures; `AZMSVnetConnectionEvents`. Measured in A06 with five fresh producers in one pod: a TCP connection to the public address succeeded, and each producer reported `SASL authentication error: The request was rejected by firewall checks.` after 18 to 526 ms ([report](../results/A06/2027-01-01.md)). Each also reported `1/1 brokers are down`, the text that a blocked path gives too (A05). The producers' reconnect setting was slower than the default. The run did not read `AZMSVnetConnectionEvents`.
 - Mitigation: DNS zone groups and spoke links managed by Terraform; runner-VNet links created by `scripts/prerequisites.ps1` and protected by the SOA lock (ADR-010); a startup probe in every workload and a first step in the scenario workflow that resolve the namespace and fail fast on a public address.
 - Not protected against: DNS changes outside Terraform.
 - Inventory: A06.
