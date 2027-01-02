@@ -533,6 +533,9 @@ class ShadowDecisions(unittest.TestCase):
         self.parent = dict(self.plan, id=73, body="private-marker")
         self.api.routes["issues/44/comments"].append(self.parent)
         self.api.routes["issues/44"]["comments"] = 1
+        self.prepare_handoff()
+
+    def prepare_handoff(self):
         rows, trusted = [], {}
         for n in (43, 44):
             row, trusted[n], _ = q.issue_snapshot(self.api, n, 52)
@@ -541,8 +544,9 @@ class ShadowDecisions(unittest.TestCase):
         snapshot = dict(issues=rows, linked=[linked])
         encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
         digest = hashlib.sha256(encoded).hexdigest()
-        self.original = self.record["body"].replace(self.item["snapshot"], digest)
         self.item["snapshot"] = digest
+        issue = self.item["issue"]
+        self.original = f"{q.ISSUES_URL}{issue}\nQueue authority v1 " + json.dumps(self.item, separators=(",", ":"))
         self.original += "\n" + q.comparison_line(snapshot, detailed=True)
         self.line = q.decision_line(self.item, trusted)
         self.record["body"] = self.original + "\n" + self.line
@@ -568,6 +572,14 @@ class ShadowDecisions(unittest.TestCase):
         self.check_hold("trust=disagree approval=agree")
         self.plan["author_association"] = "NONE"
         self.check_hold("trust=disagree approval=disagree")
+
+    def test_approval_on_parent_issue(self):
+        self.item.update(issue=44, parents=[43])
+        self.api.routes["issues/44"]["body"] = "Parent items: #43"
+        self.api.routes["issues/43"]["body"] = "Synthetic parent"
+        self.prepare_handoff()
+        self.plan["author_association"] = "OWNER"
+        self.check_hold("trust=agree approval=agree")
 
     def test_same_count_different_trusted_ids(self):
         self.plan["author_association"] = "NONE"
