@@ -73,7 +73,6 @@ One source was added to the report: Microsoft `built-in-roles/analytics.md` at `
 - The node size, the client versions and the limit check bounds of 133 topics and 30 minutes.
 - The `prove` result, typed from the control action, and `inputs_equal`. The input comparison is a separate step.
 - The approval, decision and batch plan links.
-- The index lengths of 3376 and 3366 bytes, read by script from the pinned manifest.
 - The gap cause, the batch plan's inference, the "not tested" list and the prose of the report and the README row.
 
 ## Cases no input can reach

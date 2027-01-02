@@ -850,13 +850,10 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         "`action` Job.",
         "All 73 expected objects are verified.",
         "The cause is not known.",
-        "In this run's manifest the private monitoring index of each `action` Job is 3376 bytes for C0 to C2 and 3366 bytes for "
-        "C3 to C5.",
-        f"The [batch plan]({BATCH_PLAN}), section 1.2, was written before this run and studied an earlier run with indexes of "
-        "those lengths.",
-        "It inferred, by length only, that one client of five in each unit had one unknown diagnostic and that no report was "
-        "missing.",
-        "That the same holds for this run is an inference from the equal lengths. Nobody read this run's indexes.",
+        f"The [batch plan]({BATCH_PLAN}), section 1.2, inferred, by length only and for an unpublished smoke, that one client "
+        "of five in each unit had one unknown diagnostic and that no report was missing.",
+        "That is an inference, and this pack does not establish it for this run.",
+        "The session that prepared this pack did not read the private indexes.",
         "This pack does not claim complete retained evidence for the run.",
         "The judge of D01 reads the capture and Azure's listing, never the affected index.",
         f"Hari decided that D01 may be published with these gaps ([approval]({BATCH_APPROVAL}), point 5).",
