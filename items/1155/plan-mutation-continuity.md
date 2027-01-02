@@ -1,20 +1,20 @@
 # mutation-continuity contract-grade plan
 
-This plan defines an ordered three-PR implementation for issue #1155 so merges to `main` do not need to freeze during verifier mutation campaigns or verdict preparation. The repository adds deterministic publication-grade mutation input equivalence and experiment-bound evidence validation in a new module under `tests/Parchwell.Verifier.Tests/Mutation/`, then adopts the standing continuity rule in the factory and mutation documents. All existing mutation thresholds, full-suite equivalence proofs, scoped guardrails, and execution budgets stay unchanged.
+This plan defines an ordered three-PR implementation for issue #1155 so merges to `main` do not need to freeze during verifier mutation campaigns or verdict preparation. The repository adds deterministic publication-grade mutation input equivalence and experiment-bound evidence validation in `tests/Parchwell.Verifier.Tests/Mutation/`, then adopts the standing continuity rule in the factory and mutation documents. All existing mutation thresholds, full-suite equivalence proofs, scoped guardrails, and execution budgets stay unchanged.
 
-- Plan revision: r1
-- Base commit on `main`: `515cf9ee843bdd7fc3b23750e489a1d147800f39`
+- Plan revision: r2
+- Base commit on `main`: `d12c41e587225c2764eda763b1651cd2ab766428`
 - Plan branch: `antigravity/1155-plan`
 - Plan file: `items/1155/plan-mutation-continuity.md`
 
 ## Goal and authority
 
-Issue #1155 has neither an `Outcome` nor an `Acceptance criteria` heading and carries no decision, approval, or `ready-for-agent` label as of `2027-01-02` (read via `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/issues/1155`: `state: open`, `labels: []`, `comments: 0`). Under `docs/agents/factory.md` ("Item lifecycle" step 3, "Authority"), the issue body is context and approval of this plan confirms the outcome read below.
+Issue #1155 has neither an `Outcome` nor an `Acceptance criteria` heading and carries no decision, approval, or `ready-for-agent` label as of `2027-01-02` (read via `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/issues/1155`: `state: open`, `labels: []`, `comments: 2` after r1 pointer and check). Under `docs/agents/factory.md` ("Item lifecycle" step 3, "Authority"), the issue body is context and approval of this plan confirms the outcome read below.
 
 Outcome read from the issue:
 
 1. Allow otherwise eligible pull requests to merge to `main` throughout verifier mutation campaigns and verdict preparation, including pull requests that modify mutation inputs, without blanket freezes or publication-related merge holds.
-2. Automate publication-grade mutation input equivalence across distinct immutable `main` commits, reusing existing mutation input discovery while separately covering mutation configuration, target declarations, shard cuts, exclusions, workflow matrices and behaviour, campaign validation, recovery, scoped orchestration, and equivalence proof code, failing closed on any difference or unsupported structure.
+2. Automate publication-grade mutation input equivalence across distinct immutable `main` commits, reusing existing mutation input discovery while separately covering mutation configuration, target declarations, shard cuts, exclusions, workflow matrices and behaviour, campaign validation, recovery, scoped orchestration, runtime helpers executed by campaigns, and equivalence proof code, failing closed on any difference or unsupported structure.
 3. Bind scientific publication mutation evidence to the immutable scientific experiment revision (`source_commit`, `workflow_run_id`, `run_attempt`, and `verifier_image_digest`), preserving independently qualified historical evidence when later commits modify mutation inputs while still requiring later commits to earn their own applicable mutation coverage.
 4. Preserve evidence integrity and invalidation: reject cherry-picking an older passing campaign over a newer failed or incomplete campaign applicable to the same input fingerprint, block or reopen publication when a credible later finding affects the experiment's verifier, enforce fail-closed handling of expired or unavailable artifacts alongside durable committed digests, and keep existing 60% thresholds, full-suite equivalence proofs, scoped guardrails, weekly full sweeps, retry caps, and authorization rules mandatory.
 5. Prevent concurrent control sessions from duplicating an already-covered or already-in-flight equivalent mutation campaign, evaluate combined fast-and-full single-dispatch execution without altering workflows unless separately approved, and remove superseded same-commit and merge-hold procedures from factory and mutation docs.
@@ -22,7 +22,7 @@ Outcome read from the issue:
 Authority list in creation order:
 
 1. Issue #1155 body (`updated_at: 2026-12-31T08:37:48Z`, author `haripraghash-bot`, `author_association: MEMBER`, trusted).
-2. Decision log (`python3 -I scripts/decision-log.py --issue 1155`, read `2027-01-02`): 0 comments, no decisions or approvals.
+2. Decision log (`python3 -I scripts/decision-log.py --issue 1155`, read `2027-01-02`): no decision or approval comments.
 
 Governance decisions requested by issue #1155 section 14 remain open under `## Open questions for Hari` and are not decided by this plan.
 
@@ -34,25 +34,26 @@ This plan splits issue #1155 into three ordered pull requests under `docs/agents
 
 | Order | PR name | Purpose | Files allowed to change | Path class | Size estimate (estimate, basis: comparable `c5_scoped.py` and doc updates on `main`, 2027-01-02) |
 |---|---|---|---|---|---|
-| PR 1 | `mutation-input-equivalence` | Add publication-grade mutation input fingerprinting and cross-commit equivalence comparison with offline unit and historical regression tests (Phase 1, A1-A6, B1-B12, G1 input part, G4). | `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py` (new), `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py` (new) | Class A2 | 2 files, ~300 lines code, ~400 lines tests (~700 lines total) |
-| PR 2 | `mutation-evidence-binding` | Extend `c5_publication.py` and `test_c5_publication.py` with durable experiment-bound evidence validation, historical-vs-current development coverage status, and in-flight duplicate-campaign dispatch checks (Phase 2 + Phase 3 tooling, C1-C8, D1-D9, E1-E6, F1-F7, G1-G5). | `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py` (edit), `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py` (edit) | Class A2 | 2 files, ~550 lines code, ~650 lines tests (~1,200 lines total) |
+| PR 1 | `mutation-input-equivalence` | Add optional `repo_root` plumbing to `c5_runtime.py` input discovery (no behaviour change when omitted), and add publication-grade mutation input fingerprinting and cross-commit equivalence comparison with offline unit and historical regression tests (Phase 1, A1-A6, B1-B12, G1 input part, G4). | `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` (narrow `repo_root` support only), `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py` (new), `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py` (new) | Class A2 | 3 files, ~320 lines code, ~420 lines tests (~740 lines total) |
+| PR 2 | `mutation-evidence-binding` | Add optional `declared_targets` parameter to `c5_scoped.verify_scoped_guards` (no behaviour change when omitted), extend `c5_publication.py` with durable experiment-bound evidence validation, historical-vs-current development coverage status, and in-flight/completed duplicate-campaign dispatch checks, and add PR 2 tests in a separate test file (Phase 2 + Phase 3 tooling, C1-C8, D1-D9, E1-E6, F1-F7, G1-G5). | `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` (narrow `declared_targets` param only), `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py` (edit), `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication_evidence.py` (new; `test_c5_publication.py` stays untouched for Gate G2) | Class A2 | 3 files, ~600 lines code, ~700 lines tests (~1,300 lines total) |
 | PR 3 | `mutation-continuity-policy` | Adopt the standing continuity rule, update mutation runbook and control-session procedures, record the Phase 3 combined-dispatch evaluation, and remeasure `control-session` startup read budgets. | `docs/agents/factory-scenarios.md`, `docs/agents/factory-control.md`, `docs/operations/verifier-mutation.md`, `docs/engineering/startup-budgets.md` | Class H2 + unprotected runbook (Hari-only merge) | 4 files, ~120 lines added/edited (~140 lines total) |
 
 ### Paths that must not change
 
 - `.github/workflows/verifier-c5-mutation.yml`, `.github/workflows/verifier-c5-mutation-scoped.yml`, and every other file under `.github/workflows/` (non-renewable timing input, G7 human-reserved workflows, and issue #1155 section 14 states no workflow changes are authorized by issue approval).
-- `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_recovered_artifacts.py` (reused by import without modification so `c5_runtime.py` timing qualification and `c5_scoped.py` baseline guards stay intact).
+- `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_recovered_artifacts.py` (reused by import without modification so `c5_runtime.py` timing qualification and `c5_scoped.py` baseline guards stay intact).
 - `tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json`, `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, `tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json`, `tests/Parchwell.Verifier.Tests/xunit.runner.json` (Gate G3 mutation gate inputs).
+- All existing test files under `tests/Parchwell.Verifier*/` (including `test_c5_publication.py` in PR 2, which must remain untouched after PR 1 merges so Gate G2 cannot flag `changed-test-body` or `changed-test-dependency`).
 - `src/`, `scenarios/`, `results/`, `infra/`, `charts/`, `scripts/`, `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `docs/adr/`, `docs/blueprint.md`, and all build/lock/solution files.
 
 ### Phase 3 evaluation of combined fast-and-full single-dispatch execution
 
-Issue #1155 section 6 Part A and section 12 Phase 3 ask to evaluate executing `fast` and `full` sequentially within one dispatch on one captured commit. Based on reading `.github/workflows/verifier-c5-mutation.yml`, `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`, and `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` on `515cf9ee843bdd7fc3b23750e489a1d147800f39`, this plan recommends retaining separate `fast` and `full` dispatches in this PR set:
+Issue #1155 section 6 Part A and section 12 Phase 3 ask to evaluate executing `fast` and `full` sequentially within one dispatch on one captured commit. Based on reading `.github/workflows/verifier-c5-mutation.yml`, `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py`, `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`, and `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` on `d12c41e587225c2764eda763b1651cd2ab766428`, this plan recommends retaining separate `fast` and `full` dispatches in this PR set:
 
 1. Modifying `.github/workflows/verifier-c5-mutation.yml` or `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py` touches non-renewable timing inputs in `c5_runtime.py` (`NON_RENEWABLE`, line 387), which fails `Mutation runtime qualification` unless new hosted sizing evidence or a reviewed timing pair is approved.
-2. Modifying `.github/workflows/verifier-c5-mutation.yml` or `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py` trips `EXACT_GUARD_PATHS` in `c5_scoped.py` (lines 38-50), invalidating existing full baselines for scoped runs until a new full campaign runs.
-3. `c5_campaign.py` enforces a single-run 4,200 s wall-time budget (`BUDGET = 4200`, line 15), requires `run.get('conclusion') == 'success'` (`terminal_report`, line 380), and maps one `mutation (<shard>, <target>)` job name per shard (`validate_jobs`, lines 98-119). Running `fast` and `full` sequentially in one run would require separate per-suite job namespaces, separate budgets, separate partial-failure handling when `fast` passes and `full` fails, and rerun-failed-jobs attempt isolation across suites.
-4. With automated cross-commit input equivalence (PR 1), experiment-revision binding (PR 2), and duplicate-dispatch protection (PR 2), non-mutation merges never break continuity between `fast` and `full`, and post-experiment mutation merges never invalidate a qualified experiment's verdict. If a future observation shows frequent verifier merges landing in the gap between `fast` and `full` dispatches, a separate bounded follow-up issue can add a combined dispatch mode with its own workflow, `c5_campaign.py`, and timing-qualification plan.
+2. Modifying `.github/workflows/verifier-c5-mutation.yml` or `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py` trips `EXACT_GUARD_PATHS` in `c5_scoped.py` (lines 39-51), invalidating existing full baselines for scoped runs until a new full campaign runs.
+3. `c5_campaign.py` enforces a single-run 4,200 s wall-time budget (`BUDGET = 4200`, line 17), requires `run.get('conclusion') == 'success'` (`terminal_report`, line 357), and maps one `mutation (<shard>, <target>)` job name per shard (`validate_jobs`, lines 99-122). Running `fast` and `full` sequentially in one run would require separate per-suite job namespaces, separate budgets, separate partial-failure handling when `fast` passes and `full` fails, and rerun-failed-jobs attempt isolation across suites.
+4. With automated cross-commit input equivalence (PR 1), experiment-revision binding (PR 2), and duplicate-dispatch protection (PR 2), non-mutation merges never break continuity between `fast` and `full`, and post-experiment mutation merges never invalidate a qualified experiment's verdict. If a future observation shows frequent verifier merges landing in the gap between `fast` and `full` dispatches, a separate bounded follow-up issue can add a combined dispatch mode (or dynamic `run-name:` recording suite) with its own workflow, `c5_campaign.py`, and timing-qualification plan.
 
 This recommendation is explicitly confirmed or overridden in `## Open questions for Hari` (Q7).
 
@@ -86,7 +87,7 @@ Exit codes for `compare-inputs`:
 ```bash
 python3 tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py verify-evidence \
   --record FILE [--history FILE] [--findings FILE] [--candidate FILE] \
-  [--main-ref REF] [--repo-root DIR] [--now UTC_ISO] [--output FILE]
+  [--artifact-catalog FILE] [--main-ref REF] [--repo-root DIR] [--output FILE]
 
 python3 tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py coverage-status \
   --head-commit SHA --history FILE [--main-ref REF] [--repo-root DIR] \
@@ -101,36 +102,37 @@ python3 tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py check-dispatch
 Exit codes for `verify-evidence`:
 - `0`: `"eligible": true` (all publication checks passed).
 - `1`: `"eligible": false` (one or more named blocking reasons).
-- `2`: operational/input/git/JSON error (`status: "error"`). Writes no `--output` file.
+- `2`: operational, malformed input, git, or JSON error. Prints `c5_publication: <failure_name>: <detail>` to stderr and writes no `--output` file.
 
 Exit codes for `coverage-status`:
 - `0`: `"status": "covered"` (no additional mutation campaign required for `--head-commit`).
 - `1`: `"status": "coverage_required"` (at least one mutation campaign or periodic full sweep is required; output states exact `required_tier`, `required_targets`, and `changed_inputs`).
-- `2`: operational/input/history/git error (fail closed). Writes no `--output` file.
+- `2`: operational, input, history, or git error (fail closed). Writes no `--output` file.
 
 Exit codes for `check-dispatch`:
-- `0`: `"action"` is `"dispatch_required"` (no equivalent completed or in-flight campaign exists; caller may dispatch only with applicable authorization), `"reuse_completed"`, or `"reuse_in_flight"`. (Callers read `"action"` directly; exit `0` means a deterministic decision was produced.)
-- `1`: `"action": "blocked"` (ineligible scoped dispatch, invalid/unverified baseline, retry cap reached, missing required authorization marker, or newer failed campaign blocking reuse without retry decision).
-- `2`: operational, GitHub API, incomplete paging, or git error (`reason: "api_unavailable_or_incomplete"` or failure name; fail closed, never recommends dispatch). Writes no `--output` file.
+- `0`: `"action"` is `"dispatch_required"` (no equivalent completed or active campaign exists; caller may dispatch only with applicable authorization), `"reuse_completed"`, `"reuse_in_flight"` (when `--history FILE` confirms active run suite and targets), or `"wait_for_in_flight"` (when `--repository` observes an active run on an equivalent commit whose `suite` or `targets` are not exposed by GitHub REST until completion).
+- `1`: `"action": "blocked"` (ineligible scoped dispatch, invalid/unverified baseline, retry cap reached, or latest applicable failed/cancelled/incomplete run blocking reuse without retry decision).
+- `2`: operational, GitHub API, incomplete paging, summary inspection cap exhaustion, or git error (`api_unavailable_or_incomplete` or failure name; fail closed, never recommends dispatch). Writes no `--output` file.
 
 ### 2. Publication-grade mutation input set (PR 1)
 
 For any immutable 40-lowercase-hex Git commit `C` that is an ancestor of `--main-ref`, `fingerprint(C)` computes:
 
-1. **Permitted ancestry check**: resolve `C^{commit}` and `main_ref^{commit}`; verify `git merge-base --is-ancestor C main_ref` exits `0`.
+1. **Permitted ancestry check**: resolve `C^{commit}` and `main_ref^{commit}` inside `--repo-root`; verify `git merge-base --is-ancestor C main_ref` exits `0`.
 2. **Literal runner declarations at `C`**: parse `C:tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` with Python `ast.parse` (never executing historical code) to extract top-level literal assignments `TARGETS` and `PRIMARY_CUTS`, rejecting duplicate assignments, rebinding/deletion anywhere in the module, duplicate dictionary keys, non-literal values, invalid target tuples, empty `TARGETS`, duplicate target paths, or invalid cuts.
-3. **Reuse existing input discovery**: call `c5_runtime.input_maps(C, declared_targets=TARGETS)` (reusing `c5_runtime.project_closure`, build-file XML validation, lockfile/profile/fixture/scenario/excluded-test discovery, and target source discovery without duplicating it).
+3. **Reuse existing input discovery with explicit `repo_root`**: call `c5_runtime.input_maps(C, declared_targets=TARGETS, repo_root=repo_root)` (reusing `c5_runtime.project_closure`, build-file XML validation, lockfile/profile/fixture/scenario/excluded-test discovery, and target source discovery without duplicating it or mutating `os.getcwd()`). In PR 1, `c5_runtime.py` accepts optional `repo_root: Path | None = None` (default `REPO`), keys `_tree` and `_BLOBS` by `(repo_root.resolve(), ...)`, and resolves `ProjectReference` / `Content` paths in `project_closure` via `(repo / directory / include).resolve().relative_to(repo.resolve())` instead of `os.getcwd()`.
 4. **Un-normalized raw SHA-256 replacement**: replace normalized hashes in `shared_inputs` with exact raw blob SHA-256 at `C` for:
    - `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`
    - `.github/workflows/verifier-c5-mutation.yml`
    - `tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py`
-5. **Separately protected publication inputs (raw blob SHA-256 at `C`, all five required present)**:
+5. **Separately protected publication inputs (raw blob SHA-256 at `C`, all six required present)**:
    - `tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json` (also validated via `c5_equivalence.read_excluded` rules: strict JSON array of sorted, unique, non-empty strings containing no `(`)
    - `tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py`
    - `tests/Parchwell.Verifier.Tests/Mutation/c5_recovered_artifacts.py`
    - `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py`
+   - `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` (imported and executed during full and scoped campaigns by `c5_campaign.py`, `c5_workflow.py`, `c5_recovered_artifacts.py`, and `c5_scoped.py`)
    - `.github/workflows/verifier-c5-mutation-scoped.yml`
-   Absence of any required file at `C` fails closed with exit `2` (`missing_publication_input`). All five files are verified present at `515cf9ee843bdd7fc3b23750e489a1d147800f39` and at every historical December 2026 commit used in the regression tests (`2ac3be69`, `ac5ce646`, `93b8c55b`, `9e5385d5`, `6d79aa6a`, `9d5e9d05`).
+   Absence of any required file at `C` fails closed with exit `2` (`missing_publication_input`). All six files are verified present at `d12c41e587225c2764eda763b1651cd2ab766428` and at every historical December 2026 commit used in the regression tests (`2ac3be69`, `ac5ce646`, `93b8c55b`, `9e5385d5`, `6d79aa6a`, `9d5e9d05`), and `c5_runtime.py` is byte-identical within each positive historical pair (`2ac3be69`/`ac5ce646` and `93b8c55b`/`9e5385d5`/`6d79aa6a`).
 6. **Cross-consistency checks at `C`** (fail closed on mismatch):
    - `stryker-c5-config.json` parses as strict JSON with `stryker-config.mutate == [path for path, _ in TARGETS.values()]` and `thresholds.break >= 60`.
    - `c5_runtime.workflow_matrix(blob(C, '.github/workflows/verifier-c5-mutation.yml'))` parses cleanly, has `1 <= len(matrix) <= 256`, every matrix target is in `{path for path, _ in TARGETS.values()}`, and every declared target in `TARGETS` is covered by at least one matrix shard.
@@ -148,11 +150,11 @@ For any immutable 40-lowercase-hex Git commit `C` that is an ancestor of `--main
        "workflow_matrix": {"<shard>": "<rel_path>"}
      }
      ```
-   - `c5-runtime-qualification.json` and files under `tests/Parchwell.Verifier.Tests/Mutation/layout/` are NOT part of `shared_inputs` or `publication_inputs` (they do not execute in mutation campaigns and do not affect mutation outcomes).
+   - `c5-runtime-qualification.json`, `c5_publication.py`, `test_c5_*.py`, and files under `tests/Parchwell.Verifier.Tests/Mutation/layout/` are NOT part of `shared_inputs` or `publication_inputs` (they do not execute in mutation campaigns and do not affect mutation outcomes).
 
-### 3. JSON output schemas
+### 3. External JSON input and output schemas
 
-#### `fingerprint` output (`schema: 1`)
+#### `fingerprint` output (`schema: 1`, PR 1)
 
 ```json
 {
@@ -170,7 +172,7 @@ For any immutable 40-lowercase-hex Git commit `C` that is an ancestor of `--main
 }
 ```
 
-#### `compare-inputs` output (`schema: 1`)
+#### `compare-inputs` output (`schema: 1`, PR 1)
 
 ```json
 {
@@ -193,7 +195,7 @@ For any immutable 40-lowercase-hex Git commit `C` that is an ancestor of `--main
 }
 ```
 
-Note: `"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets)` with `c5_runtime.input_maps(right, right_targets)` solely as a diagnostic field; `"equivalent"` is `true` ONLY when `left_fingerprint_sha256 == right_fingerprint_sha256` and every difference list in `"differences"` is empty.
+`"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets, repo_root=repo_root)` with `c5_runtime.input_maps(right, right_targets, repo_root=repo_root)` solely as a diagnostic field; `"equivalent"` is `true` ONLY when `left_fingerprint_sha256 == right_fingerprint_sha256` and every difference list in `"differences"` is empty.
 
 #### Durable mutation evidence record input schema (`--record`, `schema: 1`, PR 2)
 
@@ -208,7 +210,7 @@ Note: `"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets)
     "verifier_image_digest": "sha256:<64 hex>",
     "scenario_definition": {"path": "scenarios/<ID>/scenario.yaml", "sha256": "<64 hex>"},
     "expected_outcome": {"path": "scenarios/<ID>/expected.yaml", "sha256": "<64 hex>"},
-    "rebased_verdict_head": "<optional 40 hex>"
+    "rebased_verdict_head": "<optional 40 hex or null>"
   },
   "acceptance_campaign": {
     "workflow_path": ".github/workflows/verifier-c5-mutation.yml",
@@ -216,13 +218,28 @@ Note: `"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets)
     "run_attempt": 1,
     "commit": "<40 hex>",
     "suite": "fast",
-    "summary_path": "<path to summary.json>",
+    "summary_path": "<local path to summary.json>",
     "summary_sha256": "<64 hex>",
-    "summary_artifact": {"id": 1, "name": "c5-summary-...", "digest": "sha256:<64 hex>", "expired": false, "durable_retained": false},
-    "campaign_path": "<path to campaign.json>",
+    "summary_artifact": {
+      "id": 1,
+      "name": "c5-summary-52617743327-1",
+      "digest": "sha256:<64 hex>",
+      "zip_path": "<local path to summary zip, required when durable_retained is false>",
+      "expired": false,
+      "durable_retained": false,
+      "durable_receipt": null
+    },
+    "campaign_path": "<local path to campaign.json>",
     "campaign_sha256": "<64 hex>",
     "shard_artifacts": [
-      {"shard": "<shard>", "name": "c5-mutation-<run_id>-<origin_attempt>-<shard>", "digest": "sha256:<64 hex>", "expired": false, "has_mutation_report": true}
+      {
+        "shard": "<shard>",
+        "id": 10,
+        "name": "c5-mutation-52617743327-1-<shard>",
+        "digest": "sha256:<64 hex>",
+        "zip_path": "<optional local path to shard zip>",
+        "expired": false
+      }
     ],
     "baseline_campaign": null
   },
@@ -232,17 +249,32 @@ Note: `"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets)
     "run_attempt": 1,
     "commit": "<40 hex>",
     "suite": "full",
-    "summary_path": "<path to summary.json>",
+    "summary_path": "<local path to summary.json>",
     "summary_sha256": "<64 hex>",
-    "summary_artifact": {"id": 2, "name": "c5-summary-...", "digest": "sha256:<64 hex>", "expired": false, "durable_retained": false},
-    "campaign_path": "<path to campaign.json>",
+    "summary_artifact": {
+      "id": 2,
+      "name": "c5-summary-52569151756-1",
+      "digest": "sha256:<64 hex>",
+      "zip_path": "<local path to summary zip, required when durable_retained is false>",
+      "expired": false,
+      "durable_retained": false,
+      "durable_receipt": null
+    },
+    "campaign_path": "<local path to campaign.json>",
     "campaign_sha256": "<64 hex>",
     "shard_artifacts": [
-      {"shard": "<shard>", "name": "c5-mutation-<run_id>-<origin_attempt>-<shard>", "digest": "sha256:<64 hex>", "expired": false, "has_mutation_report": true}
+      {
+        "shard": "<shard>",
+        "id": 20,
+        "name": "c5-mutation-52569151756-1-<shard>",
+        "digest": "sha256:<64 hex>",
+        "zip_path": "<optional local path to shard zip>",
+        "expired": false
+      }
     ]
   },
   "equivalence_proof": {
-    "prove_path": "<path to prove.json>",
+    "prove_path": "<local path to prove.json>",
     "prove_sha256": "<64 hex>",
     "excluded_list_sha256": "<64 hex>",
     "source": "<issue comment URL or durable receipt path>"
@@ -251,13 +283,118 @@ Note: `"runtime_maps_equal"` compares `c5_runtime.input_maps(left, left_targets)
 }
 ```
 
-When `acceptance_campaign.workflow_path == ".github/workflows/verifier-c5-mutation-scoped.yml"`, `baseline_campaign` is a non-null object containing `run_id`, `run_attempt`, `commit`, `completed_at`, `summary_path`, `summary_sha256`, `summary_artifact`, `campaign_path`, and `campaign_sha256` of the verified full `verifier-c5-mutation.yml` baseline on an ancestor commit of `acceptance_campaign.commit`.
+When `acceptance_campaign.workflow_path == ".github/workflows/verifier-c5-mutation-scoped.yml"`, `baseline_campaign` MUST be a non-null object with exact fields:
+- `workflow_path`: `".github/workflows/verifier-c5-mutation.yml"`
+- `suite`: `"fast"` (must match `acceptance_campaign.suite`)
+- `run_id` (positive int), `run_attempt` (positive int), `commit` (40-hex `main` ancestor of `acceptance_campaign.commit`)
+- `summary_path`, `summary_sha256`, `summary_artifact` (same object schema as above), `campaign_path`, `campaign_sha256`
 
-Retention and expiration contract (D9):
-- For live publication assembly (`durable_retained: false`), every referenced summary and shard artifact MUST report `expired: false`, a valid `sha256:<64 hex>` digest, and a readable local file whose SHA-256 matches the pinned digest. Any `expired: true`, missing file, or digest mismatch fails closed with `evidence_expired_or_unavailable` or `artifact_digest_mismatch`.
-- For post-publication durable verification (`durable_retained: true`), an expired Actions artifact (`expired: true`) is accepted ONLY when `summary_path`, `campaign_path`, and `prove_path` all exist locally as durable committed/archived files matching their pinned `summary_sha256`, `campaign_sha256`, and `prove_sha256` AND `experiment.rebased_verdict_head` or `approvals` records the durable retention receipt; missing local durable files still fail closed with `evidence_expired_or_unavailable`.
+No free-text `completed_at` field exists in `--record`. Timestamps for the 7-day weekly full-sweep rule (R14) are read exclusively from the SHA-256-verified `campaign.json` files (`runs.coordinator.first_created_at` for schema 2 else `runs.coordinator.created_at`, cross-checked against `summary.json["campaign_manifest_sha256"]`).
 
-#### `verify-evidence` output (`schema: 1`)
+Scoped `campaign.json` validation schema (`c5_scoped.py` lines 604-627):
+- `schema` in `(1, 2)`, `scope == "targets"`, `repository`, `commit`
+- `runs`: `{"coordinator": {"id": run_id, "attempt": run_attempt, "path": ".github/workflows/verifier-c5-mutation-scoped.yml", "created_at": <RFC 3339>, ["first_created_at": <RFC 3339> when schema == 2]}}`
+- `shards`: exact physical shards for `summary.json["selected_targets"]` derived at `acceptance_campaign.commit` from its parsed `TARGETS`, `PRIMARY_CUTS`, and `.github/workflows/verifier-c5-mutation.yml` matrix (never `HEAD`'s `c5_workflow.TARGETS`), each entry having `{"target": <rel_path>, "run_id": str(run_id), "run_attempt": "<1..attempt>"}`
+- `incomplete_reasons == []`
+
+#### `--history FILE` input schema (`schema: 1`, PR 2)
+
+```json
+{
+  "schema": 1,
+  "repository": "collaborationwithothers/eventhubs-kafka-dotnet",
+  "runs": [
+    {
+      "run_id": 52617743327,
+      "run_attempt": 1,
+      "workflow_path": ".github/workflows/verifier-c5-mutation.yml",
+      "commit": "<40 hex>",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at_utc": "2026-12-29T21:00:00Z",
+      "completed_at_utc": "2026-12-29T21:55:00Z",
+      "suite": "fast",
+      "measurement_complete": true,
+      "break_passed": true,
+      "selected_targets": null,
+      "baseline": null,
+      "equivalence_proved": false
+    }
+  ]
+}
+```
+
+Field rules for `--history FILE`:
+- `status` in `("queued", "in_progress", "waiting", "requested", "pending", "completed")`.
+- `conclusion`: `null` when `status != "completed"`; otherwise in `("success", "failure", "cancelled", "timed_out", "skipped", "neutral", "action_required", "startup_failure")`.
+- `completed_at_utc`: `null` when `status != "completed"`; valid RFC 3339 UTC timestamp when `status == "completed"`.
+- `suite`: `"fast"`, `"full"`, or `null` (unknown).
+- `selected_targets`: `null` for `verifier-c5-mutation.yml`; non-empty list of target keys for `verifier-c5-mutation-scoped.yml` when known (or `null` if unknown).
+- `baseline`: `null` for `verifier-c5-mutation.yml`; `{"run_id": int, "run_attempt": int, "commit": "<40 hex>"}` for completed `verifier-c5-mutation-scoped.yml` (or `null` if unknown).
+- `equivalence_proved`: bool (`true` permitted only when `workflow_path == ".github/workflows/verifier-c5-mutation.yml"`, `suite == "full"`, `status == "completed"`, `conclusion == "success"`, `measurement_complete is True`, `break_passed is True`).
+- Any malformed structure, duplicate `(run_id, run_attempt)`, or unknown field type exits `2` (`invalid_json`).
+
+#### `--findings FILE` input schema (`schema: 1`, PR 2)
+
+```json
+{
+  "schema": 1,
+  "findings": [
+    {
+      "id": "F-2027-01",
+      "status": "open",
+      "summary": "Short factual description of the verifier defect.",
+      "affected_commits": ["<40 hex>"],
+      "affected_fingerprints": ["<64 hex>"],
+      "affected_paths": {"src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "<64 hex or null>"},
+      "resolution_decision": null
+    }
+  ]
+}
+```
+
+Field rules for `--findings FILE`:
+- `id`: non-empty string, unique across `findings`.
+- `status`: `"open"` or `"resolved"`. When `"resolved"`, `resolution_decision` MUST be a non-empty string.
+- `summary`: non-empty string.
+- `affected_commits`: list of 40-lowercase-hex SHAs.
+- `affected_fingerprints`: list of 64-lowercase-hex SHAs.
+- `affected_paths`: JSON object mapping repo-relative path string -> 64-lowercase-hex blob SHA-256 (matches only if `experiment.source_commit` has that exact blob SHA-256 at that path) OR `null` (matches any version of that path present in `experiment`'s `shared_inputs`, `target_sources`, or `publication_inputs`).
+- Fail-closed global rule: an `"open"` finding where `affected_commits == []`, `affected_fingerprints == []`, AND `affected_paths == {}` is treated as an unscoped open verifier defect and blocks publication (`open_verifier_finding`).
+- Any malformed entry exits `2` (`invalid_json`).
+
+#### `--candidate FILE` input schema (PR 2)
+
+Accepts either:
+1. A single verifier candidate JSON object (`{"source_commit": "<40 hex>", "image_digests": {"verifier": "sha256:<64 hex>", ...}, ...}`), or
+2. A publication result JSON object containing a non-empty `"candidates"` object mapping configuration names (e.g. `"C0"`, `"C1"`) to candidate objects, each carrying `"source_commit"` and `"image_digests.verifier"` (matching `results/A06/2027-01-01.json` lines 702-715). Every entry under `"candidates"` MUST agree with `experiment.source_commit` and `experiment.verifier_image_digest`.
+
+#### `--artifact-catalog FILE` input schema (`schema: 1`, optional, PR 2)
+
+```json
+{
+  "schema": 1,
+  "runs": {
+    "52617743327": {
+      "head_sha": "<40 hex>",
+      "artifacts": [
+        {
+          "id": 1,
+          "name": "c5-summary-52617743327-1",
+          "digest": "sha256:<64 hex>",
+          "expired": false,
+          "size_in_bytes": 12345,
+          "workflow_run": {"id": 52617743327, "head_sha": "<40 hex>"}
+        }
+      ]
+    }
+  }
+}
+```
+
+When supplied, `verify-evidence` independently checks every `summary_artifact` and `shard_artifacts` entry (`id`, `name`, `digest`, `expired`, `workflow_run.id`, `workflow_run.head_sha`) against the external catalog instead of relying solely on the metadata fields inside `--record`.
+
+#### `verify-evidence` output (`schema: 1`, PR 2)
 
 ```json
 {
@@ -279,7 +416,7 @@ Retention and expiration contract (D9):
 }
 ```
 
-#### `coverage-status` output (`schema: 1`)
+#### `coverage-status` output (`schema: 1`, PR 2)
 
 ```json
 {
@@ -303,7 +440,7 @@ Retention and expiration contract (D9):
 }
 ```
 
-#### `check-dispatch` output (`schema: 1`)
+#### `check-dispatch` output (`schema: 1`, PR 2)
 
 ```json
 {
@@ -373,7 +510,7 @@ Blocking reason names for `verify-evidence` / `coverage-status` / `check-dispatc
 
 1. **`docs/agents/factory-scenarios.md` (`## Evidence pack`, line 20)**:
    Amend the end of the mutation acceptance paragraph (preserving all two-tier scoped/full eligibility rules, weekly full-sweep rule, 60% threshold, and full-suite equivalence proof) to adopt the standing rule:
-   - Mutation campaigns qualify the exact publication-grade mutation inputs they measured, verified across distinct immutable `main` commits by `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py compare-inputs` (which reuses `c5_runtime.py` input discovery and separately covers raw runner, workflow matrix, exclusion list, campaign, projection, recovery, scoped, and equivalence-proof files).
+   - Mutation campaigns qualify the exact publication-grade mutation inputs they measured, verified across distinct immutable `main` commits by `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py compare-inputs` (which reuses `c5_runtime.py` input discovery and separately covers raw runner, workflow matrix, exclusion list, campaign, projection, recovery, scoped, runtime helper, and equivalence-proof files).
    - A scientific evidence pack binds its mutation acceptance and full-suite equivalence evidence to the experiment's immutable `source_commit`, `workflow_run_id`, `run_attempt`, and `verifier_image_digest`, validated by `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py verify-evidence`.
    - Subsequent merges to `main`, including merges that change mutation inputs, do not invalidate independently qualified historical evidence solely because `main` advanced, and a verdict pull request rebased onto newer `main` retains the experiment's actual `source_commit` and measurement identities.
    - A later `main` commit that modifies any mutation input requires its own applicable mutation coverage (`tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py coverage-status`) before any scientific experiment executed at or after that commit may rely on mutation acceptance.
@@ -382,7 +519,7 @@ Blocking reason names for `verify-evidence` / `coverage-status` / `check-dispatc
 2. **`docs/agents/factory-control.md` (`## Control session`, after `**Separate smoke and science.**`, line 77)**:
    Add a `**Mutation campaigns.**` paragraph (owner of the rule remains `docs/agents/factory-scenarios.md` "Evidence pack", which this paragraph cites):
    - Never hold otherwise eligible merges or monitor the merge queue solely to preserve mutation campaign or publication continuity (`docs/agents/factory-scenarios.md` "Evidence pack").
-   - Before dispatching `verifier-c5-mutation.yml` or `verifier-c5-mutation-scoped.yml` on `main`, run `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py check-dispatch` against live `main` campaign history so concurrent control sessions reuse an equivalent completed or in-flight campaign, respect retry and authorization caps, and fail closed on unavailable history.
+   - Before dispatching `verifier-c5-mutation.yml` or `verifier-c5-mutation-scoped.yml` on `main`, run `tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py check-dispatch` against live `main` campaign history so concurrent control sessions reuse an equivalent completed campaign, wait for an equivalent in-flight campaign, respect retry and authorization caps, and fail closed on unavailable history.
    - Bind each verdict's mutation evidence to the scientific experiment's immutable `source_commit` and `verifier_image_digest` using `c5_publication.py verify-evidence`; assess later `main` changes separately with `c5_publication.py coverage-status`.
 3. **`docs/operations/verifier-mutation.md` (`### Full-suite check before publication`, lines 892-905)**:
    - Update step 1 to remove the requirement that fast and full campaigns share the exact same commit SHA and remove the blanket merge-hold assumption: allow different `main` commits when `c5_publication.py compare-inputs` returns `equivalent: true`, and require `c5_publication.py check-dispatch` before dispatching so concurrent sessions do not duplicate an active or completed equivalent campaign.
@@ -395,35 +532,40 @@ Blocking reason names for `verify-evidence` / `coverage-status` / `check-dispatc
 ### PR 1: `mutation-input-equivalence`
 
 - **R1 (Immutable `main` commit validation)**: WHEN `fingerprint` or `compare-inputs` receives a commit that is not a 40-lowercase-hex SHA, does not resolve to a commit object, or is not an ancestor of `--main-ref` (or when `--main-ref` cannot be resolved or git history is shallow/missing for the commit), THEN it exits `2` with `invalid_commit`, `commit_not_on_main`, or `missing_history` and writes no output file.
-- **R2 (Single-source input discovery reuse)**: WHEN `fingerprint` discovers shared project dependencies, verifier tests (including `Component/MutationExcluded/**/*.cs`), fixtures, scenario profiles, included `scenarios/*/scenario.yaml`, `docs/operations/a01-runtime-limits.json`, `.csproj`, `.props`, `.targets`, `NuGet.config`, `packages.lock.json`, `global.json`, `.config/dotnet-tools.json`, `xunit.runner.json`, and target sources at commit `C`, THEN it parses `TARGETS` and `PRIMARY_CUTS` from `C:tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` via AST without executing historical code and delegates project closure and input discovery to `c5_runtime.input_maps(C, declared_targets=TARGETS)`.
-- **R3 (Un-normalized publication-grade inputs)**: WHEN `fingerprint` hashes inputs at commit `C`, THEN it uses raw blob SHA-256 bytes (never `execution_runner`, `execution_workflow`, or `campaign_validator_is_reviewed` normalization) for `c5_workflow.py`, `.github/workflows/verifier-c5-mutation.yml`, and `c5_campaign.py`, and records raw blob SHA-256 bytes for `c5-fast-suite-excluded.json`, `c5_equivalence.py`, `c5_recovered_artifacts.py`, `c5_scoped.py`, and `.github/workflows/verifier-c5-mutation-scoped.yml`.
+- **R2 (Single-source input discovery reuse with explicit `repo_root`)**: WHEN `fingerprint` discovers shared project dependencies, verifier tests (including `Component/MutationExcluded/**/*.cs`), fixtures, scenario profiles, included `scenarios/*/scenario.yaml`, `docs/operations/a01-runtime-limits.json`, `.csproj`, `.props`, `.targets`, `NuGet.config`, `packages.lock.json`, `global.json`, `.config/dotnet-tools.json`, `xunit.runner.json`, and target sources at commit `C`, THEN it parses `TARGETS` and `PRIMARY_CUTS` from `C:tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` via AST without executing historical code and delegates project closure and input discovery to `c5_runtime.input_maps(C, declared_targets=TARGETS, repo_root=repo_root)` without mutating `os.getcwd()` or sharing cache entries across distinct repository roots.
+- **R3 (Un-normalized publication-grade inputs)**: WHEN `fingerprint` hashes inputs at commit `C`, THEN it uses raw blob SHA-256 bytes (never `execution_runner`, `execution_workflow`, or `campaign_validator_is_reviewed` normalization) for `c5_workflow.py`, `.github/workflows/verifier-c5-mutation.yml`, and `c5_campaign.py`, and records raw blob SHA-256 bytes for all six required `publication_inputs`: `c5-fast-suite-excluded.json`, `c5_equivalence.py`, `c5_recovered_artifacts.py`, `c5_scoped.py`, `c5_runtime.py`, and `.github/workflows/verifier-c5-mutation-scoped.yml`.
 - **R4 (Contract cross-consistency)**: WHEN `stryker-c5-config.json` `mutate` differs from `TARGETS` paths, `thresholds.break < 60`, `verifier-c5-mutation.yml` matrix is empty, exceeds 256 shards, references an undeclared target, or omits a declared target, `build_parts(TARGETS, PRIMARY_CUTS)` fails, or `c5-fast-suite-excluded.json` fails `c5_equivalence.read_excluded` rules, THEN `fingerprint` exits `2` with `inconsistent_mutation_contract`, `invalid_runner_declaration`, `invalid_json`, or `invalid_excluded_list`.
 - **R5 (Unsupported structure fail-closed)**: WHEN `c5_runtime.project_closure` or `c5_runtime.input_maps` raises `ValueError` or `ET.ParseError` (for example unsupported `.csproj` inclusion, namespaced build XML, missing referenced project, or missing target source), THEN `fingerprint` and `compare-inputs` exit `2` with `unsupported_project_structure` or `missing_publication_input`.
 - **R6 (Deterministic comparison across intervening merges)**: WHEN `compare-inputs` compares two valid `main` commits `A` and `B`, THEN it returns exit `0` with `"equivalent": true` and empty difference lists if and only if all six sections (`shared_inputs`, `target_sources`, `publication_inputs`, `declared_targets`, `primary_cuts`, `workflow_matrix`) and `input_fingerprint_sha256` match identically; otherwise it returns exit `1` with `"equivalent": false` and exact sorted `added`, `changed`, and `removed` entries per section (detecting added, deleted, renamed, and retargeted inputs and reporting `equivalent: false` even when `runtime_maps_equal` is `true`).
-- **R7 (Non-mutation merges ignored)**: WHEN commits `A` and `B` differ only in documentation, factory scripts/skills outside mutation inputs, Terraform/infrastructure, `results/`, `scenarios/*/expected.yaml`, `c5-runtime-qualification.json`, or `tests/Parchwell.Verifier.Tests/Mutation/layout/`, THEN `compare-inputs` exits `0` with `"equivalent": true`.
+- **R7 (Non-mutation merges ignored)**: WHEN commits `A` and `B` differ only in documentation, factory scripts/skills outside mutation inputs, Terraform/infrastructure, `results/`, `scenarios/*/expected.yaml`, `c5-runtime-qualification.json`, `c5_publication.py`, `test_c5_*.py`, or `tests/Parchwell.Verifier.Tests/Mutation/layout/`, THEN `compare-inputs` exits `0` with `"equivalent": true`.
 
 ### PR 2: `mutation-evidence-binding`
 
-- **R8 (Experiment provenance binding)**: WHEN `verify-evidence` validates an evidence record, THEN it requires non-empty valid `experiment.workflow_run_id` (positive int), `experiment.run_attempt` (positive int), `experiment.source_commit` (valid `main` ancestor commit), and `experiment.verifier_image_digest` (`sha256:<64 hex>`), and verifies `scenario_definition` and `expected_outcome` blobs at `experiment.source_commit` match their recorded SHA-256 digests; when `--candidate` is supplied, it also verifies candidate `source_commit == experiment.source_commit` and `image_digests.verifier == experiment.verifier_image_digest`; any missing or mismatched field adds `experiment_provenance_missing` or `experiment_provenance_mismatch` and fails with exit `1`.
-- **R9 (Rebased verdict preservation)**: WHEN `experiment.rebased_verdict_head` is present, THEN `verify-evidence` verifies it is a valid `main` commit descending from `experiment.source_commit` and evaluates mutation equivalence against `experiment.source_commit` (NOT `rebased_verdict_head`), so later mutation-input merges between `experiment.source_commit` and `rebased_verdict_head` do not invalidate independently qualified historical evidence.
+- **R8 (Experiment provenance binding)**: WHEN `verify-evidence` validates an evidence record, THEN it requires non-empty valid `experiment.workflow_run_id` (positive int), `experiment.run_attempt` (positive int), `experiment.source_commit` (valid `main` ancestor commit), and `experiment.verifier_image_digest` (`sha256:<64 hex>`), and verifies `scenario_definition` and `expected_outcome` blobs at `experiment.source_commit` match their recorded SHA-256 digests; when `--candidate` is supplied, it also verifies every candidate entry (`source_commit` and `image_digests.verifier`, either at top level or across every entry under `candidates`) matches `experiment.source_commit` and `experiment.verifier_image_digest`; any missing or mismatched field adds `experiment_provenance_missing` or `experiment_provenance_mismatch` and fails with exit `1`.
+- **R9 (Rebased verdict preservation)**: WHEN `experiment.rebased_verdict_head` is present and non-null, THEN `verify-evidence` verifies it is a valid `main` commit descending from `experiment.source_commit` and evaluates mutation equivalence against `experiment.source_commit` (NOT `rebased_verdict_head`), so later mutation-input merges between `experiment.source_commit` and `rebased_verdict_head` do not invalidate independently qualified historical evidence.
 - **R10 (Input equivalence for both campaigns)**: WHEN `verify-evidence` validates `acceptance_campaign` and `full_suite_campaign`, THEN it runs `compare-inputs` between `experiment.source_commit` and `acceptance_campaign.commit` AND between `experiment.source_commit` and `full_suite_campaign.commit`; if either is not equivalent (even when mutation scores or `c5_runtime.input_maps` match), it adds `inputs_not_equivalent` and returns exit `1`.
-- **R11 (Campaign completeness, threshold, manifest, and shard integrity)**: WHEN `verify-evidence` validates `acceptance_campaign` and `full_suite_campaign`, THEN for each campaign it checks: `repository`, `workflow_path`, `commit`, `run_id`, `run_attempt`, `suite` (`fast` for acceptance, `full` for full-suite); strict JSON `summary.json` matching `summary_sha256` with `commit == campaign.commit`, `run_id == str(campaign.run_id)`, `run_attempt == str(campaign.run_attempt)`, `suite == campaign.suite`, `measurement_complete is True`, `break_passed is True`, `incomplete_reasons == []`, `100 * numerator >= 60 * denominator`, `denominator > 0`, and `campaign_manifest_sha256 == campaign_sha256`; strict JSON `campaign.json` with `incomplete_reasons == []` validated via `c5_campaign.validate_manifest` (for full workflow) or scoped manifest rules (for scoped workflow) against the exact workflow matrix at that campaign's commit (preserving lost-shard schema 2 attempt origins and `attempt <= 5`); and exact shard artifact coverage with valid digests and `has_mutation_report: true`. Any failure or contradiction adds the exact corresponding blocking reason (`campaign_incomplete`, `campaign_threshold_failed`, `campaign_identity_mismatch`, `manifest_invalid`, `shard_evidence_incomplete`, `artifact_digest_mismatch`) and returns exit `1`.
+- **R11 (Campaign completeness, threshold, manifest, and shard integrity)**: WHEN `verify-evidence` validates `acceptance_campaign` and `full_suite_campaign`, THEN for each campaign it checks: `repository`, `workflow_path`, `commit`, `run_id`, `run_attempt`, `suite` (`fast` for acceptance, `full` for full-suite); strict JSON `summary.json` matching `summary_sha256` with `commit == campaign.commit`, `run_id == str(campaign.run_id)`, `run_attempt == str(campaign.run_attempt)`, `suite == campaign.suite`, `measurement_complete is True`, `break_passed is True`, `incomplete_reasons == []`, `100 * numerator >= 60 * denominator`, `denominator > 0`, and `campaign_manifest_sha256 == campaign_sha256`; strict JSON `campaign.json` matching `campaign_sha256` with `incomplete_reasons == []` validated via `c5_campaign.validate_manifest` (for full workflow) or the pinned scoped `campaign.json` schema (for scoped workflow, deriving expected physical shards from `campaign.commit`'s `TARGETS`/`PRIMARY_CUTS`/`workflow_matrix`) preserving lost-shard schema 2 attempt origins and `attempt <= 5`; exact shard artifact set matching `campaign.json["shards"]` with valid `name`, `digest`, and `summary.json["shards"][shard]["report_sha256"]` (valid 64-hex); and when `shard_artifact["zip_path"]` is supplied, verifying `sha256(zip_path) == digest` and `stryker/reports/mutation-report.json` inside the zip matches `summary.json["shards"][shard]["report_sha256"]`. When `--artifact-catalog` is supplied, every `summary_artifact` and `shard_artifacts` entry MUST match the external catalog's `id`, `name`, `digest`, `expired`, `workflow_run.id`, and `workflow_run.head_sha`. Any failure or contradiction adds the exact blocking reason (`campaign_incomplete`, `campaign_threshold_failed`, `campaign_identity_mismatch`, `manifest_invalid`, `shard_evidence_incomplete`, `artifact_digest_mismatch`) and returns exit `1`.
 - **R12 (Full-suite equivalence proof and exclusion binding)**: WHEN `verify-evidence` validates `equivalence_proof`, THEN it verifies: `full_suite_campaign.workflow_path == ".github/workflows/verifier-c5-mutation.yml"` and `suite == "full"` (rejecting any scoped campaign as full-suite proof with `scoped_full_proof_disallowed`); strict JSON `prove.json` matching `prove_sha256` with `schema == 1`, `status == "equivalent"`, `lost == []`, and `reports > 0` (rejecting non-empty `lost` with `equivalence_lost_kills` and malformed/non-equivalent proof with `equivalence_proof_invalid`); `excluded_list_sha256` equals both `full_suite_campaign`'s and `experiment.source_commit`'s committed `c5-fast-suite-excluded.json` SHA-256 (else `excluded_list_mismatch`); and copies `prove.json`'s `timeouts` list verbatim into `timeout_identities` for disclosure.
-- **R13 (Artifact expiration and durable retention)**: WHEN an artifact reports `expired: true` or a required local evidence file is missing, THEN if `durable_retained` is not `true` (or if any pinned local `summary_path`, `campaign_path`, or `prove_path` is missing or fails SHA-256 verification), `verify-evidence` adds `evidence_expired_or_unavailable` and returns exit `1`.
-- **R14 (Scoped acceptance provenance and guards)**: WHEN `acceptance_campaign.workflow_path == ".github/workflows/verifier-c5-mutation-scoped.yml"`, THEN `verify-evidence` requires `baseline_campaign` to be a passing complete full `verifier-c5-mutation.yml` run on a `main` ancestor commit of `acceptance_campaign.commit` with matching `suite`, runs `c5_scoped.verify_scoped_guards` between `baseline_campaign.commit` and `acceptance_campaign.commit` against `selected_targets` and `baseline_targets` (rejecting ineligible guarded changes with `scoped_guard_failed` and uncovered changed/added targets with `scoped_target_uncovered`), verifies `summary.json` `scope == "targets"` and baseline binding (`scoped_baseline_invalid`), and verifies the baseline or latest passing full campaign is at most 7 days (`604800` seconds) before the scoped campaign timestamp (else `periodic_full_sweep_due`).
+- **R13 (Artifact expiration and durable retention)**: WHEN `summary_artifact.durable_retained` is `false`, THEN `verify-evidence` requires `summary_artifact.expired is False`, every shard artifact `expired is False`, `summary_artifact.zip_path` present and matching `summary_artifact.digest`, and the `summary.json` and `campaign.json` members extracted from `summary_artifact.zip_path` matching `summary_sha256` and `campaign_sha256` (failing closed with `evidence_expired_or_unavailable` or `artifact_digest_mismatch` otherwise). WHEN `summary_artifact.durable_retained` is `true`, THEN `verify-evidence` accepts `expired: true` ONLY when `durable_receipt` is a non-empty string AND local `summary_path`, `campaign_path`, and `prove_path` all exist as regular files matching `summary_sha256`, `campaign_sha256`, and `prove_sha256` (else fails closed with `evidence_expired_or_unavailable` or `artifact_digest_mismatch`).
+- **R14 (Scoped acceptance provenance, commit-scoped guards, and verified-manifest weekly sweep)**: WHEN `acceptance_campaign.workflow_path == ".github/workflows/verifier-c5-mutation-scoped.yml"`, THEN `verify-evidence` requires `baseline_campaign` to be a passing complete full `verifier-c5-mutation.yml` run on a `main` ancestor commit of `acceptance_campaign.commit` with `baseline_campaign.suite == acceptance_campaign.suite`, runs `c5_scoped.verify_scoped_guards(baseline_commit, scoped_commit, selected_targets, baseline_targets, repo_root=repo_root, declared_targets=scoped_targets_at_commit)` (using PR 2's optional `declared_targets` parameter so historical scoped runs never depend on `HEAD`'s `c5_workflow.TARGETS`; rejecting guarded changes with `scoped_guard_failed` and uncovered changed/added targets with `scoped_target_uncovered`), verifies `summary.json` `scope == "targets"` and baseline binding (`scoped_baseline_invalid`), and reads `baseline_ts` and `scoped_ts` from their verified `campaign.json` manifests (`first_created_at` for schema 2 else `created_at`) requiring `0 <= (scoped_ts - baseline_ts).total_seconds() <= 604800` (else `periodic_full_sweep_due` or `scoped_baseline_invalid` when `scoped_ts < baseline_ts`).
 - **R15 (Anti-cherry-picking / latest applicable campaign)**: WHEN `--history` is supplied to `verify-evidence`, THEN for both `fast` (acceptance) and `full` (full-suite) suites it filters completed `main` runs whose `commit` has `input_fingerprint_sha256 == experiment_fingerprint_sha256` and orders them deterministically by `(completed_at_utc, run_id, run_attempt)` (an empty filtered list adds no failure; a malformed history entry exits `2` with `invalid_json`). If the latest completed run in that order is NOT passing and complete (`conclusion != "success"` or `measurement_complete is not True` or `break_passed is not True`), THEN `verify-evidence` adds `newer_applicable_campaign_failed` and returns exit `1`.
-- **R16 (Later-finding invalidation vs isolation)**: WHEN `--findings` is supplied to `verify-evidence`, THEN every finding record must be a strict JSON object with string `id`, `status` in `("open", "resolved")`, and non-empty `summary` (else fail closed with exit `2`, `invalid_json`). For every finding with `status == "open"`, if it names `experiment.source_commit` in `affected_commits`, matches `experiment_fingerprint_sha256` in `affected_fingerprints`, or names any path in `affected_paths` whose blob SHA-256 at `experiment.source_commit` matches `affected_path_sha256` (or when `affected_path_sha256` is omitted, any path present in `experiment`'s `shared_inputs`, `target_sources`, or `publication_inputs`), THEN `verify-evidence` adds `open_verifier_finding` and returns exit `1`. Findings whose `affected_commits`, `affected_fingerprints`, and `affected_paths` affect only a different implementation (such as a later commit or a path hash not present at `experiment.source_commit`) do not block eligibility.
+- **R16 (Later-finding invalidation vs isolation)**: WHEN `--findings` is supplied to `verify-evidence`, THEN it validates the pinned `--findings` schema (exiting `2` with `invalid_json` on any malformed record). For every finding with `status == "open"`, if all three selectors (`affected_commits`, `affected_fingerprints`, `affected_paths`) are empty, OR `experiment.source_commit` is in `affected_commits`, OR `experiment_fingerprint_sha256` is in `affected_fingerprints`, OR any `(path, expected_sha)` in `affected_paths` matches `experiment.source_commit` (exact blob SHA-256 match when `expected_sha` is a 64-hex string, or path present in `experiment`'s `shared_inputs`, `target_sources`, or `publication_inputs` when `expected_sha` is `null`), THEN `verify-evidence` adds `open_verifier_finding` and returns exit `1`. Open findings targeting only a different implementation (such as a later commit or a blob SHA-256 absent at `experiment.source_commit`) and `"resolved"` findings do not block eligibility.
 - **R17 (Current development coverage separation)**: WHEN `coverage-status` inspects `--head-commit` against `--history`, THEN it checks whether the latest completed applicable campaign on `main` covers `--head-commit`'s `input_fingerprint_sha256`:
-  - If an existing passing complete campaign matches `--head-commit`'s `input_fingerprint_sha256` (with no newer failed/incomplete campaign for that fingerprint and no overdue weekly full sweep after scoped runs), it exits `0` with `status: "covered"`, `required_tier: "none"`, `changed_inputs: []`.
-  - If `--head-commit` differs in mutation inputs from the latest passing full baseline (or `--history` has no passing covering campaign), it exits `1` with `status: "coverage_required"`, lists exact `changed_inputs` (or `"no_covering_campaign"` in `reasons` when no baseline exists), runs `c5_scoped.verify_scoped_guards` logic to classify `required_tier` as `"scoped"` (listing exact `required_targets`) when a verified full baseline exists, all scoped guards pass, and periodic full sweep is not overdue, or `"full"` otherwise, and sets `publication_full_proof_required: true` whenever no passing full-suite campaign with valid equivalence proof matches `--head-commit`'s fingerprint.
-- **R18 (Duplicate-dispatch prevention, retry accounting, and API fail-closed)**: WHEN `check-dispatch` evaluates a planned dispatch for `--head-commit` and `--suite` against `--history` or live GitHub REST API (`--repository`, using `c5_scoped.make_transport` and `c5_scoped.github_get_json` with explicit `per_page=100&page=N` paging, never `--paginate`), THEN:
-  - If GitHub API fails, returns malformed JSON, or truncates paging, it exits `2` with `api_unavailable_or_incomplete`.
-  - Coverage dominance: a full `verifier-c5-mutation.yml` run covers both full and scoped requests of the same `suite` and `input_fingerprint_sha256`; a `verifier-c5-mutation-scoped.yml` run covers only a scoped `--suite fast` request whose `--targets` are a subset of the run's `selected_targets` with a verified baseline, and NEVER covers a full request or `--suite full`.
-  - If an active (`queued`, `in_progress`, `waiting`, `requested`, `pending`) `main` run covers the request under the dominance rule above, it selects the newest active matching run by `(created_at_utc, run_id, run_attempt)` and exits `0` with `action: "reuse_in_flight"` and `matching_run`.
-  - Else if the latest completed applicable `main` run covering the request passes (`conclusion == "success"`, `measurement_complete is True`, `break_passed is True`), it exits `0` with `action: "reuse_completed"` and `matching_run`.
-  - Else if the latest applicable run for `head_fingerprint_sha256` and `suite` failed, was cancelled, or was incomplete, it accurately populates `retry_accounting` (`completed_attempts`, `failed_or_cancelled_runs`, `max_attempts: 5`, `remaining_retries_for_latest_run`) and exits `1` with `action: "blocked"` and `retry_cap_exceeded` (when `run_attempt >= 5`) or `unauthorized_retry` (never automatically converting a failed/cancelled/incomplete campaign into an unrestricted retry).
-  - Else for a scoped request whose guards fail or baseline is invalid, it exits `1` with `action: "blocked"` and `scoped_guard_failed` / `scoped_baseline_invalid`.
-  - Else it exits `0` with `action: "dispatch_required"`.
+  - If an existing passing complete campaign matches `--head-commit`'s `input_fingerprint_sha256` (with no newer failed/incomplete campaign for that fingerprint and no overdue weekly full sweep `> 604800` s after scoped runs since the latest passing full campaign), it exits `0` with `status: "covered"`, `required_tier: "none"`, `required_targets: []`, `changed_inputs: []`, and `publication_full_proof_required` set to `false` iff a passing full-suite run with `equivalence_proved is True` matches `--head-commit`'s fingerprint.
+  - Otherwise it exits `1` with `status: "coverage_required"` and lists exact sorted `changed_inputs` relative to the latest passing full `verifier-c5-mutation.yml` baseline on an ancestor commit (or `"no_covering_campaign"` in `reasons` when no ancestor full baseline exists). It computes `changed_targets` (target keys in `TARGETS` at `--head-commit` whose source changed or that are newly added since that baseline) and classifies `required_tier`:
+    - `"scoped"` with `required_targets` in canonical `TARGETS` order ONLY when ALL hold: a verified passing ancestor full baseline exists, weekly full sweep is not overdue (`<= 604800` s), `c5_scoped.verify_scoped_guards(..., declared_targets=head_targets)` passes, AND `changed_targets` is non-empty.
+    - `"full"` with `required_targets: []` otherwise (including whenever only non-target shared inputs changed and `changed_targets` is empty, such as PR #1126 `9d5e9d05`, because `c5_scoped.parse_targets` requires non-empty targets and shared changes can affect untouched targets).
+- **R18 (Duplicate-dispatch prevention, live GitHub REST artifact inspection, retry accounting, and API fail-closed)**: WHEN `check-dispatch` evaluates a planned dispatch for `--head-commit` and `--suite` against `--history` OR live GitHub REST API (`--repository`, using `c5_scoped.make_transport`, `c5_scoped.github_get_json`, `c5_scoped._list_run_artifacts`, and `c5_scoped.download_artifact_zip` with explicit `per_page=100&page=N` paging, never `--paginate`), THEN:
+  - **Bounded live REST reads (`--repository`)**: list up to `MAX_RUN_PAGES = 10` pages (1,000 runs) per workflow from `GET /repos/{owner}/{repo}/actions/workflows/{workflow}/runs?branch=main&event=workflow_dispatch&per_page=100&page=N` for `verifier-c5-mutation.yml` and (when `--suite fast`) `verifier-c5-mutation-scoped.yml`. If any HTTP/JSON error occurs, `total_count > 1000`, any page is truncated, or any matching run's `head_sha` is missing from local git history, exit `2` with `api_unavailable_or_incomplete` (or `missing_history`).
+  - **Active runs**:
+    - In `--history` mode (where `suite` and `selected_targets` are present in the history file): apply coverage dominance (a full `verifier-c5-mutation.yml` run covers both full and scoped requests of the same `suite` and `input_fingerprint_sha256`; a `verifier-c5-mutation-scoped.yml` run covers only a scoped `--suite fast` request whose `--targets` are a subset of `selected_targets` with a verified baseline, and NEVER covers a full request or `--suite full`). If an active (`queued`, `in_progress`, `waiting`, `requested`, `pending`) `main` run covers the request, select the newest by `(created_at_utc, run_id, run_attempt)` and exit `0` with `action: "reuse_in_flight"` and `matching_run`.
+    - In `--repository` mode (where GitHub REST does not expose `workflow_dispatch` inputs `suite`/`targets` on in-flight runs because workflows have static `name`/`display_title`): if ANY active `verifier-c5-mutation.yml` run exists on a commit with `input_fingerprint_sha256 == head_fingerprint_sha256` (or any active `verifier-c5-mutation-scoped.yml` run on an equivalent commit when `--targets` is requested), fail conservatively against duplicate dispatch and exit `0` with `action: "wait_for_in_flight"`, `matching_run` (with `suite: null`), and `blocking_reasons: []`.
+  - **Completed runs in `--repository` mode**: sort matching-fingerprint completed runs newest-first by `(updated_at, id, run_attempt)` and inspect at most `MAX_SUMMARY_INSPECTIONS = 10` completed runs per workflow (exhaustion action: exit `2` with `api_unavailable_or_incomplete`). For each inspected run, fetch its summary artifact (`c5-summary-<id>-<attempt>` or `c5-scoped-summary-<id>-<attempt>`) via `c5_scoped._list_run_artifacts` and `c5_scoped.download_artifact_zip`, parse `summary.json`, and extract verified `suite`, `selected_targets`, `baseline`, `measurement_complete`, and `break_passed`. If a completed run with `conclusion != "success"` on an equivalent commit has no readable unexpired summary artifact, treat its suite as unknown/unverified and fail closed (`action: "blocked"`, `retry_cap_exceeded` if `run_attempt >= 5` else `unauthorized_retry`).
+  - **Completed run evaluation (both modes)**:
+    - If the latest completed applicable `main` run covering the request passes (`conclusion == "success"`, `measurement_complete is True`, `break_passed is True`), exit `0` with `action: "reuse_completed"` and `matching_run`.
+    - Else if the latest applicable run for `head_fingerprint_sha256` and `suite` failed, was cancelled, or was incomplete, populate `retry_accounting` (`completed_attempts`, `failed_or_cancelled_runs`, `max_attempts: 5`, `remaining_retries_for_latest_run`) and exit `1` with `action: "blocked"` and `retry_cap_exceeded` (when `run_attempt >= 5`) or `unauthorized_retry` (never automatically converting a failed/cancelled/incomplete campaign into an unrestricted retry).
+    - Else for a scoped request whose guards fail or baseline is invalid, exit `1` with `action: "blocked"` and `scoped_guard_failed` / `scoped_baseline_invalid`.
+    - Else exit `0` with `action: "dispatch_required"`.
 
 ### PR 3: `mutation-continuity-policy`
 
@@ -434,12 +576,13 @@ Blocking reason names for `verify-evidence` / `coverage-status` / `check-dispatc
 
 ## Invariants and safety rules
 
-1. **No workflow, Azure, or budget weakening**: No workflow file under `.github/workflows/` changes; hard safety rules 1-12 in `AGENTS.md` remain intact; dispatch remains `main`-only; mutation thresholds (`break: 60`), `c5-fast-suite-excluded.json`, `c5_equivalence.py`, `c5_campaign.py`, `c5_scoped.py`, and `MAX_ATTEMPTS = 5` remain unchanged.
-2. **Fail closed everywhere**: Unknown commits, non-`main` commits, shallow history, unsupported `.csproj`/build XML, duplicate JSON keys, missing or expired artifacts without verified durable retention, mismatched digests, API errors, truncated paging, or ambiguous applicability NEVER produce `equivalent: true`, `eligible: true`, `status: "covered"`, or `action: "dispatch_required"`.
+1. **No workflow, Azure, or budget weakening**: No workflow file under `.github/workflows/` changes; hard safety rules 1-12 in `AGENTS.md` remain intact; dispatch remains `main`-only; mutation thresholds (`break: 60`), `c5-fast-suite-excluded.json`, `c5_equivalence.py`, `c5_campaign.py`, `c5_workflow.py`, and `MAX_ATTEMPTS = 5` remain unchanged.
+2. **Fail closed everywhere**: Unknown commits, non-`main` commits, shallow history, unsupported `.csproj`/build XML, duplicate JSON keys, missing or expired artifacts without verified durable retention, mismatched digests, API errors, truncated paging, exhausted summary inspection cap, unscoped open verifier findings, or ambiguous applicability NEVER produce `equivalent: true`, `eligible: true`, `status: "covered"`, or `action: "dispatch_required"`.
 3. **No execution of historical code**: Inspecting historical commits reads Git blobs only (`git show` / `git ls-tree` / `git cat-file`) and parses literal declarations with `ast.parse` / `ast.literal_eval`. It never checks out historical commits or imports/executes historical Python modules.
 4. **No secret or network side effects in offline modes**: `fingerprint`, `compare-inputs`, `verify-evidence`, `coverage-status`, and `check-dispatch --history` make zero network calls and write nothing except `--output` when requested. `check-dispatch --repository` performs read-only GitHub REST GET calls with explicit `per_page=100&page=N` pagination (never `gh api --paginate`) and never dispatches any workflow.
-5. **Standing existing-test fixture rule** (per `plan-pr` Plan rule 2, modelled on [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2): PR 1 and PR 2 add a new module and new test file and must not modify, weaken, delete, or skip any existing test or fixture. If any check added or tightened in this plan ever rejects an existing test fixture in a later revision or PR, the implementer does exactly one of: (a) changes the fixture so it passes the new checks while keeping every assertion and the boundary the test exercises; or (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. Never remove a case, loosen an assertion, or change a check; list each such change with the forcing check in PR implementation notes for cold review and Codex review.
-6. **Applicable ADR reconciliation** (every ADR reported by `scripts/adr-reading.py` for the planned `change` paths at `515cf9ee843bdd7fc3b23750e489a1d147800f39`):
+5. **Backwards compatibility of narrow PR 1 / PR 2 helper additions**: `c5_runtime.py` (`repo_root=None`) and `c5_scoped.py` (`declared_targets=None`) preserve 100% existing behaviour when the new optional parameters are omitted, keeping all existing `test_c5_*.py` tests green without editing any existing test file.
+6. **Standing existing-test fixture rule** (per `plan-pr` Plan rule 2, modelled on [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2): PR 1 and PR 2 must not modify, weaken, delete, or skip any existing test or fixture (and PR 2 leaves `test_c5_publication.py` completely untouched by adding `test_c5_publication_evidence.py`). If any check added or tightened in this plan ever rejects an existing test fixture in a later revision or PR, the implementer does exactly one of: (a) changes the fixture so it passes the new checks while keeping every assertion and the boundary the test exercises; or (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. Never remove a case, loosen an assertion, or change a check; list each such change with the forcing check in PR implementation notes for cold review and Codex review.
+7. **Applicable ADR reconciliation** (every ADR reported by `scripts/adr-reading.py` for the planned `change` paths at `d12c41e587225c2764eda763b1651cd2ab766428`):
    - `ADR-001`, `ADR-002`, `ADR-003`, `ADR-004`, `ADR-005`, `ADR-006`, `ADR-007`, `ADR-010`, `ADR-011`, `ADR-012`, `ADR-013`, `ADR-015`, `ADR-016`, `ADR-017`, `ADR-021`, `ADR-022`, `ADR-024`: unchanged by this plan; no Kafka client setting, topic, Terraform module, worker host, verifier judgement rule, or scenario-specific rule is altered, and `c5_publication.py` treats all verifier targets and scenario inputs covered by those ADRs as protected mutation inputs.
    - `ADR-014`: preserved; `scenarios/*/expected.yaml` remains protected and assessment-only, and `verify-evidence` binds each experiment's `expected.yaml` SHA-256 at `experiment.source_commit`.
    - `ADR-018`: preserved; cross-vendor Codex review and Hari-only protection for H2 governance docs in PR 3 remain enforced.
@@ -449,47 +592,49 @@ Blocking reason names for `verify-evidence` / `coverage-status` / `check-dispatc
 
 ## Test map
 
-All automated tests live in `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py`, discovered and run by `scripts/run-mutation-tests.py --start-dir tests/Parchwell.Verifier.Tests/Mutation --pattern 'test_c5_*.py'`. Synthetic campaign fixtures are explicitly tagged `"synthetic": true` in test helpers (AGENTS.md hard safety rule 11).
+All PR 1 tests live in `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py`, and all PR 2 tests live in `tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication_evidence.py`. Both are discovered and run by `scripts/run-mutation-tests.py --start-dir tests/Parchwell.Verifier.Tests/Mutation --pattern 'test_c5_*.py'`. Synthetic campaign fixtures are explicitly tagged `"synthetic": true` in test helpers (AGENTS.md hard safety rule 11).
 
-### PR 1 tests (`test_c5_publication.py`, Part 1)
+### PR 1 tests (`test_c5_publication.py`)
 
 | Test method | Req / Issue ID | Inputs & boundaries | Literal expected values | Wrong implementation rejected |
 |---|---|---|---|---|
-| `test_unrelated_doc_tooling_and_infra_merges_are_equivalent` | R6, R7 / A1, A2, A3, B1 | Synthetic git repo on `main`: commit A baseline; commit B edits `README.md`; commit C edits `scripts/helper.py`; commit D edits `infra/ephemeral/main.tf`; commit E edits `c5-runtime-qualification.json` and `tests/Parchwell.Verifier.Tests/Mutation/layout/999_tmp.py`. | `compare-inputs` exits `0`, `equivalent == True`, all 6 `differences` buckets empty for `(A,B)`, `(A,C)`, `(A,D)`, `(A,E)` and multi-hop `(A,E)` (A6). | Rejects an implementation that compares raw `git rev-parse` commit SHAs or tree hashes instead of mutation inputs. |
+| `test_unrelated_doc_tooling_and_infra_merges_are_equivalent` | R6, R7 / A1, A2, A3, B1 | Synthetic git repo outside `cwd` (`--repo-root DIR`, verifying `c5_runtime.input_maps` works without `os.chdir`): commit A baseline; commit B edits `README.md`; commit C edits `scripts/helper.py`; commit D edits `infra/ephemeral/main.tf`; commit E edits `c5-runtime-qualification.json`, `c5_publication.py`, and `tests/Parchwell.Verifier.Tests/Mutation/layout/999_tmp.py`. | `compare-inputs` exits `0`, `equivalent == True`, all 6 `differences` buckets empty for `(A,B)`, `(A,C)`, `(A,D)`, `(A,E)` and multi-hop `(A,E)` (A6). | Rejects an implementation that compares raw commit SHAs/tree hashes or fails when `--repo-root` differs from `os.getcwd()`. |
 | `test_verifier_target_and_shared_dependency_changes_detected` | R2, R6 / A4, B2, B3 | Synthetic git repo: commit B edits a C5 target `.cs` file; commit C edits a shared `src/Parchwell.Kafka/*.cs` file; commit D edits a non-target `src/Parchwell.Verifier/*.cs` file. | Each pair `(A,B)`, `(A,C)`, `(A,D)` exits `1`, `equivalent == False`, exact changed path in `target_sources.changed` (B) or `shared_inputs.changed` (C, D). | Rejects an implementation that hashes only C5 targets and omits `Parchwell.Kafka` or non-target verifier sources. |
 | `test_verifier_test_fixture_and_profile_changes_detected` | R2, R6 / B4, B5 | Synthetic git repo: separate commits editing a verifier unit test `.cs`, a `Component/MutationExcluded/*.cs` file, a `tests/fixtures/verifier-v1/` file, `scenarios/profiles/a01.yaml`, an included `scenarios/*/scenario.yaml`, and `docs/operations/a01-runtime-limits.json`. | Each exits `1`, `equivalent == False`, exact path in `shared_inputs.changed`. | Rejects an implementation that drops `Component/MutationExcluded/` or omits fixture/profile files. |
 | `test_build_lockfile_sdk_and_project_reference_changes_detected` | R2, R6 / B6 | Synthetic git repo: separate commits editing `packages.lock.json`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.config/dotnet-tools.json`, `NuGet.config`, and adding a `ProjectReference` in `Parchwell.Verifier.csproj`. | Each exits `1`, `equivalent == False`, exact modified/added paths listed in `shared_inputs`. | Rejects an implementation that hashes only `.cs` files and ignores build/SDK/lockfile inputs. |
-| `test_publication_protected_inputs_detected_even_when_runtime_maps_equal` | R3, R6 / B7, B8, B12 | Synthetic git repo: separate commits editing (1) `c5-fast-suite-excluded.json`, (2) `c5_equivalence.py`, (3) `c5_scoped.py`, (4) `.github/workflows/verifier-c5-mutation-scoped.yml`, (5) `PRIMARY_CUTS` in `c5_workflow.py`, (6) matrix row order/shard in `.github/workflows/verifier-c5-mutation.yml`, (7) `stryker-c5-config.json` setting, (8) `xunit.runner.json`. | For (1)-(6): `runtime_maps_equal == True` AND `equivalent == False` (exit `1`), exact path/key in `publication_inputs.changed`, `primary_cuts.changed`, `workflow_matrix`, or `shared_inputs.changed`. For (7)-(8): `equivalent == False` (exit `1`). | Rejects an implementation that relies solely on `c5_runtime.input_maps()` (which normalizes `c5_workflow.py` and `verifier-c5-mutation.yml` and omits `c5-fast-suite-excluded.json` and `c5_equivalence.py`). |
+| `test_publication_protected_inputs_detected_even_when_runtime_maps_equal` | R3, R6 / B7, B8, B12 | Synthetic git repo: separate commits editing (1) `c5-fast-suite-excluded.json`, (2) `c5_equivalence.py`, (3) `c5_scoped.py`, (4) `c5_runtime.py`, (5) `.github/workflows/verifier-c5-mutation-scoped.yml`, (6) `PRIMARY_CUTS` in `c5_workflow.py`, (7) matrix row order/shard in `.github/workflows/verifier-c5-mutation.yml`, (8) `stryker-c5-config.json` setting, (9) `xunit.runner.json`. | For (1)-(7): `runtime_maps_equal == True` AND `equivalent == False` (exit `1`), exact path/key in `publication_inputs.changed`, `primary_cuts.changed`, `workflow_matrix`, or `shared_inputs.changed`. For (8)-(9): `equivalent == False` (exit `1`). | Rejects an implementation that relies solely on `c5_runtime.input_maps()` or omits `c5_runtime.py` from `publication_inputs`. |
 | `test_added_deleted_renamed_and_retargeted_inputs_detected` | R2, R6 / B9 | Synthetic git repo: commit adds a new verifier `.cs` file; commit deletes a test `.cs` file; commit renames a shared `.cs` file with identical content; commit retargets a `TARGETS` key to a different path (updating `mutate` and matrix consistently). | Every case exits `1`, `equivalent == False`, with exact `added`, `removed`, or `changed` entries in `shared_inputs`/`declared_targets`/`target_sources`. | Rejects an implementation that hashes only concatenated blob contents without file paths or ignores deletions. |
-| `test_missing_history_non_main_and_unsupported_project_fail_closed` | R1, R4, R5 / B10 | (1) Non-40-hex SHA; (2) nonexistent 40-hex SHA; (3) valid commit on a side branch not an ancestor of `--main-ref`; (4) `.csproj` with `<Import Project="x.props"/>`; (5) `stryker-c5-config.json` `mutate` missing a `TARGETS` entry; (6) `c5-fast-suite-excluded.json` unsorted or with `(`; (7) `c5_workflow.py` missing `TARGETS`. | Every case exits `2`, writes no `--output` file, stderr starts with `c5_publication: ` and the exact error name (`invalid_commit`, `missing_history`, `commit_not_on_main`, `unsupported_project_structure`, `inconsistent_mutation_contract`, `invalid_excluded_list`, `invalid_runner_declaration`). | Rejects an implementation that catches exceptions and falls back to `equivalent: True` or ignores branch ancestry. |
-| `test_historical_equivalence_and_negative_cases_from_real_git_history` | R6, R7 / G1, G4 | Real commits in this repository (ancestor of `515cf9ee843bdd7fc3b23750e489a1d147800f39`): K04 run `2ac3be69773487fec0fe02e56945d94a925bd5b4` vs fast `ac5ce646f6de2e94b1922efc3482b472e637faf2`; H02 fast `9e5385d5351d2aa83394f6385e135918e1e386ca` vs full `6d79aa6ab4f5f866a8b6cc3d7a475ea64f9b226a`; H02 run `93b8c55b5cd6c112825aefeb7e91d738193b9215` vs fast `9e5385d5351d2aa83394f6385e135918e1e386ca`; negative case H02 run `93b8c55b5cd6c112825aefeb7e91d738193b9215` vs PR #1126 merge `9d5e9d05e157f3a218fff77e6269bb332e0bdc94`. | First three pairs exit `0` with `equivalent == True`; H02 vs PR #1126 exits `1` with `equivalent == False` and `shared_inputs.changed` containing `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs` and `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs`. | Rejects an implementation whose parser fails on real repository history or fails to detect PR #1126's shared verifier changes. |
+| `test_missing_history_non_main_and_unsupported_project_fail_closed` | R1, R4, R5 / B10 | (1) Non-40-hex SHA; (2) nonexistent 40-hex SHA; (3) valid commit on a side branch not an ancestor of `--main-ref`; (4) `.csproj` with `<Import Project="x.props"/>`; (5) `stryker-c5-config.json` `mutate` missing a `TARGETS` entry; (6) `c5-fast-suite-excluded.json` unsorted or with `(`; (7) `c5_workflow.py` missing `TARGETS`; (8) missing `c5_runtime.py` in `publication_inputs`. | Every case exits `2`, writes no `--output` file, stderr starts with `c5_publication: ` and exact error name (`invalid_commit`, `missing_history`, `commit_not_on_main`, `unsupported_project_structure`, `inconsistent_mutation_contract`, `invalid_excluded_list`, `invalid_runner_declaration`, `missing_publication_input`). | Rejects an implementation that catches exceptions and falls back to `equivalent: True` or ignores branch ancestry. |
+| `test_historical_equivalence_and_negative_cases_from_real_git_history` | R6, R7 / G1, G4 | Real commits in this repository (ancestor of `d12c41e587225c2764eda763b1651cd2ab766428`): K04 run `2ac3be69773487fec0fe02e56945d94a925bd5b4` vs fast `ac5ce646f6de2e94b1922efc3482b472e637faf2`; H02 fast `9e5385d5351d2aa83394f6385e135918e1e386ca` vs full `6d79aa6ab4f5f866a8b6cc3d7a475ea64f9b226a`; H02 run `93b8c55b5cd6c112825aefeb7e91d738193b9215` vs fast `9e5385d5351d2aa83394f6385e135918e1e386ca`; negative case H02 run `93b8c55b5cd6c112825aefeb7e91d738193b9215` vs PR #1126 merge `9d5e9d05e157f3a218fff77e6269bb332e0bdc94`. | First three pairs exit `0` with `equivalent == True`; H02 vs PR #1126 exits `1` with `equivalent == False` and `shared_inputs.changed` containing `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs` and `src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs`. | Rejects an implementation whose parser fails on real repository history or fails to detect PR #1126's shared verifier changes. |
 
-### PR 2 tests (`test_c5_publication.py`, Part 2)
+### PR 2 tests (`test_c5_publication_evidence.py`)
 
 | Test method | Req / Issue ID | Inputs & boundaries | Literal expected values | Wrong implementation rejected |
 |---|---|---|---|---|
-| `test_publication_remains_eligible_across_unrelated_and_verifier_merges` | R8, R9, R10 / C1, C2, C5, A5 | Synthetic repo: commit A has complete passing `fast` + `full` + `prove` + scientific experiment (`source_commit=A`, `verifier_image_digest=sha256:...`). Commit B adds docs; commit C modifies a verifier target. Verdict record has `experiment.source_commit=A` and `rebased_verdict_head=C`. Also test active full campaign running at A while C merges. | `verify-evidence` exits `0`, `eligible == True`, `experiment_commit == A`, `blocking_reasons == []`. | Rejects an implementation that compares mutation evidence against `rebased_verdict_head` (C) instead of `experiment.source_commit` (A). |
-| `test_later_verifier_commit_cannot_claim_earlier_coverage` | R10, R17 / C3, C4, B11 | Synthetic repo: commit A has passing `fast` + `full` (score 80%); commit B modifies a verifier target (even with synthetic summary showing identical 80% score). (1) `verify-evidence` with `experiment.source_commit=B` citing A's campaigns; (2) `coverage-status --head-commit B`. | (1) Exits `1`, `eligible == False`, `inputs_not_equivalent` in `blocking_reasons`. (2) Exits `1`, `status == "coverage_required"`, `required_tier == "scoped"`, modified target in `required_targets`, `publication_full_proof_required == True`. | Rejects an implementation that accepts matching score (B11) or lets commit B inherit commit A's mutation evidence. |
-| `test_candidate_provenance_and_revalidation_mismatch_blocked` | R8 / C6 | (1) Missing `verifier_image_digest`; (2) candidate JSON `image_digests.verifier` differs from record; (3) candidate JSON `source_commit` differs from record; (4) `expected.yaml` SHA-256 differs from blob at `experiment.source_commit`. | Each exits `1`, `eligible == False`, `experiment_provenance_missing` or `experiment_provenance_mismatch` in `blocking_reasons`. | Rejects an implementation that trusts the record's commit without verifying image digest, candidate binding, and scenario/expected blobs. |
-| `test_later_finding_blocks_affected_verifier_and_preserves_unaffected` | R16 / C7 | (1) Open finding naming `experiment.source_commit` or a path hash present at A -> rejected; (2) open finding naming only commit C / path hash introduced at C (not present at A) -> allowed; (3) resolved finding on A -> allowed. | (1) Exits `1`, `open_verifier_finding` in `blocking_reasons`; (2) and (3) exit `0`, `eligible == True`. | Rejects an implementation that ignores `--findings` or blindly blocks all historical publications on any open finding. |
-| `test_older_passing_campaign_cannot_hide_newer_failed_applicable_run` | R15 / C8 | `--history` has passing `fast` run 100 at A1, then failed (or incomplete) `fast` run 101 at A2 where `inputs(A1) == inputs(A2) == inputs(experiment)`. Record cites run 100. Also test boundary where run 102 later passes on A3 with equal inputs. | Without run 102: exits `1`, `newer_applicable_campaign_failed` in `blocking_reasons`. With passing run 102 on A3: exits `0`, `eligible == True` when citing run 102. | Rejects an implementation that accepts any passing run in history without checking whether a newer applicable run failed. |
-| `test_campaign_completeness_identity_digest_threshold_and_expiration` | R11, R12, R13 / D1-D9 | Separate negative cases: (D1) `measurement_complete: false` or non-empty `incomplete_reasons`; (D2) missing shard artifact or `has_mutation_report: false`; (D3) wrong `commit`, `run_id`, `run_attempt`, `workflow_path`, `suite`, or `repository`; (D4) tampered `summary.json` / `artifact.digest`; (D5) `numerator=59, denominator=100` (59% < 60% boundary vs `60/100` passing boundary); (D6) `prove.json` with `status: "not_equivalent"` and 1 lost kill; (D7) `prove.json` with 2 `timeouts` entries preserved verbatim; (D8) `excluded_list_sha256` differs from committed `c5-fast-suite-excluded.json`; (D9) `expired: true` with `durable_retained: false`, vs `expired: true` with `durable_retained: true` and valid local digests vs missing local file. | Each negative case exits `1` with its exact blocking reason (`campaign_incomplete`, `shard_evidence_incomplete`, `campaign_identity_mismatch`, `artifact_digest_mismatch`, `campaign_threshold_failed`, `equivalence_lost_kills`, `excluded_list_mismatch`, `evidence_expired_or_unavailable`); `60/100` boundary passes; D7 preserves exact `timeout_identities`; D9 durable retention passes only when all pinned local files exist and hash-match. | Rejects an implementation that skips shard/digest/threshold/exclusion/expiration checks or drops timeout disclosures. |
-| `test_scoped_acceptance_guards_ancestry_weekly_sweep_and_full_proof` | R12, R14 / E1-E6 | Synthetic repo with verified full baseline at B0: (E1) valid scoped run at B1 modifying 1 target listed in `selected_targets` -> `eligible == True`, `scoped_provenance` populated; (E2) commit B2 edits `Directory.Build.props` (guarded) -> `scoped_guard_failed`; (E3) commit B3 edits target T2 not in `selected_targets` -> `scoped_target_uncovered`; (E4) baseline on non-ancestor side branch -> `scoped_baseline_invalid`; (E5) baseline 8 days (`691200` s) before scoped run vs exact 7 days (`604800` s) boundary -> 8 days fails `periodic_full_sweep_due`, 7 days passes; (E6) scoped run supplied as `full_suite_campaign` -> `scoped_full_proof_disallowed`. | Exact exit codes (`0` for E1 and 7-day boundary; `1` for E2, E3, E4, 8-day boundary, E6) and exact blocking reason names. | Rejects an implementation that lets a scoped run bypass `c5_scoped.verify_scoped_guards`, exceed 7-day sweep freshness, or stand in for the full-suite equivalence campaign. |
-| `test_budgets_retry_accounting_duplicate_guard_and_api_fail_closed` | R17, R18 / F1-F7 | (F1) `coverage-status` after unrelated merge -> `status == "covered"`, `required_tier == "none"`; (F2) `coverage-status` after target change vs build-file change -> exact `required_tier` (`scoped` vs `full`) and `changed_inputs`; (F3, F4) `check-dispatch` with cancelled run (attempt 1) -> `action == "blocked"`, `unauthorized_retry`, `failed_or_cancelled_runs == 1`, `remaining_retries_for_latest_run == 4`, and attempt 5 failed -> `retry_cap_exceeded`, `remaining_retries_for_latest_run == 0`; (F5) lost-shard schema 2 manifest with shard origin attempt 1 and attempt 2 -> accepted when digests/origins match and rejected when origin attempt > run attempt; (F6) `check-dispatch` when an `in_progress` run on `main` already matches `head_fingerprint_sha256` and `suite` -> exits `0`, `action == "reuse_in_flight"`; (F7) stub transport raising network error or returning truncated page (`total_count=150`, only 100 returned) -> exits `2`, stderr `api_unavailable_or_incomplete`. | Exact actions, exit codes, `retry_accounting` integers, and error names. | Rejects an implementation that allows duplicate in-flight dispatches, auto-retries failed/cancelled runs, loses schema 2 shard provenance, or fails open on API errors. |
-| `test_historical_dec27_and_dec30_regressions_and_no_queue_hold` | R8-R18 / G1, G2, G3, G5 | Real historical commit IDs from this repository with clearly labelled `"synthetic": true` campaign artifacts: (G1) Dec 27 K04 sequence (`2ac3be69773487fec0fe02e56945d94a925bd5b4` vs `ac5ce646f6de2e94b1922efc3482b472e637faf2`) with intervening unrelated commits; (G2) Dec 30 H02 sequence (`93b8c55b5cd6c112825aefeb7e91d738193b9215`, fast `9e5385d5351d2aa83394f6385e135918e1e386ca`, full `6d79aa6ab4f5f866a8b6cc3d7a475ea64f9b226a`) rebased onto PR #1126 merge `9d5e9d05e157f3a218fff77e6269bb332e0bdc94` -> H02 remains `eligible == True`; (G3) `coverage-status --head-commit 9d5e9d05e157f3a218fff77e6269bb332e0bdc94` against H02 history -> `status == "coverage_required"`, `changed_inputs` includes `ProbeV2Handler.cs` and `ProbeV2Options.cs`; (G5) `check-dispatch` on `93b8c55b...` with in-flight/completed equivalent run returns `reuse_completed`/`reuse_in_flight` using only Git + Actions run API, with zero merge-queue API calls. | Exact exit codes and outputs for G1, G2, G3, G5; stub transport asserts no merge-queue or pull-request queue endpoint is ever queried. | Rejects an implementation that invalidates H02 when PR #1126 merges, fails to flag PR #1126 for its own coverage, or depends on inspecting the merge queue. |
+| `test_publication_remains_eligible_across_unrelated_and_verifier_merges` | R8, R9, R10 / C1, C2, C5, A5 | Synthetic repo: commit A has complete passing `fast` + `full` + `prove` + verified local zips + scientific experiment (`source_commit=A`, `verifier_image_digest=sha256:...`). Commit B adds docs; commit C modifies a verifier target. Verdict record has `experiment.source_commit=A` and `rebased_verdict_head=C`. Also verifies active full campaign running at A while C merges. | `verify-evidence` exits `0`, `eligible == True`, `experiment_commit == A`, `blocking_reasons == []`. | Rejects an implementation that compares mutation evidence against `rebased_verdict_head` (C) instead of `experiment.source_commit` (A). |
+| `test_later_verifier_commit_cannot_claim_earlier_coverage` | R10, R17 / C3, C4, B11 | Synthetic repo: commit A has passing `fast` + `full` (score 80%); commit B modifies a verifier target (even with synthetic summary showing identical 80% score); commit C modifies only a shared non-target `.cs` file. (1) `verify-evidence` with `experiment.source_commit=B` citing A's campaigns; (2) `coverage-status --head-commit B`; (3) `coverage-status --head-commit C`. | (1) Exits `1`, `eligible == False`, `inputs_not_equivalent`. (2) Exits `1`, `status == "coverage_required"`, `required_tier == "scoped"`, modified target in `required_targets`, `publication_full_proof_required == True`. (3) Exits `1`, `status == "coverage_required"`, `required_tier == "full"`, `required_targets == []`. | Rejects an implementation that accepts matching score (B11), lets commit B inherit commit A's coverage, or recommends `"scoped"` with empty targets on a shared-only change. |
+| `test_candidate_provenance_and_revalidation_mismatch_blocked` | R8 / C6 | (1) Missing `verifier_image_digest`; (2) single `--candidate` JSON `image_digests.verifier` differs; (3) multi-config `--candidate` JSON where `C0` matches and `C1` has mismatched `source_commit`; (4) `expected.yaml` SHA-256 differs from blob at `experiment.source_commit`. | Each exits `1`, `eligible == False`, `experiment_provenance_missing` or `experiment_provenance_mismatch` in `blocking_reasons`. | Rejects an implementation that checks only one configuration in `candidates` or skips verifying image digest and scenario/expected blobs. |
+| `test_later_finding_blocks_affected_verifier_and_preserves_unaffected` | R16 / C7 | (1) Open finding naming `experiment.source_commit`; (2) open finding naming a path + blob SHA-256 present at A; (3) open finding with all-empty selectors (global unscoped defect); (4) open finding naming only commit C and a blob SHA-256 absent at A; (5) resolved finding with non-empty `resolution_decision`; (6) malformed finding with unknown `status`. | (1), (2), (3) exit `1` with `open_verifier_finding`; (4), (5) exit `0` with `eligible == True`; (6) exits `2` with `invalid_json`. | Rejects an implementation that ignores `--findings`, lets an unscoped open finding pass, or blocks historical publications on unrelated later-commit findings. |
+| `test_older_passing_campaign_cannot_hide_newer_failed_applicable_run` | R15 / C8 | `--history` has passing `fast` run 100 at A1, then failed (or incomplete) `fast` run 101 at A2 where `inputs(A1) == inputs(A2) == inputs(experiment)`. Record cites run 100. Also test boundary where run 102 later passes on A3 with equal inputs. | Without run 102: exits `1`, `newer_applicable_campaign_failed`. With passing run 102 on A3: exits `0`, `eligible == True` when citing run 102. | Rejects an implementation that accepts any passing run in history without checking whether a newer applicable run failed. |
+| `test_campaign_completeness_identity_digest_threshold_and_expiration` | R11, R12, R13 / D1-D9 | Separate negative cases: (D1) `measurement_complete: false`, non-empty `incomplete_reasons`, or `campaign.json` `incomplete_reasons` non-empty; (D2) missing shard in `shard_artifacts`, missing `report_sha256` in `summary.json`, or shard zip missing `mutation-report.json`; (D3) wrong `commit`, `run_id`, `run_attempt`, `workflow_path`, `suite`, or `repository`; (D4) tampered `summary_artifact.zip_path` digest or `--artifact-catalog` mismatch; (D5) `numerator=59, denominator=100` (59% < 60% boundary vs `60/100` passing boundary); (D6) `prove.json` with `status: "not_equivalent"` and 1 lost kill; (D7) `prove.json` with 2 `timeouts` entries preserved verbatim; (D8) `excluded_list_sha256` differs from committed `c5-fast-suite-excluded.json`; (D9) `expired: true` with `durable_retained: false`, vs `durable_retained: true` with missing `durable_receipt` or missing local `prove.json`, vs valid durable retention. | Each negative case exits `1` with its exact blocking reason (`campaign_incomplete`, `shard_evidence_incomplete`, `campaign_identity_mismatch`, `artifact_digest_mismatch`, `campaign_threshold_failed`, `equivalence_lost_kills`, `excluded_list_mismatch`, `evidence_expired_or_unavailable`); `60/100` boundary passes; D7 preserves exact `timeout_identities`; D9 durable retention passes only with `durable_receipt` and valid local hashes. | Rejects an implementation that trusts self-declared record booleans without verifying zip digests, `summary.json` shard `report_sha256`, external catalog, or durable local files. |
+| `test_scoped_acceptance_guards_ancestry_weekly_sweep_and_full_proof` | R12, R14 / E1-E6 | Synthetic repo with verified full baseline at B0 and later commit B4 adding a new target (verifying historical scoped commit B1 still validates against B1's `TARGETS`, not `HEAD`'s): (E1) valid scoped run at B1 modifying 1 target listed in `selected_targets` -> `eligible == True`, `scoped_provenance` populated; (E2) commit B2 edits `Directory.Build.props` -> `scoped_guard_failed`; (E3) commit B3 edits target T2 not in `selected_targets` -> `scoped_target_uncovered`; (E4) baseline on non-ancestor side branch -> `scoped_baseline_invalid`; (E5) verified `campaign.json` timestamps 8 days (`691200` s) apart vs exact 7 days (`604800` s) boundary -> 8 days fails `periodic_full_sweep_due`, 7 days passes; (E6) scoped run supplied as `full_suite_campaign` -> `scoped_full_proof_disallowed`. | Exact exit codes (`0` for E1 and 7-day boundary; `1` for E2, E3, E4, 8-day boundary, E6) and exact blocking reason names. | Rejects an implementation that relies on `HEAD`'s `c5_workflow.TARGETS`, reads self-declared `completed_at`, bypasses `c5_scoped.verify_scoped_guards`, or lets scoped runs replace full-suite proof. |
+| `test_budgets_retry_accounting_duplicate_guard_and_live_rest_fail_closed` | R17, R18 / F1-F7 | (F1) `coverage-status` after unrelated merge -> `status == "covered"`, `required_tier == "none"`; (F2) `coverage-status` after target change vs shared-only change vs build-file change -> exact `required_tier` (`scoped` vs `full` vs `full`) and `changed_inputs`; (F3, F4) `check-dispatch` with cancelled run (attempt 1) -> `action == "blocked"`, `unauthorized_retry`, `failed_or_cancelled_runs == 1`, `remaining_retries_for_latest_run == 4`, and attempt 5 failed -> `retry_cap_exceeded`, `remaining_retries_for_latest_run == 0`; (F5) lost-shard schema 2 manifest with shard origin attempt 1 and attempt 2 -> accepted when digests/origins match and rejected when origin attempt > run attempt; (F6a) `--history` active run matching suite -> `action == "reuse_in_flight"`; (F6b) `--repository` stubbed GitHub REST `/runs` returning standard 35-key payload (no `suite` field) with active run on equivalent commit -> `action == "wait_for_in_flight"`; (F6c) `--repository` stubbed `/runs` + `/artifacts` + zip download with completed passing `fast` summary -> `action == "reuse_completed"`; (F7) stub transport raising network error, returning truncated page (`total_count=150`, only 100 returned), or exceeding `MAX_SUMMARY_INSPECTIONS = 10` -> exits `2`, stderr `api_unavailable_or_incomplete`. | Exact actions, exit codes, `retry_accounting` integers, and error names. | Rejects an implementation that invents a `suite` field on GitHub `/runs`, allows duplicate in-flight dispatches, auto-retries failed/cancelled runs, loses schema 2 provenance, or fails open on API errors. |
+| `test_historical_dec27_and_dec30_regressions_and_no_queue_hold` | R8-R18 / G1, G2, G3, G5 | Real historical commit IDs from this repository with clearly labelled `"synthetic": true` campaign artifacts: (G1) Dec 27 K04 sequence (`2ac3be69773487fec0fe02e56945d94a925bd5b4` vs `ac5ce646f6de2e94b1922efc3482b472e637faf2`) with intervening unrelated commits; (G2) Dec 30 H02 sequence (`93b8c55b5cd6c112825aefeb7e91d738193b9215`, fast `9e5385d5351d2aa83394f6385e135918e1e386ca`, full `6d79aa6ab4f5f866a8b6cc3d7a475ea64f9b226a`) rebased onto PR #1126 merge `9d5e9d05e157f3a218fff77e6269bb332e0bdc94` -> H02 remains `eligible == True`; (G3) `coverage-status --head-commit 9d5e9d05e157f3a218fff77e6269bb332e0bdc94` against H02 history -> `status == "coverage_required"`, `required_tier == "full"`, `required_targets == []`, `changed_inputs` includes `ProbeV2Handler.cs` and `ProbeV2Options.cs`; (G5) `check-dispatch` on `93b8c55b...` returns `reuse_completed` / `wait_for_in_flight` using only Git + Actions run/artifact APIs, with zero merge-queue API calls. | Exact exit codes and outputs for G1, G2, G3, G5; stub transport asserts no merge-queue or pull-request queue endpoint is ever queried. | Rejects an implementation that invalidates H02 when PR #1126 merges, misclassifies PR #1126 as `"scoped"`, or depends on inspecting the merge queue. |
 
 ## Deployment assumptions
 
-1. **Offline and live GitHub Actions API parity for `check-dispatch --repository`**: `check-dispatch --repository` reads `GET /repos/{owner}/{repo}/actions/workflows/{workflow}/runs?branch=main&event=workflow_dispatch&per_page=100&page=N` using the same `c5_scoped.make_transport` / `c5_scoped.github_get_json` transport already proven on `main` (`tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` lines 53-63) with fresh HTTPS requests per command invocation (idle, no long-lived connection pool). Covered offline by stubbed transport tests (including pagination, HTTP errors, and truncated responses) in `test_c5_publication.py` (`test_budgets_retry_accounting_duplicate_guard_and_api_fail_closed`). No live Azure or mutation campaign dispatch is required to verify this contract.
-2. **Git history availability in runners and local workspaces**: `compare-inputs`, `verify-evidence`, `coverage-status`, and `check-dispatch` require local Git history containing the compared commits and `--main-ref`. Shallow clones lacking the referenced commit fail closed with exit `2` (`missing_history` / `commit_not_on_main`), verified offline by unit tests. Existing mutation jobs that need history already check out with `fetch-depth: 0` (`.github/workflows/verifier-c5-mutation-scoped.yml` line 37; `.github/workflows/dotnet-verification.yml` line 213).
+1. **Live GitHub Actions REST API schema for `check-dispatch --repository` (verified live fact)**:
+   - Read on `2027-01-02` via `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/workflows/verifier-c5-mutation.yml/runs?branch=main&event=workflow_dispatch&per_page=2&page=1` (newest completed runs `53168295059` and `53161229687`, `2027-01-01`, `total_count: 92`) and `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/workflows/verifier-c5-mutation-scoped.yml/runs?branch=main&event=workflow_dispatch&per_page=2&page=1` (newest completed run `50465342916`, `2026-12-19`, `total_count: 1`). Both return the 35 standard GitHub workflow-run keys (`id`, `run_attempt`, `name`, `display_title`, `head_sha`, `status`, `conclusion`, `created_at`, `updated_at`, etc.) with static `name`/`display_title` and no `suite`, `selected_targets`, `measurement_complete`, or `break_passed` fields.
+   - `check-dispatch --repository` matches this live schema exactly: it uses `c5_scoped.make_transport` / `c5_scoped.github_get_json` (`tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` lines 54-64) with fresh HTTPS requests per invocation (idle, no long-lived connection pool), returns conservative `wait_for_in_flight` on active equivalent runs whose suite is unobservable via REST, and downloads/verifies `c5-summary-<id>-<attempt>` / `c5-scoped-summary-<id>-<attempt>` via `c5_scoped._list_run_artifacts` (lines 185-229) and `c5_scoped.download_artifact_zip` for completed runs (capped at 10 inspected runs per workflow). Covered offline by realistic 35-key stub transport tests in `test_c5_publication_evidence.py`.
+2. **Git history availability in runners and local workspaces**: `compare-inputs`, `verify-evidence`, `coverage-status`, and `check-dispatch` require local Git history containing the compared commits and `--main-ref`. Shallow clones lacking the referenced commit fail closed with exit `2` (`missing_history` / `commit_not_on_main`), verified offline by unit tests. Existing mutation jobs that need history already check out with `fetch-depth: 0` (`.github/workflows/verifier-c5-mutation-scoped.yml` line 41; `.github/workflows/dotnet-verification.yml` line 214).
 3. **No external Kafka/Event Hubs runtime dependency**: This plan does not rely on Kafka, librdkafka, Confluent.Kafka, or Azure Event Hubs runtime behaviour (Plan rule 1: not applicable).
 
 ## Deferred work
 
 | Item | Evidence | On verdict path / why deferral is permitted | Responsible session / successor action | Execution stage & prerequisites | Workload bound & exhaustion action | Completion evidence | Gate blocked |
 |---|---|---|---|---|---|---|---|
-| Optional combined single-dispatch `fast` + `full` mode in `.github/workflows/verifier-c5-mutation.yml` | Phase 3 evaluation in `## Scope` above; `c5_runtime.py` line 387 (`NON_RENEWABLE`), `c5_campaign.py` lines 15, 98-119, 380, `c5_scoped.py` lines 38-50 | Not on the verdict path (optional optimization). Automated cross-commit equivalence (PR 1), experiment-revision binding (PR 2), and duplicate-dispatch protection (PR 2) already eliminate blanket freezes and publication merge holds without touching protected workflows or non-renewable timing inputs; issue #1155 section 14 authorizes no workflow changes. | Separate follow-up issue opened only if Hari rejects the recommendation in Q7 or later operational data shows frequent verifier merges landing between separate `fast` and `full` dispatches. | Post-merge optional enhancement; requires separate issue approval, workflow/campaign design, and bounded timing qualification plan. | Bounded by that future issue's approved sizing plan (0 runs authorized here). | Not applicable unless separately opened and approved. | None (optional improvement outside verdict path). |
-| Live `check-dispatch --repository` read against real GitHub Actions history during the next routine scenario mutation campaign | Offline stub tests in PR 2 cover paging, in-flight reuse, and fail-closed errors; live read requires merged `c5_publication.py` on `main`. | Permitted after merge: read-only operational use during the next routine scenario control session (no extra mutation campaign or spend authorized by issue #1155 section 14). | Next scenario control session using `c5_publication.py check-dispatch` and `verify-evidence` after PR 1-PR 3 merge. | Post-merge routine operation after PR 1, PR 2, and PR 3 merge to `main`. | 0 extra workflow dispatches; read-only GitHub REST calls bounded by 10 pages per workflow (same cap as `c5_scoped._list_run_artifacts`). Exhaustion action: fail closed (`api_unavailable_or_incomplete`) and hand off. | Recorded `c5_publication.py` JSON output in the next scenario's control action / verdict receipt. | Does not block PR 1-PR 3 merge; gates the next verdict's reuse of different-commit mutation runs under PR 3 policy. |
+| Optional combined single-dispatch `fast` + `full` mode (or dynamic `run-name:` recording `suite`) in `.github/workflows/verifier-c5-mutation.yml` | Phase 3 evaluation in `## Scope` above; `c5_runtime.py` line 387 (`NON_RENEWABLE`), `c5_campaign.py` lines 17, 99-122, 357, `c5_scoped.py` lines 39-51 | Not on the verdict path (optional optimization). Automated cross-commit equivalence (PR 1), experiment-revision binding (PR 2), and duplicate-dispatch protection (PR 2) already eliminate blanket freezes and publication merge holds without touching protected workflows or non-renewable timing inputs; issue #1155 section 14 authorizes no workflow changes. | Separate follow-up issue opened only if Hari rejects the recommendation in Q7 or later operational data shows frequent verifier merges landing between separate `fast` and `full` dispatches. | Post-merge optional enhancement; requires separate issue approval, workflow/campaign design, and bounded timing qualification plan. | Bounded by that future issue's approved sizing plan (0 runs authorized here). | Not applicable unless separately opened and approved. | None (optional improvement outside verdict path). |
+| Live `check-dispatch --repository` read against real GitHub Actions history during the next routine scenario mutation campaign | Offline stub tests in PR 2 cover realistic 35-key `/runs` paging, `wait_for_in_flight`, summary-artifact zip inspection, and fail-closed errors; live read requires merged `c5_publication.py` on `main`. | Permitted after merge: read-only operational use during the next routine scenario control session (no extra mutation campaign or spend authorized by issue #1155 section 14). | Next scenario control session using `c5_publication.py check-dispatch` and `verify-evidence` after PR 1-PR 3 merge. | Post-merge routine operation after PR 1, PR 2, and PR 3 merge to `main`. | 0 extra workflow dispatches; read-only GitHub REST calls bounded by `MAX_RUN_PAGES = 10` pages per workflow and `MAX_SUMMARY_INSPECTIONS = 10` completed summary artifacts per workflow. Exhaustion action: fail closed (`exit 2`, `api_unavailable_or_incomplete`) and hand off. | Recorded `c5_publication.py` JSON output in the next scenario's control action / verdict receipt. | Does not block PR 1-PR 3 merge; gates the next verdict's reuse of different-commit mutation runs under PR 3 policy. |
 
 ## Acceptance commands
 
@@ -506,7 +651,7 @@ Run from the repository root. On macOS, use `./scripts/mac-checks.sh` options wh
    ```bash
    python3 scripts/run-mutation-tests.py --start-dir tests/Parchwell.Verifier.Tests/Mutation --pattern 'test_c5_*.py'
    ```
-   Expected evidence: exits `0`, discovers and passes `test_c5_publication.py` alongside all existing `test_c5_*.py` classes within the 480 s pull-request slow limit.
+   Expected evidence: exits `0`, discovers and passes `test_c5_publication.py` alongside all existing `test_c5_*.py` classes (verifying `c5_runtime.py` optional `repo_root` plumbing breaks zero existing tests) within the 480 s pull-request slow limit.
 3. Verify `c5_runtime.py` runtime qualification reports `not_applicable` against `origin/main` and `qualified` on full head:
    ```bash
    python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base origin/main --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json
@@ -528,8 +673,13 @@ Run from the repository root. On macOS, use `./scripts/mac-checks.sh` options wh
 
 ### PR 2 (`mutation-evidence-binding`)
 
-1. Run commands 1-4 from PR 1 above.
-   Expected evidence: all PR 1 + PR 2 test methods in `test_c5_publication.py` pass with `0` failures and `0` skips; `scripts/run-mutation-tests.py` exits `0`; `c5_runtime.py check` returns `not_applicable` vs `origin/main` and `qualified` on `HEAD`; Gate G2 and Gate G3 exit `0`.
+1. Run the new PR 2 test module:
+   ```bash
+   python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_publication_evidence.py' -v
+   ```
+   Expected evidence: every PR 2 test method in `## Test map` passes with `0` failures and `0` skips.
+2. Run commands 2-4 from PR 1 above (`scripts/run-mutation-tests.py`, `c5_runtime.py check`, `scripts/check-verifier-tests.py`, `scripts/mutation-gate-inputs.py`).
+   Expected evidence: all existing `test_c5_*.py` classes plus `test_c5_publication.py` and `test_c5_publication_evidence.py` pass with `0` failures and `0` skips (verifying `c5_scoped.py` optional `declared_targets` breaks zero existing tests); `c5_runtime.py check` returns `not_applicable` vs `origin/main` and `qualified` on `HEAD`; Gate G2 exits `0` with zero `changed-test-body` or `changed-test-dependency` findings; Gate G3 exits `0`.
 
 ### PR 3 (`mutation-continuity-policy`)
 
@@ -543,7 +693,7 @@ Run from the repository root. On macOS, use `./scripts/mac-checks.sh` options wh
    npm run test:docs && npm run check:docs
    ```
    Expected evidence: exits `0` with zero link, heading, punctuation, identifier, or ordered-list findings.
-3. Verify docs-only classification and zero gate regressions:
+3. Verify zero gate regressions:
    ```bash
    python3 -I scripts/mutation-gate-inputs.py check --base origin/main --head HEAD
    ```
@@ -551,43 +701,49 @@ Run from the repository root. On macOS, use `./scripts/mac-checks.sh` options wh
 
 ## Plan-check questions
 
-- **(a)** No step in PR 1, PR 2, or PR 3 has unbounded runtime-scaled effort. File discovery in `c5_publication.py` is bounded by the repository's committed file tree at the two compared commits (reusing `c5_runtime.input_maps`, ~448 shared files and 40 targets on `515cf9ee843bdd7fc3b23750e489a1d147800f39`). Live REST paging in `check-dispatch --repository` is bounded to at most 10 pages of 100 runs per workflow (1,000 runs cap, matching `c5_scoped._list_run_artifacts` at `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` lines 169-189), with exhaustion action fail closed (`exit 2`, `api_unavailable_or_incomplete`). Retry accounting preserves `c5_campaign.MAX_ATTEMPTS = 5` (`tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py` line 17). No live mutation campaigns or paid model runs are executed.
+- **(a)** No step in PR 1, PR 2, or PR 3 has unbounded runtime-scaled effort. File discovery in `c5_publication.py` is bounded by the repository's committed file tree at the compared commits (reusing `c5_runtime.input_maps`). Live REST reads in `check-dispatch --repository` are double-capped: at most `MAX_RUN_PAGES = 10` pages of 100 runs per workflow (1,000 runs, matching `c5_scoped._list_run_artifacts` at `tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py` lines 185-229) AND at most `MAX_SUMMARY_INSPECTIONS = 10` completed matching-fingerprint summary artifact downloads per workflow, both with exhaustion action fail closed (`exit 2`, `api_unavailable_or_incomplete`). Retry accounting preserves `c5_campaign.MAX_ATTEMPTS = 5` (`tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py` line 19). No live mutation campaigns or paid model runs are executed.
 - **(b)** The issue body has neither `Outcome` nor `Acceptance criteria` headings, so `## Goal and authority` states `Outcome read from the issue:` covering every requirement of issue #1155 sections 1-14 and `Definition of done` without widening scope into `#1154`, threshold reductions, workflow trigger changes, or budget increases (section 13 out of scope). The plan does not unilaterally adopt section 14's six governance decisions or the Phase 3 workflow choice; all are listed under `## Open questions for Hari`.
-- **(c)** No test or acceptance command in PR 1, PR 2, or PR 3 depends on code, data, or behaviour outside `main` and the pull request. All historical regression tests in `test_c5_publication.py` use commits already present on `main` at `515cf9ee843bdd7fc3b23750e489a1d147800f39` plus self-contained synthetic JSON fixtures tagged `"synthetic": true`. Live GitHub REST paging in `check-dispatch --repository` is verified against stubbed transport responses matching GitHub's Actions runs API schema already used by `c5_scoped.py` lines 53-63 and 169-189.
-- **(d)** Routes depended on at `main` commit `515cf9ee843bdd7fc3b23750e489a1d147800f39`:
+- **(c)** No test or acceptance command in PR 1, PR 2, or PR 3 depends on code, data, or behaviour outside `main` and the pull request. All historical regression tests use commits already present on `main` at `d12c41e587225c2764eda763b1651cd2ab766428` plus self-contained synthetic JSON fixtures tagged `"synthetic": true`. Live GitHub REST behaviour for `check-dispatch --repository` was directly verified on `2027-01-02` against `verifier-c5-mutation.yml` (runs `53168295059`, `53161229687`) and `verifier-c5-mutation-scoped.yml` (run `50465342916`), and offline tests mock that exact 35-key `/runs` payload plus `/artifacts` + zip download responses.
+- **(d)** Routes depended on at `main` commit `d12c41e587225c2764eda763b1651cd2ab766428`:
   1. `Docs skip gate` (`scripts/docs-skip-gate.py` lines 128-161): PR 1 and PR 2 touch `tests/Parchwell.Verifier.Tests/Mutation/*.py` (`is_allowlisted_doc` false -> full CI runs); PR 3 touches only `docs/*.md` outside `docs/operations/workflows/` (`is_allowlisted_doc` true -> docs-only skip applies while required gates and `startup-bytes.py` still run).
-  2. `Mutation runtime qualification` (`.github/workflows/dotnet-verification.yml` lines 199-243; `scripts/run-mutation-tests.py` lines 187-273; `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` lines 1100-1157 and 5656-5708): `run-mutation-tests.py` discovers `test_c5_publication.py` (`test_c5_*.py`) and runs it in parallel under the 480 s limit; `c5_runtime.input_maps()` selects only `.cs`/`.csproj`/`.props`/`.targets`/`.resx` and the explicit files `c5_workflow.py`, `c5_projection.py`, `c5_campaign.py`, `stryker-c5-config.json`, so PR 1 and PR 2 return `not_applicable` vs `origin/main` and `qualified` on `HEAD`.
-  3. Gate G2 (`scripts/check-verifier-tests.py` lines 1126-1166 and 1280-1290): allows `.py` files under `tests/Parchwell.Verifier.Tests/Mutation/` and rejects only deleted/weakened/skipped tests; PR 1 adds new files and PR 2 only adds new code/tests without altering existing tests -> passes.
-  4. Gate G3 (`scripts/mutation-gate-inputs.py` lines 115-118 and 250-415): checks only `stryker-c5-config.json`, `c5-runtime-qualification.json`, `c5-fast-suite-excluded.json`, and renames into mutation-excluded paths; none of PR 1-PR 3 changes those files -> passes.
+  2. `Mutation runtime qualification` (`.github/workflows/dotnet-verification.yml` lines 199-245; `scripts/run-mutation-tests.py` lines 187-273; `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` lines 1100-1157 and 5656-5716): `run-mutation-tests.py` discovers `test_c5_publication.py` and `test_c5_publication_evidence.py` (`test_c5_*.py`) and runs them in parallel under the 480 s limit; `c5_runtime.input_maps()` selects only `.cs`/`.csproj`/`.props`/`.targets`/`.resx` plus `c5_workflow.py`, `c5_projection.py`, `c5_campaign.py`, and `stryker-c5-config.json` (excluding `c5_runtime.py`, `c5_scoped.py`, `c5_publication.py`, and `test_c5_*.py`), so PR 1 and PR 2 return `not_applicable` vs `origin/main` and `qualified` on `HEAD`.
+  3. Gate G2 (`scripts/check-verifier-tests.py` lines 1126-1185 and 1280-1290): allows `.py` files under `tests/Parchwell.Verifier.Tests/Mutation/` and rejects `deleted-test`, `changed-test-body`, and `changed-test-dependency`; PR 1 adds new `test_c5_publication.py` and PR 2 adds new `test_c5_publication_evidence.py` without editing any existing test file -> passes with zero G2 findings.
+  4. Gate G3 (`scripts/mutation-gate-inputs.py` lines 115-118 and 250-290): checks only `stryker-c5-config.json`, `c5-runtime-qualification.json`, `c5-fast-suite-excluded.json`, and renames into mutation-excluded paths; none of PR 1-PR 3 changes those files -> passes.
   5. Gate G4 (`scripts/build-file-gate.py`), Gate G5 (`scripts/check-tests.py`), Gate G7 (`scripts/workflow-gate.py` lines 39-52): none of PR 1-PR 3 edits build/lock files, tests outside `tests/Parchwell.Verifier*/`, or `.github/workflows/` -> all pass.
-  6. Gate G6 (`scripts/plan-scope-gate.py` lines 137, 252-253, 534-550): covers PR 1 and PR 2 (class A2 `/tests/Parchwell.Verifier.Tests/Mutation/`). Accepts when issue #1155 carries Hari's active `ready-for-agent` label (requested in `## Open questions for Hari`), the PR links the approved plan comment and commit SHA whose `reading-list` `change` entries cover `c5_publication.py` and `test_c5_publication.py`, commits carry a cross-vendor Claude or Antigravity trailer, and G1 Codex reviews pass on `merge_group`. PR 3 touches H2 Hari-only paths (`docs/agents/`, `docs/engineering/`), so required reviewers route PR 3 to Hari.
-  7. Startup read budget check (`.github/workflows/dotnet-verification.yml` line 383; `scripts/startup-bytes.py` lines 1-30): PR 3 updates `docs/agents/factory-control.md` and remeasures the three `control-session` cell budgets in `docs/engineering/startup-budgets.md` via `scripts/startup-bytes.py measure` -> passes `check --rev HEAD`.
+  6. Gate G6 (`scripts/plan-scope-gate.py` lines 137, 252-253, 530-555, 945-964): covers PR 1 and PR 2 (Class A2 `/tests/Parchwell.Verifier.Tests/Mutation/`). Accepts via Route A once issue #1155 carries Hari's active `ready-for-agent` label and approving `## Approval` naming the plan comment and commit SHA (requested in `## Open questions for Hari`), the PR links that plan comment and SHA whose `reading-list` `change` entries cover every modified file (`c5_runtime.py`, `c5_scoped.py`, `c5_publication.py`, `test_c5_publication.py`, `test_c5_publication_evidence.py`), commits carry a cross-vendor Claude or Antigravity trailer (never Codex, per line 949), and G1 Codex reviews pass on `merge_group`. PR 3 touches H2 Hari-only paths (`docs/agents/`, `docs/engineering/`), so required reviewers route PR 3 to Hari.
+  7. Startup read budget check (`.github/workflows/dotnet-verification.yml` lines 384-385; `scripts/startup-bytes.py` lines 1-30): PR 3 updates `docs/agents/factory-control.md` and remeasures the three `control-session` cell budgets in `docs/engineering/startup-budgets.md` via `scripts/startup-bytes.py measure` -> passes `check --rev HEAD`.
   8. Documentation checks (`.github/workflows/docs-advisory.yml` lines 1-23; `scripts/check-docs.mjs` lines 1-60; `scripts/docs-rules.mjs` lines 1-110): PR 3 obeys ASCII punctuation, valid relative links/headings, defined `ADR-NNN`/`S<N>` identifiers, and sequential ordered lists -> passes.
+  9. Downstream runtime routes (`c5_runtime.input_maps`, `c5_scoped.verify_scoped_guards`, `c5_scoped.parse_targets`, live GitHub Actions REST API): PR 1 adds explicit `repo_root` support to `c5_runtime.py` (tested by `test_unrelated_doc_tooling_and_infra_merges_are_equivalent`), PR 2 adds explicit `declared_targets` to `c5_scoped.verify_scoped_guards` (tested by `test_scoped_acceptance_guards_ancestry_weekly_sweep_and_full_proof`), R17 returns `"full"` whenever `changed_targets` is empty (tested by `test_later_verifier_commit_cannot_claim_earlier_coverage` and `test_historical_dec27_and_dec30_regressions_and_no_queue_hold`), and R18 matches the verified live 35-key GitHub `/runs` payload plus summary-artifact zip inspection (tested by `test_budgets_retry_accounting_duplicate_guard_and_live_rest_fail_closed`).
 - **(e)** Checks defined by this plan and the independent source of every input each check reads:
-  1. `c5_publication.py fingerprint` / `compare-inputs` (PR 1): reads Git objects solely from immutable commits verified against `--main-ref` (independent CLI/repo parameter) and uses fixed repository path constants and `c5_runtime.input_maps` discovery rules (independent of any campaign output or verdict JSON). Cross-consistency checks compare three independent files at commit `C` (`c5_workflow.py` AST literals, `stryker-c5-config.json`, and `.github/workflows/verifier-c5-mutation.yml` matrix). No expected input set is derived from a campaign's own summary or verdict record.
-  2. `c5_publication.py verify-evidence` (PR 2): judges the submitted `--record` JSON against independent sources: (i) Git commits and blobs resolved from `--repo-root` and `--main-ref` (`source_commit`, `expected.yaml`, `scenario.yaml`, `c5-fast-suite-excluded.json`, workflow matrices, `c5_scoped.verify_scoped_guards`); (ii) independent fixed policy constants (`break >= 60%`, `MAX_ATTEMPTS = 5`, weekly sweep `604800` s, full workflow path `.github/workflows/verifier-c5-mutation.yml`, `c5_equivalence.SCHEMA = 1`); (iii) optional independent `--candidate`, `--history`, and `--findings` files supplied outside the record; and (iv) SHA-256 verification of the actual `summary.json`, `campaign.json`, and `prove.json` bytes against their pinned digests. The record cannot select its own expected workflow matrix, exclusion list, or input fingerprint (`test_publication_protected_inputs_detected_even_when_runtime_maps_equal`, `test_campaign_completeness_identity_digest_threshold_and_expiration`, `test_older_passing_campaign_cannot_hide_newer_failed_applicable_run`).
-  3. `c5_publication.py coverage-status` / `check-dispatch` (PR 2): computes expected inputs and scoped eligibility from `--head-commit` in Git and fixed `c5_scoped` guard rules, independently of the run history entries in `--history` or the GitHub Actions API response, and checks each run's `head_sha` against Git objects at `--repo-root` rather than trusting any label or score field in the run payload.
-- **(f)** `none`. Read `docs/engineering/startup-budgets.md` on `main` at `515cf9ee843bdd7fc3b23750e489a1d147800f39`: the only startup-budget file modified by this plan is `docs/agents/factory-control.md` (in PR 3), and PR 3 only adds the `**Mutation campaigns.**` paragraph without deleting or moving any existing rule text out of any startup-budget file.
+  1. `c5_publication.py fingerprint` / `compare-inputs` (PR 1): reads Git objects solely from immutable commits verified against `--main-ref` (independent CLI/repo parameter) using fixed repository path constants (including all six `publication_inputs`, `c5_runtime.py` included) and `c5_runtime.input_maps(..., repo_root=repo_root)` discovery rules. Cross-consistency checks compare three independent files at commit `C` (`c5_workflow.py` AST literals, `stryker-c5-config.json`, and `.github/workflows/verifier-c5-mutation.yml` matrix). No expected input set is derived from a campaign's own summary or verdict record.
+  2. `c5_publication.py verify-evidence` (PR 2): judges `--record` against independent sources: (i) Git commits and blobs resolved from `--repo-root` and `--main-ref` (`source_commit`, `expected.yaml`, `scenario.yaml`, `c5-fast-suite-excluded.json`, `c5_workflow.py` `TARGETS`/`PRIMARY_CUTS`, workflow matrices, `c5_scoped.verify_scoped_guards`); (ii) fixed policy constants (`break >= 60%`, `MAX_ATTEMPTS = 5`, weekly sweep `604800` s, full workflow path `.github/workflows/verifier-c5-mutation.yml`, `c5_equivalence.SCHEMA = 1`); (iii) cryptographic SHA-256 verification of local `summary_artifact.zip_path` (extracting `summary.json` and `campaign.json`), `shard_artifacts[i].zip_path`, `summary.json["shards"][shard]["report_sha256"]`, `campaign.json` timestamps (`runs.coordinator.first_created_at` / `created_at` for the 7-day sweep rule, never a self-declared timestamp in `--record`), and `prove.json`; and (iv) optional external `--candidate`, `--history`, `--findings`, and `--artifact-catalog` files supplied outside `--record`. No check takes its expected matrix, exclusion list, timestamp, shard report presence, or input fingerprint from unverified self-declared fields in `--record`.
+  3. `c5_publication.py coverage-status` / `check-dispatch` (PR 2): computes expected inputs, changed targets, and scoped eligibility from `--head-commit` in Git and fixed `c5_scoped` guard rules independently of `--history` or GitHub API responses, inspects verified `summary.json` inside SHA-256-checked artifact zips in `--repository` mode, and fails conservatively (`wait_for_in_flight`) when live REST cannot observe an in-flight run's `suite`.
+- **(f)** `none`. Read `docs/engineering/startup-budgets.md` on `main` at `d12c41e587225c2764eda763b1651cd2ab766428`: the only startup-budget file modified by this plan is `docs/agents/factory-control.md` (in PR 3), and PR 3 only adds the `**Mutation campaigns.**` paragraph without deleting or moving any existing rule text out of any startup-budget file.
 
 ## Sources
 
 - Issue #1155: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1155>
+- Revision r1 plan check (`8301521816`): <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1155#issuecomment-8301521816>
 - Related issue #1154 (merged commits `17786ad79`, `fb064be3e`, `087f22e96`): <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1154>
 - Historical different-commit approvals and evidence packs:
   - K04 DNS verdict approval: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8114571240> (`results/K04/2026-12-26.json`)
   - C09 commit-throttling verdict approval: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1066#issuecomment-8200464767> (`results/C09/2026-12-29.json`)
   - H02 consumer lag mutation decision: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1078#issuecomment-8212520470> (`results/H02/2026-12-29.json`)
+  - A06 verdict evidence pack format: `results/A06/2027-01-01.json`
   - PR #1126 merge commit `9d5e9d05e157f3a218fff77e6269bb332e0bdc94`: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/1126>
   - Existing-test fixture rule precedent: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567>
   - Issue #602 fast-suite equivalence decisions: <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847> and <https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7256902057>
-- Repository files read at `515cf9ee843bdd7fc3b23750e489a1d147800f39`: all files listed in `## Reading list` below, plus `docs/blueprint.md` section 4 and `docs/adr/review-map.md`.
+- Repository files read at `d12c41e587225c2764eda763b1651cd2ab766428`: all files listed in `## Reading list` below, plus `docs/blueprint.md` section 4 and `docs/adr/review-map.md`.
 
 ## Reading list
 
 ```reading-list
-base 515cf9ee843bdd7fc3b23750e489a1d147800f39
+base d12c41e587225c2764eda763b1651cd2ab766428
+change tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py
+change tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py
 change tests/Parchwell.Verifier.Tests/Mutation/c5_publication.py
 change tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication.py
+change tests/Parchwell.Verifier.Tests/Mutation/test_c5_publication_evidence.py
 change docs/agents/factory-scenarios.md
 change docs/agents/factory-control.md
 change docs/operations/verifier-mutation.md
@@ -605,6 +761,7 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol project_clo
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol workflow_matrix
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol execution_runner
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol execution_workflow
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol _tree
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 328-396
 section tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py symbol validate_manifest
 section tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py symbol validate_jobs
@@ -614,10 +771,13 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py symbol read_ex
 section tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py symbol prove
 section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol verify_scoped_guards
 section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol load_verified_baseline
+section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol parse_targets
 section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol make_transport
 section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol github_get_json
 section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol _list_run_artifacts
-section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py lines 38-50
+section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py symbol download_artifact_zip
+section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py lines 39-51
+section tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py lines 604-627
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py symbol build_parts
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py symbol aggregate
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py lines 25-70
@@ -640,7 +800,7 @@ section .github/workflows/dotnet-verification.yml lines 380-390
 section .github/workflows/docs-advisory.yml lines 1-23
 section scripts/docs-skip-gate.py lines 128-161
 section scripts/run-mutation-tests.py lines 187-273
-section scripts/check-verifier-tests.py lines 1126-1166
+section scripts/check-verifier-tests.py lines 1126-1185
 section scripts/check-verifier-tests.py lines 1280-1290
 section scripts/mutation-gate-inputs.py lines 115-118
 section scripts/mutation-gate-inputs.py lines 250-290
@@ -650,6 +810,7 @@ section scripts/workflow-gate.py lines 39-52
 section scripts/plan-scope-gate.py lines 135-155
 section scripts/plan-scope-gate.py lines 245-260
 section scripts/plan-scope-gate.py lines 530-555
+section scripts/plan-scope-gate.py lines 945-965
 section scripts/startup-bytes.py lines 1-30
 section scripts/check-docs.mjs lines 1-60
 section scripts/docs-rules.mjs lines 1-110
@@ -670,6 +831,7 @@ section docs/adr/review-map.md heading Records
 section results/K04/2026-12-26.json lines 1-20
 section results/C09/2026-12-29.json lines 1-20
 section results/H02/2026-12-29.json lines 1-20
+section results/A06/2027-01-01.json lines 702-715
 ```
 
 ## Open questions for Hari
@@ -682,8 +844,8 @@ The six governance decisions requested by issue #1155 section 14, the Phase 3 wo
 4. **Q4 (Issue #1155 section 14.4: standing rule against merge freezes)**: Approve the standing rule that control sessions and plans do not hold otherwise eligible merges or monitor the merge queue solely to preserve mutation campaign or publication continuity? (Recommended: yes.)
 5. **Q5 (Issue #1155 section 14.5: later-finding reassessment)**: Confirm that a credible later finding affecting the experiment's historical verifier must still block or reopen its evidence assessment and escalate to Hari? (Recommended: yes.)
 6. **Q6 (Issue #1155 section 14.6: existing gates and budgets unchanged)**: Confirm that all existing mutation quality thresholds (60% break), full-suite equivalence proofs, scoped guardrails, weekly full sweeps, retry caps (`MAX_ATTEMPTS = 5`), and independent execution budgets remain mandatory? (Recommended: yes.)
-7. **Q7 (Phase 3 combined fast-and-full workflow evaluation)**: Confirm keeping separate `fast` and `full` dispatches on `.github/workflows/verifier-c5-mutation.yml` in this PR set (avoiding non-renewable workflow/`c5_campaign.py` edits and baseline invalidation, and leaving any combined single-dispatch mode to a separate future issue if needed)? (Recommended: yes.)
-8. **Q8 (Item authorization and implementing tool)**: Apply `ready-for-agent` to issue #1155 (required by `docs/agents/factory.md` "Item lifecycle" step 2 and Gate G6 `scripts/plan-scope-gate.py` for PR 1 and PR 2) and confirm the implementing tool (default: Claude Code if unnamed; or Antigravity / Codex)?
+7. **Q7 (Phase 3 combined fast-and-full workflow evaluation)**: Confirm keeping separate `fast` and `full` dispatches on `.github/workflows/verifier-c5-mutation.yml` in this PR set (avoiding non-renewable workflow/`c5_campaign.py` edits and baseline invalidation, and leaving any combined single-dispatch mode or dynamic `run-name:` to a separate future issue if needed)? (Recommended: yes.)
+8. **Q8 (Item authorization and implementing tool)**: Apply `ready-for-agent` to issue #1155 (required by `docs/agents/factory.md` "Item lifecycle" step 2 and Gate G6 `scripts/plan-scope-gate.py` for PR 1 and PR 2) and confirm the implementing tool for PR 1-PR 3: Claude Code (default if unnamed) or Antigravity (note: Codex cannot merge PR 1 or PR 2 under Gate G6 `scripts/plan-scope-gate.py` line 949 `same-vendor-trailer` on Class A2 paths)?
 
 ## Stop rule
 
