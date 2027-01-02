@@ -1,0 +1,1498 @@
+{
+  "publication": {
+    "item": "D03",
+    "workload": "none",
+    "run": {
+      "workflow_run_id": "53138957306",
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "ref": "main",
+      "head_sha": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+      "created_at": "2027-01-01T12:32:53Z",
+      "conclusion": "success",
+      "run_kind": "batch",
+      "items": "D01,D03",
+      "run_id": "probe-53138957306-1"
+    },
+    "expected_outcome": {
+      "path": "scenarios/D03/expected.yaml",
+      "sha256": "433c8b43e59a8f37357c7a47d649b97e38dd9744b01b9b9e392ce15e76cce9f3"
+    },
+    "scenario_definition": null,
+    "proposed_verdict": "confirmed",
+    "rule": "scenarios/D03/expected.yaml verdict.confirmed: H_partition_limit holds.",
+    "hypotheses": {
+      "H_partition_limit": "holds"
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "status": "complete",
+        "reasons": [],
+        "before": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "after": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "attempt_outcome": "refused",
+        "status_text": "Conflict",
+        "code": "MessagingGatewayForbidden",
+        "azure_timestamp": "2027-01-01T13:31:18"
+      },
+      {
+        "cycle": 2,
+        "status": "complete",
+        "reasons": [],
+        "before": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "after": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "attempt_outcome": "refused",
+        "status_text": "Conflict",
+        "code": "MessagingGatewayForbidden",
+        "azure_timestamp": "2027-01-01T13:33:42"
+      },
+      {
+        "cycle": 3,
+        "status": "complete",
+        "reasons": [],
+        "before": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "after": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "attempt_outcome": "refused",
+        "status_text": "Conflict",
+        "code": "MessagingGatewayForbidden",
+        "azure_timestamp": "2027-01-01T13:36:06"
+      },
+      {
+        "cycle": 4,
+        "status": "complete",
+        "reasons": [],
+        "before": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "after": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "attempt_outcome": "refused",
+        "status_text": "Conflict",
+        "code": "MessagingGatewayForbidden",
+        "azure_timestamp": "2027-01-01T13:38:35"
+      },
+      {
+        "cycle": 5,
+        "status": "complete",
+        "reasons": [],
+        "before": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "after": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "attempt_outcome": "refused",
+        "status_text": "Conflict",
+        "code": "MessagingGatewayForbidden",
+        "azure_timestamp": "2027-01-01T13:41:06"
+      }
+    ],
+    "part_boundaries": [
+      {
+        "label": "d01-end",
+        "observed_utc": "2027-01-01T13:31:07.861Z",
+        "event_hub_count": 3,
+        "partition_count": 68
+      },
+      {
+        "label": "d03-r1-start",
+        "observed_utc": "2027-01-01T13:31:08.791Z",
+        "event_hub_count": 3,
+        "partition_count": 68
+      },
+      {
+        "label": "d03-r5-clean",
+        "observed_utc": "2027-01-01T13:42:16.704Z",
+        "event_hub_count": 3,
+        "partition_count": 68
+      },
+      {
+        "label": "d01-limit-before",
+        "observed_utc": "2027-01-01T13:42:17.729Z",
+        "event_hub_count": 3,
+        "partition_count": 68
+      }
+    ],
+    "judge": {
+      "path": "infra/scripts/phase/namespace_batch.py",
+      "commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+      "decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8276970858",
+      "verifier_ran": false
+    },
+    "broker_connection_counts": "not_applicable",
+    "adr012_counts": "not_applicable",
+    "validity": {
+      "complete": true,
+      "reasons": [],
+      "pods": "not_applicable"
+    },
+    "archive": {
+      "archive_complete": false,
+      "gaps": [
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c0-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c1-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c2-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c3-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c4-action",
+          "object_name": null
+        },
+        {
+          "boundary": "native capture incomplete",
+          "code": "monitoring_incomplete",
+          "expected_unit": "probe-53138957306-1-d01-c5-action",
+          "object_name": null
+        }
+      ],
+      "expected_objects": 73,
+      "verified_objects": 73,
+      "manifest_sha256": "61f5664976db054564f3028c2050c9d668e74248ef7aced48541a18e65017695",
+      "gaps_of_this_item": 0,
+      "gap_cause": "not known",
+      "publication_decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8284626537"
+    },
+    "environment": {
+      "namespace_sku": "Premium",
+      "processing_units": 1,
+      "region": "uksouth",
+      "public_network_access_enabled": false,
+      "node_size": "not_applicable"
+    },
+    "versions": {
+      "azure_cli": "2.94.1",
+      "event_hubs_api_version": "2024-01-01"
+    },
+    "timings": {
+      "batch": {
+        "job": 164552316826,
+        "started_utc": "2027-01-01T12:53:36Z",
+        "completed_utc": "2027-01-01T13:52:39Z"
+      },
+      "batch_stop": {
+        "job": 164579890540,
+        "started_utc": "2027-01-01T13:52:44Z",
+        "completed_utc": "2027-01-01T13:53:36Z"
+      }
+    },
+    "mutation_acceptance": {
+      "fast": {
+        "run": "53161229687",
+        "commit": "9162c07cd9f5e495638846c5af1f658560d592d4",
+        "suite": "fast",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 14162,
+        "denominator": 17663,
+        "summary_zip_sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"
+      },
+      "full": {
+        "run": "53168295059",
+        "commit": "9162c07cd9f5e495638846c5af1f658560d592d4",
+        "suite": "full",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 14162,
+        "denominator": 17663,
+        "summary_zip_sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0",
+        "prove": {
+          "status": "equivalent"
+        },
+        "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8289259113"
+      },
+      "inputs_equal": true,
+      "judge_covered": false
+    },
+    "not_tested": [
+      "A namespace with two or more processing units.",
+      "The limit of 100 partitions for one event hub.",
+      "Adding partitions to an existing event hub when the namespace is at the limit.",
+      "A create through Kafka when the namespace holds 200 partitions.",
+      "Another tier."
+    ],
+    "inputs": [
+      {
+        "name": "probe-batch-candidates-53138957306-1.zip",
+        "source": "actions artifact 18405255896",
+        "sha256": "084a5a79025be3ac6acd3494dbde9b2caadca8dfb4c7cc1397dd6e45d1b59497"
+      },
+      {
+        "name": "probe-batch-pods-53138957306-1.zip",
+        "source": "actions artifact 18404423559",
+        "sha256": "375d3c215aacf01595eca13a103587664d62953ad266b3ffd5ccf332fdce229e"
+      },
+      {
+        "name": "probe-batch-archive-53138957306-1.zip",
+        "source": "actions artifact 18405490578",
+        "sha256": "28963948d90a606786338a09a485b26e0d867a5c5a288c7797b8e6ced9d93edf"
+      },
+      {
+        "name": "batch.log",
+        "source": "log of job 164552316826",
+        "sha256": "6208dfbec693ec2758d439d5218d6dc4e679f53235249c90962686b64e296fa0"
+      },
+      {
+        "name": "stop.log",
+        "source": "log of job 164579890540",
+        "sha256": "74069ddb48b43ba78ae1001973dba63cd8c4eec84eb3cebaf4ee18fd5867d89f"
+      },
+      {
+        "name": "mutation-fast.zip",
+        "source": "summary artifact of run 53161229687",
+        "sha256": "1bba2b6e45e2e1934d31bf43bf202e6fb7c543f65958eb654f60bd7bfb9f7d80"
+      },
+      {
+        "name": "mutation-full.zip",
+        "source": "summary artifact of run 53168295059",
+        "sha256": "f27137a4503763e1d89c822e805089f4d97aabb3e4f79ff8d69f1e1b73e28dd0"
+      },
+      {
+        "name": "scenarios/D03/expected.yaml",
+        "source": "git show at 06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "sha256": "433c8b43e59a8f37357c7a47d649b97e38dd9744b01b9b9e392ce15e76cce9f3"
+      }
+    ]
+  },
+  "run_files": [
+    {
+      "path": "d03-outcome.json",
+      "artifact_id": 18404423559,
+      "sha256": "53a1ddb6d90fbf984e575a71b328a364b9e9ecb91ae17b43df2e880071fa5661",
+      "content": {
+        "schema_version": 1,
+        "mode": "d03_partition_outcome",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "complete": true,
+        "reasons": [],
+        "cycles": [
+          {
+            "cycle": 1,
+            "status": "complete",
+            "reasons": [],
+            "fill": [
+              {
+                "name": "d03-r1-a",
+                "partitions": 100,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r1-b",
+                "partitions": 32,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "attempt": {
+              "name": "d03-r1-c",
+              "partitions": 1,
+              "outcome": "refused",
+              "status_text": "Conflict",
+              "code": "MessagingGatewayForbidden",
+              "message": "SubCode=40300. The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. ExceptionDescription: The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. TrackingId:<id>_G13, SystemTracker:<namespace>.servicebus.windows.net:d03-r1-c, Timestamp:2027-01-01T13:31:18"
+            },
+            "deletes": [
+              {
+                "name": "d03-r1-c",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r1-b",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r1-a",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "start": {
+              "label": "d03-r1-start",
+              "status": "matched"
+            },
+            "full": {
+              "label": "d03-r1-full",
+              "status": "matched"
+            },
+            "after": {
+              "label": "d03-r1-after",
+              "status": "matched"
+            },
+            "clean": {
+              "label": "d03-r1-clean",
+              "status": "matched"
+            }
+          },
+          {
+            "cycle": 2,
+            "status": "complete",
+            "reasons": [],
+            "fill": [
+              {
+                "name": "d03-r2-a",
+                "partitions": 100,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r2-b",
+                "partitions": 32,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "attempt": {
+              "name": "d03-r2-c",
+              "partitions": 1,
+              "outcome": "refused",
+              "status_text": "Conflict",
+              "code": "MessagingGatewayForbidden",
+              "message": "SubCode=40300. The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. ExceptionDescription: The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. TrackingId:<id>_G7, SystemTracker:<namespace>.servicebus.windows.net:d03-r2-c, Timestamp:2027-01-01T13:33:42"
+            },
+            "deletes": [
+              {
+                "name": "d03-r2-c",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r2-b",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r2-a",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "start": {
+              "label": "d03-r2-start",
+              "status": "matched"
+            },
+            "full": {
+              "label": "d03-r2-full",
+              "status": "matched"
+            },
+            "after": {
+              "label": "d03-r2-after",
+              "status": "matched"
+            },
+            "clean": {
+              "label": "d03-r2-clean",
+              "status": "matched"
+            }
+          },
+          {
+            "cycle": 3,
+            "status": "complete",
+            "reasons": [],
+            "fill": [
+              {
+                "name": "d03-r3-a",
+                "partitions": 100,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r3-b",
+                "partitions": 32,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "attempt": {
+              "name": "d03-r3-c",
+              "partitions": 1,
+              "outcome": "refused",
+              "status_text": "Conflict",
+              "code": "MessagingGatewayForbidden",
+              "message": "SubCode=40300. The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. ExceptionDescription: The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. TrackingId:<id>_G12, SystemTracker:<namespace>.servicebus.windows.net:d03-r3-c, Timestamp:2027-01-01T13:36:06"
+            },
+            "deletes": [
+              {
+                "name": "d03-r3-c",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r3-b",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r3-a",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "start": {
+              "label": "d03-r3-start",
+              "status": "matched"
+            },
+            "full": {
+              "label": "d03-r3-full",
+              "status": "matched"
+            },
+            "after": {
+              "label": "d03-r3-after",
+              "status": "matched"
+            },
+            "clean": {
+              "label": "d03-r3-clean",
+              "status": "matched"
+            }
+          },
+          {
+            "cycle": 4,
+            "status": "complete",
+            "reasons": [],
+            "fill": [
+              {
+                "name": "d03-r4-a",
+                "partitions": 100,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r4-b",
+                "partitions": 32,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "attempt": {
+              "name": "d03-r4-c",
+              "partitions": 1,
+              "outcome": "refused",
+              "status_text": "Conflict",
+              "code": "MessagingGatewayForbidden",
+              "message": "SubCode=40300. The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. ExceptionDescription: The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. TrackingId:<id>_G0, SystemTracker:<namespace>.servicebus.windows.net:d03-r4-c, Timestamp:2027-01-01T13:38:35"
+            },
+            "deletes": [
+              {
+                "name": "d03-r4-c",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r4-b",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r4-a",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "start": {
+              "label": "d03-r4-start",
+              "status": "matched"
+            },
+            "full": {
+              "label": "d03-r4-full",
+              "status": "matched"
+            },
+            "after": {
+              "label": "d03-r4-after",
+              "status": "matched"
+            },
+            "clean": {
+              "label": "d03-r4-clean",
+              "status": "matched"
+            }
+          },
+          {
+            "cycle": 5,
+            "status": "complete",
+            "reasons": [],
+            "fill": [
+              {
+                "name": "d03-r5-a",
+                "partitions": 100,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r5-b",
+                "partitions": 32,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "attempt": {
+              "name": "d03-r5-c",
+              "partitions": 1,
+              "outcome": "refused",
+              "status_text": "Conflict",
+              "code": "MessagingGatewayForbidden",
+              "message": "SubCode=40300. The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. ExceptionDescription: The requested partition count exceeded the maximum partitions allowed for Namespace: <namespace>. Maximum allowed partitions per processing unit: 200. Current processing units: 1. Current partition count: 200. Requested partition count: 1, whereas, available partition count: 0. Increase processing units of the EventHub namespace to be able to create more partitions. TrackingId:<id>_G6, SystemTracker:<namespace>.servicebus.windows.net:d03-r5-c, Timestamp:2027-01-01T13:41:06"
+            },
+            "deletes": [
+              {
+                "name": "d03-r5-c",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r5-b",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              },
+              {
+                "name": "d03-r5-a",
+                "partitions": null,
+                "outcome": "accepted",
+                "status_text": null,
+                "code": null,
+                "message": null
+              }
+            ],
+            "start": {
+              "label": "d03-r5-start",
+              "status": "matched"
+            },
+            "full": {
+              "label": "d03-r5-full",
+              "status": "matched"
+            },
+            "after": {
+              "label": "d03-r5-after",
+              "status": "matched"
+            },
+            "clean": {
+              "label": "d03-r5-clean",
+              "status": "matched"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d01-end.json",
+      "artifact_id": 18404423559,
+      "sha256": "063797d7cadc2f6eed12aae723d4ec838688b33573e8c1eed93f57845089d203",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d01-end",
+        "observed_unix_ms": 1798810267861,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r1-start.json",
+      "artifact_id": 18404423559,
+      "sha256": "05045c873947cc12c21538ea7a5c3958d353e48a2a116a62aa4a7208b5a00d88",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r1-start",
+        "observed_unix_ms": 1798810268791,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r1-full.json",
+      "artifact_id": 18404423559,
+      "sha256": "9c540af6776eb8126b90d9f56c17d6a80ea096d96c3111e022da33a711984335",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r1-full",
+        "observed_unix_ms": 1798810277262,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r1-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r1-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r1-after.json",
+      "artifact_id": 18404423559,
+      "sha256": "f7837c5512fab213063555cad52143ff3107cd601246045cb92a494d6a46f063",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r1-after",
+        "observed_unix_ms": 1798810340456,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r1-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r1-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r1-clean.json",
+      "artifact_id": 18404423559,
+      "sha256": "28fc7a9bb6507d32c38568f6430359bd289be374b58ef3e903fb6e012955e5a3",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r1-clean",
+        "observed_unix_ms": 1798810348297,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r2-start.json",
+      "artifact_id": 18404423559,
+      "sha256": "d2b85e8f37f2d8d2e055ce9fde3237fe24e7c96093f6218bcf1cecc0ed705e5d",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r2-start",
+        "observed_unix_ms": 1798810410472,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r2-full.json",
+      "artifact_id": 18404423559,
+      "sha256": "811f9c32ab6d64df20c74d9c00c06577b422395eb36bef303f0615c203afd751",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r2-full",
+        "observed_unix_ms": 1798810420594,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r2-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r2-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r2-after.json",
+      "artifact_id": 18404423559,
+      "sha256": "ce91560f0f79cb2221754e3a0ee5e0a34f6afc57c66efe5d3806f8df21015248",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r2-after",
+        "observed_unix_ms": 1798810483438,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r2-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r2-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r2-clean.json",
+      "artifact_id": 18404423559,
+      "sha256": "814dd47a39faf673cf67da2d44d9f99f2b3678fe2b4608b9eb41398e53f52768",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r2-clean",
+        "observed_unix_ms": 1798810491775,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r3-start.json",
+      "artifact_id": 18404423559,
+      "sha256": "20190aec6d26c55eb8716ea8d9a11d444a5f2dd54d7b39e011577a015f5225b3",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r3-start",
+        "observed_unix_ms": 1798810553960,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r3-full.json",
+      "artifact_id": 18404423559,
+      "sha256": "cb67208cd2f71316c2ccc969650bf72c7ca1dd3599652440af898d8580533c2c",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r3-full",
+        "observed_unix_ms": 1798810565138,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r3-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r3-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r3-after.json",
+      "artifact_id": 18404423559,
+      "sha256": "bb62dd2f3ebc208ab31154f13dedfb179d9447beb5e8920d91d946a4176149d5",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r3-after",
+        "observed_unix_ms": 1798810628033,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r3-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r3-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r3-clean.json",
+      "artifact_id": 18404423559,
+      "sha256": "2e07022c33ac552990dfa1a11e9a240224aa216dc90d31cfa23dba4181586d2b",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r3-clean",
+        "observed_unix_ms": 1798810636169,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r4-start.json",
+      "artifact_id": 18404423559,
+      "sha256": "a2579c6776d27a8d564dcb7478fd04b61d231a6caf24054f42584ec42863922c",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r4-start",
+        "observed_unix_ms": 1798810698265,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r4-full.json",
+      "artifact_id": 18404423559,
+      "sha256": "23fdf6660cced70fb57661a4115c18f5a9eb3d90dd64d482d20e135956fc0a14",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r4-full",
+        "observed_unix_ms": 1798810713600,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r4-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r4-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r4-after.json",
+      "artifact_id": 18404423559,
+      "sha256": "733616b96a3a979de8529c565099200e3b7bc47de34784198fa72b9db0b1ead8",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r4-after",
+        "observed_unix_ms": 1798810776595,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r4-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r4-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r4-clean.json",
+      "artifact_id": 18404423559,
+      "sha256": "2812aaee1b7b2109169dd1f6bda14e6ed40b803fcf66775aa52be3ce34dfa907",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r4-clean",
+        "observed_unix_ms": 1798810784883,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r5-start.json",
+      "artifact_id": 18404423559,
+      "sha256": "25d4c68a04c8b01f1691b8b20c619ac5030ddd6ae6ac2f6c6f76805ac677aaec",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r5-start",
+        "observed_unix_ms": 1798810847132,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r5-full.json",
+      "artifact_id": 18404423559,
+      "sha256": "8dd755a10f621bb6ae96c7531ddcb4c6158cffc2f4e6a9494244d3dd8150ffb0",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r5-full",
+        "observed_unix_ms": 1798810865023,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r5-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r5-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r5-after.json",
+      "artifact_id": 18404423559,
+      "sha256": "1669eb2e2b13903256b25a542d4dfba8086342f25513c6a41078b52a03327a77",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r5-after",
+        "observed_unix_ms": 1798810928119,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 5,
+          "partition_count": 200
+        },
+        "event_hub_count": 5,
+        "partition_count": 200,
+        "event_hubs": [
+          {
+            "name": "d03-r5-a",
+            "partitions": 100
+          },
+          {
+            "name": "d03-r5-b",
+            "partitions": 32
+          },
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    },
+    {
+      "path": "namespace-state-d03-r5-clean.json",
+      "artifact_id": 18404423559,
+      "sha256": "1fb8817bf53494d55991c5b180953785d8f4894d9f8f6a891ef3e41203921e7d",
+      "content": {
+        "schema_version": 1,
+        "mode": "namespace_state",
+        "run_id": "probe-53138957306-1",
+        "source_commit": "06558ef42cfd1c1b9e189495db31e7f16d4ddfcd",
+        "label": "d03-r5-clean",
+        "observed_unix_ms": 1798810936704,
+        "status": "matched",
+        "reason": null,
+        "expected": {
+          "event_hub_count": 3,
+          "partition_count": 68
+        },
+        "event_hub_count": 3,
+        "partition_count": 68,
+        "event_hubs": [
+          {
+            "name": "document-events",
+            "partitions": 32
+          },
+          {
+            "name": "document-events-dlq",
+            "partitions": 4
+          },
+          {
+            "name": "document-state",
+            "partitions": 32
+          }
+        ]
+      }
+    }
+  ]
+}
