@@ -35,6 +35,10 @@ class Error(Exception):
     """Missing or contradictory evidence."""
 
 
+class AuthorityRejected(Error):
+    """A completed authority check explicitly rejected the evidence."""
+
+
 def stamp(value):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
@@ -321,8 +325,13 @@ class Scan:
             raise Error("handoff changed after reservation")
         self.candidate = pr
         self.handoff = handoff
-        if not authority(self.api, pr, comments, shadow=self.env.get("FACTORY_QUEUE_ENABLED") != "true"):
+        observed = {}
+        if not authority(self.api, pr, comments, shadow=self.env.get("FACTORY_QUEUE_ENABLED") != "true",
+                         observed=observed):
             return "hold"
+        if reserved and observed != self.observed:
+            raise Error("authority changed after reservation")
+        self.observed = observed
         return "eligible"
 
     def run(self, pr):
@@ -372,6 +381,7 @@ def main():
 
 
 QUEUE_PREFIX = "Queue authority v1 "
+QUEUE_V2_PREFIX = "Queue authority v2 "
 ISSUES_URL = f"https://github.com/{REPO}/issues/"
 
 
@@ -392,17 +402,26 @@ def queue_handoff(pr, comments):
         return None
     lines = [line for line in latest["body"].splitlines() if line.strip().startswith("Queue authority")]
     if (latest["updated_at"] != latest["created_at"] or not scope.parse_timestamp(latest["created_at"])
-            or len(lines) != 1 or not lines[0].startswith(QUEUE_PREFIX)):
+            or len(lines) != 1 or not lines[0].startswith((QUEUE_PREFIX, QUEUE_V2_PREFIX))):
         return None
+    v2 = lines[0].startswith(QUEUE_V2_PREFIX)
     try:
-        raw = lines[0][len(QUEUE_PREFIX):]
+        raw = lines[0].removeprefix(QUEUE_V2_PREFIX if v2 else QUEUE_PREFIX)
         item = json.loads(raw)
     except ValueError:
         return None
     # A round trip also detects duplicate keys, which json.loads would silently replace.
     if not isinstance(item, dict) or raw != json.dumps(item, separators=(",", ":")):
         return None
-    if set(item) != {"pr", "head", "issue", "parents", "linked", "plan", "pointer", "approval", "snapshot"}:
+    keys = {"pr", "head", "issue", "parents", "linked", "plan", "pointer", "approval", "snapshot"}
+    if v2:
+        keys.add("identity_snapshot")
+        if latest["id"] <= 0:
+            return None
+        for key in ("snapshot", "identity_snapshot"):
+            if not isinstance(item.get(key), str) or not re.fullmatch("[0-9a-f]{64}", item[key]):
+                return None
+    if set(item) != keys:
         return None
     if any(not isinstance(item[k], list) for k in ("parents", "linked")):
         return None
@@ -494,9 +513,9 @@ def current_approval(api, item, plan_link, trusted, pr):
             return api.request("GET", endpoint)
         data = api.get(endpoint)
         if endpoint.startswith("commits/") and data.get("sha") != sha:
-            raise Error("plan commit mismatch")
+            raise AuthorityRejected("plan commit mismatch")
         if endpoint.startswith("contents/") and data.get("path") != path:
-            raise Error("plan path mismatch")
+            raise AuthorityRejected("plan path mismatch")
         return 200, data
 
     # The plan skill also publishes plain titles. Adapt just the verified pointer
@@ -669,7 +688,7 @@ def stable_digest(item, snapshot, authors):
                 or not isinstance(user["login"], str) or not user["login"].strip()
                 or row["author_association"] not in ("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR",
                                                       "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN")):
-            raise Error("invalid comment identity")
+            raise AuthorityRejected("invalid comment identity")
         copy = row.copy()
         del copy["author_association"]
         copy.update(user_id=user["id"], account_type=user["type"], trusted=scope.is_trusted_non_codex(comment))
@@ -686,10 +705,10 @@ def checked_sample(api, pr, item, plan_link):
     authors = {}
     result = read_snapshot(api, item, authors)
     if isinstance(result, str):
-        raise Error("incomplete sample")
+        raise AuthorityRejected("incomplete sample")
     snapshot, trusted = result
     if not current_approval(api, item, plan_link, trusted[plan_link[2]], pr):
-        raise Error("approval missing")
+        raise AuthorityRejected("approval missing")
     return digest(snapshot), stable_digest(item, snapshot, authors)
 
 
@@ -725,7 +744,28 @@ def report_stable(api, pr, comments, item, plan_link, snapshot, authors):
     print(f"factory-queue: pr={pr['number']} stable={result}")
 
 
-def authority(api, pr, comments, *, shadow=False):
+def v2_sample(api, pr, item, plan_link):
+    # The version tag keeps shadow comparison digests out of queue authority.
+    bound = dict(item, authority_version=2)
+    first = checked_sample(api, pr, bound, plan_link)
+    if first != checked_sample(api, pr, bound, plan_link):
+        raise AuthorityRejected("inconsistent authority reads")
+    return first
+
+
+def authority_v2_line(api, pr, comments):
+    """Generate from a fresh manual v1 candidate, never from a diagnostic line."""
+    item = queue_handoff(pr, comments)
+    plan_link, error = scope.extract_plan_link(pr["body"], REPO)
+    if not item or "identity_snapshot" in item or error:
+        raise Error("invalid manual authority")
+    raw, stable = v2_sample(api, pr, item, plan_link)
+    if raw != item["snapshot"]:
+        raise Error("manual snapshot changed")
+    return QUEUE_V2_PREFIX + json.dumps(dict(item, identity_snapshot=stable), separators=(",", ":"))
+
+
+def authority(api, pr, comments, *, shadow=False, observed=None):
     def reject(reason):
         log_hold(pr["number"], reason)
         return False
@@ -736,6 +776,21 @@ def authority(api, pr, comments, *, shadow=False):
         return reject("handoff-invalid")
     if error:
         return reject("plan-link-invalid")
+    if "identity_snapshot" in item:
+        base = item.copy()
+        expected = base.pop("identity_snapshot")
+        try:
+            raw, stable = v2_sample(api, pr, base, plan_link)
+        except AuthorityRejected:
+            return reject("authority-read-invalid")
+        if stable != expected:
+            return reject("identity-snapshot-mismatch")
+        if observed is not None:
+            latest = latest_handoff(comments)
+            observed.update(raw=raw, comment=latest["id"], created=latest["created_at"],
+                            association=latest["author_association"], body=digest(latest["body"]))
+        return True
+
     authors = {} if shadow else None
     result = read_snapshot(api, item, authors)
     if isinstance(result, str):
