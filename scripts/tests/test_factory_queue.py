@@ -598,7 +598,9 @@ class ShadowDecisions(unittest.TestCase):
             self.record["body"] = self.original + "\n" + self.line
             body = self.api.pr["body"]
             self.api.pr["body"] = body.replace("items/43/", "items/45/").replace("issues/43#", "issues/45#")
-            self.check_hold()
+            with patch.object(q, "decision_line", wraps=q.decision_line) as compare:
+                self.check_hold()
+                compare.assert_not_called()
             self.api.pr["body"] = body
             self.parent["body"] += " changed"
             self.check_hold(differences="bodies,comment-author-association")
