@@ -16,6 +16,7 @@ internal sealed partial class ProbeV2Capture(ProbeV2Limits limits, TimeProvider 
     private readonly List<string> diagnostics = [];
     private readonly List<string> logs = [];
     private long sequence;
+    private long errorsDropped;
     private int logBytes;
     private bool logCapped;
     private bool limit;
@@ -50,43 +51,33 @@ internal sealed partial class ProbeV2Capture(ProbeV2Limits limits, TimeProvider 
     {
         lock (gate)
         {
-            if (countErrors) { CountedError(error); return; }
-            if (errors.Count >= limits.MaxClientErrors)
-            { MarkLimit(nameof(limits.MaxClientErrors), errors.Count + 1L, limits.MaxClientErrors); return; }
             string reason = Text(error.Reason);
-            if (Encoding.UTF8.GetByteCount(reason) > limits.MaxErrorBytes)
-            { MarkLimit(nameof(limits.MaxErrorBytes), Encoding.UTF8.GetByteCount(reason), limits.MaxErrorBytes); return; }
+            int bytes = Encoding.UTF8.GetByteCount(reason);
+            if (bytes > limits.MaxErrorBytes)
+            { MarkLimit(nameof(limits.MaxErrorBytes), bytes, limits.MaxErrorBytes); return; }
             var value = ErrorValue(error, false, ++sequence, reason);
-            errors.Add(value);
+            if (countErrors) Count(value);
+            if (errors.Count < limits.MaxClientErrors) errors.Add(value);
+            else if (errorsDropped < long.MaxValue) errorsDropped++;
+            else MarkLimit();
             if (error.IsFatal) ObserveTerminal("error", value, value.ObservedElapsedMs);
         }
     }
-    // Keeps the first errors as rows and counts every error by text, so the repeat goes on until its call ends.
-    private void CountedError(Error error)
-    {
-        string reason = Text(error.Reason);
-        if (Encoding.UTF8.GetByteCount(reason) > limits.MaxErrorBytes)
-        { MarkLimit(nameof(limits.MaxErrorBytes), Encoding.UTF8.GetByteCount(reason), limits.MaxErrorBytes); return; }
-        ProbeV2Error value = ErrorValue(error, false, ++sequence, reason);
-        if (!Count(value)) return;
-        if (errors.Count < limits.MaxClientErrors) errors.Add(value);
-        if (error.IsFatal) ObserveTerminal("error", value, value.ObservedElapsedMs);
-    }
     // The totals take the row's time, so a row and its entry cannot differ by a second clock read.
-    private bool Count(ProbeV2Error value)
+    private void Count(ProbeV2Error value)
     {
         string text = ErrorEnding().Replace(value.Reason, string.Empty);
         int index = totals.FindIndex(total => total.Code == value.Code && total.IsFatal == value.IsFatal &&
             total.Origin == value.Origin && total.Text == text);
         if (index >= 0)
         {
+            // An unrepresentable total leaves a deficit for the judge, while the terminal event stays observable.
+            if (totals[index].Count == int.MaxValue) return;
             totals[index] = totals[index] with { Count = totals[index].Count + 1, LastElapsedMs = value.ObservedElapsedMs };
-            return true;
+            return;
         }
-        if (totals.Count >= MaxClientErrorTotals)
-        { MarkLimit(nameof(MaxClientErrorTotals), MaxClientErrorTotals + 1L, MaxClientErrorTotals); return false; }
+        if (totals.Count >= MaxClientErrorTotals) return;
         totals.Add(new(value.Code, value.IsFatal, value.Origin, text, 1, value.ObservedElapsedMs, value.ObservedElapsedMs));
-        return true;
     }
     // The ending librdkafka adds to a broker error. It holds a duration, so two equal errors would not match.
     [GeneratedRegex(@" \(after [0-9]+ms in state [A-Z0-9_]+(, [0-9]+ identical error\(s\) suppressed)?\)\z", RegexOptions.CultureInvariant)]
@@ -148,7 +139,7 @@ internal sealed partial class ProbeV2Capture(ProbeV2Limits limits, TimeProvider 
     {
         lock (gate)
         {
-            if (terminal || limit || errors.Any(error => error.ObservedElapsedMs <= windowMs) ||
+            if (terminal || limit || errorsDropped != 0 || errors.Any(error => error.ObservedElapsedMs <= windowMs) ||
                 record is not null && record.ObservedElapsedMs <= windowMs || ElapsedMs < windowMs) return;
             terminal = true;
             terminalElapsed = windowMs;
@@ -213,10 +204,14 @@ internal sealed partial class ProbeV2Capture(ProbeV2Limits limits, TimeProvider 
     internal ProbeV2Repeat Snapshot(int repeat, string clientId, ProbeV2Stage stage, IReadOnlyDictionary<string, string> settings,
         IReadOnlyList<string> omitted, int[]? metadata, ProbeV2Requested? requested)
     {
-        lock (gate) return new(repeat, "required", clientId, stage.Action, terminal, terminal ? terminalElapsed : ElapsedMs,
-            terminalUnix, settings, omitted, metadata, requested, delivery, new(recordsSeen, eofCount, record), result,
-            terminalError, errors.ToArray(), statistics.ToArray(), diagnostics.AsReadOnly(),
-            countErrors ? totals.ToArray() : null);
+        lock (gate)
+        {
+            var snapshot = new ProbeV2Repeat(repeat, "required", clientId, stage.Action, terminal, terminal ? terminalElapsed : ElapsedMs,
+                terminalUnix, settings, omitted, metadata, requested, delivery, new(recordsSeen, eofCount, record), result,
+                terminalError, errors.ToArray(), statistics.ToArray(), diagnostics.AsReadOnly(),
+                countErrors ? totals.ToArray() : null);
+            return errors.Count == limits.MaxClientErrors ? snapshot with { ClientErrorsDropped = errorsDropped } : snapshot;
+        }
     }
     private ProbeV2Error ErrorValue(Error error, bool constructing, long order, string reason) => new((int)error.Code, error.IsFatal,
         constructing ? "construction" : error.IsLocalError ? "local" : "broker", reason, ElapsedMs, order);

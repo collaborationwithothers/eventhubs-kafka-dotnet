@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Confluent.Kafka;
@@ -32,20 +33,129 @@ public sealed class ProbeV2CaptureTests
     }
 
     [Theory]
-    [InlineData("F06", 8, 8, false)]
-    [InlineData("F06", 8, 9, true)]
-    [InlineData("A05", 32, 32, false)]
-    [InlineData("A05", 32, 33, true)]
-    public void Given_ErrorsAtAndAboveTheLimit_When_Captured_Then_OnlyTheExcessIsRejected(string item, int allowed, int count, bool rejected)
+    [InlineData("F06", 0, 0, null)]
+    [InlineData("F06", 7, 7, null)]
+    [InlineData("F06", 8, 8, 0L)]
+    [InlineData("F06", 9, 8, 1L)]
+    [InlineData("F06", 10, 8, 2L)]
+    [InlineData("F06", 5800, 8, 5792L)]
+    [InlineData("A05", 0, 0, null)]
+    [InlineData("A05", 31, 31, null)]
+    [InlineData("A05", 32, 32, 0L)]
+    [InlineData("A05", 33, 32, 1L)]
+    [InlineData("A05", 34, 32, 2L)]
+    [InlineData("A05", 5800, 32, 5768L)]
+    public void Given_ErrorBurst_When_Delivered_Then_PrefixCountAndOrderSurvive(string item, int count, int rows, long? dropped)
     {
-        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(item), new TestClock(), 0, 120000);
-        for (int index = 0; index < count; index++) capture.Error(new Error(ErrorCode.Local_Transport, "synthetic"));
-        var request = new ProbeV2Requested("document-state", "explicit", 0, 41, "aw==", "dg==");
-        ProbeV2Repeat result = capture.Snapshot(1, "pod-r1", ProbeV2Stage.For("F06", "C10", "action"), new Dictionary<string, string>(), [], null, request);
-        Assert.Equal(allowed, result.ClientErrors.Count);
-        Assert.Equal(rejected, capture.Limit);
-        string[] expected = rejected ? ["capture_limit", $"capture_rejected:MaxClientErrors:observed={count}:allowed={allowed}"] : [];
-        Assert.Equal(expected, result.Diagnostics);
+        var clock = new TestClock();
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(item), clock, 0, 330000);
+        for (int index = 1; index <= count; index++) Raise(capture, $"synthetic-{index}", ErrorCode.Local_Transport);
+        clock.Milliseconds = 7;
+        Success(capture);
+        capture.Statistics("{}");
+        ProbeV2Repeat result = Snapshot(capture, item);
+        Raise(capture);
+        Assert.Equal(rows, result.ClientErrors.Count);
+        Assert.Equal(Enumerable.Range(1, rows).Select(i => new ProbeV2Error(-195, false, "local", $"synthetic-{i}", 0, i)), result.ClientErrors);
+        AssertCount(result, dropped);
+        Assert.False(capture.Limit);
+        Assert.Empty(result.Diagnostics);
+        Assert.True(result.Terminal);
+        Assert.Equal("success", result.Result);
+        Assert.Null(result.Error);
+        Assert.Equal(7, result.ElapsedMs);
+        Assert.Equal(count + 1, result.Delivery!.Sequence);
+        Assert.Equal(count + 2, Assert.Single(result.Statistics).Sequence);
+        AssertCount(Snapshot(new ProbeV2Capture(ProbeV2Limits.Fixed(item), clock, 7, 330000), item), null);
+    }
+
+    private static void Success(ProbeV2Capture capture) => capture.Delivery(new()
+    {
+        Topic = "document-events", Partition = 0, Offset = 7, Status = PersistenceStatus.Persisted, Error = new Error(ErrorCode.NoError)
+    });
+
+    private static void AssertCount(ProbeV2Repeat result, long? dropped)
+    {
+        Assert.Equal(dropped, result.ClientErrorsDropped);
+        using var json = JsonDocument.Parse(ProbeV2Wire.Encode(result, 524288));
+        Assert.Equal(dropped.HasValue, json.RootElement.TryGetProperty("client_errors_dropped", out var count));
+        if (dropped.HasValue) Assert.Equal(dropped.Value, count.GetInt64());
+    }
+
+    [Theory]
+    [InlineData("F06", 8, false)]
+    [InlineData("F06", 8, true)]
+    [InlineData("A05", 32, false)]
+    [InlineData("A05", 32, true)]
+    public void Given_FatalBeyondSample_When_Delivered_Then_FirstEventWins(string item, int rows, bool deliveredFirst)
+    {
+        var clock = new TestClock();
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(item), clock, 0, 330000);
+        for (int i = 0; i < rows; i++) Raise(capture);
+        clock.Milliseconds = 7;
+        if (deliveredFirst) Success(capture);
+        Raise(capture, "fatal", ErrorCode.Local_Fatal, fatal: true);
+        if (!deliveredFirst) Success(capture);
+        ProbeV2Repeat result = Snapshot(capture, item);
+        AssertCount(result, 1);
+        Assert.False(capture.Limit);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(deliveredFirst ? "success" : "error", result.Result);
+        Assert.Equal(deliveredFirst ? null : new ProbeV2Error(-150, true, "local", "fatal", 7, rows + 1), result.Error);
+        Assert.Equal(rows + (deliveredFirst ? 1 : 2), result.Delivery!.Sequence);
+    }
+
+    [Theory]
+    [InlineData("F06", 8)]
+    [InlineData("A05", 32)]
+    public void Given_FullSample_When_NextErrorArrives_Then_ByteLimitStillApplies(string item, int rows)
+    {
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(item), new TestClock(), 0, 330000);
+        for (int i = 0; i < rows; i++) Raise(capture);
+        Raise(capture, new string('x', 1023));
+        Raise(capture, new string('x', 1024));
+        Assert.False(capture.Limit);
+        AssertCount(Snapshot(capture, item), 2);
+        Raise(capture, new string('x', 1025));
+        Assert.True(capture.Limit);
+        Assert.Equal(["capture_limit", "capture_rejected:MaxErrorBytes:observed=1025:allowed=1024"], Snapshot(capture, item).Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(8, false, "no_outcome")]
+    [InlineData(9, false, null)]
+    [InlineData(9, true, "no_outcome")]
+    public void Given_OutOfWindowCallbacks_When_SampleOverflows_Then_NoNewSilence(int count, bool selectedFirst, string? expected)
+    {
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(), new TestClock { Milliseconds = 120001 }, 0, 120000);
+        for (int i = 0; i < 8; i++) Raise(capture);
+        if (selectedFirst) capture.NoOutcome();
+        if (count > 8) Raise(capture);
+        capture.NoOutcome();
+        var result = capture.Snapshot(1, "pod-r1", ProbeV2Stage.For("F06", "C10", "action"), new Dictionary<string, string>(), [], null,
+            new("document-state", "explicit", 0, 41, "aw==", "dg=="));
+        Assert.Equal(expected, result.Result);
+        AssertCount(result, count - 8);
+        Assert.False(capture.Limit);
+    }
+
+    private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static void SeedDropped(ProbeV2Capture capture, long count) =>
+        typeof(ProbeV2Capture).GetField("errorsDropped", PrivateInstance)!.SetValue(capture, count);
+
+    [Fact]
+    public void Given_LastRepresentableOmission_When_AnotherArrives_Then_CaptureFailsClosed()
+    {
+        var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(), new TestClock(), 0, 330000);
+        for (int i = 0; i < 8; i++) Raise(capture);
+        SeedDropped(capture, long.MaxValue - 1);
+        Raise(capture);
+        Assert.False(capture.Limit);
+        AssertCount(Snapshot(capture), long.MaxValue);
+        Raise(capture);
+        Assert.True(capture.Limit);
+        AssertCount(Snapshot(capture), long.MaxValue);
+        Assert.Equal(["capture_limit"], Snapshot(capture).Diagnostics);
     }
 
     private const string Refused = "refused.";
@@ -83,6 +193,7 @@ public sealed class ProbeV2CaptureTests
         Assert.False(capture.Limit);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(32, result.ClientErrors.Count);
+        AssertCount(result, 5768);
         Assert.Equal([Entry(29, "broker", Refused, 5799, 440, 290340), Entry(-187, "local", Down, 1, 440, 440)], result.ClientErrorTotals);
         Assert.Equal("error", result.Result);
         Assert.Equal(-192, result.Error!.Code);
@@ -100,6 +211,7 @@ public sealed class ProbeV2CaptureTests
         ProbeV2Repeat result = CountedSnapshot(capture);
         Assert.Equal(rows, result.ClientErrors.Count);
         Assert.Equal(count, result.ClientErrorTotals!.Sum(total => total.Count));
+        AssertCount(result, count < 32 ? null : count - 32);
         Assert.False(capture.Limit);
     }
 
@@ -130,19 +242,57 @@ public sealed class ProbeV2CaptureTests
     }
 
     [Theory]
-    [InlineData(15, false)]
-    [InlineData(16, false)]
-    [InlineData(17, true)]
-    public void Given_DistinctTexts_When_Counted_Then_TheSeventeenthStops(int texts, bool rejected)
+    [InlineData(15, 15)]
+    [InlineData(16, 16)]
+    [InlineData(17, 16)]
+    public void Given_DistinctTexts_When_Counted_Then_TheSeventeenthStillRecordsARow(int texts, int groups)
     {
         ProbeV2Capture capture = Counted(new TestClock());
         for (int index = 0; index < texts; index++) Raise(capture, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Success(capture);
         ProbeV2Repeat result = CountedSnapshot(capture);
-        Assert.Equal(rejected, capture.Limit);
-        Assert.Equal(Math.Min(texts, 16), result.ClientErrorTotals!.Count);
-        Assert.Equal(Math.Min(texts, 16), result.ClientErrors.Count);
-        string[] expected = rejected ? ["capture_limit", "capture_rejected:MaxClientErrorTotals:observed=17:allowed=16"] : [];
-        Assert.Equal(expected, result.Diagnostics);
+        Assert.False(capture.Limit);
+        Assert.Equal(groups, result.ClientErrorTotals!.Count);
+        Assert.Equal(texts, result.ClientErrors.Count);
+        AssertCount(result, null);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("success", result.Result);
+    }
+
+    [Fact]
+    public void Given_FullGroups_When_NewThenExistingTextArrive_Then_OnlyExistingGroupIncrements()
+    {
+        ProbeV2Capture capture = Counted(new TestClock());
+        for (int index = 0; index < 32; index++) Raise(capture, $"text-{index % 16}");
+        Raise(capture, "new");
+        Raise(capture, "text-0");
+        Success(capture);
+        ProbeV2Repeat result = CountedSnapshot(capture);
+        AssertCount(result, 2);
+        Assert.Equal(33, result.ClientErrorTotals!.Sum(total => total.Count));
+        Assert.Equal(Entry(29, "broker", "text-0", 3, 0, 0), result.ClientErrorTotals![0]);
+        Assert.Equal("success", result.Result);
+        Assert.False(capture.Limit);
+    }
+
+    [Fact]
+    public void Given_GroupAtCapacity_When_NextCallbackArrives_Then_OnlyOmissionsIncrease()
+    {
+        ProbeV2Capture capture = Counted(new TestClock());
+        for (int index = 0; index < 32; index++) Raise(capture);
+        var totals = (List<ProbeV2ErrorTotal>)typeof(ProbeV2Capture).GetField("totals", PrivateInstance)!.GetValue(capture)!;
+        totals[0] = totals[0] with { Count = int.MaxValue - 1 };
+        SeedDropped(capture, int.MaxValue - 1L - 32);
+        Raise(capture);
+        Assert.Equal(int.MaxValue, Assert.Single(CountedSnapshot(capture).ClientErrorTotals!).Count);
+        AssertCount(CountedSnapshot(capture), int.MaxValue - 32L);
+        Raise(capture);
+        Success(capture);
+        ProbeV2Repeat result = CountedSnapshot(capture);
+        Assert.Equal(int.MaxValue, Assert.Single(result.ClientErrorTotals!).Count);
+        AssertCount(result, int.MaxValue + 1L - 32);
+        Assert.Equal("success", result.Result);
+        Assert.False(capture.Limit);
     }
 
     [Fact]
@@ -345,11 +495,12 @@ public sealed class ProbeV2CaptureTests
     [InlineData(7, false)]
     [InlineData(8, false)]
     [InlineData(9, true)]
-    public void Given_ErrorBudgetBoundary_When_CallbacksArrive_Then_OverflowIsIncomplete(int count, bool limited)
+    public void Given_ErrorBudgetBoundary_When_CallbacksArrive_Then_OverflowIsCounted(int count, bool overflow)
     {
         var capture = new ProbeV2Capture(ProbeV2Limits.Fixed(), new TestClock(), 0, 330000);
         for (int i = 0; i < count; i++) capture.Error(new Error(ErrorCode.Local_Transport));
-        Assert.Equal(limited, capture.Limit);
+        Assert.False(capture.Limit);
+        Assert.Equal(overflow, Snapshot(capture).ClientErrorsDropped > 0);
         Assert.Equal(Math.Min(count, 8), Snapshot(capture).ClientErrors.Count);
     }
 
@@ -446,7 +597,7 @@ public sealed class ProbeV2CaptureTests
         Assert.Equal("eyJa.eyJb.c", result.Error!.Reason);
     }
 
-    private static ProbeV2Repeat Snapshot(ProbeV2Capture capture) => capture.Snapshot(1, "pod-r1", ProbeV2Stage.For("F06", "C2", "action"),
+    private static ProbeV2Repeat Snapshot(ProbeV2Capture capture, string item = "F06") => capture.Snapshot(1, "pod-r1", ProbeV2Stage.For(item, "C2", "action"),
         new Dictionary<string, string>(), [], null, new("document-state", "explicit", 0, null, "aw==", "dg=="));
 }
 

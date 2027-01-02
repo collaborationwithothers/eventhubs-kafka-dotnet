@@ -226,6 +226,232 @@ public sealed class ProbeV2HandlerTests
         if (!accepted) Assert.Equal("invalid",candidate.Repeats[2].Status);
     }
 
+    private static async Task<Fixture> A05Async()
+    {
+        var fixture = await Fixture.CreateAsync(item: "A05");
+        fixture.Options.Limits.MaxClientErrors = 32;
+        const string root = "/run/probe-inputs/run1-a05-c0-action/";
+        var pod = ProbeV2Wire.Read<ProbeV2Pod>(fixture.Inputs.Files[root + "pod.json"],65536);
+        var record = new ProbeV2Connection(1,"probe_v2_connection",true,"run1","A05","C0","action",ProbeV2Fixture.Source,
+            pod.JobName,pod.PodName,pod.PodUid,pod.ServiceAccount,9093,"resolved",1,[new(1,"ipv4","private","connected",5)]);
+        fixture.Inputs.Files[root + "connection.json"] = ProbeV2Wire.Write(record,65536);
+        return fixture;
+    }
+
+    // Synthetic callbacks after the delivery or read and its statistic.
+    private static ProbeV2Error[] Errors(int count,long elapsed = 12) =>
+        Enumerable.Range(1,count).Select(i => new ProbeV2Error(29,false,"broker","synthetic",elapsed,i + 3)).ToArray();
+
+    public static TheoryData<int,int,string,string> DropCounts
+    {
+        get
+        {
+            var cases = new TheoryData<int,int,string,string>();
+            foreach (int capacity in new[] { 8,32 })
+            {
+                foreach (string token in new[] { "0","1","2","9223372036854775806","9223372036854775807" })
+                    cases.Add(capacity,capacity,token,"complete_valid");
+                foreach (string token in new[] { "absent","duplicate","null","true","\"1\"","-1","1.5","1e0","9223372036854775808" })
+                    cases.Add(capacity,capacity,token,"invalid");
+                foreach (int rows in new[] { -1,0,capacity - 1 })
+                {
+                    cases.Add(capacity,rows,"absent","complete_valid");
+                    cases.Add(capacity,rows,"0","invalid");
+                    cases.Add(capacity,rows,"1","invalid");
+                }
+                cases.Add(capacity,capacity + 1,"absent","incomplete");
+            }
+            return cases;
+        }
+    }
+
+    private static byte[] InsertCount(byte[] bytes,string token)
+    {
+        if (token == "absent") return bytes;
+        const string key = "\"client_errors_dropped\":";
+        const string anchor = "\"client_errors\":";
+        string value = token == "duplicate" ? "1," + key + "1" : token;
+        return Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace(anchor,key + value + "," + anchor,StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Given_SkippedReadWithFullRowsAndNoCount_When_Judged_Then_NoOutcomeIsAccepted()
+    {
+        await CheckAsync(await Fixture.CreateAsync(),8);
+        await CheckAsync(await A05Async(),32);
+
+        static async Task CheckAsync(Fixture fixture,int capacity)
+        {
+            Change(fixture,"action",row => row with { Delivery = null,Result = "error",Error = new(29,false,"broker","synthetic",10,1) });
+            Change(fixture,"read",row => new ProbeV2Repeat(row.Repeat,"not_applicable_no_delivery",null,row.Action,false,0,null,
+                new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,new(0,0,null),null,null,Errors(capacity),[],[]));
+            var candidate = await JudgeAsync(fixture);
+            Assert.Equal("invalid",candidate.Status);
+            Assert.Null(candidate.OutcomeClass);
+            Assert.All(candidate.Repeats,repeat =>
+            {
+                Assert.Equal("invalid",repeat.Status);
+                Assert.Equal(["v2_wire"],repeat.Reasons);
+            });
+        }
+    }
+
+    [Theory,MemberData(nameof(DropCounts))]
+    public async Task Given_RawDropCount_When_Judged_Then_OnlyFullAttemptedSamplesCarryIt(int capacity,int rows,string token,string status)
+    {
+        var fixture = capacity == 8 ? await Fixture.CreateAsync() : await A05Async();
+        bool skip = rows == -1;
+        if (skip)
+            Change(fixture,"action",row => row with { Delivery = null,Result = "error",Error = new(29,false,"broker","synthetic",10,1) });
+        Change(fixture,"read",row => skip
+            ? new ProbeV2Repeat(row.Repeat,"not_applicable_no_delivery",null,row.Action,false,0,null,
+                new Dictionary<string,string>(StringComparer.Ordinal),[],null,null,null,new(0,0,null),null,null,[],[],[])
+            : row with { ClientErrors = Errors(rows) });
+        string path = $"/run/probe-inputs/run1-{fixture.Options.ScenarioId.ToLowerInvariant()}-c0-read/capture.json";
+        byte[] bytes = InsertCount(fixture.Inputs.Files[path],token);
+        fixture.Inputs.Files[path] = bytes;
+        if (status == "complete_valid")
+        {
+            var capture = ProbeV2Wire.Read<ProbeV2CaptureFile>(bytes,2097152);
+            long? count = token == "absent" ? null : long.Parse(token,CultureInfo.InvariantCulture);
+            Assert.All(capture.Repeats,row => Assert.Equal(count,row.ClientErrorsDropped));
+        }
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal(status,repeat.Status);
+            Assert.Equal(status == "invalid",repeat.Reasons.Contains("v2_wire",StringComparer.Ordinal));
+            Assert.Equal(status == "incomplete",repeat.Reasons.Contains("v2_capture_limit",StringComparer.Ordinal));
+        });
+    }
+
+    [Theory,MemberData(nameof(DropCounts))]
+    public void Given_AdminOrPartitionRepeat_When_Decoded_Then_OnlyClosedCountsRoundTrip(int capacity,int rows,string token,string status)
+    {
+        bool admin = capacity == 32;
+        string action = admin ? "create_topics" : "produce_one";
+        var row = ProbeV2Fixture.Row(ProbeV2Fixture.Options(),"C0","action",1);
+        if (admin)
+            row = row with { Action = action,ClientId = "run1-d01-c0-action-abc-r1",MetadataPartitions = null,Requested = null,
+                Settings = new Dictionary<string,string>(StringComparer.Ordinal) { ["client.id"] = "run1-d01-c0-action-abc-r1" },
+                Delivery = null,Statistics = [ProbeV2Fixture.Statistic("run1-d01-c0-action-abc-r1","produce_one",1)] };
+        row = rows == -1
+            ? new ProbeV2Repeat(1,"not_attempted_cleanup",null,action,false,0,null,new Dictionary<string,string>(StringComparer.Ordinal),
+                [],null,null,null,new(0,0,null),null,null,[],[],["not_attempted_cleanup"])
+            : row with { ClientErrors = Errors(rows) };
+        byte[] bytes = InsertCount(ProbeV2Wire.Write(row,2097152),token);
+        if (token is "duplicate" or "null" or "true" or "\"1\"" or "-1" or "1.5" or "1e0" or "9223372036854775808")
+        {
+            Assert.Throws<FormatException>(() => ProbeV2Wire.Read<ProbeV2Repeat>(bytes,2097152));
+            return;
+        }
+        var decoded = ProbeV2Wire.Read<ProbeV2Repeat>(bytes,2097152);
+        Assert.Equal(status != "invalid",ProbeV2Wire.ValidDropCount(decoded,capacity));
+        if (status != "complete_valid") return;
+        var roundTrip = ProbeV2Wire.Read<ProbeV2Repeat>(ProbeV2Wire.Write(decoded,2097152),2097152);
+        Assert.Equal(token == "absent" ? (long?)null : long.Parse(token,CultureInfo.InvariantCulture),roundTrip.ClientErrorsDropped);
+        Assert.Equal(row.ClientErrors,roundTrip.ClientErrors);
+        Assert.Equal(row.Action,roundTrip.Action);
+    }
+
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public async Task Given_OverflowWithoutTerminalOrStatistics_When_Judged_Then_FailuresRemain(bool failedCleanup)
+    {
+        var fixture = await Fixture.CreateAsync();
+        Change(fixture,"read",row => row with
+        {
+            ClientErrors = Errors(8),ClientErrorsDropped = 1,Terminal = false,TerminalUnixMs = null,Result = null,
+            ElapsedMs = 120000,ReadObservation = new(0,0,null),Statistics = [],Diagnostics = failedCleanup ? ["client_cleanup_failed"] : []
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal("incomplete",repeat.Status);
+            Assert.Contains("v2_terminal",repeat.Reasons);
+            Assert.Contains("v2_statistics",repeat.Reasons);
+            Assert.Equal(failedCleanup,repeat.Reasons.Contains("v2_completion",StringComparer.Ordinal));
+        });
+    }
+
+    [Theory]
+    [InlineData(119999,0,"invalid")][InlineData(120000,0,"invalid")]
+    [InlineData(120001,0,"complete_valid")][InlineData(120001,1,"invalid")]
+    public async Task Given_Silence_When_Judged_Then_OnlyCompleteLateErrorsAreAllowed(long elapsed,long dropped,string status)
+    {
+        var fixture = await Fixture.CreateAsync("C10",item: "F06");
+        Change(fixture,"action",row => row with
+        {
+            ClientErrors = Errors(8,elapsed),ClientErrorsDropped = dropped,
+            Statistics = [row.Statistics.Single() with { Sequence = 13 }]
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal(status,repeat.Status);
+            Assert.Equal(status == "invalid",repeat.Reasons.Contains("v2_terminal",StringComparer.Ordinal));
+        });
+    }
+
+    [Theory]
+    [InlineData(32,1,"invalid")][InlineData(33,1,"complete_valid")][InlineData(34,1,"invalid")]
+    [InlineData(int.MaxValue,2147483615L,"complete_valid")][InlineData(int.MaxValue,2147483616L,"invalid")]
+    [InlineData(32,long.MaxValue,"invalid")]
+    public async Task Given_PublicDelivery_When_TotalsDiffer_Then_InvalidEvidenceStillRaisesSecurityFinding(int count,long dropped,string status)
+    {
+        var fixture = await A06Async("batch");
+        Change(fixture,"action",row => row with
+        {
+            ClientErrors = Errors(32),ClientErrorsDropped = dropped,
+            ClientErrorTotals = [new(29,false,"broker","synthetic",count,12,12)]
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.True(candidate.SecurityFinding);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal(status,repeat.Status);
+            Assert.Equal(status == "invalid",repeat.Reasons.Contains("v2_error_totals",StringComparer.Ordinal));
+            Assert.Equal("success",repeat.OutcomeClass?.Result);
+        });
+    }
+
+    [Theory]
+    [InlineData(15,"complete_valid")][InlineData(16,"complete_valid")][InlineData(17,"invalid")][InlineData(32,"invalid")]
+    public async Task Given_DistinctErrors_When_AGroupIsMissing_Then_DeliveryStaysButTotalsAreInvalid(int count,string status)
+    {
+        var fixture = await A06Async();
+        var errors = Errors(count).Select((e,i) => e with { Reason = (count == 32 ? i % 16 : i).ToString(CultureInfo.InvariantCulture) }).ToArray();
+        var totals = errors.Take(16).Select((e,i) => new ProbeV2ErrorTotal(29,false,"broker",e.Reason,count == 32 ? i == 0 ? 3 : 2 : 1,12,12)).ToArray();
+        Change(fixture,"action",row =>
+        {
+            var sample = row with { ClientErrors = errors,ClientErrorTotals = totals };
+            return count == 32 ? sample with { ClientErrorsDropped = 2 } : sample;
+        });
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal(status,repeat.Status);
+            Assert.Equal(status == "invalid",repeat.Reasons.Contains("v2_error_totals",StringComparer.Ordinal));
+            Assert.Equal("success",repeat.OutcomeClass?.Result);
+        });
+    }
+
+    [Theory]
+    [InlineData(0,false,"complete_valid")][InlineData(1,false,"incomplete")][InlineData(1,true,"invalid")]
+    public async Task Given_NetworkAction_When_RowsAreDropped_Then_MissingDetailsCannotHideBadSettings(long dropped,bool badSettings,string status)
+    {
+        var fixture = await A05Async();
+        Change(fixture,"action",row => (badSettings ? WithBackoff(row,"2000") : row) with { ClientErrors = Errors(32),ClientErrorsDropped = dropped });
+        var candidate = await JudgeAsync(fixture);
+        Assert.All(candidate.Repeats,repeat =>
+        {
+            Assert.Equal(status,repeat.Status);
+            Assert.Equal(dropped > 0,repeat.Reasons.Contains("v2_client_error_limit",StringComparer.Ordinal));
+            Assert.Equal(badSettings,repeat.Reasons.Contains("v2_configuration",StringComparer.Ordinal));
+            Assert.Equal("success",repeat.OutcomeClass?.Result);
+        });
+    }
+
     private const string A06Action = "/run/probe-inputs/run1-a06-c1-action/";
 
     private static async Task<Fixture> A06Async(string runKind = "smoke")
@@ -240,7 +466,7 @@ public sealed class ProbeV2HandlerTests
     }
     private static void Change(Fixture fixture,string stage,Func<ProbeV2Repeat,ProbeV2Repeat> change)
     {
-        string path = $"/run/probe-inputs/run1-{fixture.Options.ScenarioId.ToLowerInvariant()}-c1-{stage}/capture.json";
+        string path = $"/run/probe-inputs/run1-{fixture.Options.ScenarioId.ToLowerInvariant()}-{fixture.Options.ConfigurationId.ToLowerInvariant()}-{stage}/capture.json";
         var capture = ProbeV2Wire.Read<ProbeV2CaptureFile>(fixture.Inputs.Files[path],2097152);
         fixture.Inputs.Files[path] = ProbeV2Wire.Write(capture with { Repeats = capture.Repeats.Select(change).ToArray() },2097152);
     }
@@ -264,7 +490,7 @@ public sealed class ProbeV2HandlerTests
             return row with
             {
                 Result = "error",Delivery = null,Error = new(-192,false,"local","timed out",300100,40),ElapsedMs = 300100,TerminalUnixMs = 300100,
-                ClientErrors = rows,ClientErrorTotals = totals,Statistics = [statistic]
+                ClientErrors = rows,ClientErrorTotals = totals,ClientErrorsDropped = 5768,Statistics = [statistic]
             };
         });
         Change(fixture,"read",row => row with

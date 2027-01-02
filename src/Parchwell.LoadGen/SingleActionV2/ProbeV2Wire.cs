@@ -26,7 +26,16 @@ internal sealed record ProbeV2Repeat(int Repeat, string Admission, string? Clien
     ProbeV2ReadObservation ReadObservation, string? Result, ProbeV2Error? Error,
     IReadOnlyList<ProbeV2Error> ClientErrors, IReadOnlyList<ProbeV2Statistics> Statistics, IReadOnlyList<string> Diagnostics,
     // Only an attempted repeat of the A06 action stage has this key.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProbeV2ErrorTotal>? ClientErrorTotals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProbeV2ErrorTotal>? ClientErrorTotals = null)
+{
+    // A missing key leaves this unset. An explicit null is never a count.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClientErrorsDropped
+    {
+        get;
+        init => field = value is >= 0 ? value : throw new JsonException("v2_error_count");
+    }
+}
 internal sealed record ProbeV2Pod(int SchemaVersion, string JobName, string PodName, string PodUid, string ServiceAccount,
     string OwnerKind, string OwnerName, string ImageDigest);
 
@@ -59,6 +68,18 @@ internal static class ProbeV2Wire
         using JsonDocument document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 32 });
         RejectDuplicates(document.RootElement);
         return JsonSerializer.Deserialize<T>(bytes.Span, JsonOptions) ?? throw new JsonException("v2_null_document");
+    }
+    internal static ProbeV2CaptureFile ReadCapture(ReadOnlyMemory<byte> bytes, int maximum, string scenarioId)
+    {
+        ProbeV2CaptureFile capture = Read<ProbeV2CaptureFile>(bytes, maximum);
+        int capacity = ProbeV2Limits.MaxClientErrorsFor(scenarioId);
+        foreach (var slot in capture.Repeats)
+        {
+            if (slot is null || slot.ClientErrors.Count > capacity ||
+                slot.ClientErrorsDropped.HasValue != (slot.Admission == "required" && slot.ClientErrors.Count == capacity))
+                throw new JsonException("v2_error_count");
+        }
+        return capture;
     }
     private static void RejectDuplicates(JsonElement element)
     {

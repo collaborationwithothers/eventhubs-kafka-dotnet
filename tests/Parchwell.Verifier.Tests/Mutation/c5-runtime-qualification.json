@@ -232,11 +232,11 @@
     "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2ErrorTotals.cs": "9efb29084b04705bbac1454ddc976e568452b67f13558d963541034722a268fd",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "2e79b1911d1ca332b859c9850761526823ddddbd13391b9308cad5bc64755707",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Host.cs": "4f8034abe31f52c3e1c8a419e43f074867f54b21ac480b1c202f2ad14d8b743f",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": "2a1680a5ba2579a1132b5efa09cc384b4be5ee9786e2f1e75564fc0e5e6faa7f",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "1e1feb2bd5d1d893196cf639e471a2c829df914840d694b6b0b5c8dba5917a39",
-    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59",
+    "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "5ba0c484b89ed6224ab27ee5e36b772f4d48885971771d71d13602c9a17a2cee",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "04aff2eb81a44c3484fd3d9a438da7923d54c8725721e0babb1caa2a21f68cda",
@@ -403,7 +403,7 @@
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ErrorTotalsTests.cs": "711f0400a9fc072ab29b774dec889514df685db4c913f49d78e5b77f72a38abd",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "82364ca7aff2dd083ab293fcaa93918aa79360894daa22381cf9bbf64d23020d",
-    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba",
+    "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
     "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
@@ -3255,9 +3255,10 @@
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
+            "current_sha256": "2e79b1911d1ca332b859c9850761526823ddddbd13391b9308cad5bc64755707"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
@@ -3275,9 +3276,10 @@
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
-              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
+            "current_sha256": "5ba0c484b89ed6224ab27ee5e36b772f4d48885971771d71d13602c9a17a2cee"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
             "basis": [
@@ -3542,9 +3544,11 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -4467,9 +4471,10 @@
               "Plan batch3-shared revision 2 (issue 1102), pull request 2: ProbeV2Options takes the client error limit from its ScenarioId and ProbeV2Handler adds the reason v2_client_error_limit; no mutation target changes.",
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
+            "current_sha256": "2e79b1911d1ca332b859c9850761526823ddddbd13391b9308cad5bc64755707"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
@@ -4487,9 +4492,10 @@
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
             "basis": [
               "A05/A06 verifier (issue 1103, items/1103/plan-a05-a06.md V6): connection record judgement and A05/A06 item rules in the verifier and their tests; records not re-measured at A05A06_S keep their timing. The runtime effect on them is not measured.",
-              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
+            "current_sha256": "5ba0c484b89ed6224ab27ee5e36b772f4d48885971771d71d13602c9a17a2cee"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
             "basis": [
@@ -4754,9 +4760,11 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": {
             "basis": [
@@ -5352,9 +5360,10 @@
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": {
             "basis": [
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "6643feb0497715d677335ba0b03e755c3c576fdd3b0e2563d40fd238a4500edc"
+            "current_sha256": "2e79b1911d1ca332b859c9850761526823ddddbd13391b9308cad5bc64755707"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": {
             "basis": [
@@ -5364,9 +5373,10 @@
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": {
             "basis": [
-              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate."
+              "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "157ba021ecb161952fb67596557c417ea0a656ced22cc475fa13fca27ec9fa59"
+            "current_sha256": "5ba0c484b89ed6224ab27ee5e36b772f4d48885971771d71d13602c9a17a2cee"
           },
           "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": {
             "basis": [
@@ -5402,9 +5412,11 @@
               "A06 error totals (#1103): the judge reads client_error_totals in ProbeV2Wire.cs and ProbeV2Handler.cs and checks them in the new ProbeV2ErrorTotals.cs. Neither mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
               "A06 error totals (#1103), review fixes: only two test files under tests/Parchwell.Verifier.Tests/SingleAction/ gain cases. No mutation target changes, so the pinned timings are carried over as an estimate.",
-              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110."
+              "a06-steady-path (#1103): the A06 reconnect.backoff.ms row field, its loader check and the judge's expected value change shared inputs, and two mutation-included test files gain cases. No mutation target changes. The pinned timings are carried over as an estimate; the runtime effect is not measured. Approved plan revision 2, approval comment 8280850110.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets.",
+              "Issue 1161 evidence-limits revision 2, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1161#issuecomment-8262709837 accepts shared handler, wire and test timing uncertainty with unchanged mutation targets."
             ],
-            "current_sha256": "3816469e2d98b11c7594e6bb49b34f4cfa964a809d536a4238f548356904c9ba"
+            "current_sha256": "ef092b04701144c3ea0a4b364110dad2cd3039ff171ae52260498bd9e466e7f8"
           },
           "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": {
             "basis": [

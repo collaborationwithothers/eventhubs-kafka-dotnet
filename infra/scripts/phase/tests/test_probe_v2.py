@@ -58,6 +58,37 @@ def capture(identity):
             'handler_exit_code': 0, 'cleanup_completed': True, 'host_cleanup_completed': True}
 
 
+def dropped_error_cases(identity, capacity):
+    """Synthetic wire cases shared by transport and the actor log archive, including invalid JSON field forms."""
+    def case(rows, token, accepted=False, skipped=False):
+        document = capture(identity)
+        slot = document['repeats'][0]
+        if not skipped:
+            slot.update(admission='required', action='create_topics' if identity['scenario_id'] == 'D01' else 'produce_one',
+                        client_id=identity['pod_name'] + '-r1', terminal=True, terminal_unix_ms=100, elapsed_ms=50,
+                        result='success')
+        slot['client_errors'] = [{'code': -195, 'is_fatal': False, 'origin': 'local', 'reason': 'synthetic 10.0.0.1',
+                                  'observed_elapsed_ms': n, 'sequence': n} for n in range(1, rows + 1)]
+        if token is not None:
+            slot['client_errors_dropped'] = 'TOKEN'
+        raw = json.dumps(document).replace('"TOKEN"', str(token)).encode()
+        return (rows, token, skipped), raw, accepted
+
+    for value in (0, 1, 2, 9223372036854775806, 9223372036854775807):
+        yield case(capacity, value, True)
+    for invalid in (None, '0, "client_errors_dropped": 0', 'null', 'true', '"1"', '-1', '1.5', '1e0',
+                    '9223372036854775808', '0, "unknown": 0'):
+        yield case(capacity, invalid)
+    for rows in (0, capacity - 1):
+        yield case(rows, None, True)
+        yield case(rows, 0)
+        yield case(rows, 1)
+    yield case(capacity + 1, None)
+    for rows in (0, capacity):
+        yield case(rows, 0, skipped=True)
+        yield case(rows, 1, skipped=True)
+
+
 def admin_record(identity):
     """A valid D01 admin record for the identity's configuration."""
     configuration = identity['configuration_id']
@@ -1363,6 +1394,76 @@ class ProbeV2Tests(unittest.TestCase):
                     for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
                         manifest.unlink()
                     self.assertIs(accepted, self.subject.transfer(record))
+
+    def test_attempted_error_counts_in_shape_transfer_and_admin_judgement(self):
+        runner = v2.sibling('namespace_batch').NamespaceBatch(self.subject)
+        for item, capacity in (('B08', 8), ('D01', 32)):
+            identity = registration(item)
+            for case, raw, accepted in dropped_error_cases(identity, capacity):
+                with self.subTest(item=item, case=case), patch.object(self.p, 'run', return_value=0):
+                    try:
+                        parsed = v2.decode(raw, 2097152)
+                    except ValueError as error:
+                        self.assertEqual('v2_duplicate_key', str(error))
+                        self.assertFalse(accepted)
+                    else:
+                        self.assertIs(accepted, self.subject.capture_shape(parsed, item))
+                    record = self.record(item=item)
+                    log, reg, _ = self.evidence(record)
+                    extra = admin_line(identity) if item == 'D01' else b''
+                    log.write_bytes(v2.REGISTRATION_MARKER + reg + b'\n' + extra + v2.CAPTURE_MARKER + raw + b'\n')
+                    directory = self.artifacts / record['job']
+                    (directory / 'v2-transfer-gap.json').unlink(missing_ok=True)
+                    for manifest in (self.private / 'probe-v2').glob('*-evidence*.json'):
+                        manifest.unlink()
+                    if item == 'D01':
+                        entry = {'call': 'create_topics'}
+                        runner.judge(entry, record, time.monotonic() + 60)
+                        self.assertEqual(accepted, 'repeats' in entry)
+                        if accepted:
+                            self.assertEqual('succeeded', entry['repeats'][0]['answer'])
+                            first = json.loads((directory / 'client-report.json').read_bytes())['repeats'][0]
+                            self.assertEqual(case[1], first.get('client_errors_dropped'))
+                            if case[0]:
+                                self.assertEqual('<namespace> <private-address>', first['client_errors'][0]['reason'])
+                    else:
+                        self.assertIs(accepted, self.subject.transfer(record))
+                    if accepted:
+                        self.assertEqual(raw, self.transported(record)['capture.json'])
+                    else:
+                        gap = json.loads((directory / 'v2-transfer-gap.json').read_bytes())
+                        self.assertEqual('v2_evidence_transport', gap['reason'])
+                        self.assertEqual([], list((self.private / 'probe-v2').glob('*-evidence*.json')))
+
+    def test_network_reports_keep_the_conditional_count(self):
+        for item in ('A05', 'A06'):
+            identity = registration(item)
+            for callbacks, dropped in ((31, None), (32, 0), (33, 1)):
+                with self.subTest(item=item, callbacks=callbacks):
+                    document = capture(identity)
+                    slot = document['repeats'][0]
+                    slot.update(admission='required', client_errors=[
+                        {'code': -195, 'origin': 'local', 'reason': '10.0.0.1', 'is_fatal': False,
+                         'sequence': n, 'observed_elapsed_ms': n} for n in range(1, min(callbacks, 32) + 1)])
+                    keys = {'repeat', 'result', 'elapsed_ms', 'error', 'client_errors', 'first_error_ms',
+                            'log_lines', 'log_capped', 'brokers'}
+                    if item == 'A06':
+                        keys.add('client_error_totals')
+                        slot['client_error_totals'] = [{'code': -195, 'is_fatal': False, 'origin': 'local',
+                                                        'text': '10.0.0.1', 'count': callbacks,
+                                                        'first_elapsed_ms': 1, 'last_elapsed_ms': callbacks}]
+                    if dropped is not None:
+                        keys.add('client_errors_dropped')
+                        slot['client_errors_dropped'] = dropped
+                    self.assertTrue(self.subject.capture_shape(document, item))
+                    report = v2.client_report(self.record(item=item), identity, document['repeats'], [])
+                    first = report['repeats'][0]
+                    self.assertEqual(keys, set(first))
+                    self.assertEqual(dropped, first.get('client_errors_dropped'))
+                    self.assertEqual(min(callbacks, 32), len(first['client_errors']))
+                    self.assertEqual(1, first['first_error_ms'])
+                    self.assertNotIn('10.0.0.1', json.dumps(report))
+                    self.assertNotIn('client_errors_dropped', report['repeats'][1])
 
     def test_connection_record_is_required_ordered_and_closed(self):
         def connection(identity):

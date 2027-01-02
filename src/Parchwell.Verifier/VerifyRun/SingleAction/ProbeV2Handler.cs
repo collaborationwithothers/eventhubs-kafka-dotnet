@@ -147,15 +147,33 @@ internal sealed class ProbeV2Handler(ProbeV2Options options, IProbeV2Inputs inpu
                     omissions = resolved.Omissions.Select(x => x.Key).Concat(resolved.ScenarioOmissions.IsDefault ? [] : resolved.ScenarioOmissions.Select(x => x.Key));
                 }
                 var projection = SingleActionRepeatJudgement.JudgeV2Slot(options,value,repeat,settings,omissions);
-                string[] reasons = projection.Reasons.Concat(global).Distinct(StringComparer.Ordinal).ToArray();
-                // Not v2_wire: a repeat with defective totals can still raise a security finding.
-                bool totalsDefective = ProbeV2ErrorTotals.Defective(options.ScenarioId,key.Stage,repeat);
-                if (totalsDefective) reasons = [..reasons,ProbeV2ErrorTotals.Reason];
-                string status = totalsDefective || projection.Status == "invalid" || global.Any(x => x is "v2_identity" or "v2_wire") ? "invalid" : reasons.Length == 0 ? "complete_valid" : "incomplete";
-                // Names the one capture limit that means client errors were dropped. The status is already set.
+                var reasons = projection.Reasons.Concat(global).ToList();
+                bool invalid = projection.Status == "invalid" || global.Any(x => x is "v2_identity" or "v2_wire");
+                if (!ProbeV2Wire.ValidDropCount(repeat, options.Limits.MaxClientErrors))
+                {
+                    reasons.Add("v2_wire");
+                    invalid = true;
+                }
+                long dropped = repeat.ClientErrorsDropped ?? 0;
+                if (dropped > 0 && repeat.Result == "no_outcome")
+                {
+                    reasons.Add("v2_terminal");
+                    invalid = true;
+                }
+                // A disagreement in otherwise readable totals must preserve a measured security finding.
+                if (ProbeV2ErrorTotals.Defective(options.ScenarioId, key.Stage, repeat) ||
+                    repeat.ClientErrorTotals is { } totals && totals.Sum(entry => (long)entry.Count) - repeat.ClientErrors.Count != dropped)
+                {
+                    reasons.Add(ProbeV2ErrorTotals.Reason);
+                    invalid = true;
+                }
+                if (dropped > 0 && options.ScenarioId == "A05" && key.Stage == "action" && repeat.Admission == "required")
+                    reasons.Add("v2_client_error_limit");
+                string status = invalid ? "invalid" : reasons.Count == 0 ? "complete_valid" : "incomplete";
+                // Preserve the diagnostic mapping for older captures without changing their status.
                 if (repeat.Diagnostics.Any(x => x.StartsWith("capture_rejected:MaxClientErrors:",StringComparison.Ordinal)))
-                    reasons = [..reasons,"v2_client_error_limit"];
-                projections.Add(projection with { Reasons = reasons,Status = status });
+                    reasons.Add("v2_client_error_limit");
+                projections.Add(projection with { Reasons = reasons.Distinct(StringComparer.Ordinal).ToArray(), Status = status });
             }
             slots.Add(key,projections.ToArray());
         }

@@ -77,6 +77,26 @@ public sealed class ProbeV2LifecycleTests
     }
 
     [Fact]
+    public async Task Given_NineErrorsPerSend_When_HostEnds_Then_EachRepeatCountsOneAndCleanupCompletes()
+    {
+        using var fixture = new Fixture(failure: "error_burst");
+        Assert.Equal(0, await ProbeV2Host.RunAsync(hostFactory: () => fixture.Host, output: fixture.Output, logs: fixture.Logs));
+        ProbeV2CaptureFile capture = Capture(fixture);
+        Assert.True(capture.CleanupCompleted);
+        Assert.True(capture.HostCleanupCompleted);
+        Assert.Equal(0, capture.HandlerExitCode);
+        Assert.Equal(5, capture.Repeats.Count);
+        Assert.All(capture.Repeats, row =>
+        {
+            Assert.Equal("success", row.Result);
+            Assert.Equal(8, row.ClientErrors.Count);
+            Assert.Equal(1L, row.ClientErrorsDropped);
+            Assert.Empty(row.Diagnostics);
+            Assert.Single(row.Statistics);
+        });
+    }
+
+    [Fact]
     public async Task Given_FiveFreshClients_When_HostEnds_Then_CaptureFollowsStopDispose()
     {
         using var fixture = new Fixture();
@@ -950,6 +970,8 @@ public sealed class ProbeV2LifecycleTests
                 ProduceCalls++;
                 Destination = args![0];
                 var message = (Message<byte[], byte[]>)args[1]!;
+                if (Failure == "error_burst")
+                    for (int i = 0; i < 9; i++) Capture.Error(new Error(ErrorCode.Local_Transport, "synthetic"));
                 bool broker = Failure == "broker";
                 ((Action<DeliveryReport<byte[], byte[]>>)args[2]!)(new()
                 {
