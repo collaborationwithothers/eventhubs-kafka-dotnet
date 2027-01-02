@@ -529,6 +529,80 @@ class VersionedAuthority(unittest.TestCase):
         a.comments.append(dict(original, id=72, body=q.ISSUES_URL + "43\n" + line))
         return a
 
+    def test_independent_wire_record(self):
+        a = Synthetic()
+        v1 = a.comments[0]["body"].split("Queue authority v1 ")[1]
+        item = json.loads(v1)
+
+        def project(c):
+            return dict(id=c["id"], created_at=c["created_at"], updated_at=c["updated_at"],
+                        login="haripraghash-bot", body=c["body"], reactions=[77] if c["id"] == 52 else [],
+                        trusted=True, user_id=303996504, account_type="User")
+
+        issues = []
+        for n in (43, 44):
+            path = f"issues/{n}"
+            issue = a.routes[path]
+            event = dict(id=n, event="labeled", created_at=issue["updated_at"], actor="haripraghash")
+            issues.append(dict(number=n, updated_at=issue["updated_at"], body=issue["body"],
+                               labels=["ready-for-agent"], events=[event],
+                               comments=[project(c) for c in a.routes[path + "/comments"]]))
+        snapshot = dict(issues=issues, linked=[project(a.routes["issues/comments/61"])])
+        bound = dict(item=dict(item, authority_version=2), snapshot=snapshot)
+        encoded = json.dumps(bound, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+        expected = dict(item, identity_snapshot=hashlib.sha256(encoded).hexdigest())
+        line = "Queue authority v2 " + json.dumps(expected, separators=(",", ":"))
+        self.assertEqual(line, q.authority_v2_line(a, a.pr, a.comments))
+        a.comments.append(dict(a.comments[0], id=72, body=q.ISSUES_URL + "43\n" + line))
+        a.env["FACTORY_QUEUE_ENABLED"] = "false"
+        self.assertEqual("eligible", a.scan())
+        self.assertEqual([], a.writes)
+
+    def test_v2_hold_reasons_are_bounded(self):
+        for reason in ("identity-snapshot-mismatch", "authority-read-invalid"):
+            a = self.prepare()
+            a.routes["issues/44"]["body"] = "private-marker"
+            if reason == "authority-read-invalid":
+                a.routes["issues/comments/52/reactions"].clear()
+            output = StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                self.assertEqual("hold", a.scan())
+            self.assertEqual(["factory-queue: pr=42 paths=True reviews=True checks=True",
+                              "factory-queue: pr=42 hold_reason=" + reason], output.getvalue().splitlines())
+            self.assertEqual([], a.writes)
+
+    def test_v2_incomplete_reads_fail_and_continue(self):
+        for failure in ("get", "page", "count"):
+            a = self.prepare()
+            get, pages = a.get, a.pages
+
+            def fetch(path):
+                if path == "pulls/43":
+                    return dict(get("pulls/42"), number=43, state="closed")
+                if failure == "get" and path == "issues/43":
+                    raise q.Error("private-marker")
+                return get(path)
+
+            def listing(path, key=None):
+                if path == "pulls?state=open&base=main":
+                    return [dict(number=42), dict(number=43)]
+                if path == "issues/43/comments":
+                    if failure == "page":
+                        raise q.Error("private-marker")
+                    if failure == "count":
+                        return []
+                return pages(path, key)
+
+            output = StringIO()
+            with patch.object(a, "get", fetch), patch.object(a, "pages", listing), \
+                    redirect_stdout(output), redirect_stderr(output):
+                self.assertEqual(1, q.run(a, a.env, lambda: a.now))
+            self.assertEqual([f"factory-queue: pr=42 head={H} result=error",
+                              f"factory-queue: pr=43 head={H} result=hold"],
+                             [line for line in output.getvalue().splitlines() if " result=" in line])
+            self.assertNotIn("private-marker", output.getvalue())
+            self.assertEqual([], a.writes)
+
     def test_same_trust_different_association_requires_new_handoff(self):
         a = self.prepare()
         a.env["FACTORY_QUEUE_ENABLED"] = "false"
@@ -595,6 +669,7 @@ class VersionedAuthority(unittest.TestCase):
         a.routes["issues/43/comments"][0]["author_association"] = "OWNER"
         with self.assertRaises(q.Error):
             q.authority_v2_line(a, a.pr, a.comments)
+        self.assertEqual([], a.writes)
 
     def test_second_read_drift_and_approval_loss(self):
         a = self.prepare()
@@ -623,6 +698,7 @@ class VersionedAuthority(unittest.TestCase):
                        lambda a: a.routes["issues/44"].update(body="changed"),
                        lambda a: a.routes["issues/comments/61"].update(body="## Decision\nchanged"),
                        lambda a: a.routes["issues/comments/52/reactions"].clear(),
+                       lambda a: a.routes["contents/items/43/plan-work.md?ref=" + J].update(path="wrong"),
                        lambda a: a.routes["commits/" + J].update(sha=H)):
             a = self.prepare()
             change(a)

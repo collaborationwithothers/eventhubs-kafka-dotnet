@@ -35,6 +35,10 @@ class Error(Exception):
     """Missing or contradictory evidence."""
 
 
+class AuthorityRejected(Error):
+    """A completed authority check explicitly rejected the evidence."""
+
+
 def stamp(value):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
@@ -509,9 +513,9 @@ def current_approval(api, item, plan_link, trusted, pr):
             return api.request("GET", endpoint)
         data = api.get(endpoint)
         if endpoint.startswith("commits/") and data.get("sha") != sha:
-            raise Error("plan commit mismatch")
+            raise AuthorityRejected("plan commit mismatch")
         if endpoint.startswith("contents/") and data.get("path") != path:
-            raise Error("plan path mismatch")
+            raise AuthorityRejected("plan path mismatch")
         return 200, data
 
     # The plan skill also publishes plain titles. Adapt just the verified pointer
@@ -684,7 +688,7 @@ def stable_digest(item, snapshot, authors):
                 or not isinstance(user["login"], str) or not user["login"].strip()
                 or row["author_association"] not in ("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR",
                                                       "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN")):
-            raise Error("invalid comment identity")
+            raise AuthorityRejected("invalid comment identity")
         copy = row.copy()
         del copy["author_association"]
         copy.update(user_id=user["id"], account_type=user["type"], trusted=scope.is_trusted_non_codex(comment))
@@ -701,10 +705,10 @@ def checked_sample(api, pr, item, plan_link):
     authors = {}
     result = read_snapshot(api, item, authors)
     if isinstance(result, str):
-        raise Error("incomplete sample")
+        raise AuthorityRejected("incomplete sample")
     snapshot, trusted = result
     if not current_approval(api, item, plan_link, trusted[plan_link[2]], pr):
-        raise Error("approval missing")
+        raise AuthorityRejected("approval missing")
     return digest(snapshot), stable_digest(item, snapshot, authors)
 
 
@@ -745,7 +749,7 @@ def v2_sample(api, pr, item, plan_link):
     bound = dict(item, authority_version=2)
     first = checked_sample(api, pr, bound, plan_link)
     if first != checked_sample(api, pr, bound, plan_link):
-        raise Error("inconsistent authority reads")
+        raise AuthorityRejected("inconsistent authority reads")
     return first
 
 
@@ -777,7 +781,7 @@ def authority(api, pr, comments, *, shadow=False, observed=None):
         expected = base.pop("identity_snapshot")
         try:
             raw, stable = v2_sample(api, pr, base, plan_link)
-        except (Error, KeyError, TypeError, ValueError, AttributeError):
+        except AuthorityRejected:
             return reject("authority-read-invalid")
         if stable != expected:
             return reject("identity-snapshot-mismatch")
