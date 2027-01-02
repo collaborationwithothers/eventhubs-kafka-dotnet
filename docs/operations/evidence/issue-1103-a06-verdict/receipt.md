@@ -5,7 +5,7 @@ This receipt records how `results/A06/2027-01-01.json` and `.md` were built.
 ## Authority
 
 - Plan: `items/1103/plan-a06-verdict.md`, revision 2, commit `b7504e8e87c92a72e75785e957e81c058cc36a1f` ([plan comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8287701347), [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8287970559)).
-- Approval: [8288083992](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8288083992). It adopts corrections to the blueprint line and the README row, and the report sentence on `inputs_equal` (P2-1).
+- Approval: [8288083992](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8288083992). It adopts corrections to the blueprint line and the README row, and the report sentence on `inputs_equal` (P2-1). After publication, [decision 8304639295](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1103#issuecomment-8304639295) added the sentence on the reconnect setting to the blueprint line.
 
 ## Inputs
 
