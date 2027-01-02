@@ -1203,6 +1203,39 @@ class QueueRace(unittest.TestCase):
                 a.scan()
             self.assertEqual([], a.writes)
 
+    def test_legacy_terminal_and_invalid_uuid_records(self):
+        for state in ("failed", "enqueued", "pending", "submitting uuid=" + U, "failed uuid=bad"):
+            with self.subTest(state=state):
+                a = Synthetic()
+                a.comments.append(dict(id=88, user=dict(login="github-actions[bot]", type="Bot"),
+                                       body=marker(state)[2]["body"]))
+                if state in ("failed", "enqueued"):
+                    self.assertEqual(state, a.scan())
+                else:
+                    with self.assertRaises(q.Error):
+                        a.scan()
+                self.assertEqual([], a.writes)
+                self.assertEqual([], a.reads)
+
+    def test_failure_log_is_bounded_and_emitted_once(self):
+        conflict = "Merge conflict: the pull request could not be merged."
+        for message, reason in ((conflict, "merge-conflict"),
+                                ("Resource not accessible by integration", "integration-access"),
+                                ("Pull request is not mergeable", "not-mergeable"),
+                                ("Head branch was modified. Review and try the merge again.", "head-changed"),
+                                (conflict + "\n::warning::private", "unknown"), (["private"], "unknown")):
+            with self.subTest(reason=reason):
+                a = Synthetic()
+                output = StringIO()
+                self.assertEqual("pending", a.scan())
+                with redirect_stdout(output), redirect_stderr(output):
+                    a.poll = dict(status="failed", details=dict(message=message, extra="private"))
+                    self.assertEqual("failed", a.scan())
+                    self.assertEqual("failed", a.scan())
+                self.assertEqual(f"factory-queue: pr=42 request={U} failure_reason={reason}\n", output.getvalue())
+                self.assertEqual([RESERVE, PUT, PENDING, marker("failed uuid=" + U)], a.writes)
+                self.assertEqual(["pulls/42/merge-async/" + U], a.reads)
+
     def test_repeated_deliveries(self):
         a = Synthetic()
         self.assertEqual("pending", a.scan())
@@ -1210,7 +1243,7 @@ class QueueRace(unittest.TestCase):
         a.poll = dict(status="enqueued", details={})
         self.assertEqual("enqueued", a.scan())
         self.assertEqual("enqueued", a.scan())
-        self.assertEqual([RESERVE, PUT, PENDING, DONE], a.writes)
+        self.assertEqual([RESERVE, PUT, PENDING, marker("enqueued uuid=" + U)], a.writes)
         self.assertEqual(["pulls/42/merge-async/" + U] * 2, a.reads)
 
     def test_already_queued_without_uuid(self):
@@ -1235,7 +1268,7 @@ class QueueRace(unittest.TestCase):
         a.poll = dict(status="failed", details={})
         self.assertEqual("failed", a.scan())
         self.assertEqual("failed", a.scan())
-        self.assertEqual([RESERVE, PUT, PENDING, marker("failed")], a.writes)
+        self.assertEqual([RESERVE, PUT, PENDING, marker("failed uuid=" + U)], a.writes)
 
     def test_recheck(self):
         for change in (lambda a: a.pr["head"].update(sha=J),

@@ -192,7 +192,7 @@ def reservation(comments, number, head):
         if not match:
             raise Error("malformed reservation")
         sha, state, uuid = match.groups()
-        if (state == "pending") != bool(uuid):
+        if (state == "pending" and not uuid) or (state == "submitting" and uuid):
             raise Error("contradictory reservation")
         if sha == head:
             records.append((comment["id"], state, uuid))
@@ -236,7 +236,7 @@ class Scan:
     def marker(self, state):
         return {"body": f"<!-- factory-queue:v1 pr={self.number} head={self.head} state={state} -->"}
 
-    def result(self, cid, status, response):
+    def result(self, cid, status, response, request_uuid=None):
         state = response["status"]
         details = response["details"]
         if status == 202 and state == "pending":
@@ -246,7 +246,18 @@ class Scan:
                 raise Error("invalid async response")
             marker = f"pending uuid={uuid}"
         elif status == 200 and state in ("failed", "enqueued"):
-            marker = state
+            # Terminal responses can omit the UUID. Keep the one used for the poll.
+            marker = f"{state} uuid={request_uuid}" if request_uuid else state
+            if state == "failed":
+                message = details.get("message") if isinstance(details, dict) else None
+                reasons = {
+                    "Merge conflict: the pull request could not be merged.": "merge-conflict",
+                    "Resource not accessible by integration": "integration-access",
+                    "Pull request is not mergeable": "not-mergeable",
+                    "Head branch was modified. Review and try the merge again.": "head-changed",
+                }
+                reason = reasons.get(message, "unknown") if isinstance(message, str) else "unknown"
+                print(f"factory-queue: pr={self.number} request={request_uuid or 'none'} failure_reason={reason}")
         else:
             raise Error("unknown submission result")
         self.write("PATCH", f"issues/comments/{cid}", self.marker(marker))
@@ -290,7 +301,7 @@ class Scan:
                 response = self.api.get(self.merge + "/" + uuid)
                 if response["status"] == "pending":
                     return "pending"
-                return self.result(cid, 200, response)
+                return self.result(cid, 200, response, uuid)
             return state
         if any(actions_comment(c) and c["body"] == self.notice for c in comments):
             return "timeout"
