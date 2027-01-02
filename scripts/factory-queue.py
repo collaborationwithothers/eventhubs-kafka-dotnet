@@ -420,9 +420,12 @@ def queue_handoff(pr, comments):
     return item
 
 
-def authority_comment(api, comment, selected_approval):
+def authority_comment(api, comment, selected_approval, authors=None):
     row = {key: comment[key] for key in ("id", "created_at", "updated_at", "body", "author_association")}
     row.update(login=comment["user"]["login"], reactions=[])
+    if authors is not None:
+        # Key by the live row so a linked copy cannot overwrite an issue comment's author.
+        authors[id(row)] = comment
     body = comment["body"]
     if (scope.is_trusted_non_codex(comment) and scope.is_recognized_author(comment)
             and scope.first_non_empty_line(body).startswith(("## Decision", "## Approval")) and (
@@ -439,7 +442,7 @@ def authority_comment(api, comment, selected_approval):
     return row
 
 
-def issue_snapshot(api, number, selected_approval):
+def issue_snapshot(api, number, selected_approval, authors=None):
     path = f"issues/{number}"
     issue = api.get(path)
     comments = sorted(api.pages(path + "/comments"), key=lambda c: c["id"])
@@ -457,7 +460,7 @@ def issue_snapshot(api, number, selected_approval):
     row = {key: issue[key] for key in ("number", "updated_at", "body")}
     row.update(labels=sorted(label["name"] for label in issue["labels"]),
                events=sorted(events, key=lambda e: e["id"]),
-               comments=[authority_comment(api, c, selected_approval) for c in comments])
+               comments=[authority_comment(api, c, selected_approval, authors) for c in comments])
     ready = ("ready-for-agent" in row["labels"] and bool(events)
              and row["events"][-1]["event"] == "labeled" and row["events"][-1]["actor"] == "haripraghash"
              and scope.is_hari_author({"user": actors[row["events"][-1]["id"]]}))
@@ -611,6 +614,115 @@ def report_decisions(api, pr, comments, item, plan_link, by_number):
         return
     approval = "agree" if approved else "disagree"
     print(f"factory-queue: pr={pr['number']} trust={trust} approval={approval}")
+    return trust == "agree" and approved
+
+
+def read_snapshot(api, item, authors=None):
+    selected_approval = item["approval"]
+    child = item["issue"]
+    issue, trusted, ready = issue_snapshot(api, child, selected_approval, authors)
+    parent_lines = [line.strip() for line in issue["body"].splitlines()
+                    if line.strip().startswith(scope.PARENT_ITEMS_PREFIX)]
+    parents = sorted({int(n) for line in parent_lines for n in scope.POSITIVE_INT_RE.findall(line)})
+    if parents != item["parents"] or (parent_lines and not parents):
+        return "parents-mismatch"
+    rows = [issue]
+    by_number = {child: trusted}
+    for parent in parents:
+        row, parent_comments, active = issue_snapshot(api, parent, selected_approval, authors)
+        if not active:
+            return "parent-not-ready"
+        rows.append(row)
+        by_number[parent] = parent_comments
+        ready |= any(scope.comment_links_child_issue(c, REPO, child) for c in parent_comments)
+    if not ready:
+        return "issue-not-ready"
+    if any(None in row["comments"] for row in rows):
+        return "confirmation-missing"
+    linked = []
+    for cid in item["linked"]:
+        comment = api.get(f"issues/comments/{cid}")
+        if (comment["id"] != cid or not scope.is_trusted_non_codex(comment)
+                or not scope.is_recognized_author(comment)
+                or not scope.first_non_empty_line(comment["body"]).startswith(("## Decision", "## Approval", "## Control action"))):
+            return "linked-comment-invalid"
+        row = authority_comment(api, comment, selected_approval, authors)
+        if row is None:
+            return "linked-confirmation-missing"
+        linked.append(row)
+    snapshot = dict(issues=sorted(rows, key=lambda r: r["number"]), linked=linked)
+    return snapshot, by_number
+
+
+def digest(value):
+    encoded = json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def stable_digest(item, snapshot, authors):
+    """Bind the complete handoff and all snapshot fields except the reader-specific label."""
+    def project(row):
+        comment = authors[id(row)]
+        user = comment["user"]
+        if (type(user["id"]) is not int or user["id"] <= 0
+                or user["type"] not in ("User", "Bot", "Organization", "Mannequin")
+                or not isinstance(user["login"], str) or not user["login"].strip()
+                or row["author_association"] not in ("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR",
+                                                      "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN")):
+            raise Error("invalid comment identity")
+        copy = row.copy()
+        del copy["author_association"]
+        copy.update(user_id=user["id"], account_type=user["type"], trusted=scope.is_trusted_non_codex(comment))
+        return copy
+
+    projected = snapshot.copy()
+    projected["issues"] = [dict(issue, comments=[project(c) for c in issue["comments"]])
+                           for issue in snapshot["issues"]]
+    projected["linked"] = [project(c) for c in snapshot["linked"]]
+    return digest(dict(item=item, snapshot=projected))
+
+
+def checked_sample(api, pr, item, plan_link):
+    authors = {}
+    result = read_snapshot(api, item, authors)
+    if isinstance(result, str):
+        raise Error("incomplete sample")
+    snapshot, trusted = result
+    if not current_approval(api, item, plan_link, trusted[plan_link[2]], pr):
+        raise Error("approval missing")
+    return digest(snapshot), stable_digest(item, snapshot, authors)
+
+
+def stable_line(api, pr, comments):
+    """Build a manual baseline only from repeated, independently approved raw reads."""
+    item = queue_handoff(pr, comments)
+    plan_link, error = scope.extract_plan_link(pr["body"], REPO)
+    if not item or error:
+        raise Error("invalid handoff")
+    raw, stable = checked_sample(api, pr, item, plan_link)
+    if raw != item["snapshot"] or (raw, stable) != checked_sample(api, pr, item, plan_link):
+        raise Error("manual snapshot changed")
+    return f"Queue stable v1 snapshot={raw} comparison={stable}"
+
+
+def report_stable(api, pr, comments, item, plan_link, snapshot, authors):
+    lines = [line for line in latest_handoff(comments)["body"].splitlines()
+             if line.strip().startswith("Queue stable")]
+    if len(lines) != 1:
+        return
+    match = re.fullmatch(r"Queue stable v1 snapshot=([0-9a-f]{64}) comparison=([0-9a-f]{64})", lines[0])
+    if not match or match[1] != item["snapshot"]:
+        return
+    try:
+        with redirect_stderr(StringIO()):
+            first = digest(snapshot), stable_digest(item, snapshot, authors)
+            if first != checked_sample(api, pr, item, plan_link):
+                return
+    except Exception:
+        # Missing evidence, including failed supplemental reads, cannot establish agreement.
+        return
+    result = "agree" if first[1] == match[2] else "disagree"
+    print(f"factory-queue: pr={pr['number']} stable={result}")
 
 
 def authority(api, pr, comments, *, shadow=False):
@@ -624,46 +736,18 @@ def authority(api, pr, comments, *, shadow=False):
         return reject("handoff-invalid")
     if error:
         return reject("plan-link-invalid")
-    selected_approval = item["approval"]
-    child = item["issue"]
-    issue, trusted, ready = issue_snapshot(api, child, selected_approval)
-    parent_lines = [line.strip() for line in issue["body"].splitlines()
-                    if line.strip().startswith(scope.PARENT_ITEMS_PREFIX)]
-    parents = sorted({int(n) for line in parent_lines for n in scope.POSITIVE_INT_RE.findall(line)})
-    if parents != item["parents"] or (parent_lines and not parents):
-        return reject("parents-mismatch")
-    rows = [issue]
-    by_number = {child: trusted}
-    for parent in parents:
-        row, parent_comments, active = issue_snapshot(api, parent, selected_approval)
-        if not active:
-            return reject("parent-not-ready")
-        rows.append(row)
-        by_number[parent] = parent_comments
-        ready |= any(scope.comment_links_child_issue(c, REPO, child) for c in parent_comments)
-    if not ready:
-        return reject("issue-not-ready")
-    if any(None in row["comments"] for row in rows):
-        return reject("confirmation-missing")
-    linked = []
-    for cid in item["linked"]:
-        comment = api.get(f"issues/comments/{cid}")
-        if (comment["id"] != cid or not scope.is_trusted_non_codex(comment)
-                or not scope.is_recognized_author(comment)
-                or not scope.first_non_empty_line(comment["body"]).startswith(("## Decision", "## Approval", "## Control action"))):
-            return reject("linked-comment-invalid")
-        row = authority_comment(api, comment, selected_approval)
-        if row is None:
-            return reject("linked-confirmation-missing")
-        linked.append(row)
-    snapshot = dict(issues=sorted(rows, key=lambda r: r["number"]), linked=linked)
-    encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
+    authors = {} if shadow else None
+    result = read_snapshot(api, item, authors)
+    if isinstance(result, str):
+        return reject(result)
+    snapshot, by_number = result
     plan_issue = plan_link[2]
-    if hashlib.sha256(encoded).hexdigest() != item["snapshot"]:
+    if digest(snapshot) != item["snapshot"]:
         if shadow:
             changed = report_snapshot_difference(pr["number"], comments, snapshot)
             if changed == ["comment-author-association"]:
-                report_decisions(api, pr, comments, item, plan_link, by_number)
+                if report_decisions(api, pr, comments, item, plan_link, by_number):
+                    report_stable(api, pr, comments, item, plan_link, snapshot, authors)
         return reject("snapshot-mismatch")
     if plan_issue not in by_number:
         return reject("plan-issue-mismatch")
