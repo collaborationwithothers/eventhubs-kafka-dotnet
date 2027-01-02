@@ -3,7 +3,12 @@
 This plan defines the remaining work of issue #1135 as an ordered two-pull-request set (`PR 3a: workflow-scope-gate` and `PR 3b: workflow-admission`) under `docs/agents/factory.md` ("Item lifecycle" step 3, "Split by scope"). `PR 3a` aligns Gate G6 (`scripts/plan-scope-gate.py`) and Gate G7 (`scripts/workflow-gate.py`) on `main` to recognize class `A5` non-gate `.github/workflows/*.yml` files and the `verifier-c5-*.yml`/`*.yaml` reserved glob while holding `A5` in `scripts/factory-queue.py`. Once `PR 3a` lands on `main`, `PR 3b` admits class `A5` to the closed list of agent-mergeable paths under `docs/agents/factory-merge-autonomy.md`, updates `.github/CODEOWNERS`, `scripts/factory-queue.py` (`REVIEWERS` and `A5` admission), governance docs, overview diagrams, and startup read budgets, and prepares Hari's post-merge `main-protection` ruleset update.
 
 Base commit on `main`: `4f9043704189f38f8c5a62424e4b5c1442755370`
-Revision: r1
+Revision: r2
+
+### Changes since r1
+
+- Renamed `## 10. Deployment assumptions and live facts` to `## 10. Deployment assumptions` and `## 11. Plan-check questions (a) to (f)` to `## 11. Plan-check questions` to match the canonical section names verified by `scripts/plan-preflight.py` on `origin/main` (`4f9043704189f38f8c5a62424e4b5c1442755370`).
+- Read and cited all 19 applicable ADRs reported by `scripts/adr-reading.py` in `## 12. Sources` (`ADR-001`, `ADR-003` to `ADR-007`, `ADR-010` to `ADR-012`, `ADR-014` to `ADR-023`).
 
 ## 1. Goal and authority
 
@@ -343,7 +348,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
    - **Responsible session / successor action:** Issue #1132 sessions complete live queue trial activation (`FACTORY_QUEUE_ENABLED`, `FACTORY_QUEUE_ADMITTED`) and plan-check isolation.
    - **Gate blocked:** None for issue #1135 PR 3a/PR 3b (manual merge-queue REST procedure and `factory-queue.py` fail-closed `rules_match` both stay safe).
 
-## 10. Deployment assumptions and live facts
+## 10. Deployment assumptions
 
 ### Live facts read on 2027-01-02 (fresh REST reads, idle)
 
@@ -362,7 +367,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
   3. independently requires `repo-owners-gates` approval for all 10 reserved workflows (including `verifier-c5-*.yml`).
   - **Evidence basis (Plan rule 3):** Verified against official GitHub Rulesets documentation (`search_web` on `docs.github.com`, `2027-01-02`: `file_patterns` uses sequential `fnmatch` with `!` negation) and live `main-protection` / team REST reads on `2027-01-02` (fresh REST connection, idle). Server-side evaluation of a two-level negation (`!/.github/workflows/*.yml` after `/.*/`) cannot be proved offline; if GitHub ever did not unmatch it, `main-protection` fails closed (requiring Hari's approval, never under-protecting).
 
-## 11. Plan-check questions (a) to (f)
+## 11. Plan-check questions
 
 - **(a) Effort scaling with an unknown number:** None. PR 3a modifies 6 fixed files; PR 3b modifies 15 fixed files; post-merge confirmation makes 3 fixed GitHub REST reads.
 - **(b) Stricter or broader than approved authority:**
@@ -408,6 +413,7 @@ Removing any existing test case, loosening any assertion, or changing any gate c
 2. GitHub Repository Rulesets `required_reviewers` `file_patterns` (`fnmatch` sequential evaluation with `!` negation) and `CODEOWNERS` syntax (no `!` negation; un-owned later lines override earlier lines): verified via `search_web` (`domain: docs.github.com`, `2027-01-02`).
 3. Precedent admission PR and decision: issue #1133 `items/1133/plan-gated-class-admission.md` (`44d893cbe1a123fda8e90426a4f04f06ed52938c`), decision `8235953693`, and PR #1149.
 4. Issue #1135 authorities (`8235067382`, `8235877267`, `8276846838`, `8277306188`, `8277315861`, `8278670251`) and PR #1170 (`9d2a150fb08dd8e465bb08fe92474e7de7cfab6e`, run `53138834826`).
+5. Applicable ADRs verified via `scripts/adr-reading.py --paths-stdin --main-rev 4f9043704189f38f8c5a62424e4b5c1442755370`: `ADR-014` (`expected.yaml` remains protected in `repo-owners-gates` and `.github/CODEOWNERS`), `ADR-018` (updated in PR 3b for classes `A1` to `A5` under gates `G6` and `G7`), `ADR-020` (workflow-owned infrastructure lifecycle preserved), `ADR-023` (pre-environment `authorize` dispatch-budget gate preserved and enforced by Gate `G7`), and untouched scenario, harness, and infrastructure records `ADR-001`, `ADR-003`, `ADR-004`, `ADR-005`, `ADR-006`, `ADR-007`, `ADR-010`, `ADR-011`, `ADR-012`, `ADR-015`, `ADR-016`, `ADR-017`, `ADR-019`, `ADR-021`, and `ADR-022`.
 
 ## Reading list
 
@@ -476,11 +482,13 @@ section docs/agents/antigravity.md heading Identity
 section docs/agents/plan-check-moved-rules.md heading Question (f)
 section docs/agents/history.md lines 1-10
 section docs/blueprint.md lines 1-25
+section scripts/adr-reading.py lines 1-25
 section scripts/azure-trigger-gate.py lines 1-25
 section scripts/codex-review-gate.py lines 1-25
 section scripts/docs-skip-gate.py lines 1-25
 section scripts/factory-baseline.py lines 1-25
 section scripts/gate-route.py lines 1-25
+section scripts/plan-preflight.py lines 1-25
 section scripts/startup-bytes.py lines 1-25
 section Directory.Build.props lines 1-5
 section Directory.Packages.props lines 1-5
