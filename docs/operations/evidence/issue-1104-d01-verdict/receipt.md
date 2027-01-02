@@ -6,6 +6,7 @@ The generator `make_results.py` builds `results/D01/2027-01-01.json`, `results/D
 
 - Plan: `items/1104/plan-d01-d03-verdicts.md`, revision 2, commit `ed97268652281badd9831ba1c3653b4edd694496` ([plan comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8282661099), [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8282933227)).
 - Approval: [8284626537](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8284626537). It adopts two corrections and answers the three questions with yes.
+- Decision: [8301181092](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8301181092). For D01 only, it amends requirement R8 and section 11: the mutation pair counts at its own commit, and a later input change on `main` needs no new pair.
 
 ## Inputs
 
@@ -55,7 +56,7 @@ The implementing Claude session read every error text and log line of the seven 
 
 [Control action 8289259113](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1104#issuecomment-8289259113) records the pair: `fast` run 53161229687 and `full` run 53168295059, both attempt 1 on `9162c07cd9f5e495638846c5af1f658560d592d4`, with `prove` `equivalent`. The pair of plan section 1.4 stopped covering `main` when [#1184](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/1184) merged.
 
-`c5_runtime.input_maps` was compared between `9162c07` and `origin/main` at `4ac53becd52184a1baefeca068f1488bf8f670cd` on 2027-01-02: equal (requirement R8). The comparison before the pull request is marked ready is recorded in the pull request.
+`c5_runtime.input_maps` was compared between `9162c07` and `origin/main` at `4ac53becd52184a1baefeca068f1488bf8f670cd` on 2027-01-02: equal. Decision 8301181092 ends the later comparison of requirement R8 for D01.
 
 ## Sources read
 
@@ -72,6 +73,7 @@ One source was added to the report: Microsoft `built-in-roles/analytics.md` at `
 - The node size, the client versions and the limit check bounds of 133 topics and 30 minutes.
 - The `prove` result, typed from the control action, and `inputs_equal`. The input comparison is a separate step.
 - The approval, decision and batch plan links.
+- The index lengths of 3376 and 3366 bytes, read by script from the pinned manifest.
 - The gap cause, the batch plan's inference, the "not tested" list and the prose of the report and the README row.
 
 ## Cases no input can reach

@@ -2,7 +2,7 @@
 
 The plan is items/1104/plan-d01-d03-verdicts.md, revision 2, commit ed97268, on branch
 claude/1104-plan, with the two corrections of approval 8284626537. "R1" to "R8" below are
-its requirements. Run as `python3 -I`. The inputs directory holds the files named in
+its requirements. Decision 8301181092 amends R8 for D01: the pair counts at its own commit. Run as `python3 -I`. The inputs directory holds the files named in
 INPUT_PINS and the two mutation summary ZIPs. It is not committed.
 """
 
@@ -61,6 +61,7 @@ MUTATION_PAIR: dict | None = {
 
 APPROVAL = f"{REPOSITORY}/issues/1104#issuecomment-8284626537"
 BATCH_APPROVAL = f"{REPOSITORY}/issues/1104#issuecomment-8276970858"
+PAIR_DECISION = f"{REPOSITORY}/issues/1104#issuecomment-8301181092"
 BATCH_PLAN = f"{REPOSITORY}/issues/1104#issuecomment-8264160256"
 
 RESULT_JSON = "results/D01/2027-01-01.json"
@@ -766,7 +767,9 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         "- That the reset connection is how the service rejects the call is an inference from the log line.",
         "",
         "## Limit check", "",
-        "CreateTopics worked, so C3 went on to create topics until the first error.",
+        "CreateTopics worked in C3, so the limit check ran.",
+        "It was a separate Job, `d01-c3-limit`, that ran after D03 and started from the three Terraform event hubs.",
+        "It created topics one at a time until the first error.",
         f"{limit['created']} creates succeeded, each in {min(durations[:-1])} to {max(durations[:-1])} ms.",
         f"Azure's listing then showed {after['event_hub_count']} event hubs and {after['partition_count']} partitions.",
         f"Create {len(creates)} ended after {durations[-1]} ms, {limit['ended_ms']} ms into the check, with code "
@@ -819,7 +822,8 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         + "; ".join(f"{n} {', '.join(map(str, counts[n]))}" for n in CONFIGURATIONS)
         + f"; limit check {counts['limit_check']}.",
         BROKER_DEFINITION,
-        "In C0 that broker shows two connection attempts and one disconnect in each repeat.",
+        "In C0 that broker shows two connection attempts and one disconnect in each repeat. librdkafka counts as `connects` the "
+        "\"Number of connection attempts, including successful and failed, and name resolution failures.\" (source 5).",
         "",
         "No independent check compared the client's settings with the baseline.",
         "The runner script judged the item and no verifier ran "
@@ -846,8 +850,13 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         "`action` Job.",
         "All 73 expected objects are verified.",
         "The cause is not known.",
-        "The batch plan infers, by length only, that one client of five in each unit has one unknown diagnostic and that no "
-        f"report is missing (section 1.2 of the [batch plan]({BATCH_PLAN})). That is an inference.",
+        "In this run's manifest the private monitoring index of each `action` Job is 3376 bytes for C0 to C2 and 3366 bytes for "
+        "C3 to C5.",
+        f"The [batch plan]({BATCH_PLAN}), section 1.2, was written before this run and studied an earlier run with indexes of "
+        "those lengths.",
+        "It inferred, by length only, that one client of five in each unit had one unknown diagnostic and that no report was "
+        "missing.",
+        "That the same holds for this run is an inference from the equal lengths. Nobody read this run's indexes.",
         "This pack does not claim complete retained evidence for the run.",
         "The judge of D01 reads the capture and Azure's listing, never the affected index.",
         f"Hari decided that D01 may be published with these gaps ([approval]({BATCH_APPROVAL}), point 5).",
@@ -865,7 +874,10 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         "",
         *mutation_text(mutation),
         "",
-        f"Both runs' mutation inputs equalled those of `main` when this pack was made ([approval]({APPROVAL}), points 3 and 5).",
+        f"For D01 the pair counts at its own commit, `{mutation['full']['commit']}` ([decision]({PAIR_DECISION})).",
+        "A later change of a mutation input on `main` needs no new pair for D01.",
+        "Both runs' mutation inputs equalled those of `main` at `4ac53becd52184a1baefeca068f1488bf8f670cd`, when this pack was "
+        "made.",
         "",
         *(["Hari also allowed a `fast` and a `full` run on two different commits for D01 and D03 "
            f"([approval]({APPROVAL}), point 3). The two runs above are on one commit.", ""]
@@ -886,7 +898,9 @@ def render_report(run: dict, mutation: dict, expected_yaml: str) -> str:
         "4. Microsoft, [`built-in-roles/analytics.md`](https://github.com/MicrosoftDocs/azure-docs/blob/"
         "47d6a8b23699a34e1099a55a192a0595100989f9/articles/role-based-access-control/built-in-roles/analytics.md), at the "
         "same commit, sections \"Azure Event Hubs Data Owner\" and \"Azure Event Hubs Data Sender\".",
-        f"5. The expected outcome, [`{EXPECTED_PATH}`](../../{EXPECTED_PATH}), SHA-256 `{EXPECTED_SHA256}`.",
+        "5. librdkafka v2.16.0 [`STATISTICS.md`](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md), "
+        "line 110.",
+        f"6. The expected outcome, [`{EXPECTED_PATH}`](../../{EXPECTED_PATH}), SHA-256 `{EXPECTED_SHA256}`.",
         "",
     ]
     return "\n".join(out)
