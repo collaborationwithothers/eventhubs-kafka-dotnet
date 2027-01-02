@@ -519,6 +519,76 @@ class Synthetic(ChecksAPI):
         return q.Scan(self, self.env, 42, self.pr["head"]["sha"], lambda: self.now).run(self.get("pulls/42"))
 
 
+class ShadowDecisions(unittest.TestCase):
+    def setUp(self):
+        self.api = Synthetic()
+        self.api.env["FACTORY_QUEUE_ENABLED"] = "false"
+        self.record = self.api.comments[0]
+        self.item = q.queue_handoff(self.api.pr, self.api.comments)
+        self.plan = self.api.routes["issues/43/comments"][0]
+        self.parent = dict(self.plan, id=73, body="private-marker")
+        self.api.routes["issues/44/comments"].append(self.parent)
+        self.api.routes["issues/44"]["comments"] = 1
+        rows, trusted = [], {}
+        for n in (43, 44):
+            row, trusted[n], _ = q.issue_snapshot(self.api, n, 52)
+            rows.append(row)
+        linked = q.authority_comment(self.api, self.api.routes["issues/comments/61"], 52)
+        snapshot = dict(issues=rows, linked=[linked])
+        encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(encoded).hexdigest()
+        self.original = self.record["body"].replace(self.item["snapshot"], digest)
+        self.item["snapshot"] = digest
+        self.original += "\n" + q.comparison_line(snapshot, detailed=True)
+        self.line = q.decision_line(self.item, trusted)
+        self.record["body"] = self.original + "\n" + self.line
+        self.assertTrue(q.authority(self.api, self.api.pr, self.api.comments))
+
+    def check_hold(self, decisions=None, differences="comment-author-association"):
+        output = StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            self.assertEqual("hold", self.api.scan())
+        self.assertEqual([], self.api.writes)
+        expected = ["factory-queue: pr=42 paths=True reviews=True checks=True"]
+        if differences:
+            expected.append("factory-queue: pr=42 snapshot_differences=" + differences)
+        if decisions:
+            expected.append("factory-queue: pr=42 " + decisions)
+        expected.append("factory-queue: pr=42 hold_reason=snapshot-mismatch")
+        self.assertEqual(expected, output.getvalue().splitlines())
+
+    def test_association_change_and_loss_of_trust(self):
+        self.plan["author_association"] = "OWNER"
+        self.check_hold("trust=agree approval=agree")
+        self.parent["author_association"] = "NONE"
+        self.check_hold("trust=disagree approval=agree")
+        self.plan["author_association"] = "NONE"
+        self.check_hold("trust=disagree approval=disagree")
+
+    def test_approval_rechecked_and_failed_read_silent(self):
+        self.plan["author_association"] = "OWNER"
+        with patch.object(q, "current_approval", return_value=False):
+            self.check_hold("trust=agree approval=disagree")
+        with patch.object(q, "current_approval", side_effect=q.Error("private-marker")):
+            self.check_hold()
+
+    def test_no_supplemental_reads_outside_scoped_shadow_mismatch(self):
+        self.plan["author_association"] = "OWNER"
+        with patch.object(q, "current_approval") as approval:
+            for line in ("", self.line + "\n" + self.line, self.line + " private-marker",
+                         self.line.replace(self.item["snapshot"], "0" * 64),
+                         self.line.replace("pass", "fail")):
+                self.record["body"] = self.original + "\n" + line
+                self.check_hold()
+            self.record["body"] = self.original + "\n" + self.line
+            self.parent["body"] += " changed"
+            self.check_hold(differences="bodies,comment-author-association")
+            self.parent["body"] = "private-marker"
+            self.api.env["FACTORY_QUEUE_ENABLED"] = "true"
+            self.check_hold(differences=None)
+            approval.assert_not_called()
+
+
 class ShadowComparison(unittest.TestCase):
     def setUp(self):
         self.api = Synthetic()

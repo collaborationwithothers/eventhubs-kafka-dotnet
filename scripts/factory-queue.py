@@ -8,7 +8,9 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from contextlib import redirect_stderr
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 
 REPO = "collaborationwithothers/eventhubs-kafka-dotnet"
@@ -580,6 +582,33 @@ def report_snapshot_difference(number, comments, snapshot):
             changed.append(name)
     if changed:
         print(f"factory-queue: pr={number} snapshot_differences={','.join(changed)}")
+    return changed
+
+
+def decision_line(item, by_number):
+    """Generate only after manual authority passes, from the same trusted comment lists."""
+    groups = [[n, sorted(c["id"] for c in by_number[n])] for n in sorted(by_number)]
+    # All linked comments must already have passed the trust check on both sides.
+    encoded = json.dumps(groups, separators=(",", ":")).encode()
+    return (f"Queue decisions v1 snapshot={item['snapshot']} "
+            f"trust={hashlib.sha256(encoded).hexdigest()} approval=pass")
+
+
+def report_decisions(api, pr, comments, item, plan_link, by_number):
+    lines = [line for line in latest_handoff(comments)["body"].splitlines()
+             if line.strip().startswith("Queue decisions")]
+    pattern = rf"Queue decisions v1 snapshot={item['snapshot']} trust=[0-9a-f]{{64}} approval=pass"
+    if len(lines) != 1 or not re.fullmatch(pattern, lines[0]) or plan_link[2] not in by_number:
+        return
+    trust = "agree" if lines[0] == decision_line(item, by_number) else "disagree"
+    try:
+        # Supplemental plan reads must not expose API diagnostics or change the hold on failure.
+        with redirect_stderr(StringIO()):
+            approved = current_approval(api, item, plan_link, by_number[plan_link[2]], pr)
+    except Exception:
+        return
+    approval = "agree" if approved else "disagree"
+    print(f"factory-queue: pr={pr['number']} trust={trust} approval={approval}")
 
 
 def authority(api, pr, comments, *, shadow=False):
@@ -630,7 +659,9 @@ def authority(api, pr, comments, *, shadow=False):
     plan_issue = plan_link[2]
     if hashlib.sha256(encoded).hexdigest() != item["snapshot"]:
         if shadow:
-            report_snapshot_difference(pr["number"], comments, snapshot)
+            changed = report_snapshot_difference(pr["number"], comments, snapshot)
+            if changed == ["comment-author-association"]:
+                report_decisions(api, pr, comments, item, plan_link, by_number)
         return reject("snapshot-mismatch")
     if plan_issue not in by_number:
         return reject("plan-issue-mismatch")
